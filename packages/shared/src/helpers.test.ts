@@ -10,6 +10,7 @@ import { addDays, daysBetween, eachDay, parseISODate, previousPeriod, toISODate 
 import { LOWER_IS_BETTER, addTotals, deriveMetrics, emptyTotals, percentChange } from "./metrics";
 import { DEFAULT_NOTIFICATION_PREFS, NOTIFICATION_PREFS, notificationPrefsSchema } from "./notifications";
 import { reportScheduleSchema, reportSchema, resolveReportPreset } from "./reports";
+import { breakEvenRoas, profitAfterAds } from "./metrics";
 import { RULE_TEMPLATES, compare, ruleSchema, scaleRuleForCurrency, templateNeedsScaling } from "./rules";
 
 describe("metrics", () => {
@@ -203,5 +204,19 @@ describe("scaleRuleForCurrency", () => {
     for (const t of RULE_TEMPLATES) for (const cur of ["USD", "EUR", "JPY", "IDR"]) {
       expect(ruleSchema.safeParse({ ...scaleRuleForCurrency(t.rule, cur), name: t.name }).success, `${t.name} ${cur}`).toBe(true);
     }
+  });
+});
+
+describe("profit", () => {
+  it("break-even ROAS is the inverse of the margin", () => {
+    expect(breakEvenRoas(40)).toBe(2.5);
+    expect(breakEvenRoas(100)).toBe(1);
+    expect(breakEvenRoas(25)).toBe(4);
+  });
+
+  it("profit is margin on revenue minus ad spend", () => {
+    expect(profitAfterAds(10_000, 25_000, 40)).toBe(0);
+    expect(profitAfterAds(10_000, 40_000, 40)).toBe(6_000);
+    expect(profitAfterAds(10_000, 15_000, 40)).toBe(-4_000);
   });
 });

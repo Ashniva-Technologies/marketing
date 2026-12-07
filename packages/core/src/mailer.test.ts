@@ -175,7 +175,8 @@ describe("sendMail", () => {
       brand: { name: `Acme <Ads> & "Co"`, color: "#ff0000", logoUrl: `https://x.test/logo.png?"onerror="x` },
     });
     const sent = (smtp.sendMail.mock.calls as unknown as [{ to: string[]; html: string }][])[0]![0];
-    expect(sent.to).toEqual(["c@example.test", "d@example.test"]);
+    // One message per recipient, so they don't see each other's addresses.
+    expect((smtp.sendMail.mock.calls as unknown as [{ to: string[] }][]).map((c) => c[0].to)).toEqual([["c@example.test"], ["d@example.test"]]);
     const html = sent.html;
     expect(html).toContain("<h1");
     expect(html).toContain("Weekly report");

@@ -27,8 +27,8 @@ export default function SharedReportPage() {
 
   if (report.isError) {
     return (
-      <div className="flex min-h-svh items-center justify-center">
-        <EmptyState icon={FileX} title="This report isn't available" description="The link may have been turned off. Ask the sender for a new one." />
+      <div className="flex min-h-svh items-center justify-center bg-background px-5">
+        <EmptyState className="surface-card w-full max-w-md" icon={FileX} title="This report isn't available" description="The link may have been turned off. Ask the sender for a new one." />
       </div>
     );
   }
@@ -36,14 +36,14 @@ export default function SharedReportPage() {
   const r = report.data;
   return (
     <div className="min-h-svh bg-background">
-      <header className="border-b bg-card" style={r ? { borderTop: `3px solid ${r.branding.color}` } : undefined}>
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4">
+      <header className="sticky top-0 z-30 border-b bg-card/85 backdrop-blur-md" style={r ? { borderTop: `3px solid ${r.branding.color}` } : undefined}>
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5">
           {r ? (
             r.branding.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={r.branding.logoUrl} alt={r.branding.name} className="max-h-8 max-w-[180px] object-contain" />
             ) : (
-              <span className="text-base font-bold" style={{ color: r.branding.color }}>{r.branding.name}</span>
+              <span className="truncate text-base font-extrabold tracking-[-0.01em] animate-rise" style={{ color: r.branding.color }}>{r.branding.name}</span>
             )
           ) : (
             <Skeleton className="h-6 w-40" />
@@ -55,25 +55,30 @@ export default function SharedReportPage() {
           )}
         </div>
       </header>
-      <main className="mx-auto max-w-6xl space-y-6 px-5 py-8">
+      <main className="mx-auto max-w-6xl space-y-6 px-5 py-7 sm:py-9">
         {!r ? (
-          <div className="space-y-4">
-            <Skeleton className="h-8 w-80" />
-            <Skeleton className="h-20 rounded-xl" />
+          <div role="status" aria-busy="true" aria-label="Loading report" className="space-y-5">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-9 w-full max-w-80" />
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-3">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-[92px] rounded-xl" />
+              ))}
+            </div>
             <Skeleton className="h-64 rounded-xl" />
           </div>
         ) : (
           <>
-            <div>
-              <p className="text-sm text-muted-foreground">{r.workspaceName}</p>
-              <h1 className="text-2xl font-semibold tracking-tight">{r.name}</h1>
-              <p className="mt-1 text-sm text-muted-foreground">
+            <div className="space-y-1.5 animate-rise">
+              <p className="text-[0.8125rem] font-semibold text-muted-foreground">{r.workspaceName}</p>
+              <h1 className="type-page-title">{r.name}</h1>
+              <p className="text-[0.9375rem] text-muted-foreground">
                 {longDate(r.range.from)} – {longDate(r.range.to)}
                 {r.compareRange && ` · compared with the previous ${r.series.length} days`}
               </p>
             </div>
             <ReportView result={r} />
-            <footer className="flex flex-wrap justify-between gap-2 border-t pt-4 text-xs text-muted-foreground">
+            <footer className="flex flex-wrap justify-between gap-2 border-t pt-4 text-[0.8125rem] text-muted-foreground">
               <span>{r.branding.footer ?? `Prepared by ${r.branding.name}`}</span>
               <span>Updated {new Date(r.generatedAt).toLocaleString()}</span>
             </footer>

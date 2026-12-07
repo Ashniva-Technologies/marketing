@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Privacy policy" };
 export default function PrivacyPage() {
   const email = BRAND.supportEmail;
   return (
-    <LegalPage title="Privacy policy" updated="7 October 2026">
+    <LegalPage title="Privacy policy" updated="7 December 2026">
       <section>
         <p>
           This policy explains what information {BRAND.name} (“we”, “us”), operated by {BRAND.company}, collects when you
@@ -27,6 +27,10 @@ export default function PrivacyPage() {
             <strong>Advertising platform data:</strong> when you connect an ad platform such as Meta or Google Ads, we
             receive an access token and read your ad account names, campaign, ad group and ad settings, and performance
             metrics (impressions, clicks, spend, conversions and conversion value).
+          </li>
+          <li>
+            <strong>Lead data:</strong> when you sync leads from an ad platform&apos;s forms, we store the answers people
+            submitted, such as their name, email address and phone number, for your organization to follow up.
           </li>
           <li>
             <strong>Usage information:</strong> actions you take in the product (for example, pausing a campaign) are
@@ -61,6 +65,11 @@ export default function PrivacyPage() {
         <p>
           We share information only with service providers that help us run the product (such as cloud hosting and email
           delivery), under agreements that require them to protect it, or when required by law.
+        </p>
+        <p>
+          If your organization turns on the Conversions API for a workspace, we send the ad platform its own lead id, the
+          follow-up stage of the lead, any value you set for that stage, and the lead&apos;s email address and phone number
+          as one-way SHA-256 hashes. This is off until you turn it on.
         </p>
       </section>
 

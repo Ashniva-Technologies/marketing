@@ -3,12 +3,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createOrgSchema, type CreateOrgInput, type MeResponse } from "@ashniva/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { LAST_WORKSPACE_KEY } from "@/components/app/workspace-context";
+import { AuthAlert } from "@/components/auth/auth-ui";
 import { LogoMark } from "@/components/brand";
+import { Skeleton } from "@/components/ui/skeleton";
 import { FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,11 +49,11 @@ export default function AppEntry() {
   const noAccess = me.data && me.data.orgs.every((o) => o.workspaces.length === 0);
   if (noAccess && me.data!.orgs.length === 0) {
     return (
-      <div className="flex min-h-svh flex-col items-center justify-center px-6 py-10">
-        <div className="w-full max-w-sm animate-fade-up">
-          <LogoMark className="mx-auto size-10" />
+      <div className="flex min-h-svh flex-col items-center justify-center bg-background px-5 py-10">
+        <div className="w-full max-w-sm animate-rise">
+          <LogoMark className="mx-auto size-11" />
           <div className="mt-5 space-y-2 text-center">
-            <h1 className="text-lg font-semibold">You&apos;re not part of an organization</h1>
+            <h1 className="text-xl font-extrabold tracking-[-0.01em]">You&apos;re not part of an organization</h1>
             <p className="text-sm text-muted-foreground">
               Start a new organization below, or ask a teammate to invite you to theirs. Invitations arrive by email.
             </p>
@@ -69,9 +70,9 @@ export default function AppEntry() {
   }
   if (noAccess) {
     return (
-      <div className="flex min-h-svh flex-col items-center justify-center gap-3 px-6 text-center">
-        <LogoMark className="size-10" />
-        <h1 className="text-lg font-semibold">No workspace access yet</h1>
+      <div className="flex min-h-svh flex-col items-center justify-center gap-3 bg-background px-6 text-center animate-rise">
+        <LogoMark className="size-11" />
+        <h1 className="text-xl font-extrabold tracking-[-0.01em]">No workspace access yet</h1>
         <p className="max-w-sm text-sm text-muted-foreground">
           Your account isn&apos;t assigned to any workspace. Ask an admin of your organization to give you access.
         </p>
@@ -83,9 +84,13 @@ export default function AppEntry() {
   }
 
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center gap-4">
-      <LogoMark className="size-10 animate-pulse" />
-      <p className="text-sm text-muted-foreground">Loading your workspace…</p>
+    <div role="status" aria-busy="true" className="flex min-h-svh flex-col items-center justify-center gap-4 bg-background px-6 animate-soft-fade">
+      <LogoMark className="size-11 animate-pulse" />
+      <p className="text-sm font-medium text-muted-foreground">Loading your workspace…</p>
+      <div className="grid w-full max-w-xs gap-2" aria-hidden>
+        <Skeleton className="h-2.5 w-full rounded-full" />
+        <Skeleton className="mx-auto h-2.5 w-2/3 rounded-full" />
+      </div>
     </div>
   );
 }
@@ -107,23 +112,17 @@ function CreateOrgForm() {
   });
 
   return (
-    <form onSubmit={onSubmit} className="mt-6 space-y-4 rounded-xl border bg-card p-5 shadow-xs" noValidate>
-      {errors.root && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-sm text-destructive animate-fade-up">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          {errors.root.message}
-        </div>
-      )}
+    <form onSubmit={onSubmit} className="surface-card mt-6 space-y-4 p-5" noValidate>
+      {errors.root && <AuthAlert>{errors.root.message}</AuthAlert>}
       <FormField
         id="companyName"
         label="Organization name"
         error={errors.companyName}
         hint="Choose a plan after you create it. The workspace stays read-only until then."
       >
-        <Input id="companyName" autoComplete="organization" placeholder="Acme Media" autoFocus className="h-10" {...form.register("companyName")} />
+        <Input id="companyName" autoComplete="organization" placeholder="Acme Media" autoFocus className="h-11" {...form.register("companyName")} />
       </FormField>
-      <Button type="submit" className="h-10 w-full" disabled={isSubmitting}>
-        {isSubmitting && <Loader2 className="animate-spin" />}
+      <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
         Create organization
       </Button>
     </form>

@@ -11,6 +11,7 @@ import {
 } from "@ashniva/connectors";
 import { prisma, Prisma, type AdAccount, type PlatformConnection } from "@ashniva/db";
 import { PLATFORM_INFO, addDays, toISODate } from "@ashniva/shared";
+import { currentDeliveryStatuses, newDeliveryProblems, notifyDeliveryProblems } from "./delivery-alerts";
 import { syncLeads } from "./leads";
 import { refreshConnectionBilling } from "./spend";
 import { connectionAlertTarget, notify } from "./notifications";
@@ -183,13 +184,21 @@ async function syncAdAccount(connection: PlatformConnection, account: AdAccount,
 
   const structure = await connector.fetchStructure(auth, ref);
   const isDemo = connection.mode === "DEMO";
+  // What each campaign's delivery status was before this sync, to spot ones that just stopped delivering.
+  const statusBefore = isDemo ? null : await currentDeliveryStatuses(account.id);
   const ids = await upsertStructure(account, structure, isDemo);
+  if (statusBefore) {
+    await notifyDeliveryProblems(account, newDeliveryProblems(statusBefore, structure.campaigns)).catch((err: unknown) => console.error("[sync] delivery alert failed", err));
+  }
   // Sample accounts also hold campaigns made in the builder, which the generator doesn't know about.
   const warning = isDemo ? null : await markRemovedCampaigns(account, [...ids.campaigns.keys()]);
 
   const today = toISODate(new Date());
   const initialDays = Number(process.env.INITIAL_SYNC_DAYS ?? 90);
-  const from = account.lastSyncedAt ? addDays(today, -RESTATEMENT_DAYS) : addDays(today, -initialDays + 1);
+  const initialFrom = addDays(today, -initialDays + 1);
+  // Counted from the last sync, not from today, so a long outage or unassignment leaves no hole.
+  const resumeFrom = account.lastSyncedAt ? addDays(toISODate(account.lastSyncedAt), -RESTATEMENT_DAYS) : initialFrom;
+  const from = resumeFrom > initialFrom ? resumeFrom : initialFrom;
   const rows = await connector.fetchMetrics(auth, ref, { from, to: today });
   const metricRows = await upsertMetrics(account, rows, ids);
 

@@ -34,6 +34,9 @@ const toReportDTO = (r: Report & { createdByName?: string | null }): ReportDTO =
   updatedAt: r.updatedAt.toISOString(),
 });
 
+/** Clients are view-only: they don't get the public link or who the report is emailed to. */
+const forRole = (role: string, dto: ReportDTO): ReportDTO => (role === "CLIENT" ? { ...dto, shareToken: null, schedule: { ...dto.schedule, recipients: [] } } : dto);
+
 const safeName = (s: string) => s.replace(/[^\w\- ]+/g, "").trim() || "report";
 
 export async function sendExport(res: Response, report: Report, format: string, range?: { from: string; to: string }) {
@@ -64,7 +67,7 @@ reportsRouter.get("/reports", async (req, res) => {
     select: { id: true, name: true },
   });
   const nameOf = new Map(users.map((u) => [u.id, u.name]));
-  res.json(reports.map((r) => toReportDTO({ ...r, createdByName: r.createdById ? nameOf.get(r.createdById) : null })));
+  res.json(reports.map((r) => forRole(req.membership!.role, toReportDTO({ ...r, createdByName: r.createdById ? nameOf.get(r.createdById) : null }))));
 });
 
 /** Runs an unsaved config, for the live preview in the report builder. */
@@ -104,7 +107,7 @@ async function findReport(workspaceId: string, id: string) {
 }
 
 reportsRouter.get("/reports/:reportId", async (req, res) => {
-  res.json(toReportDTO(await findReport(req.workspace!.id, req.params.reportId as string)));
+  res.json(forRole(req.membership!.role, toReportDTO(await findReport(req.workspace!.id, req.params.reportId as string))));
 });
 
 reportsRouter.get("/reports/:reportId/data", async (req, res) => {
@@ -170,6 +173,7 @@ reportsRouter.put("/reports/:reportId/schedule", async (req, res) => {
 reportsRouter.post("/reports/:reportId/send", async (req, res) => {
   if (!isEditor(req.membership!.role)) throw notFound("Route");
   const r = await findReport(req.workspace!.id, req.params.reportId as string);
+  assertFeature(req.org!, "scheduled_reports");
   if (r.recipients.length === 0) throw notFound("Recipients");
   await deliverReport(r.id);
   res.json(toReportDTO(await findReport(req.workspace!.id, r.id)));
@@ -200,5 +204,5 @@ publicReportsRouter.get("/:token", async (req, res) => {
   if (!report) throw notFound("Report");
   res.setHeader("X-Robots-Tag", "noindex");
   const format = req.query.format === "pdf" ? "pdf" : req.query.format === "csv" ? "csv" : "json";
-  await sendExport(res, report, format, optionalRange(req.query));
+  await sendExport(res, report, format);
 });

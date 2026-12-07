@@ -1,7 +1,7 @@
 "use client";
 
 import type { CampaignRowDTO } from "@ashniva/shared";
-import { AlertCircle, Loader2 } from "lucide-react";
+import { AlertCircle, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { FormField } from "@/components/form-field";
 import { PlatformLabel } from "@/components/platform-icon";
@@ -67,7 +67,7 @@ function BudgetForm({
       <DialogHeader>
         <DialogTitle>Edit daily budget</DialogTitle>
         <DialogDescription className="space-y-1">
-          <span className="block truncate font-medium text-foreground">{campaign.name}</span>
+          <span className="block truncate font-semibold text-foreground">{campaign.name}</span>
           <PlatformLabel platform={campaign.platform} className="text-xs" />
         </DialogDescription>
       </DialogHeader>
@@ -90,7 +90,7 @@ function BudgetForm({
           }
         >
           <div className="relative">
-            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">
+            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm font-semibold text-muted-foreground">
               {symbol}
             </span>
             <Input
@@ -101,21 +101,23 @@ function BudgetForm({
               step="0.01"
               value={value}
               onChange={(e) => setValue(e.target.value)}
-              className="h-10 pl-8 tabular"
+              className="pl-8 tabular"
               autoFocus
             />
           </div>
         </FormField>
 
         {valid && change != null && Math.abs(change) >= 0.5 && (
-          <p className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-foreground">
+          <p className="flex items-start gap-2 rounded-xl border border-warning/25 bg-warning-soft px-3 py-2.5 text-[0.8125rem] text-foreground animate-rise">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+            <span>
             This is a {change > 0 ? "increase" : "decrease"} of {Math.abs(change * 100).toFixed(0)}%. Large changes can
-            send the campaign back into the platform&apos;s learning phase.
+            send the campaign back into the platform&apos;s learning phase.</span>
           </p>
         )}
 
         {mutation.isError && (
-          <div className="flex items-start gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive-soft px-3 py-2.5 text-sm text-destructive animate-rise">
             <AlertCircle className="mt-0.5 size-4 shrink-0" />
             {errorMessage(mutation.error)}
           </div>
@@ -125,8 +127,7 @@ function BudgetForm({
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" disabled={!valid || mutation.isPending || amount === campaign.dailyBudget}>
-            {mutation.isPending && <Loader2 className="animate-spin" />}
+          <Button type="submit" loading={mutation.isPending} disabled={!valid || mutation.isPending || amount === campaign.dailyBudget}>
             Save budget
           </Button>
         </DialogFooter>

@@ -133,7 +133,16 @@ export function PricingEditor() {
     queryKey: ["admin-catalog"],
     queryFn: () => api<CatalogResponse>("/admin/settings/catalog"),
   });
-  if (!query.data) return <Skeleton className="h-[600px] rounded-xl" />;
+  if (!query.data)
+    return (
+      <div role="status" aria-busy="true" aria-label="Loading prices" className="space-y-6">
+        <Skeleton className="h-14 rounded-xl" />
+        <Skeleton className="h-40 rounded-xl" />
+        <div className="grid gap-4 xl:grid-cols-2">
+          {[0, 1].map((i) => <Skeleton key={i} className="h-80 rounded-xl" />)}
+        </div>
+      </div>
+    );
   return <PricingForm data={query.data} />;
 }
 
@@ -214,8 +223,8 @@ function PricingForm({ data }: { data: CatalogResponse }) {
 
   return (
     <div className="space-y-6 pb-24">
-      <div className="flex items-start gap-2.5 rounded-xl border bg-muted/40 px-4 py-3 text-sm">
-        <Info className="mt-0.5 size-4 shrink-0 text-primary" />
+      <div className="flex items-start gap-3 rounded-xl border border-info/25 bg-info-soft/60 px-4 py-3 text-sm">
+        <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
         <div className="space-y-1 text-muted-foreground">
           <p>
             These prices, limits and features show on the pricing page, in every
@@ -233,7 +242,7 @@ function PricingForm({ data }: { data: CatalogResponse }) {
       </div>
 
       <Card className="gap-0 py-0">
-        <CardHeader className="border-b py-4">
+        <CardHeader className="border-b pt-5 pb-4">
           <CardTitle>General</CardTitle>
           <CardDescription>
             Trial, tax and the free AI allowance for new organizations.
@@ -296,13 +305,13 @@ function PricingForm({ data }: { data: CatalogResponse }) {
 
       <div className="space-y-3">
         <div>
-          <h2 className="text-[15px] font-semibold">Plans</h2>
+          <h2 className="type-section-title">Plans</h2>
           <p className="text-sm text-muted-foreground">
             What each plan costs per month, what it includes and the limits the
             server enforces.
           </p>
         </div>
-        <div className="grid gap-4 xl:grid-cols-2">
+        <div className="stagger grid gap-4 xl:grid-cols-2">
           {PLAN_ORDER.map((id) => {
             const p = draft.plans[id];
             const trial = id === "TRIAL";
@@ -311,7 +320,7 @@ function PricingForm({ data }: { data: CatalogResponse }) {
                 key={id}
                 className={cn(
                   "gap-4 p-5",
-                  p.popular && !trial && "ring-2 ring-primary",
+                  p.popular && !trial && "border-primary/60 ring-2 ring-primary",
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -406,9 +415,9 @@ function PricingForm({ data }: { data: CatalogResponse }) {
                     const v = p.limits[l.key];
                     return (
                       <div key={l.key} className="space-y-1.5">
-                        <div className="text-[13px] font-medium">{l.label}</div>
+                        <div className="text-[13px] font-semibold">{l.label}</div>
                         {v == null ? (
-                          <div className="flex h-9 items-center rounded-lg border bg-muted/40 px-2.5 text-sm text-muted-foreground">
+                          <div className="flex h-10 items-center rounded-lg border border-dashed border-input bg-sunken px-2.5 text-sm font-medium text-muted-foreground">
                             Unlimited
                           </div>
                         ) : (
@@ -438,7 +447,7 @@ function PricingForm({ data }: { data: CatalogResponse }) {
                   })}
                 </div>
                 <div className="space-y-1.5">
-                  <div className="text-[13px] font-medium">Features</div>
+                  <div className="text-[13px] font-semibold">Features</div>
                   <div className="grid gap-1.5 sm:grid-cols-2">
                     {FEATURES.map((f) => (
                       <label
@@ -495,7 +504,7 @@ function PricingForm({ data }: { data: CatalogResponse }) {
       </div>
 
       <Card className="gap-0 py-0">
-        <CardHeader className="border-b py-4">
+        <CardHeader className="border-b pt-5 pb-4">
           <CardTitle>AI token packs</CardTitle>
           <CardDescription>
             What organizations can buy once their free tokens run out. A typical
@@ -606,7 +615,7 @@ function PricingForm({ data }: { data: CatalogResponse }) {
         </div>
       </Card>
 
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/85 shadow-[0_-8px_24px_-12px_color-mix(in_oklch,var(--primary)_18%,transparent)] backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-5 py-3">
           <span
             className={cn(

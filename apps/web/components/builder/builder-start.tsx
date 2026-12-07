@@ -1,7 +1,7 @@
 "use client";
 
 import { BUILDER_SPECS, VISIBLE_PLATFORMS, PLATFORM_INFO, newDraft, setupOptions, type BuilderDraft, type Platform, type Values } from "@ashniva/shared";
-import { ArrowRight, ChevronDown, CreditCard, Link2 } from "lucide-react";
+import { ArrowRight, ChevronDown, CreditCard, Link2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useWorkspace } from "@/components/app/workspace-context";
@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAdAccounts, useWorkspaceAdAccounts } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import { ChoiceInput } from "./fields";
+import { ChoiceInput, choiceTile } from "./fields";
 
 /** Like the platforms' "Create campaign" step: where, which account, which objective. */
 export function BuilderStart({ onStart, preset }: { onStart: (draft: BuilderDraft) => void; preset?: { platform: Platform; setup: Values } }) {
@@ -48,27 +48,32 @@ export function BuilderStart({ onStart, preset }: { onStart: (draft: BuilderDraf
   if (accounts.isLoading) return <Skeleton className="h-[480px] rounded-xl" />;
 
   return (
-    <Card className="gap-0 py-0">
-      <div className="space-y-8 p-6 sm:p-8">
+    <Card className="gap-0 py-0 animate-rise">
+      <div className="space-y-8 p-5 sm:p-8">
         {org.locked && (
-          <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
-            <div className="font-medium">Choose a plan to create campaigns.</div>
+          <div className={NOTICE}>
+            <NoticeIcon />
+            <div className="min-w-0">
+            <div className="font-semibold">Choose a plan to create campaigns.</div>
             <p className="mt-0.5 text-muted-foreground">This organization is read-only until a plan is active, so nothing here can be saved or published yet.</p>
             <Button asChild size="sm" className="mt-3">
               <Link href={`/w/${workspace.id}/settings/billing`}><CreditCard /> Choose a plan</Link>
             </Button>
+            </div>
           </div>
         )}
         {platform && platformAccounts.length === 0 && !accounts.isError && (locked || (accounts.data ?? []).length > 0) && (
-          <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
+          <div className={NOTICE}>
+            <NoticeIcon />
+            <div className="min-w-0">
             {PLATFORM_INFO[platform].availability === "coming_soon" ? (
               <>
-                <div className="font-medium">{PLATFORM_INFO[platform].name} cannot be connected from here yet.</div>
+                <div className="font-semibold">{PLATFORM_INFO[platform].name} cannot be connected from here yet.</div>
                 <p className="mt-0.5 text-muted-foreground">They have not opened an API, so a campaign cannot be created for {PLATFORM_INFO[platform].name} from Ashniva Ads yet.</p>
               </>
             ) : (
               <>
-                <div className="font-medium">Connect a {PLATFORM_INFO[platform].name} ad account first.</div>
+                <div className="font-semibold">Connect a {PLATFORM_INFO[platform].name} ad account first.</div>
                 <p className="mt-0.5 text-muted-foreground">
                   Campaigns are created on an ad account, and this workspace has none for {PLATFORM_INFO[platform].name}. Connect one in Integrations, then come back to continue.
                 </p>
@@ -84,16 +89,17 @@ export function BuilderStart({ onStart, preset }: { onStart: (draft: BuilderDraf
                 </div>
               </>
             )}
+            </div>
           </div>
         )}
         {!locked && (
         <section className="space-y-3">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight">Where do you want to advertise?</h2>
-            <p className="text-sm text-muted-foreground">You&apos;ll get the same options as in each platform&apos;s own ads manager.</p>
+            <h2 className="type-section-title">Where do you want to advertise?</h2>
+            <p className="mt-0.5 text-sm text-muted-foreground">You&apos;ll get the same options as in each platform&apos;s own ads manager.</p>
           </div>
           {connected.length > 0 && (
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {connected.map((p) => {
                 const count = byPlatform(p).length;
                 const active = platform === p;
@@ -106,10 +112,7 @@ export function BuilderStart({ onStart, preset }: { onStart: (draft: BuilderDraf
                       setAccountId(null);
                       setSetup({});
                     }}
-                    className={cn(
-                      "flex items-center gap-3 rounded-xl border p-3.5 text-left transition-all",
-                      active ? "border-primary bg-primary/[0.04] ring-1 ring-primary" : "hover:border-foreground/20 hover:bg-muted/40",
-                    )}
+                    className={cn("flex min-w-0 items-center gap-3 p-3.5", choiceTile(active))}
                   >
                     <PlatformIcon platform={p} size="md" />
                     <span className="min-w-0">
@@ -128,19 +131,19 @@ export function BuilderStart({ onStart, preset }: { onStart: (draft: BuilderDraf
                   type="button"
                   onClick={() => setShowOthers((v) => !v)}
                   aria-expanded={showOthers}
-                  className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-muted-foreground outline-none transition-colors duration-200 hover:bg-sunken hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
-                  <ChevronDown className={cn("size-4 transition-transform", showOthers && "rotate-180")} />
+                  <ChevronDown className={cn("size-4 transition-transform duration-200 ease-soft", showOthers && "rotate-180")} />
                   {showOthers ? "Hide other platforms" : `Connect another platform (${others.length} more)`}
                 </button>
               ) : (
                 <p className="text-sm text-muted-foreground">No platform is connected to this workspace yet. Pick one to connect it first.</p>
               )}
               {othersOpen && (
-                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="stagger grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {others.map((p) =>
                     PLATFORM_INFO[p].availability === "coming_soon" ? (
-                      <div key={p} className="flex items-center gap-3 rounded-xl border border-dashed p-3.5 opacity-60">
+                      <div key={p} className="flex min-w-0 items-center gap-3 rounded-xl border border-dashed border-input bg-sunken/60 p-3.5 opacity-70">
                         <PlatformIcon platform={p} size="md" />
                         <span className="min-w-0">
                           <span className="block truncate text-sm font-semibold">{PLATFORM_INFO[p].name}</span>
@@ -148,11 +151,11 @@ export function BuilderStart({ onStart, preset }: { onStart: (draft: BuilderDraf
                         </span>
                       </div>
                     ) : (
-                      <Link key={p} href={`/w/${workspace.id}/integrations`} className="flex items-center gap-3 rounded-xl border border-dashed p-3.5 transition-all hover:border-foreground/30 hover:bg-muted/40">
+                      <Link key={p} href={`/w/${workspace.id}/integrations`} className="flex min-w-0 items-center gap-3 rounded-xl border border-dashed border-input bg-card/60 p-3.5 outline-none transition-[translate,box-shadow,border-color,background-color] duration-200 ease-soft hover:-translate-y-0.5 hover:border-primary/45 hover:bg-card hover:shadow-soft-3 focus-visible:ring-[3px] focus-visible:ring-ring/50">
                         <PlatformIcon platform={p} size="md" />
                         <span className="min-w-0">
                           <span className="block truncate text-sm font-semibold">{PLATFORM_INFO[p].name}</span>
-                          <span className="flex items-center gap-1 truncate text-xs text-primary"><Link2 className="size-3" /> Connect</span>
+                          <span className="flex items-center gap-1 truncate text-xs font-semibold text-primary"><Link2 className="size-3" /> Connect</span>
                         </span>
                       </Link>
                     ),
@@ -162,8 +165,10 @@ export function BuilderStart({ onStart, preset }: { onStart: (draft: BuilderDraf
             </div>
           )}
           {(accounts.data ?? []).length === 0 && (
-            <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
-              <div className="font-medium">The “{workspace.name}” workspace has no ad accounts yet.</div>
+            <div className={NOTICE}>
+            <NoticeIcon />
+            <div className="min-w-0">
+              <div className="font-semibold">The “{workspace.name}” workspace has no ad accounts yet.</div>
               <p className="mt-0.5 text-muted-foreground">
                 Campaigns are created on an ad account, so add one to this workspace{otherWorkspaces.length ? ", or switch to a workspace that has them" : ""}.
               </p>
@@ -178,18 +183,19 @@ export function BuilderStart({ onStart, preset }: { onStart: (draft: BuilderDraf
                 </Button>
               </div>
             </div>
+            </div>
           )}
         </section>
         )}
 
         {spec && platformAccounts.length > 1 && (
-          <section className="space-y-3 animate-fade-up">
-            <Label className="text-sm font-semibold">Ad account</Label>
-            <div className="grid gap-2 sm:grid-cols-2">
+          <section className="space-y-3 animate-rise">
+            <Label className="text-[15px] font-bold">Ad account</Label>
+            <div className="stagger grid gap-3 sm:grid-cols-2">
               {platformAccounts.map((a) => (
-                <button key={a.id} type="button" onClick={() => setAccountId(a.id)} className={cn("rounded-lg border px-3.5 py-2.5 text-left text-sm", account?.id === a.id ? "border-primary bg-primary/[0.04]" : "hover:bg-muted/40")}>
-                  <span className="block font-medium">{a.name}</span>
-                  <span className="block text-xs text-muted-foreground">{a.currency} · {a.externalId}</span>
+                <button key={a.id} type="button" onClick={() => setAccountId(a.id)} className={cn("min-w-0 px-3.5 py-3 text-sm", choiceTile(account?.id === a.id))}>
+                  <span className="block truncate font-semibold">{a.name}</span>
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground tabular">{a.currency} · {a.externalId}</span>
                 </button>
               ))}
             </div>
@@ -198,10 +204,10 @@ export function BuilderStart({ onStart, preset }: { onStart: (draft: BuilderDraf
 
         {spec &&
           choices.map((c) => (
-            <section key={c.key} className="space-y-3 animate-fade-up">
+            <section key={c.key} className="space-y-3 animate-rise">
               <div>
-                <h3 className="text-base font-semibold">{c.label}</h3>
-                <p className="text-sm text-muted-foreground">{c.description}</p>
+                <h3 className="text-[15px] font-bold tracking-[-0.01em]">{c.label}</h3>
+                <p className="mt-0.5 text-sm text-muted-foreground">{c.description}</p>
               </div>
               <ChoiceInput
                 id={`setup-${c.key}`}
@@ -221,18 +227,18 @@ export function BuilderStart({ onStart, preset }: { onStart: (draft: BuilderDraf
           ))}
 
         {spec && account && (
-          <section className="max-w-md space-y-2 animate-fade-up">
-            <Label htmlFor="campaign-name" className="text-sm font-semibold">Campaign name</Label>
-            <Input id="campaign-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Festive Sale 2026" className="h-10" />
+          <section className="max-w-md space-y-2 animate-rise">
+            <Label htmlFor="campaign-name" className="text-[15px] font-bold">Campaign name</Label>
+            <Input id="campaign-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Festive Sale 2026" />
           </section>
         )}
       </div>
-      <div className="flex items-center justify-between gap-3 border-t bg-muted/20 px-6 py-4 sm:px-8">
-        <span className="text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-xl border-t bg-sunken px-5 py-4 sm:px-8">
+        <span className="min-w-0 text-xs text-muted-foreground">
           {platform && account ? (
             <>
               {PLATFORM_INFO[platform].name} · {account.name}
-              {account.sample && <Badge variant="secondary" className="ml-2 text-[10px]">Sample account</Badge>}
+              {account.sample && <Badge variant="info" className="ml-2 text-[10px]">Sample account</Badge>}
             </>
           ) : platform ? (
             PLATFORM_INFO[platform].name
@@ -240,7 +246,7 @@ export function BuilderStart({ onStart, preset }: { onStart: (draft: BuilderDraf
             "Choose a platform to begin"
           )}
         </span>
-        <div className="flex items-center gap-3">
+        <div className="ml-auto flex items-center gap-3">
           {org.locked ? (
             <span className="hidden text-xs text-muted-foreground sm:inline">Choose a plan to continue</span>
           ) : (
@@ -252,5 +258,15 @@ export function BuilderStart({ onStart, preset }: { onStart: (draft: BuilderDraf
         </div>
       </div>
     </Card>
+  );
+}
+
+const NOTICE = "flex gap-3 rounded-xl border border-warning/40 bg-warning-soft p-4 text-sm animate-rise";
+
+function NoticeIcon() {
+  return (
+    <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-card text-warning shadow-soft-1">
+      <TriangleAlert className="size-[18px]" />
+    </span>
   );
 }

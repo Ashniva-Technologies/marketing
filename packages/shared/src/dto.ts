@@ -343,6 +343,28 @@ export interface RuleDTO {
   updatedAt: string;
 }
 
+export type TodayKind = "no_conversions" | "losing_money" | "delivery" | "connection" | "suggestions";
+
+/** One thing worth doing today, with where to do it. */
+export interface TodayItemDTO {
+  id: string;
+  kind: TodayKind;
+  title: string;
+  detail: string;
+  campaignId: string | null;
+  platform: Platform | null;
+  /** App-relative page to open. */
+  href: string;
+  /** A one-click pause makes sense for this item. */
+  canPause: boolean;
+}
+
+export interface TodayDTO {
+  items: TodayItemDTO[];
+  /** Running campaigns in the workspace, so an empty list can say "all clear". */
+  running: number;
+}
+
 export interface RuleSuggestionDTO {
   id: string;
   ruleId: string;
@@ -552,6 +574,9 @@ export interface LeadsResponse {
     withPhone: number;
     withEmail: number;
     organic: number;
+    /** Leads the team marked Qualified or Won, and the estimated cost of one. */
+    qualified: number;
+    costPerQualified: number | null;
   };
   /**
    * Leads per status, in workflow order. Counted with every filter except the status one,
@@ -564,7 +589,7 @@ export interface LeadsResponse {
   /** Leads per hour of day (0-23) in the workspace timezone */
   byHour: number[];
   byDay: { date: string; count: number }[];
-  byCampaign: { campaignId: string | null; name: string; count: number; cost: number | null }[];
+  byCampaign: { campaignId: string | null; name: string; count: number; cost: number | null; qualified: number; costPerQualified: number | null }[];
   /** Ad sets, ads and forms in the current filter, most leads first (top 50 each), for the filter menus. */
   byAdGroup: LeadFacet[];
   byAd: LeadFacet[];

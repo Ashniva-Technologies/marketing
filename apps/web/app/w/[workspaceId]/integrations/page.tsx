@@ -4,7 +4,6 @@ import { CONNECT_CREDENTIALS, PLATFORM_INFO, credentialGroupFor, isPlatformShown
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  CheckCircle2,
   CreditCard,
   FlaskConical,
   KeyRound,
@@ -22,7 +21,7 @@ import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CredentialDialog } from "@/components/admin/credentials-panel";
 import { PageHeader } from "@/components/app/page-header";
-import { EmptyState, ErrorState } from "@/components/app/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { PlatformIcon } from "@/components/platform-icon";
 import {
@@ -49,6 +48,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SectionCard } from "@/components/ui/section-card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -64,7 +64,7 @@ const UNASSIGNED = "__none__";
 
 export default function IntegrationsPage() {
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       <PageHeader
         title="Integrations"
         description="Connect your ad platforms and choose which ad accounts report into each workspace."
@@ -110,13 +110,13 @@ function HowConnectingWorks() {
     ["Choose a workspace", "Found ad accounts appear below. Assign each to a workspace and its data syncs automatically."],
   ];
   return (
-    <div className="grid gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-3">
+    <div className="surface-card grid divide-y animate-rise md:grid-cols-3 md:divide-x md:divide-y-0">
       {steps.map(([title, body], i) => (
-        <div key={title} className="flex gap-3 bg-card px-4 py-3">
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">{i + 1}</span>
+        <div key={title} className="flex gap-3 p-[18px]">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-[0.8125rem] font-extrabold text-primary-ink">{i + 1}</span>
           <div>
-            <div className="text-sm font-medium">{title}</div>
-            <p className="text-xs leading-relaxed text-muted-foreground">{body}</p>
+            <div className="text-sm font-bold">{title}</div>
+            <p className="mt-0.5 text-[0.8125rem] leading-relaxed text-muted-foreground">{body}</p>
           </div>
         </div>
       ))}
@@ -185,7 +185,7 @@ function PlatformsSection() {
     connections.data?.filter((c) => c.platform === p && c.mode === "LIVE" && c.status !== "REVOKED").length ?? 0;
 
   return (
-    <section className="space-y-3">
+    <section className="space-y-3.5">
       <SectionTitle
         title="Ad platforms"
         description={
@@ -194,9 +194,9 @@ function PlatformsSection() {
             : "Sign in once per platform. Your team never has to share passwords."
         }
       />
-      <p className="text-sm text-muted-foreground">
+      <p className="text-sm text-muted-foreground animate-rise">
         After a platform is connected, open{" "}
-        <Link href={`/w/${workspace.id}/formats`} className="font-medium text-primary hover:underline">
+        <Link href={`/w/${workspace.id}/formats`} className="rounded-sm font-semibold text-primary-ink underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:outline-none">
           Ad formats
         </Link>{" "}
         to see each platform&apos;s ad types and start a campaign with its own form.
@@ -204,12 +204,12 @@ function PlatformsSection() {
       {platforms.isError ? (
         <Card><ErrorState message={platforms.error.message} onRetry={() => platforms.refetch()} /></Card>
       ) : !platforms.data ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-44 rounded-xl" />)}
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3.5" role="status" aria-busy="true" aria-label="Loading platforms">
+          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[232px] rounded-xl" />)}
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {platforms.data.map((p, i) => (
+        <div className="stagger grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3.5">
+          {platforms.data.map((p) => (
             <PlatformCard
               key={p.id}
               platform={p}
@@ -219,7 +219,6 @@ function PlatformsSection() {
               loading={connecting === p.id}
               onConnect={() => startConnect(p)}
               onSetUp={isOwner ? () => setSettingUp(credentialGroupFor(p.id)?.id ?? null) : undefined}
-              style={{ animationDelay: `${i * 35}ms` }}
             />
           ))}
         </div>
@@ -291,7 +290,6 @@ function PlatformCard({
   loading,
   onConnect,
   onSetUp,
-  style,
 }: {
   platform: PlatformCatalogItem;
   connected: number;
@@ -302,36 +300,30 @@ function PlatformCard({
   onConnect: () => void;
   /** Only for the platform owner: opens the API key setup. */
   onSetUp?: () => void;
-  style?: React.CSSProperties;
 }) {
   const comingSoon = !p.supported;
   return (
-    <Card
-      className={cn("gap-4 p-5 transition-shadow animate-fade-up hover:shadow-md", comingSoon && "bg-muted/30 hover:shadow-none")}
-      style={style}
-    >
+    <Card className={cn("gap-3 p-[18px]", comingSoon ? "bg-[color-mix(in_oklch,var(--sunken)_50%,var(--card))] shadow-soft-1" : "lift")}>
       <div className="flex items-start justify-between gap-3">
         <PlatformIcon platform={p.id} size="lg" className={cn(comingSoon && "opacity-60 grayscale-[35%]")} />
         {connected > 0 ? (
-          <Badge className="gap-1 border-success/20 bg-success/10 text-success" variant="outline">
-            <CheckCircle2 className="size-3" /> Connected
-          </Badge>
+          <Badge variant="success" dot>Connected</Badge>
         ) : comingSoon ? (
           <Badge variant="secondary">Coming soon</Badge>
         ) : null}
       </div>
       <div className="space-y-1">
-        <h3 className="font-semibold">{p.name}</h3>
-        <p className="text-sm leading-relaxed text-muted-foreground">{p.description}</p>
+        <h3 className="text-base font-bold">{p.name}</h3>
+        <p className="text-[0.8125rem] leading-relaxed text-muted-foreground">{p.description}</p>
       </div>
       <div className="flex flex-wrap gap-1">
         {p.channels.slice(0, 4).map((ch) => (
-          <span key={ch} className="rounded-md border bg-background px-1.5 py-0.5 text-[11px] text-muted-foreground">
+          <span key={ch} className="rounded-full bg-sunken px-2 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">
             {ch}
           </span>
         ))}
       </div>
-      <div className="mt-auto flex flex-col gap-2">
+      <div className="mt-auto flex flex-col gap-2 pt-1">
         {comingSoon ? (
           <Button variant="outline" size="sm" className="w-full" disabled>
             On the roadmap
@@ -451,7 +443,7 @@ function ConnectWithKeysDialog({
           <DialogDescription>
             {spec?.help}{" "}
             {spec && (
-              <a href={spec.docsUrl} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">
+              <a href={spec.docsUrl} target="_blank" rel="noreferrer" className="font-semibold text-primary-ink underline-offset-4 hover:underline">
                 Where to find them
               </a>
             )}
@@ -491,7 +483,7 @@ function ConnectWithKeysDialog({
             Keys are stored encrypted and used only for your organization, so this connection sees only the accounts they can reach.
           </p>
           {error && (
-            <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+            <p role="alert" className="rounded-xl border border-destructive/20 bg-destructive-soft px-3 py-2.5 text-sm text-destructive animate-rise">
               {error}
             </p>
           )}
@@ -601,35 +593,39 @@ function ConnectionsSection() {
   const shownConnections = connections.data?.filter((c) => isPlatformShown(c.platform));
 
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <SectionTitle title="Connections" description="Logins your organization has authorized, and their sync health." />
-        {canManage && connections.data && (
-          <Button variant="outline" size="sm" className="bg-card" disabled={busy} onClick={() => sampleData(hasSample ? "remove" : "add")}>
-            <FlaskConical />
-            {hasSample ? "Remove sample data" : "Load sample data"}
-          </Button>
-        )}
-      </div>
-      <Card className="gap-0 overflow-hidden py-0">
+    <section>
+      <SectionCard
+        rise
+        flush
+        title="Connections"
+        description="Logins your organization has authorized, and their sync health."
+        action={
+          canManage && connections.data && (
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => sampleData(hasSample ? "remove" : "add")}>
+              <FlaskConical />
+              {hasSample ? "Remove sample data" : "Load sample data"}
+            </Button>
+          )
+        }
+      >
         {connections.isError ? (
           <ErrorState message={connections.error.message} onRetry={() => connections.refetch()} />
         ) : !connections.data ? (
-          <div className="space-y-2 p-4">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12" />)}</div>
+          <LoadingState variant="table" rows={3} label="Loading connections" />
         ) : shownConnections!.length === 0 ? (
           <EmptyState icon={Unplug} title="No connections yet" description="Connect a platform above to start syncing campaigns and performance data." />
         ) : (
-          <ul className="divide-y">
+          <ul className="stagger divide-y border-t">
             {shownConnections!.map((c) => (
-              <li key={c.id} className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center">
+              <li key={c.id} className="flex flex-col gap-3 px-5 py-3.5 transition-colors duration-150 hover:bg-[color-mix(in_oklch,var(--primary-soft)_35%,var(--card))] sm:flex-row sm:items-center">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <PlatformIcon platform={c.platform} size="md" />
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="truncate font-medium">{PLATFORM_INFO[c.platform].name}</span>
-                      {c.mode === "DEMO" && <Badge variant="secondary" className="h-5 text-[10px]">Sample data</Badge>}
+                      <span className="truncate font-semibold">{PLATFORM_INFO[c.platform].name}</span>
+                      {c.mode === "DEMO" && <Badge variant="violet" className="h-5 text-[0.6875rem]">Sample data</Badge>}
                     </div>
-                    <div className="truncate text-xs text-muted-foreground">
+                    <div className="truncate text-[0.8125rem] text-muted-foreground">
                       {c.mode === "DEMO" ? "Simulated account for exploring the product" : c.externalUserName ?? "Connected login"}
                       {c.connectedBy && c.mode === "LIVE" && <> · added by {c.connectedBy}</>}
                       {" · "}
@@ -665,7 +661,7 @@ function ConnectionsSection() {
             ))}
           </ul>
         )}
-      </Card>
+      </SectionCard>
 
       <AlertDialog open={!!removing} onOpenChange={(o) => !o && setRemoving(null)}>
         <AlertDialogContent>
@@ -682,7 +678,7 @@ function ConnectionsSection() {
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
+              variant="destructive"
               disabled={busy}
               onClick={(e) => {
                 e.preventDefault();
@@ -708,14 +704,14 @@ function SyncBadge({ connection: c, onReconnect }: { connection: ConnectionDTO; 
         <div className="max-w-64 text-right">
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="inline-flex cursor-help items-center gap-1.5 text-xs font-medium text-destructive">
-                {expired ? <XCircle className="size-3.5" /> : <AlertTriangle className="size-3.5" />}
+              <Badge variant="destructive" tabIndex={0} className="cursor-help">
+                {expired ? <XCircle /> : <AlertTriangle />}
                 {expired ? "Access expired" : "Sync failed"}
-              </span>
+              </Badge>
             </TooltipTrigger>
             <TooltipContent className="max-w-72">{c.lastSyncError ?? "Unknown error"}</TooltipContent>
           </Tooltip>
-          <p className="text-xs leading-snug text-muted-foreground">{why.message}</p>
+          <p className="mt-1 text-xs leading-snug text-muted-foreground">{why.message}</p>
         </div>
         {why.reconnect && onReconnect && (
           <Button size="sm" variant="outline" onClick={onReconnect}>
@@ -727,16 +723,15 @@ function SyncBadge({ connection: c, onReconnect }: { connection: ConnectionDTO; 
   }
   if (c.syncStatus === "QUEUED" || c.syncStatus === "RUNNING") {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
-        <Loader2 className="size-3.5 animate-spin" /> {c.syncStatus === "QUEUED" ? "Queued" : "Syncing…"}
-      </span>
+      <Badge variant="info">
+        <Loader2 className="animate-spin" /> {c.syncStatus === "QUEUED" ? "Queued" : "Syncing…"}
+      </Badge>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-      <span className="size-1.5 rounded-full bg-success" />
+    <Badge variant={c.lastSyncedAt ? "success" : "secondary"} dot>
       {c.lastSyncedAt ? `Synced ${timeAgo(c.lastSyncedAt)}` : "Waiting for first sync"}
-    </span>
+    </Badge>
   );
 }
 
@@ -766,32 +761,33 @@ function AdAccountsSection() {
   if (accounts.data && shownAccounts!.length === 0) return null;
 
   return (
-    <section className="space-y-3">
-      <SectionTitle
+    <section>
+      <SectionCard
+        rise
+        flush
         title="Ad accounts"
         description="Assign each account to a workspace. Only assigned accounts are synced and counted in reports."
-      />
-      <Card className="gap-0 overflow-hidden py-0">
+      >
         {!accounts.data ? (
-          <div className="space-y-2 p-4">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-10" />)}</div>
+          <LoadingState variant="table" rows={3} label="Loading ad accounts" />
         ) : (
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-4">Account</TableHead>
+                <TableHead className="pl-5">Account</TableHead>
                 <TableHead className="hidden md:table-cell">Account ID</TableHead>
                 <TableHead className="hidden sm:table-cell">Currency</TableHead>
                 <TableHead className="hidden lg:table-cell">Last synced</TableHead>
-                <TableHead className="pr-4 text-right">Workspace</TableHead>
+                <TableHead className="pr-5 text-right">Workspace</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {shownAccounts!.map((a) => (
                 <TableRow key={a.id}>
-                  <TableCell className="pl-4">
+                  <TableCell className="pl-5">
                     <div className="flex items-center gap-2.5">
                       <PlatformIcon platform={a.platform} size="sm" />
-                      <span className="font-medium">{a.name}</span>
+                      <span className="font-semibold">{a.name}</span>
                     </div>
                   </TableCell>
                   <TableCell className="hidden font-mono text-xs text-muted-foreground md:table-cell">{a.externalId}</TableCell>
@@ -799,7 +795,7 @@ function AdAccountsSection() {
                   <TableCell className="hidden text-muted-foreground lg:table-cell">
                     {a.lastSyncedAt ? timeAgo(a.lastSyncedAt) : "—"}
                   </TableCell>
-                  <TableCell className="pr-4 text-right">
+                  <TableCell className="pr-5 text-right">
                     {canManage ? (
                       <Select
                         value={a.workspaceId ?? UNASSIGNED}
@@ -828,15 +824,15 @@ function AdAccountsSection() {
             </TableBody>
           </Table>
         )}
-      </Card>
+      </SectionCard>
     </section>
   );
 }
 
 function SectionTitle({ title, description }: { title: string; description: string }) {
   return (
-    <div className="min-w-0 flex-1 space-y-0.5">
-      <h2 className="text-[15px] font-semibold">{title}</h2>
+    <div className="min-w-0 flex-1 space-y-1 animate-rise">
+      <h2 className="text-xl font-extrabold tracking-[-0.02em]">{title}</h2>
       <p className="text-sm text-muted-foreground">{description}</p>
     </div>
   );

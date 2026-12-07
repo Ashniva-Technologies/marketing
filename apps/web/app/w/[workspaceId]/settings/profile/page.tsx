@@ -3,7 +3,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { changePasswordSchema, updateProfileSchema, type ChangePasswordInput, type UpdateProfileInput } from "@ashniva/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { useWorkspace } from "@/components/app/workspace-context";
@@ -57,8 +56,7 @@ export default function ProfilePage() {
           title="Your profile"
           description="How you appear to your teammates."
           footer={
-            <Button type="submit" size="sm" disabled={profile.formState.isSubmitting || !profile.formState.isDirty}>
-              {profile.formState.isSubmitting && <Loader2 className="animate-spin" />}
+            <Button type="submit" size="sm" loading={profile.formState.isSubmitting} disabled={!profile.formState.isDirty}>
               Save
             </Button>
           }
@@ -79,8 +77,7 @@ export default function ProfilePage() {
           title="Password"
           description="Changing your password signs you out everywhere else."
           footer={
-            <Button type="submit" size="sm" disabled={password.formState.isSubmitting}>
-              {password.formState.isSubmitting && <Loader2 className="animate-spin" />}
+            <Button type="submit" size="sm" loading={password.formState.isSubmitting}>
               Change password
             </Button>
           }

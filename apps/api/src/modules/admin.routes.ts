@@ -160,6 +160,8 @@ adminRouter.patch("/orgs/:orgId", async (req, res) => {
       // later webhooks, such as the end-of-cycle cancellation, don't overwrite what the operator chose.
       ...((input.plan || input.subscriptionStatus) && org.billingSubscriptionId ? { billingSubscriptionId: null, billingProvider: null } : {}),
       ...(trialDays ? { trialEndsAt: new Date(base.getTime() + trialDays * 86_400_000) } : {}),
+      // A trial is locked by its end date, so expiring one has to end it now.
+      ...(input.subscriptionStatus === "EXPIRED" && (input.plan ?? org.plan) === "TRIAL" ? { trialEndsAt: new Date() } : {}),
       ...(input.plan === "TRIAL" && !input.subscriptionStatus ? { subscriptionStatus: "TRIALING" as const } : {}),
       // A manually assigned paid plan without a provider is treated as an active invoice-billed plan.
       ...(input.plan && input.plan !== "TRIAL" && !input.subscriptionStatus ? { subscriptionStatus: "ACTIVE" as const } : {}),

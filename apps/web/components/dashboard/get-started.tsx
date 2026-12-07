@@ -92,13 +92,13 @@ export function GetStarted() {
   ].filter((s) => s.show);
 
   return (
-    <div className="space-y-6 animate-fade-up">
-      <Card className="relative gap-0 overflow-hidden p-0">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_80%_at_100%_0%,color-mix(in_oklch,var(--primary)_10%,transparent),transparent)]" />
+    <div className="space-y-6">
+      <Card className="relative gap-0 overflow-hidden p-0 animate-rise">
+        <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_70%_90%_at_100%_0%,var(--lilac-soft),transparent_70%),radial-gradient(ellipse_60%_80%_at_0%_100%,var(--primary-soft),transparent_70%)] opacity-80" />
         <div className="relative grid gap-6 p-6 md:grid-cols-[1fr_auto] md:items-center md:p-8">
           <div className="max-w-xl space-y-2">
-            <p className="text-sm font-medium text-primary">Welcome, {firstName}</p>
-            <h2 className="text-2xl font-semibold tracking-tight">Let&apos;s bring your ads into one place</h2>
+            <p className="text-[0.8125rem] font-semibold text-primary-ink">Welcome, {firstName}</p>
+            <h2 className="text-2xl font-extrabold tracking-[-0.02em]">Let&apos;s bring your ads into one place</h2>
             <p className="text-sm leading-relaxed text-muted-foreground">
               Connect your ad accounts to see spend, conversions and ROAS across every platform, and manage campaigns
               without switching tabs.
@@ -106,24 +106,24 @@ export function GetStarted() {
           </div>
           <div className="flex -space-x-1.5">
             {(["META", "GOOGLE", "LINKEDIN", "MICROSOFT", "SNAPCHAT"] as const).map((p) => (
-              <PlatformIcon key={p} platform={p} size="lg" className="rounded-full ring-2 ring-card" />
+              <PlatformIcon key={p} platform={p} size="lg" className="rounded-full shadow-soft-1 ring-2 ring-card" />
             ))}
           </div>
         </div>
       </Card>
 
       {steps.length > 0 ? (
-        <div className={cn("grid gap-4", steps.length > 3 ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3")}>
+        <div className={cn("stagger grid gap-4", steps.length > 3 ? "md:grid-cols-2 xl:grid-cols-4" : "md:grid-cols-3")}>
           {steps.map((s, i) => (
-            <Card key={s.title} className="gap-3 p-5 animate-fade-up" style={{ animationDelay: `${(i + 1) * 60}ms` }}>
+            <Card key={s.title} className="lift gap-3 p-5">
               <div className="flex items-center gap-3">
-                <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <span className="flex size-10 items-center justify-center rounded-xl bg-primary-soft text-primary-ink shadow-soft-1">
                   <s.icon className="size-[18px]" />
                 </span>
-                <span className="text-xs font-medium text-muted-foreground">Step {i + 1}</span>
+                <span className="text-xs font-semibold text-muted-foreground">Step {i + 1}</span>
               </div>
               <div>
-                <h3 className="font-semibold">{s.title}</h3>
+                <h3 className="text-base font-bold">{s.title}</h3>
                 <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{s.body}</p>
               </div>
               <div className="mt-auto pt-1">{s.action}</div>

@@ -35,9 +35,9 @@ import { useBuilderEnv } from "./builder-context";
 import type { Selection } from "./draft-utils";
 
 const SEVERITY = {
-  high: { icon: XCircle, cls: "text-destructive", label: "High" },
-  medium: { icon: AlertTriangle, cls: "text-warning", label: "Medium" },
-  low: { icon: Info, cls: "text-muted-foreground", label: "Low" },
+  high: { icon: XCircle, cls: "text-destructive", label: "High", badge: "destructive" },
+  medium: { icon: AlertTriangle, cls: "text-warning", label: "Medium", badge: "warning" },
+  low: { icon: Info, cls: "text-muted-foreground", label: "Low", badge: "secondary" },
 } as const;
 
 /** Short, readable value for the summary table. */
@@ -107,11 +107,11 @@ function Summary({ level, values, ctx, currency }: { level: LevelSpec; values: V
     .map((f) => [f.label, display(f, values[f.key], ctx, currency, options, creatives)] as const)
     .filter(([, v]) => v);
   return (
-    <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+    <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
       {rows.map(([label, v]) => (
         <div key={label} className="min-w-0">
-          <dt className="text-xs text-muted-foreground">{label}</dt>
-          <dd className="truncate font-medium" title={v ?? ""}>{v}</dd>
+          <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+          <dd className="mt-0.5 truncate font-semibold" title={v ?? ""}>{v}</dd>
         </div>
       ))}
     </dl>
@@ -193,17 +193,17 @@ export function ReviewScreen({
   if (result?.status === "LAUNCHED") {
     const r = result.results?.[0];
     return (
-      <Card className="mx-auto max-w-xl gap-0 py-0 animate-fade-up">
-        <div className="p-8 text-center">
-          <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-success/10"><Rocket className="size-7 text-success" /></div>
-          <h2 className="mt-5 text-xl font-semibold tracking-tight">Campaign published</h2>
+      <Card className="mx-auto max-w-xl gap-0 py-0 animate-rise">
+        <div className="p-6 text-center sm:p-8">
+          <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-success-soft text-success shadow-soft-1 animate-rise" style={{ "--i": 2 } as React.CSSProperties}><Rocket className="size-7" /></div>
+          <h2 className="mt-5 text-[22px] font-extrabold tracking-[-0.02em]">Campaign published</h2>
           <p className="mt-1.5 text-sm text-muted-foreground">
             “{String(draft.campaign.name)}” was created on {PLATFORM_INFO[draft.platform].name}
             {r?.created ? ` with ${r.created.adGroups} ${spec.adGroup.label.toLowerCase()}${r.created.adGroups === 1 ? "" : "s"} and ${r.created.ads} ${(adSpec?.label ?? "ad").toLowerCase()}${r.created.ads === 1 ? "" : "s"}` : ""}.
             {status === "PAUSED" ? " It's paused, so nothing spends until you switch it on." : " It starts delivering once the platform approves the ads."}
           </p>
         </div>
-        <div className="flex justify-center gap-2 border-t bg-muted/20 p-4">
+        <div className="flex flex-wrap justify-center gap-2 rounded-b-xl border-t bg-sunken p-4">
           <Button asChild variant="outline"><Link href={`/w/${env.workspaceId}/campaigns/new`}>Create another</Link></Button>
           {r?.campaignId && <Button asChild><Link href={`/w/${env.workspaceId}/campaigns/${r.campaignId}`}>View campaign</Link></Button>}
         </div>
@@ -216,10 +216,10 @@ export function ReviewScreen({
   return (
     <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="space-y-4">
-        <Card className="flex-row items-center gap-3 px-5 py-4">
+        <Card className="flex-row items-center gap-3 px-4 py-4 animate-rise sm:px-5">
           <PlatformIcon platform={draft.platform} size="lg" />
           <div className="min-w-0 flex-1">
-            <h2 className="truncate text-lg font-semibold tracking-tight">{String(draft.campaign.name)}</h2>
+            <h2 className="truncate text-lg font-extrabold tracking-[-0.015em]">{String(draft.campaign.name)}</h2>
             <p className="truncate text-sm text-muted-foreground">
               {PLATFORM_INFO[draft.platform].name} · {spec.setup.map((c) => setupOptions(c, draft.setup).find((o) => o.value === draft.setup[c.key])?.label).filter(Boolean).join(" · ")}
             </p>
@@ -228,9 +228,9 @@ export function ReviewScreen({
         </Card>
 
         {failed && (
-          <div className="flex gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm">
-            <XCircle className="mt-0.5 size-5 shrink-0 text-destructive" />
-            <div>
+          <div className="flex gap-3 rounded-xl border border-destructive/35 bg-destructive-soft p-4 text-sm animate-rise">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-card text-destructive shadow-soft-1"><XCircle className="size-5" /></span>
+            <div className="min-w-0">
               <div className="font-semibold">{PLATFORM_INFO[draft.platform].name} didn&apos;t accept the campaign</div>
               <div className="mt-0.5 text-muted-foreground">{failed}</div>
               <div className="mt-1 text-xs text-muted-foreground">Nothing was left half-created. Fix the problem and publish again.</div>
@@ -238,24 +238,24 @@ export function ReviewScreen({
           </div>
         )}
 
-        <Card className="gap-0 py-0">
+        <Card className="gap-0 py-0 animate-rise" style={{ "--i": 1 } as React.CSSProperties}>
           <CardHeader className="border-b py-4">
             <CardTitle>Pre-publish checks</CardTitle>
             <CardDescription>Everything {PLATFORM_INFO[draft.platform].name} requires, checked against its rules and limits.</CardDescription>
           </CardHeader>
           {allIssues.length === 0 ? (
             <div className="flex items-center gap-3 p-5 text-sm">
-              <CheckCircle2 className="size-5 text-success" />
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-success-soft text-success"><CheckCircle2 className="size-5" /></span>
               <span><span className="font-medium">Ready to publish.</span> No problems found.</span>
             </div>
           ) : (
             <ul className="divide-y">
               {allIssues.map((i, n) => (
-                <li key={`${i.message}-${n}`} className="flex items-start gap-3 px-5 py-3">
-                  <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" />
-                  <div className="min-w-0 flex-1 text-sm">
-                    <div>{i.message}</div>
-                    <div className="text-xs text-muted-foreground">{nameOf(i)}</div>
+                <li key={`${i.message}-${n}`} className="flex items-start gap-3 px-4 py-3 transition-colors duration-150 hover:bg-sunken/60 sm:px-5">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-destructive-soft text-destructive"><CircleAlert className="size-4" /></span>
+                  <div className="min-w-0 flex-1 self-center text-sm">
+                    <div className="font-medium">{i.message}</div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">{nameOf(i)}</div>
                   </div>
                   <Button size="sm" variant="outline" onClick={() => onGoTo(whereOf(i), i.field)}>Fix</Button>
                 </li>
@@ -264,7 +264,7 @@ export function ReviewScreen({
           )}
         </Card>
 
-        <Card>
+        <Card className="animate-rise" style={{ "--i": 2 } as React.CSSProperties}>
           <CardHeader>
             <CardTitle>{spec.campaign.label}</CardTitle>
           </CardHeader>
@@ -272,18 +272,18 @@ export function ReviewScreen({
             <Summary level={spec.campaign} values={draft.campaign} ctx={base} currency={env.currency} />
           </CardContent>
         </Card>
-        {draft.adGroups.map((g) => (
-          <Card key={g.key}>
+        {draft.adGroups.map((g, n) => (
+          <Card key={g.key} className="animate-rise" style={{ "--i": 3 + n } as React.CSSProperties}>
             <CardHeader>
-              <CardTitle className="text-sm">{spec.adGroup.label}: {String(g.values.name ?? "")}</CardTitle>
+              <CardTitle className="text-[15px]">{spec.adGroup.label}: {String(g.values.name ?? "")}</CardTitle>
               {adSpec && <CardDescription>{g.ads.length} {adSpec.label.toLowerCase()}{g.ads.length === 1 ? "" : "s"}: {g.ads.map((a) => String(a.values.name ?? "")).join(", ")}</CardDescription>}
             </CardHeader>
             <CardContent className="space-y-4">
               <Summary level={spec.adGroup} values={g.values} ctx={{ ...base, adGroup: g.values }} currency={env.currency} />
               {adSpec &&
                 g.ads.map((a) => (
-                  <div key={a.key} className="rounded-lg border bg-muted/20 p-3">
-                    <div className="mb-2 text-xs font-semibold text-muted-foreground uppercase">{adSpec.label}: {String(a.values.name ?? "")}</div>
+                  <div key={a.key} className="surface-sunken p-3.5">
+                    <div className="mb-2.5 text-xs font-bold tracking-wide text-muted-foreground uppercase">{adSpec.label}: {String(a.values.name ?? "")}</div>
                     <Summary level={adSpec} values={a.values} ctx={{ ...base, adGroup: g.values, ad: a.values }} currency={env.currency} />
                   </div>
                 ))}
@@ -293,7 +293,7 @@ export function ReviewScreen({
       </div>
 
       <aside className="space-y-4 xl:sticky xl:top-20 xl:self-start">
-        <Card>
+        <Card className="animate-rise" style={{ "--i": 1 } as React.CSSProperties}>
           <CardHeader>
             <CardTitle>Publish</CardTitle>
             <CardDescription>
@@ -309,9 +309,11 @@ export function ReviewScreen({
         </Card>
 
         {env.ai?.available && (
-          <Card>
+          <Card className="animate-rise" style={{ "--i": 2 } as React.CSSProperties}>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2"><Sparkles className="size-4 text-primary" /> AI review</CardTitle>
+              <CardTitle className="flex items-center gap-2">
+                <span className="flex size-7 items-center justify-center rounded-lg bg-primary-soft text-primary-ink"><Sparkles className="size-3.5" /></span> AI review
+              </CardTitle>
               <CardDescription>Policy risks, weak copy, targeting gaps and budget sense-check.</CardDescription>
               <CardAction>
                 {env.ai.canUse && (
@@ -326,7 +328,7 @@ export function ReviewScreen({
               {review && (
                 <>
                   <div className="flex items-center gap-3">
-                    <div className={cn("flex size-14 shrink-0 items-center justify-center rounded-full border-4 text-lg font-semibold tabular", review.score >= 80 ? "border-success text-success" : review.score >= 60 ? "border-warning text-warning" : "border-destructive text-destructive")}>
+                    <div className={cn("flex size-14 shrink-0 items-center justify-center rounded-full border-4 text-lg font-extrabold tabular shadow-soft-1 animate-rise", review.score >= 80 ? "border-success bg-success-soft text-success" : review.score >= 60 ? "border-warning bg-warning-soft text-warning" : "border-destructive bg-destructive-soft text-destructive")}>
                       {review.score}
                     </div>
                     <p className="text-sm leading-relaxed">{review.summary}</p>
@@ -336,15 +338,15 @@ export function ReviewScreen({
                       {review.strengths.map((s) => <li key={s} className="flex gap-2"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />{s}</li>)}
                     </ul>
                   )}
-                  <ul className="space-y-2.5">
+                  <ul className="stagger space-y-2.5">
                     {review.issues.map((i, n) => {
                       const sv = SEVERITY[i.severity];
                       return (
-                        <li key={n} className="rounded-lg border p-3 text-sm">
+                        <li key={n} className="surface-sunken p-3 text-sm">
                           <div className="flex items-center gap-1.5">
                             <sv.icon className={cn("size-4", sv.cls)} />
-                            <span className="font-medium">{i.area}</span>
-                            <Badge variant="secondary" className="ml-auto text-[10px]">{sv.label}</Badge>
+                            <span className="min-w-0 font-semibold">{i.area}</span>
+                            <Badge variant={sv.badge} dot className="ml-auto text-[10px]">{sv.label}</Badge>
                           </div>
                           <p className="mt-1 text-muted-foreground">{i.message}</p>
                           <p className="mt-1"><span className="font-medium">Fix: </span>{i.fix}</p>

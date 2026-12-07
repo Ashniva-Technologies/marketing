@@ -9,9 +9,12 @@ export const notificationsRouter = Router();
 
 notificationsRouter.get("/", async (req, res) => {
   const orgId = typeof req.query.orgId === "string" ? req.query.orgId : undefined;
-  const where = { userId: req.userId!, ...(orgId ? { orgId } : {}) };
+  const workspaceId = typeof req.query.workspaceId === "string" ? req.query.workspaceId : undefined;
+  // The bell shows the latest 40; the alerts page asks for more.
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 40));
+  const where = { userId: req.userId!, ...(orgId ? { orgId } : {}), ...(workspaceId ? { workspaceId } : {}) };
   const [items, unread] = await Promise.all([
-    prisma.notification.findMany({ where, orderBy: { createdAt: "desc" }, take: 40 }),
+    prisma.notification.findMany({ where, orderBy: { createdAt: "desc" }, take: limit }),
     prisma.notification.count({ where: { ...where, readAt: null } }),
   ]);
   res.json({
@@ -47,7 +50,7 @@ notificationsRouter.post("/read", async (req, res) => {
 
 const toPrefsDTO = (p: NotificationPrefsDTO | null): NotificationPrefsDTO =>
   p
-    ? { ruleAlerts: p.ruleAlerts, reportCopies: p.reportCopies, lowAiBalance: p.lowAiBalance, syncFailures: p.syncFailures, spendAlerts: p.spendAlerts, anomalyAlerts: p.anomalyAlerts }
+    ? { ruleAlerts: p.ruleAlerts, reportCopies: p.reportCopies, lowAiBalance: p.lowAiBalance, syncFailures: p.syncFailures, spendAlerts: p.spendAlerts, anomalyAlerts: p.anomalyAlerts, deliveryAlerts: p.deliveryAlerts, digests: p.digests }
     : { ...DEFAULT_NOTIFICATION_PREFS };
 
 notificationsRouter.get("/preferences", async (req, res) => {

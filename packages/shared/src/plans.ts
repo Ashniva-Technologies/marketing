@@ -12,7 +12,8 @@ export type Feature =
   | "automation_rules"
   | "ai_assistant"
   | "white_label"
-  | "public_api";
+  | "public_api"
+  | "conversions_api";
 
 export interface PlanDef {
   id: PlanId;
@@ -36,7 +37,7 @@ export const PLANS: Record<PlanId, PlanDef> = {
     audience: "Explore every feature for 14 days",
     priceMonthly: 0,
     limits: { workspaces: 5, adAccounts: 15, members: 10 },
-    features: ["campaign_builder", "scheduled_reports", "automation_rules", "ai_assistant", "white_label", "public_api"],
+    features: ["campaign_builder", "scheduled_reports", "automation_rules", "ai_assistant", "white_label", "public_api", "conversions_api"],
     highlights: [],
   },
   STARTER: {
@@ -54,8 +55,8 @@ export const PLANS: Record<PlanId, PlanDef> = {
     audience: "Growing teams and small agencies",
     priceMonthly: 7999,
     limits: { workspaces: 5, adAccounts: 15, members: 10 },
-    features: ["campaign_builder", "scheduled_reports", "automation_rules", "ai_assistant"],
-    highlights: ["5 workspaces", "Up to 15 ad accounts", "10 team members", "Scheduled reports", "Automation rules", "AI assistant"],
+    features: ["campaign_builder", "scheduled_reports", "automation_rules", "ai_assistant", "conversions_api"],
+    highlights: ["5 workspaces", "Up to 15 ad accounts", "10 team members", "Scheduled reports", "Automation rules", "AI assistant", "Meta Conversions API"],
     popular: true,
   },
   AGENCY: {
@@ -64,8 +65,8 @@ export const PLANS: Record<PlanId, PlanDef> = {
     audience: "Agencies managing many clients",
     priceMonthly: 19999,
     limits: { workspaces: UNLIMITED, adAccounts: UNLIMITED, members: UNLIMITED },
-    features: ["campaign_builder", "scheduled_reports", "automation_rules", "ai_assistant", "white_label", "public_api"],
-    highlights: ["Unlimited workspaces", "Unlimited ad accounts", "Unlimited members", "White-label reports", "Public API", "Priority support"],
+    features: ["campaign_builder", "scheduled_reports", "automation_rules", "ai_assistant", "white_label", "public_api", "conversions_api"],
+    highlights: ["Unlimited workspaces", "Unlimited ad accounts", "Unlimited members", "White-label reports", "Public API", "Meta Conversions API", "Priority support"],
   },
 };
 
@@ -78,6 +79,7 @@ export const FEATURE_LABELS: Record<Feature, string> = {
   ai_assistant: "AI assistant",
   white_label: "White-label branding",
   public_api: "Public API",
+  conversions_api: "Conversions API",
 };
 
 export const planHasFeature = (plan: PlanId, feature: Feature) => PLANS[plan].features.includes(feature);

@@ -46,18 +46,24 @@ export function AnomalySettingsCard() {
       description="We watch each running campaign for a sudden jump in spend, and for spend that stops recording conversions. You can also mute one campaign from its page, or straight from an alert."
     >
       {!settings.data ? (
-        <Skeleton className="h-24" />
+        <div role="status" aria-busy="true" aria-label="Loading" className="space-y-3">
+          <div className="flex items-center justify-between gap-6">
+            <div className="flex-1 space-y-2"><Skeleton className="h-3.5 w-48" /><Skeleton className="h-3 w-3/4" /></div>
+            <Skeleton className="h-6 w-[42px] rounded-full" />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2"><Skeleton className="h-10 rounded-lg" /><Skeleton className="h-10 rounded-lg" /></div>
+        </div>
       ) : (
         <div className="space-y-5">
           <label htmlFor="anomaly-enabled" className="flex cursor-pointer items-center justify-between gap-6">
             <span>
-              <span className="block text-sm font-medium">Alert me about unusual spend</span>
-              <span className="block text-xs text-muted-foreground">Turn off to stop these alerts for every campaign in this workspace.</span>
+              <span className="block text-sm font-semibold">Alert me about unusual spend</span>
+              <span className="mt-0.5 block text-[0.8125rem] text-muted-foreground">Turn off to stop these alerts for every campaign in this workspace.</span>
             </span>
             <Switch id="anomaly-enabled" checked={settings.data.enabled} disabled={!canEdit} onCheckedChange={(enabled) => void save({ enabled })} />
           </label>
           {settings.data.enabled && (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 animate-rise sm:grid-cols-2">
               <FormField id="anomaly-ratio" label="Spend jump">
                 <Select value={String(settings.data.spikeRatio)} disabled={!canEdit} onValueChange={(v) => void save({ spikeRatio: Number(v) })}>
                   <SelectTrigger id="anomaly-ratio" className="w-full"><SelectValue /></SelectTrigger>

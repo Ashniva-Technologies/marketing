@@ -324,7 +324,7 @@ export async function ruleFromText(caller: AiCaller, text: string, currency: str
   });
   const res = await runAi(caller, "rules.fromText", {
     schema,
-    system: `You turn a marketer's description into an automation rule for ad campaigns. Metrics: spend, impressions, clicks, ctr (as a fraction: 1% = 0.01), cpc, cpm, conversions, cpa, roas (as a multiple: 2× = 2). Money is in ${currency}. Pick a sensible lookback (default 3 days) and name the rule in a few words.`,
+    system: `You turn a marketer's description into an automation rule for ad campaigns. Metrics: spend, impressions, clicks, ctr (as a percentage: 1% = 1), cpc, cpm, conversions, cpa, roas (as a multiple: 2× = 2). Money is in ${currency}. Pick a sensible lookback (default 3 days) and name the rule in a few words.`,
     prompt: text,
     maxTokens: 1500,
   });

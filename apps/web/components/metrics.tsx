@@ -1,6 +1,6 @@
 import { LOWER_IS_BETTER, METRIC_FORMATS, percentChange, type EntityStatus, type MetricFormat, type MetricKey } from "@ashniva/shared";
-import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
+import { DeltaPill } from "@/components/ui/kpi-tile";
 
 export interface MetricDef extends MetricFormat {
   key: MetricKey;
@@ -10,7 +10,7 @@ export const METRICS: Record<string, MetricDef> = Object.fromEntries(
   Object.entries(METRIC_FORMATS).map(([key, f]) => [key, { ...f, key: key as MetricKey }]),
 );
 
-/** "+12.4%" pill colored by whether the change is good for this metric. */
+/** "+12.4%" pill coloured by whether the change is good for this metric (a cost going down is good). */
 export function TrendBadge({
   metric,
   current,
@@ -25,47 +25,34 @@ export function TrendBadge({
   const change = percentChange(current, previous);
   if (change == null || !Number.isFinite(change)) {
     return (
-      <span className={cn("inline-flex items-center gap-0.5 text-xs text-muted-foreground", className)}>
-        <Minus className="size-3" /> n/a
-      </span>
+      <DeltaPill direction="flat" className={className}>
+        n/a
+      </DeltaPill>
     );
   }
   const flat = Math.abs(change) < 0.0005;
   const up = change > 0;
   const good = flat ? null : LOWER_IS_BETTER.has(metric) ? !up : up;
-  const Icon = flat ? Minus : up ? ArrowUpRight : ArrowDownRight;
   return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs font-medium tabular",
-        good === null && "bg-muted text-muted-foreground",
-        good === true && "bg-success/10 text-success",
-        good === false && "bg-destructive/10 text-destructive",
-        className,
-      )}
-    >
-      <Icon className="size-3.5" />
+    <DeltaPill direction={flat ? "flat" : up ? "up" : "down"} tone={good === null ? "neutral" : good ? "good" : "bad"} className={className}>
       {Math.abs(change * 100).toFixed(1)}%
-    </span>
+    </DeltaPill>
   );
 }
 
-const STATUS_STYLE: Record<EntityStatus, { label: string; dot: string; text: string }> = {
-  ACTIVE: { label: "Active", dot: "bg-success", text: "text-foreground" },
-  PAUSED: { label: "Paused", dot: "bg-muted-foreground/50", text: "text-muted-foreground" },
-  ARCHIVED: { label: "Archived", dot: "bg-muted-foreground/30", text: "text-muted-foreground" },
-  REMOVED: { label: "Removed", dot: "bg-destructive/60", text: "text-muted-foreground" },
+const STATUS_STYLE: Record<EntityStatus, { label: string; variant: "success" | "warning" | "secondary" | "destructive" }> = {
+  ACTIVE: { label: "Active", variant: "success" },
+  PAUSED: { label: "Paused", variant: "warning" },
+  ARCHIVED: { label: "Archived", variant: "secondary" },
+  REMOVED: { label: "Removed", variant: "destructive" },
 };
 
+/** Status pill: tinted by state, with a dot so colour is never the only signal. */
 export function StatusDot({ status, className }: { status: EntityStatus; className?: string }) {
   const s = STATUS_STYLE[status];
   return (
-    <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap", s.text, className)}>
-      <span className="relative flex size-1.5">
-        {status === "ACTIVE" && <span className="absolute inset-0 rounded-full bg-success animate-pulse-dot" />}
-        <span className={cn("relative size-1.5 rounded-full", s.dot)} />
-      </span>
+    <Badge variant={s.variant} dot className={className}>
       {s.label}
-    </span>
+    </Badge>
   );
 }

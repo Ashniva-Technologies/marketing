@@ -85,8 +85,8 @@ describe("Platform leads", () => {
 
   it("the campaign filter stays once a campaign is chosen", async () => {
     const two = [
-      { campaignId: "c_1", name: "Diwali leads", count: 2, cost: 100 },
-      { campaignId: "c_2", name: "Wedding leads", count: 1, cost: 50 },
+      { campaignId: "c_1", name: "Diwali leads", count: 2, cost: 100, qualified: 1, costPerQualified: 100 },
+      { campaignId: "c_2", name: "Wedding leads", count: 1, cost: 50, qualified: 0, costPerQualified: null },
     ];
     leadsApi((q) => (q.campaignId ? makeLeads({ byCampaign: two.filter((c) => c.campaignId === q.campaignId) }) : makeLeads({ byCampaign: two })));
     const { user } = renderWithProviders(<LeadsPage />);
@@ -100,8 +100,8 @@ describe("Platform leads", () => {
 
   it("keeps a chosen campaign the answer no longer lists", async () => {
     const two = [
-      { campaignId: "c_1", name: "Diwali leads", count: 2, cost: 100 },
-      { campaignId: "c_2", name: "Wedding leads", count: 1, cost: 50 },
+      { campaignId: "c_1", name: "Diwali leads", count: 2, cost: 100, qualified: 1, costPerQualified: 100 },
+      { campaignId: "c_2", name: "Wedding leads", count: 1, cost: 50, qualified: 0, costPerQualified: null },
     ];
     leadsApi((q) => (q.campaignId ? makeLeads({ leads: [], total: 0, byCampaign: [] }) : makeLeads({ byCampaign: two })));
     const { user } = renderWithProviders(<LeadsPage />);
@@ -157,7 +157,7 @@ describe("Platform leads", () => {
 
   it("empty state for other platforms says lead sync is coming", async () => {
     navigation.reset({ pathname: "/w/ws_1/leads", search: { platform: "GOOGLE" } });
-    leadsApi(() => makeLeads({ leads: [], total: 0, bySource: [], byCampaign: [], byHour: Array(24).fill(0), summary: { total: 0, avgCost: null, totalCost: null, currency: "INR", withPhone: 0, withEmail: 0, organic: 0 } }));
+    leadsApi(() => makeLeads({ leads: [], total: 0, bySource: [], byCampaign: [], byHour: Array(24).fill(0), summary: { total: 0, avgCost: null, totalCost: null, currency: "INR", withPhone: 0, withEmail: 0, organic: 0, qualified: 0, costPerQualified: null } }));
     const { user } = renderWithProviders(<LeadsPage />);
     expect(await screen.findByText("Lead sync for Google Ads is coming soon. Use Google Ads's own lead export for now.")).toBeInTheDocument();
     expect(screen.getByText("Busiest hour").nextElementSibling).toHaveTextContent("—");

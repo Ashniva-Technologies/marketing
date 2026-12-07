@@ -150,7 +150,8 @@ builderRouter.post("/drafts/:draftId/duplicate", requirePermission("campaigns:ed
 
 builderRouter.delete("/drafts/:draftId", requirePermission("campaigns:edit"), async (req, res) => {
   const d = await findDraft(req.workspace!.id, req.params.draftId as string);
-  if (d.status === "LAUNCHING") throw conflict("This campaign is being launched right now.");
+  // A launch that hasn't finished in 30 minutes was interrupted; let the draft be cleared away.
+  if (d.status === "LAUNCHING" && d.updatedAt.getTime() > Date.now() - 30 * 60_000) throw conflict("This campaign is being launched right now.");
   await prisma.campaignDraft.delete({ where: { id: d.id } });
   res.status(204).end();
 });

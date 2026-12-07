@@ -77,13 +77,13 @@ export function AdPreviews({ ads, campaign, brand, workspaceId, selected, onSele
   }
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-      <Card className="gap-0 self-start overflow-hidden py-0">
+      <Card className="gap-0 self-start overflow-hidden py-0 animate-rise">
         <ul className="max-h-[640px] divide-y overflow-y-auto">
           {ads.map((a) => (
             <li key={a.id}>
-              <button type="button" onClick={() => onSelect(a.id)} className={cn("flex w-full items-start gap-3 px-4 py-3 text-left transition-colors", a.id === current.id ? "bg-accent" : "hover:bg-muted/50")}>
+              <button type="button" onClick={() => onSelect(a.id)} aria-current={a.id === current.id || undefined} className={cn("flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:outline-none focus-visible:ring-inset", a.id === current.id ? "bg-primary-soft text-primary-ink [&_.text-muted-foreground]:text-primary-ink/75" : "hover:bg-[color-mix(in_oklch,var(--primary-soft)_45%,var(--card))]")}>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">{a.name}</div>
+                  <div className="truncate text-sm font-semibold">{a.name}</div>
                   {a.headline && <div className="truncate text-xs text-muted-foreground">“{a.headline}”</div>}
                   <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
                     <StatusDot status={a.status} /> · {money(a.metrics.spend, campaign.currency)} spent
@@ -94,7 +94,7 @@ export function AdPreviews({ ads, campaign, brand, workspaceId, selected, onSele
           ))}
         </ul>
       </Card>
-      <Card className="p-4">
+      <Card className="p-4 animate-rise" style={{ "--i": 1 } as React.CSSProperties}>
         <Tabs defaultValue="placements">
           <TabsList>
             <TabsTrigger value="placements">Placements</TabsTrigger>
@@ -102,7 +102,7 @@ export function AdPreviews({ ads, campaign, brand, workspaceId, selected, onSele
           </TabsList>
           <TabsContent value="placements">
             <PreviewPanel key={current.id} data={preview.data} placements={preview.placements} />
-            {!current.preview && <p className="text-center text-[11px] text-muted-foreground">Built from the ad&apos;s synced text; images appear once the platform shares them.</p>}
+            {!current.preview && <p className="text-center text-xs text-muted-foreground">Built from the ad&apos;s synced text; images appear once the platform shares them.</p>}
           </TabsContent>
           <TabsContent value="files">
             <AdMediaViewer key={current.id} workspaceId={workspaceId} adId={current.id} adName={current.name} />

@@ -2,12 +2,13 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { resetPasswordSchema } from "@ashniva/shared";
-import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { AuthAlert, AuthHeading, AuthResult } from "@/components/auth/auth-ui";
 import { FormField } from "@/components/form-field";
 import { PasswordInput } from "@/components/password-input";
 import { Button } from "@/components/ui/button";
@@ -67,45 +68,40 @@ function LinkForm({ mode }: { mode: keyof typeof COPY }) {
 
   if (done) {
     return (
-      <div className="text-center animate-fade-up">
-        <div className="mx-auto mb-5 flex size-12 items-center justify-center rounded-full bg-success/10">
-          <CheckCircle2 className="size-6 text-success" />
-        </div>
-        <h1 className="text-2xl font-semibold tracking-tight">{copy.doneTitle}</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{copy.doneBody}</p>
-        <Button asChild className="mt-8 h-10 w-full">
-          <Link href="/login">Sign in</Link>
-        </Button>
-      </div>
+      <AuthResult
+        icon={CheckCircle2}
+        tone="success"
+        title={copy.doneTitle}
+        action={
+          <Button asChild size="lg" className="w-full">
+            <Link href="/login">Sign in</Link>
+          </Button>
+        }
+      >
+        {copy.doneBody}
+      </AuthResult>
     );
   }
 
   return (
     <>
-      <div className="mb-8 space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">{copy.title}</h1>
-        <p className="text-sm text-muted-foreground">Make it at least 8 characters, with a letter and a number.</p>
-      </div>
+      <AuthHeading title={copy.title}>Make it at least 8 characters, with a letter and a number.</AuthHeading>
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
         {(errors.root || !token) && (
-          <div className="flex items-start gap-2.5 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-sm text-destructive">
-            <AlertCircle className="mt-0.5 size-4 shrink-0" />
-            <span>
-              {errors.root?.message ?? copy.missing}{" "}
-              <Link href="/forgot-password" className="font-medium underline">
-                Request a new link
-              </Link>
-            </span>
-          </div>
+          <AuthAlert>
+            {errors.root?.message ?? copy.missing}{" "}
+            <Link href="/forgot-password" className="font-semibold underline underline-offset-2">
+              Request a new link
+            </Link>
+          </AuthAlert>
         )}
         <FormField id="password" label="New password" error={errors.password}>
-          <PasswordInput id="password" autoComplete="new-password" autoFocus className="h-10" {...form.register("password")} />
+          <PasswordInput id="password" autoComplete="new-password" autoFocus className="h-11" {...form.register("password")} />
         </FormField>
         <FormField id="confirm" label="Confirm password" error={errors.confirm}>
-          <PasswordInput id="confirm" autoComplete="new-password" className="h-10" {...form.register("confirm")} />
+          <PasswordInput id="confirm" autoComplete="new-password" className="h-11" {...form.register("confirm")} />
         </FormField>
-        <Button type="submit" className="h-10 w-full" disabled={isSubmitting || !token}>
-          {isSubmitting && <Loader2 className="animate-spin" />}
+        <Button type="submit" size="lg" className="w-full" loading={isSubmitting} disabled={isSubmitting || !token}>
           {copy.button}
         </Button>
       </form>

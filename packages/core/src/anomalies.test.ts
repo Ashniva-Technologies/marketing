@@ -42,6 +42,14 @@ describe("detectSpendSpike", () => {
     expect(detectSpendSpike(days(TODAY, [...steady, [260, 2]]), TODAY, 3)).toBeNull();
   });
 
+  it("says what ROAS did when conversion value is tracked", () => {
+    const rows = days(TODAY, [...steady, [260, 2]]).map((p, i, all) => ({ ...p, value: i === all.length - 1 ? 260 * 1.1 : p.spend * 3.4 }));
+    const found = detectSpendSpike(rows, TODAY);
+    expect(found?.roasLatest).toBeCloseTo(1.1, 5);
+    expect(found?.roasBefore).toBeCloseTo(3.4, 5);
+    expect(detectSpendSpike(days(TODAY, [...steady, [260, 2]]), TODAY)?.roasLatest).toBeNull();
+  });
+
   it("ignores stale data", () => {
     expect(detectSpendSpike(days("2026-10-28", [...steady, [900, 2]]), TODAY)).toBeNull();
   });

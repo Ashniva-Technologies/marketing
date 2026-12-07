@@ -16,7 +16,7 @@ describe("KpiCard sparkline", () => {
   it("is hidden for a single day, keeping the strip's height", () => {
     renderKpi([point("2026-10-30", 100)]);
     const strip = screen.getByTestId("kpi-spark");
-    expect(strip).toHaveClass("h-12");
+    expect(strip).toHaveClass("h-[34px]");
     expect(strip).toBeEmptyDOMElement();
   });
 

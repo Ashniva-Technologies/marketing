@@ -104,6 +104,9 @@ rulesRouter.get("/rules/:ruleId", async (req, res) => {
   res.json(toRuleDTO(await findRule(req)));
 });
 
+/** A rule that is off, or no longer asks first, has nothing left to approve. */
+const expireSuggestions = (ruleId: string) => prisma.ruleSuggestion.updateMany({ where: { ruleId, status: "PENDING" }, data: { status: "EXPIRED" } });
+
 rulesRouter.patch("/rules/:ruleId", requirePermission("campaigns:edit"), async (req, res) => {
   assertFeature(req.org!, "automation_rules");
   const input = parse(ruleSchema, req.body);
@@ -118,6 +121,7 @@ rulesRouter.patch("/rules/:ruleId", requirePermission("campaigns:edit"), async (
     },
     include: lastRunInclude,
   });
+  if (!updated.isActive || !updated.requireApproval) await expireSuggestions(rule.id);
   await audit({ orgId: rule.orgId, workspaceId: rule.workspaceId, userId: req.userId, action: "rule.updated", entityType: "rule", entityId: rule.id, entityName: updated.name });
   res.json(toRuleDTO(updated));
 });
@@ -130,6 +134,7 @@ rulesRouter.post("/rules/:ruleId/toggle", requirePermission("campaigns:edit"), a
     data: { isActive: !rule.isActive, ...(!rule.isActive ? { nextRunAt: new Date() } : {}) },
     include: lastRunInclude,
   });
+  if (!updated.isActive) await expireSuggestions(rule.id);
   await audit({ orgId: rule.orgId, workspaceId: rule.workspaceId, userId: req.userId, action: updated.isActive ? "rule.enabled" : "rule.disabled", entityType: "rule", entityId: rule.id, entityName: rule.name });
   res.json(toRuleDTO(updated));
 });

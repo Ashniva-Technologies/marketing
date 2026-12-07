@@ -1,24 +1,29 @@
 import { BRAND } from "@ashniva/shared";
 import type { Metadata, Viewport } from "next";
-import { Geist_Mono, Inter } from "next/font/google";
+import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import Script from "next/script";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
+const jakarta = Plus_Jakarta_Sans({
+  variable: "--font-jakarta",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
+});
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: `${BRAND.name} · ${BRAND.tagline}`, template: `%s · ${BRAND.name}` },
   description:
-    "Run and measure Meta, Google, YouTube, TikTok and LinkedIn ads from one dashboard. Built for marketing teams and agencies.",
+    "Run and measure Meta, Google, YouTube and LinkedIn ads from one dashboard. Built for marketing teams and agencies.",
   applicationName: BRAND.name,
 };
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#fbfbfd" },
-    { media: "(prefers-color-scheme: dark)", color: "#17181f" },
+    { media: "(prefers-color-scheme: light)", color: "#fbf5f1" },
+    { media: "(prefers-color-scheme: dark)", color: "#1b1512" },
   ],
 };
 
@@ -33,7 +38,7 @@ const CONTROL_INSTALLATION =
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} ${geistMono.variable} h-full`} suppressHydrationWarning>
+    <html lang="en" className={`${jakarta.variable} ${geistMono.variable} h-full`} suppressHydrationWarning>
       <body className="min-h-full">
         <Providers>{children}</Providers>
         {CONTROL_INSTALLATION && (

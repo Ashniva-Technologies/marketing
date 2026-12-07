@@ -71,7 +71,9 @@ export function BriefDialog({
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Sparkles className="size-4 text-primary" /> {title}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2.5">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-primary-soft text-primary-ink"><Sparkles className="size-4" /></span> {title}
+          </DialogTitle>
           <DialogDescription>A few words is enough. AI writes in each platform&apos;s style and character limits.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -170,17 +172,17 @@ export function AiSuggestButton({
       }}
     >
       <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-1.5 text-[11px] text-primary hover:text-primary">
+        <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 rounded-full px-2 text-[11px] font-semibold text-primary hover:bg-primary-soft hover:text-primary-ink aria-expanded:bg-primary-soft aria-expanded:text-primary-ink">
           <Sparkles className="size-3" /> Suggest
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 p-2">
+      <PopoverContent align="end" className="w-80 max-w-[calc(100vw-2rem)] p-2">
         {!env.ai.canUse ? (
           <AiTokensNotice className="p-2" />
         ) : loading && items.length === 0 ? (
-          <div className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Writing options…</div>
+          <div className="flex items-center gap-2 p-3 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin text-primary" /> Writing options…</div>
         ) : (
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             {items.map((s) => (
               <button
                 key={s}
@@ -189,7 +191,7 @@ export function AiSuggestButton({
                   onPick(s);
                   setItems((list) => list.filter((x) => x !== s));
                 }}
-                className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted"
+                className="flex w-full items-start gap-2 rounded-[10px] px-2.5 py-2 text-left text-sm outline-none transition-colors duration-150 hover:bg-primary-soft/60 focus-visible:bg-primary-soft/60 focus-visible:ring-2 focus-visible:ring-ring/40 animate-soft-fade"
               >
                 <Plus className="mt-0.5 size-3.5 shrink-0 text-primary" />
                 <span className="min-w-0 flex-1 break-words">{s}</span>

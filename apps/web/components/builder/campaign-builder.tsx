@@ -27,6 +27,7 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  CircleAlert,
   Copy,
   Eye,
   Image as ImageIcon,
@@ -593,7 +594,7 @@ function Editor({
     <BuilderEnvProvider value={env}>
       <div className="space-y-4">
         {/* Top bar */}
-        <Card className="flex-row flex-wrap items-center gap-3 px-4 py-3">
+        <Card className="flex-row flex-wrap items-center gap-3 px-4 py-3 animate-rise">
           <PlatformIcon platform={draft.platform} size="md" />
           <div className="min-w-0 flex-1">
             <Input
@@ -604,10 +605,18 @@ function Editor({
                   campaign: { ...d.campaign, name: e.target.value },
                 }))
               }
-              className="h-8 max-w-md border-transparent px-1.5 text-base font-semibold shadow-none hover:border-input focus-visible:border-input"
+              className="h-9 max-w-md border-transparent bg-transparent px-1.5 text-[17px] font-bold tracking-[-0.01em] shadow-none hover:border-input hover:bg-card focus-visible:border-ring focus-visible:bg-card md:text-[17px]"
               aria-label="Campaign name"
             />
-            <div className="truncate px-1.5 text-xs text-muted-foreground">
+            <div className="flex min-w-0 items-center gap-1.5 px-1.5 text-xs text-muted-foreground">
+              <span
+                aria-hidden
+                className={cn(
+                  "size-1.5 shrink-0 rounded-full transition-colors duration-200",
+                  saving === "error" ? "bg-destructive" : saving === "saving" ? "bg-warning animate-pulse-dot" : saving === "saved" ? "bg-success" : "bg-muted-foreground/50",
+                )}
+              />
+              <span className="truncate">
               {PLATFORM_INFO[draft.platform].name} · {setupSummary} ·{" "}
               {saving === "saving"
                 ? "Saving…"
@@ -618,6 +627,7 @@ function Editor({
                     : draftId
                       ? "Draft"
                       : "Saves automatically"}
+              </span>
             </div>
           </div>
           {ai?.available && (
@@ -662,7 +672,7 @@ function Editor({
 
         <div className="grid gap-4 lg:grid-cols-[210px_minmax(0,1fr)] xl:grid-cols-[200px_minmax(0,1fr)_350px] 2xl:grid-cols-[230px_minmax(0,1fr)_400px]">
           {/* Tree */}
-          <nav className="lg:sticky lg:top-20 lg:self-start">
+          <nav className="min-w-0 animate-rise lg:sticky lg:top-20 lg:self-start" style={{ "--i": 1 } as React.CSSProperties}>
             <Card className="gap-0 p-2">
               <TreeItem
                 icon={Megaphone}
@@ -749,7 +759,7 @@ function Editor({
                     <button
                       type="button"
                       onClick={() => addAd(g.key)}
-                      className="ml-8 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                      className="mt-0.5 ml-8 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-muted-foreground outline-none transition-colors duration-150 hover:bg-primary-soft/60 hover:text-primary-ink focus-visible:ring-[3px] focus-visible:ring-ring/50"
                     >
                       <Plus className="size-3.5" /> Add{" "}
                       {adSpec.label.toLowerCase()}
@@ -761,7 +771,7 @@ function Editor({
                 <button
                   type="button"
                   onClick={addGroup}
-                  className="mt-1 ml-4 flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="mt-1 ml-4 flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-muted-foreground outline-none transition-colors duration-150 hover:bg-primary-soft/60 hover:text-primary-ink focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
                   <Plus className="size-3.5" /> Add{" "}
                   {spec.adGroup.label.toLowerCase()}
@@ -769,10 +779,13 @@ function Editor({
               )}
             </Card>
             {showErrors && issues.length > 0 && (
-              <p className="mt-2 px-2 text-xs text-destructive">
+              <p className="mt-2 flex items-start gap-1.5 px-2 text-xs font-medium text-destructive animate-soft-fade">
+                <CircleAlert className="mt-px size-3.5 shrink-0" />
+                <span>
                 {issues.length}{" "}
                 {issues.length === 1 ? "thing needs" : "things need"} attention
                 before publishing.
+                </span>
               </p>
             )}
           </nav>
@@ -780,21 +793,24 @@ function Editor({
           {/* Form */}
           <div
             key={sel.level === "campaign" ? "campaign" : sel.key}
-            className="min-w-0 space-y-4 animate-fade-up"
+            className="min-w-0 space-y-4 animate-rise"
           >
-            <div className="flex items-center gap-2 px-1">
-              <Badge variant="secondary">{labelOf(sel)}</Badge>
+            <div className="flex min-w-0 items-center gap-2 px-1">
+              <Badge>{labelOf(sel)}</Badge>
               <span className="truncate text-sm text-muted-foreground">
                 {String(values.name ?? "")}
               </span>
             </div>
             {showErrors && nodeIssues.filter((i) => !i.field).length > 0 && (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                {nodeIssues
-                  .filter((i) => !i.field)
-                  .map((i) => (
-                    <div key={i.message}>{i.message}</div>
-                  ))}
+              <div className="flex gap-3 rounded-xl border border-destructive/30 bg-destructive-soft p-3.5 text-sm text-destructive">
+                <CircleAlert className="mt-0.5 size-4 shrink-0" />
+                <div className="min-w-0 space-y-0.5">
+                  {nodeIssues
+                    .filter((i) => !i.field)
+                    .map((i) => (
+                      <div key={i.message}>{i.message}</div>
+                    ))}
+                </div>
               </div>
             )}
             {level?.sections.map((section) =>
@@ -822,7 +838,7 @@ function Editor({
                 />
               ) : null,
             )}
-            <div className="flex items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <Button
                 variant="ghost"
                 onClick={() =>
@@ -851,11 +867,14 @@ function Editor({
           </div>
 
           {/* Preview */}
-          <aside className="hidden xl:sticky xl:top-20 xl:block xl:self-start">
+          <aside className="hidden animate-rise xl:sticky xl:top-20 xl:block xl:self-start" style={{ "--i": 2 } as React.CSSProperties}>
             <Card className="gap-3 p-4">
-              <div className="flex items-center justify-between">
-                <div className="text-sm font-semibold">Ad preview</div>
-                <span className="text-xs text-muted-foreground">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-[15px] font-bold">
+                  <span className="flex size-7 items-center justify-center rounded-lg bg-sky-soft text-sky-ink"><Eye className="size-3.5" /></span>
+                  Ad preview
+                </div>
+                <span className="min-w-0 truncate text-xs text-muted-foreground">
                   {String(preview.data.ad.name ?? "")}
                 </span>
               </div>
@@ -885,12 +904,12 @@ function Editor({
             then?.(b);
           }}
         />
-        <p className="text-center text-xs text-muted-foreground">
+        <p className="pt-2 text-center text-xs text-muted-foreground">
           Signed in as {me.user.name}.{" "}
           <Link
             href={`/w/${workspace.id}/creatives`}
             target="_blank"
-            className="hover:underline"
+            className="font-medium text-primary hover:underline"
           >
             Open creative library
           </Link>
@@ -926,6 +945,8 @@ function SectionCard({
       key={f.key}
       onBlur={() => onTouch(f.key)}
       className={cn(
+        "min-w-0",
+        f.advanced && "animate-rise",
         f.width === "half"
           ? "sm:col-span-1"
           : f.width === "third"
@@ -944,10 +965,10 @@ function SectionCard({
   );
   return (
     <Card className="gap-0 py-0">
-      <div className="border-b px-5 py-3.5">
-        <h3 className="text-sm font-semibold">{section.title}</h3>
+      <div className="border-b px-5 py-4">
+        <h3 className="text-[15px] font-bold tracking-[-0.01em]">{section.title}</h3>
         {section.description && (
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mt-0.5 text-[13px] text-muted-foreground">
             {section.description}
           </p>
         )}
@@ -960,11 +981,12 @@ function SectionCard({
               <button
                 type="button"
                 onClick={() => setShowMore((s) => !s)}
-                className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
+                aria-expanded={showMore || advancedHasErrors}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border bg-sunken px-3 text-xs font-semibold text-muted-foreground outline-none transition-colors duration-200 hover:border-primary/35 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
               >
                 <ChevronDown
                   className={cn(
-                    "size-3.5 transition-transform",
+                    "size-3.5 transition-transform duration-200 ease-soft",
                     (showMore || advancedHasErrors) && "rotate-180",
                   )}
                 />
@@ -1006,15 +1028,15 @@ function TreeItem({
   return (
     <div
       className={cn(
-        "group relative flex items-center rounded-lg transition-colors",
-        active ? "bg-accent text-accent-foreground" : "hover:bg-muted",
+        "group relative flex items-center rounded-[10px] transition-colors duration-150",
+        active ? "bg-primary-soft text-primary-ink" : "hover:bg-sunken",
       )}
       style={{ paddingLeft: indent * 14 }}
     >
       <button
         type="button"
         onClick={onClick}
-        className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left"
+        className="flex min-w-0 flex-1 items-center gap-2 rounded-[10px] px-2 py-1.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         <Icon
           className={cn(
@@ -1023,18 +1045,18 @@ function TreeItem({
           )}
         />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium">
+          <span className={cn("block truncate text-[13px]", active ? "font-bold" : "font-semibold")}>
             {label}
           </span>
-          <span className="block text-[10px] text-muted-foreground">{sub}</span>
+          <span className={cn("block text-[11px]", active ? "text-primary-ink/75" : "text-muted-foreground")}>{sub}</span>
         </span>
         {issues > 0 ? (
           <span
             title={`${issues} ${issues === 1 ? "thing" : "things"} left to fill`}
             className={cn(
-              "flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full px-1 text-[9px] font-bold",
+              "flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular transition-colors duration-200",
               strong
-                ? "bg-destructive text-white"
+                ? "bg-destructive text-destructive-foreground"
                 : "bg-muted text-muted-foreground",
             )}
           >
@@ -1045,7 +1067,7 @@ function TreeItem({
         )}
       </button>
       {actions && (
-        <div className="mr-1 hidden shrink-0 items-center group-hover:flex">
+        <div className="mr-1 hidden shrink-0 items-center group-focus-within:flex group-hover:flex">
           {actions}
         </div>
       )}
@@ -1068,7 +1090,7 @@ function IconAction({
       onClick={onClick}
       title={label}
       aria-label={label}
-      className="rounded p-1 text-muted-foreground hover:bg-background hover:text-foreground"
+      className="rounded-md p-1 text-muted-foreground outline-none transition-colors duration-150 hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <Icon className="size-3.5" />
     </button>

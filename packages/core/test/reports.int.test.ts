@@ -162,9 +162,9 @@ describe("deliverReport", () => {
     const r = await report({}, { recipients: ["client@example.test", owner.email], scheduleFrequency: "WEEKLY", scheduleHour: 9, scheduleDayOfWeek: 1, shareToken: "share-tok" } as Partial<Report>);
     await deliverReport(r.id);
 
-    expect(smtp.sendMail).toHaveBeenCalledTimes(1);
+    expect(smtp.sendMail).toHaveBeenCalledTimes(2);
     const mail = smtp.sendMail.mock.calls[0]![0] as { to: string[]; subject: string; html: string; attachments: { filename: string; content: Buffer }[] };
-    expect(mail.to).toEqual(["client@example.test", owner.email]);
+    expect(smtp.sendMail.mock.calls.map((c) => (c[0] as { to: string[] }).to)).toEqual([["client@example.test"], [owner.email]]);
     expect(mail.subject).toBe(`Weekly / summary! · ${addDays(today(), -6)} to ${today()}`);
     expect(mail.html).toContain("Your weekly report for <strong>Acme</strong>");
     expect(mail.html).toContain("http://localhost:3100/r/share-tok");

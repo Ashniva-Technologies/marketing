@@ -32,6 +32,16 @@ export const NOTIFICATION_PREFS = [
     label: "Unusual spend or tracking",
     description: "When a campaign's spend suddenly jumps, or it keeps spending but stops recording conversions.",
   },
+  {
+    key: "deliveryAlerts",
+    label: "Ads rejected or not delivering",
+    description: "When a running campaign is rejected, limited, out of budget or otherwise stops delivering on the platform.",
+  },
+  {
+    key: "digests",
+    label: "Daily and weekly summaries",
+    description: "A short morning summary of yesterday's results, and one on Mondays for the week.",
+  },
 ] as const;
 
 export type NotificationPrefKey = (typeof NOTIFICATION_PREFS)[number]["key"];
@@ -44,6 +54,8 @@ export const notificationPrefsSchema = z.object({
   syncFailures: z.boolean(),
   spendAlerts: z.boolean(),
   anomalyAlerts: z.boolean(),
+  deliveryAlerts: z.boolean(),
+  digests: z.boolean(),
 }) satisfies z.ZodType<NotificationPrefsDTO>;
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefsDTO = {
@@ -53,6 +65,8 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefsDTO = {
   syncFailures: true,
   spendAlerts: true,
   anomalyAlerts: true,
+  deliveryAlerts: true,
+  digests: true,
 };
 
 /** What a Slack or webhook channel can be limited to. A notification type's prefix picks its group. */
@@ -61,6 +75,9 @@ export const ALERT_GROUPS = [
   { key: "anomalies", label: "Unusual spend or tracking", description: "Spend spikes and campaigns spending without conversions.", prefix: "anomaly." },
   { key: "sync", label: "Sync and connections", description: "A platform login expired or a sync failed.", prefix: "integration." },
   { key: "spend", label: "Spend and billing", description: "Monthly budgets and platform payment problems.", prefix: "spend." },
+  { key: "delivery", label: "Ads rejected or not delivering", description: "A running campaign is rejected, limited or out of budget.", prefix: "delivery." },
+  { key: "digest", label: "Daily and weekly summaries", description: "The morning summaries.", prefix: "digest." },
+  { key: "conversions", label: "Conversions API", description: "Sending lead stages to an ad platform stopped after failures.", prefix: "conversions." },
   { key: "account", label: "Account", description: "Low AI token balance and similar organization notices.", prefix: "ai." },
 ] as const;
 
@@ -80,3 +97,11 @@ export const anomalySettingsSchema = z.object({
   spikeRatio: z.number().refine((v) => (ANOMALY_SPIKE_RATIOS as readonly number[]).includes(v), "Pick one of the listed sensitivities"),
   deadDays: z.number().int().refine((v) => (ANOMALY_DEAD_DAYS as readonly number[]).includes(v), "Pick one of the listed day counts"),
 });
+
+/** Per-workspace choice of the morning summaries. */
+export const digestSettingsSchema = z.object({ daily: z.boolean(), weekly: z.boolean() });
+export type DigestSettingsDTO = z.infer<typeof digestSettingsSchema>;
+
+/** The share of sales revenue a workspace keeps after product costs, or null when not set. */
+export const profitSettingsSchema = z.object({ marginPct: z.number().min(1, "Enter a margin between 1 and 100").max(100, "Enter a margin between 1 and 100").nullable() });
+export type ProfitSettingsDTO = z.infer<typeof profitSettingsSchema>;

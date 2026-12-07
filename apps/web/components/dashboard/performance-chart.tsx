@@ -4,7 +4,8 @@ import { deriveMetrics, type TimeseriesPoint } from "@ashniva/shared";
 import { useMemo, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
 import { METRICS } from "@/components/metrics";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/section-card";
+import { Segmented, segmentedItemClass } from "@/components/ui/segmented";
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { longDate, shortDate } from "@/lib/format";
@@ -34,36 +35,32 @@ export function PerformanceChart({ series, currency }: { series: TimeseriesPoint
   const tickInterval = Math.max(0, Math.ceil(data.length / 8) - 1);
 
   return (
-    <Card className="gap-4">
-      <CardHeader className="flex flex-col gap-3">
-        <div className="space-y-1">
-          <CardTitle>Performance</CardTitle>
-          <CardDescription>Daily totals across all connected platforms</CardDescription>
-        </div>
-        <ToggleGroup
-          type="single"
-          value={view}
-          onValueChange={(v) => v && setView(v as View)}
-          variant="outline"
-          size="sm"
-          className="flex-wrap justify-start"
-        >
-          {VIEWS.map((v) => (
-            <ToggleGroupItem key={v.id} value={v.id} className="px-2.5 text-xs data-[state=on]:bg-accent data-[state=on]:text-accent-foreground">
-              {v.label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </CardHeader>
-      <CardContent className="px-2 sm:px-4">
-        <ChartContainer config={config} className="aspect-auto h-[300px] w-full">
+    <SectionCard
+      rise
+      title="Performance"
+      description="Daily totals across all connected platforms"
+      headerClassName="[&>div:last-child]:max-w-full [&>div:last-child]:min-w-0 [&>div:last-child]:shrink"
+      bodyClassName="px-2 sm:px-4"
+      action={
+        <Segmented>
+          <ToggleGroup type="single" value={view} onValueChange={(v) => v && setView(v as View)} spacing={0.5} className="gap-0.5">
+            {VIEWS.map((v) => (
+              <ToggleGroupItem key={v.id} value={v.id} className={segmentedItemClass}>
+                {v.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </Segmented>
+      }
+    >
+        <ChartContainer key={view} config={config} className="aspect-auto h-[300px] w-full animate-soft-fade [animation-delay:0ms]">
           {view === "conversions" || view === "clicks" ? (
             <BarChart data={data} margin={{ left: 4, right: 8, top: 8 }}>
-              <CartesianGrid vertical={false} strokeDasharray="3 3" />
+              <CartesianGrid vertical={false} stroke="var(--border)" />
               <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={10} tickFormatter={shortDate} interval={tickInterval} />
               <YAxis tickLine={false} axisLine={false} width={56} tickFormatter={yFormat} />
               <Tooltip cursor={{ fill: "var(--muted)", opacity: 0.6 }} content={<ChartTip keys={keys} currency={currency} />} />
-              <Bar dataKey={view} fill={`var(--color-${view})`} radius={[4, 4, 0, 0]} maxBarSize={28} animationDuration={500} />
+              <Bar dataKey={view} fill={`var(--color-${view})`} radius={[6, 6, 3, 3]} maxBarSize={28} animationDuration={600} animationEasing="ease-out" />
             </BarChart>
           ) : (
             <AreaChart data={data} margin={{ left: 4, right: 8, top: 8 }}>
@@ -75,7 +72,7 @@ export function PerformanceChart({ series, currency }: { series: TimeseriesPoint
                   </linearGradient>
                 ))}
               </defs>
-              <CartesianGrid vertical={false} strokeDasharray="3 3" />
+              <CartesianGrid vertical={false} stroke="var(--border)" />
               <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={10} tickFormatter={shortDate} interval={tickInterval} />
               <YAxis yAxisId="left" tickLine={false} axisLine={false} width={56} tickFormatter={yFormat} />
               {keys.length > 1 && (
@@ -99,7 +96,8 @@ export function PerformanceChart({ series, currency }: { series: TimeseriesPoint
                   strokeWidth={2}
                   fill={`url(#fill-${k})`}
                   activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }}
-                  animationDuration={600}
+                  animationDuration={900}
+                  animationEasing="ease-out"
                   connectNulls
                 />
               ))}
@@ -107,18 +105,17 @@ export function PerformanceChart({ series, currency }: { series: TimeseriesPoint
           )}
         </ChartContainer>
         {view === "spend_revenue" && (
-          <div className="mt-3 flex items-center justify-center gap-5 text-xs text-muted-foreground">
+          <div className="mt-2 flex flex-wrap items-center gap-4 px-2 text-[0.8125rem] text-muted-foreground sm:px-1">
             {keys.map((k, i) => (
               <span key={k} className="inline-flex items-center gap-1.5">
-                <span className="size-2.5 rounded-sm" style={{ background: config[k].color }} />
+                <span className="size-2.5 rounded-[4px]" style={{ background: config[k].color }} />
                 {config[k].label}
                 <span className="text-muted-foreground/60">({i === 0 ? "left" : "right"} axis)</span>
               </span>
             ))}
           </div>
         )}
-      </CardContent>
-    </Card>
+    </SectionCard>
   );
 }
 
@@ -137,8 +134,8 @@ function ChartTip({
 }) {
   if (!active || !payload?.length || !label) return null;
   return (
-    <div className="min-w-44 rounded-lg border bg-popover px-3 py-2.5 text-xs shadow-lg">
-      <div className="mb-2 font-medium text-foreground">{longDate(label)}</div>
+    <div className="min-w-44 rounded-xl border bg-popover px-3 py-2.5 text-xs shadow-soft-3">
+      <div className="mb-2 font-bold text-foreground">{longDate(label)}</div>
       <div className="space-y-1.5">
         {keys.map((k) => {
           const item = payload.find((p) => p.dataKey === k);

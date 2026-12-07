@@ -3,13 +3,14 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ROLE_INFO, registerSchema, type MeResponse, type Role } from "@ashniva/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Loader2, MailX } from "lucide-react";
+import { MailX } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { EmptyState } from "@/components/app/states";
+import { AuthAlert, AuthHeading } from "@/components/auth/auth-ui";
 import { FormField } from "@/components/form-field";
 import { PasswordInput } from "@/components/password-input";
 import { Button } from "@/components/ui/button";
@@ -56,10 +57,11 @@ export default function InvitePage() {
 
   if (invite.isPending) {
     return (
-      <div className="space-y-4">
-        <Skeleton className="h-8 w-3/4" />
+      <div role="status" aria-busy="true" aria-label="Loading invitation" className="space-y-4">
+        <Skeleton className="h-9 w-3/4" />
         <Skeleton className="h-4 w-full" />
-        <Skeleton className="mt-6 h-10 w-full" />
+        <Skeleton className="h-4 w-2/3" />
+        <Skeleton className="mt-6 h-12 w-full rounded-lg" />
       </div>
     );
   }
@@ -82,55 +84,48 @@ export default function InvitePage() {
   const info = invite.data;
   return (
     <>
-      <div className="mb-8 space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Join {info.orgName}</h1>
-        <p className="text-sm text-muted-foreground">
-          {info.invitedBy ? `${info.invitedBy} invited` : "You've been invited"}{" "}
-          <span className="font-medium text-foreground">{info.email}</span> to join as{" "}
-          <span className="font-medium text-foreground">{ROLE_INFO[info.role].label}</span>.
-        </p>
-      </div>
+      <AuthHeading title={<>Join {info.orgName}</>}>
+        {info.invitedBy ? `${info.invitedBy} invited` : "You've been invited"}{" "}
+        <span className="font-semibold text-foreground">{info.email}</span> to join as{" "}
+        <span className="font-semibold text-foreground">{ROLE_INFO[info.role].label}</span>.
+      </AuthHeading>
 
       {errors.root && (
-        <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-sm text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          <span>
-            {errors.root.message}{" "}
-            {info.hasAccount && (
-              <Link href={`/login?next=/invite/${token}`} className="font-medium underline">
-                Sign in
-              </Link>
-            )}
-          </span>
-        </div>
+        <AuthAlert className="mb-5">
+          {errors.root.message}{" "}
+          {info.hasAccount && (
+            <Link href={`/login?next=/invite/${token}`} className="font-semibold underline underline-offset-2">
+              Sign in
+            </Link>
+          )}
+        </AuthAlert>
       )}
 
       {info.hasAccount ? (
         <Button
-          className="h-10 w-full"
-          disabled={accepting}
+          size="lg"
+          className="w-full"
+          loading={accepting}
           onClick={async () => {
             setAccepting(true);
             await accept();
             setAccepting(false);
           }}
         >
-          {accepting && <Loader2 className="animate-spin" />}
           Accept invitation
         </Button>
       ) : (
         <form onSubmit={form.handleSubmit(accept)} className="space-y-4" noValidate>
           <FormField id="email" label="Email">
-            <Input id="email" value={info.email} disabled className="h-10" />
+            <Input id="email" value={info.email} disabled className="h-11" />
           </FormField>
           <FormField id="name" label="Full name" error={errors.name}>
-            <Input id="name" autoComplete="name" autoFocus className="h-10" {...form.register("name")} />
+            <Input id="name" autoComplete="name" autoFocus className="h-11" {...form.register("name")} />
           </FormField>
           <FormField id="password" label="Create a password" error={errors.password} hint="At least 8 characters, with a letter and a number.">
-            <PasswordInput id="password" autoComplete="new-password" className="h-10" {...form.register("password")} />
+            <PasswordInput id="password" autoComplete="new-password" className="h-11" {...form.register("password")} />
           </FormField>
-          <Button type="submit" className="h-10 w-full" disabled={isSubmitting}>
-            {isSubmitting && <Loader2 className="animate-spin" />}
+          <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
             Create account &amp; join
           </Button>
         </form>

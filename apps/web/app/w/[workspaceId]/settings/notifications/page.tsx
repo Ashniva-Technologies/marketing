@@ -49,7 +49,17 @@ export default function NotificationSettingsPage() {
       {prefs.isError ? (
         <ErrorState message={prefs.error.message} onRetry={() => prefs.refetch()} />
       ) : !prefs.data ? (
-        <div className="space-y-3">{NOTIFICATION_PREFS.map((p) => <Skeleton key={p.key} className="h-12" />)}</div>
+        <div role="status" aria-busy="true" aria-label="Loading preferences" className="-my-3 divide-y">
+          {NOTIFICATION_PREFS.map((p) => (
+            <div key={p.key} className="flex items-center justify-between gap-6 py-3.5">
+              <div className="flex-1 space-y-2">
+                <Skeleton className="h-3.5 w-40" />
+                <Skeleton className="h-3 w-3/4" />
+              </div>
+              <Skeleton className="h-6 w-[42px] rounded-full" />
+            </div>
+          ))}
+        </div>
       ) : (
         <ul className="-my-3 divide-y">
           {NOTIFICATION_PREFS.map((p) => {
@@ -57,8 +67,8 @@ export default function NotificationSettingsPage() {
             return (
               <li key={p.key} className="flex items-center justify-between gap-6 py-3.5">
                 <label htmlFor={`pref-${p.key}`} className="min-w-0 cursor-pointer">
-                  <div className="text-sm font-medium">{p.label}</div>
-                  <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+                  <div className="text-sm font-semibold">{p.label}</div>
+                  <div className="mt-0.5 text-[0.8125rem] leading-relaxed text-muted-foreground">
                     {p.description}
                     {limited && " You don't currently receive these in this organization."}
                   </div>

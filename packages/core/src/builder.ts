@@ -99,6 +99,7 @@ export async function launchDraft(draftId: string, userId: string) {
   const claimed = await prisma.campaignDraft.updateMany({ where: { id: draftId, status: { notIn: ["LAUNCHING", "LAUNCHED"] } }, data: { status: "LAUNCHING" } });
   if (claimed.count === 0) throw new DraftAlreadyLaunchedError();
   const base = { adAccountId: account.id, platform: account.platform };
+  let onPlatform: { externalId: string } | undefined;
 
   try {
     const auth = await getConnectorAuth(account.connection);
@@ -136,6 +137,7 @@ export async function launchDraft(draftId: string, userId: string) {
 
     // Only what the form shows goes to the platform; hidden fields can hold stale values.
     const structure = await connector.createCampaign(auth, ref, visibleDraft(spec, draft), assets);
+    onPlatform = structure.campaigns[0];
     const isDemo = account.connection.mode === "DEMO";
     const ids = await upsertStructure(account, structure, isDemo);
     const created = structure.campaigns[0]!;
@@ -181,6 +183,12 @@ export async function launchDraft(draftId: string, userId: string) {
       data: { status: "LAUNCHED", results: [result] as unknown as Prisma.InputJsonValue, launchedAt: new Date() },
     });
   } catch (err) {
+    if (onPlatform) {
+      const warning = `The campaign was created on ${PLATFORM_INFO[account.platform].name}, but saving it here failed. It will appear after the next sync; don't publish it again.`;
+      console.error("[builder] campaign created on the platform but not saved", err);
+      const saved: DraftResult = { ...base, ok: true, externalId: onPlatform.externalId, warnings: [warning] };
+      return prisma.campaignDraft.update({ where: { id: draftId }, data: { status: "LAUNCHED", results: [saved] as unknown as Prisma.InputJsonValue, launchedAt: new Date() } });
+    }
     const result: DraftResult = { ...base, ok: false, error: err instanceof Error ? err.message : String(err) };
     return prisma.campaignDraft.update({ where: { id: draftId }, data: { status: "FAILED", results: [result] as unknown as Prisma.InputJsonValue } });
   }

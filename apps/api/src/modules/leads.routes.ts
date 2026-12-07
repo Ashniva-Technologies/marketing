@@ -1,4 +1,4 @@
-import { audit, contactOf, fxContext } from "@ashniva/core";
+import { audit, contactOf, fxContext, queueLeadConversions } from "@ashniva/core";
 import { prisma, num, type Lead, type Prisma } from "@ashniva/db";
 import {
   LEAD_NOTE_MAX,
@@ -219,6 +219,9 @@ async function updaters(leads: Lead[]) {
   return new Map(users.map((u) => [u.id, u.name]));
 }
 
+/** A lead the team has judged worth following up: Qualified, or already Won. */
+const isQualified = (status: string) => status === "QUALIFIED" || status === "WON";
+
 leadsRouter.get("/leads", async (req, res) => {
   const { q, tz, createdTime, currency, fx, leads, costs } = await load(req);
 
@@ -226,7 +229,7 @@ leadsRouter.get("/leads", async (req, res) => {
   const byPlatform = new Map<string, number>();
   const byHour = Array<number>(24).fill(0);
   const byDay = new Map<string, number>();
-  const byCampaign = new Map<string, { campaignId: string | null; name: string; count: number; cost: number }>();
+  const byCampaign = new Map<string, { campaignId: string | null; name: string; count: number; cost: number; qualified: number }>();
   leads.forEach((l, i) => {
     bySource.set(l.source ?? "unknown", (bySource.get(l.source ?? "unknown") ?? 0) + 1);
     byPlatform.set(l.platform, (byPlatform.get(l.platform) ?? 0) + 1);
@@ -234,8 +237,9 @@ leadsRouter.get("/leads", async (req, res) => {
     byHour[p.hour]!++;
     byDay.set(p.day, (byDay.get(p.day) ?? 0) + 1);
     const key = l.campaignId ?? l.campaignName ?? "unknown";
-    const row = byCampaign.get(key) ?? { campaignId: l.campaignId, name: l.campaignName ?? "Unknown campaign", count: 0, cost: 0 };
+    const row = byCampaign.get(key) ?? { campaignId: l.campaignId, name: l.campaignName ?? "Unknown campaign", count: 0, cost: 0, qualified: 0 };
     row.count++;
+    if (isQualified(l.status)) row.qualified++;
     row.cost += costs[i] ?? 0;
     byCampaign.set(key, row);
   });
@@ -245,6 +249,7 @@ leadsRouter.get("/leads", async (req, res) => {
   const statusCount = new Map(statusRows.map((r) => [r.status, r._count._all]));
 
   const priced = costs.filter((c): c is number => c != null);
+  const qualifiedTotal = leads.filter((l) => isQualified(l.status)).length;
   const totalCost = priced.length ? priced.reduce((a, b) => a + b, 0) : null;
 
   // Surface "reconnect to read leads" without failing the page.
@@ -275,6 +280,8 @@ leadsRouter.get("/leads", async (req, res) => {
       withPhone: leads.filter((l) => !blank(l.phone)).length,
       withEmail: leads.filter((l) => !blank(l.email)).length,
       organic: leads.filter((l) => l.isOrganic).length,
+      qualified: qualifiedTotal,
+      costPerQualified: qualifiedTotal > 0 && totalCost != null ? totalCost / qualifiedTotal : null,
     },
     byStatus: LEAD_STATUSES.map((status) => ({ status, count: statusCount.get(status) ?? 0 })),
     bySource: [...bySource].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count),
@@ -282,7 +289,7 @@ leadsRouter.get("/leads", async (req, res) => {
     byHour,
     byDay: [...byDay].map(([date, count]) => ({ date, count })).sort((a, b) => a.date.localeCompare(b.date)),
     byCampaign: [...byCampaign.values()]
-      .map((c) => ({ campaignId: c.campaignId, name: c.name, count: c.count, cost: c.cost || null }))
+      .map((c) => ({ campaignId: c.campaignId, name: c.name, count: c.count, cost: c.cost || null, qualified: c.qualified, costPerQualified: c.qualified > 0 && c.cost > 0 ? c.cost / c.qualified : null }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 10),
     byAdGroup: facets(leads, (l) => l.adGroupId, (l) => l.adGroupName, "Unnamed ad set"),
@@ -396,6 +403,8 @@ leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (re
       return row;
     });
   }
+  // After the save, so a problem here can never undo or block the user's change.
+  if (changes.status) await queueLeadConversions([saved.id]).catch((err) => console.error("[conversions] status change not queued", saved.id, err));
   const users = await updaters([saved]);
   // The cost estimate belongs to the list view; it is not recomputed for one lead.
   const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: req.workspace!.id }, select: { currency: true } });

@@ -2,11 +2,11 @@
  * Performance analysis: a numbers-only brief of the workspace or one campaign,
  * handed to the model with instructions to cite the figures it relies on.
  */
-import { todayIn } from "@ashniva/core";
+import { fxContext, todayIn } from "@ashniva/core";
 import { num, prisma } from "@ashniva/db";
-import { METRIC_FORMATS, PLATFORM_INFO, addDays, previousPeriod, type MetricSet } from "@ashniva/shared";
+import { METRIC_FORMATS, PLATFORM_INFO, addDays, deriveMetrics, previousPeriod, type MetricSet } from "@ashniva/shared";
 import { z } from "zod";
-import { dateFilter, metricsByEntity, sumMetrics, timeseries } from "../../modules/analytics.service";
+import { convertedByEntity, convertedDaily, dateFilter, metricsByEntity, sumMetrics, sumRows, timeseries, workspaceAccounts } from "../../modules/analytics.service";
 import { runAi, type AiCaller } from "./index";
 
 const insightsSchema = z.object({
@@ -34,26 +34,33 @@ export async function workspaceInsights(caller: AiCaller, workspaceId: string, d
   const to = todayIn(ws.timezone);
   const from = addDays(to, -(days - 1));
   const prev = previousPeriod(from, to);
-  const accounts = await prisma.adAccount.findMany({ where: { workspaceId }, select: { id: true } });
-  const base = { adAccountId: { in: accounts.map((a) => a.id) }, level: "CAMPAIGN" as const };
+  const accounts = await workspaceAccounts(workspaceId);
+  const accountIds = accounts.map((a) => a.id);
+  const base = { adAccountId: { in: accountIds }, level: "CAMPAIGN" as const };
   const c = ws.currency;
+  const fx = await fxContext(c, accounts, { from: prev.from, to });
+  // Without rates the sums would mix currencies under one label.
+  if (fx.info.conversion === "unavailable") return null;
+  const total = async (where: Parameters<typeof convertedDaily>[0]) => deriveMetrics(sumRows(await convertedDaily(where, fx)));
+  const byEntity = async (where: Parameters<typeof convertedDaily>[0]) =>
+    new Map([...(await convertedByEntity(where, fx, accountIds))].map(([id, t]) => [id, deriveMetrics(t)]));
 
   const [cur, before, byPlatformRows, byCampaign, prevByCampaign] = await Promise.all([
-    sumMetrics({ ...base, date: dateFilter({ from, to }) }),
-    sumMetrics({ ...base, date: dateFilter(prev) }),
+    total({ ...base, date: dateFilter({ from, to }) }),
+    total({ ...base, date: dateFilter(prev) }),
     prisma.metricDaily.groupBy({ by: ["platform"], where: { ...base, date: dateFilter({ from, to }) }, _sum: { spend: true } }),
-    metricsByEntity({ ...base, date: dateFilter({ from, to }) }),
-    metricsByEntity({ ...base, date: dateFilter(prev) }),
+    byEntity({ ...base, date: dateFilter({ from, to }) }),
+    byEntity({ ...base, date: dateFilter(prev) }),
   ]);
   if (byCampaign.size === 0) return null;
 
   const platformTotals = await Promise.all(
-    byPlatformRows.map(async (p) => ({ platform: p.platform, m: await sumMetrics({ ...base, platform: p.platform, date: dateFilter({ from, to }) }) })),
+    byPlatformRows.map(async (p) => ({ platform: p.platform, m: await total({ ...base, platform: p.platform, date: dateFilter({ from, to }) }) })),
   );
   const top = [...byCampaign.entries()].sort((a, b) => b[1].spend - a[1].spend).slice(0, 25);
   const campaigns = await prisma.campaign.findMany({
     where: { id: { in: top.map(([id]) => id) } },
-    select: { id: true, name: true, platform: true, status: true, objective: true, dailyBudget: true },
+    select: { id: true, name: true, platform: true, status: true, objective: true, dailyBudget: true, adAccountId: true },
   });
   const info = new Map(campaigns.map((x) => [x.id, x]));
 
@@ -70,7 +77,7 @@ export async function workspaceInsights(caller: AiCaller, workspaceId: string, d
     ...top.map(([id, m]) => {
       const meta = info.get(id);
       const p = prevByCampaign.get(id);
-      const budget = meta?.dailyBudget != null ? METRIC_FORMATS.spend!.format(num(meta.dailyBudget), c) : "n/a";
+      const budget = meta?.dailyBudget != null ? METRIC_FORMATS.spend!.format(num(meta.dailyBudget) * fx.accountFactor(meta.adAccountId, to), c) : "n/a";
       return `- "${meta?.name ?? id}" [${meta ? PLATFORM_INFO[meta.platform].name : "?"}, ${meta?.status ?? "?"}, objective ${meta?.objective ?? "?"}, daily budget ${budget}]: ${fmt(m, c)}${p ? ` | prev: ${fmt(p, c)}` : " | new this period"}`;
     }),
   ];

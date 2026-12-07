@@ -313,6 +313,11 @@ model Workspace {
   anomalyEnabled    Boolean   @default(true)
   anomalySpikeRatio Float     @default(2)
   anomalyDeadDays   Int       @default(3)
+  /// Morning summaries at 9:00 workspace time: every day, and on Mondays for the week.
+  digestDaily       Boolean   @default(true)
+  digestWeekly      Boolean   @default(true)
+  /// Share of sales revenue kept after product costs (gross margin, 1-100). Null until the team sets it; used for profit and break-even ROAS.
+  profitMarginPct   Float?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -325,6 +330,7 @@ model Workspace {
   reports    Report[]
   rules      Rule[]
   leads      Lead[]
+  conversionDestinations ConversionDestination[]
 
   @@unique([orgId, slug])
   @@map("workspaces")
@@ -364,6 +370,7 @@ model PlatformConnection {
   syncRuns   SyncRun[]
 
   leads Lead[]
+  conversionDestinations ConversionDestination[]
 
   @@unique([orgId, platform, externalUserId])
   @@index([status])
@@ -592,6 +599,82 @@ model Lead {
   @@map("leads")
 }
 
+// ───────────────────────── Conversions API ─────────────────────────
+
+/// Where a workspace sends lead stage changes back to an ad platform. Off until someone turns it on.
+model ConversionDestination {
+  id               String    @id @default(cuid())
+  orgId            String
+  workspaceId      String
+  platform         Platform
+  /// The platform login whose token sends events. Null when a dataset token was pasted instead.
+  connectionId     String?
+  datasetId        String
+  datasetName      String?
+  /// AES-256-GCM encrypted dataset access token, when pasted
+  tokenEnc         String?
+  testEventCode    String?
+  /// Lead status → { send, event, value? } (see ConversionMappings in @ashniva/shared)
+  mappings         Json
+  enabled          Boolean   @default(false)
+  /// Set when someone confirmed their privacy policy covers sharing lead data
+  privacyAckAt     DateTime?
+  /// Sending stops here after repeated failures until someone resumes it
+  pausedAt         DateTime?
+  pauseReason      String?
+  failuresInRow    Int       @default(0)
+  lastTestAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  workspace  Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  connection PlatformConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  events     ConversionEvent[]
+
+  @@unique([workspaceId, platform])
+  @@map("conversion_destinations")
+}
+
+enum ConversionStatus {
+  QUEUED
+  SENT
+  FAILED
+  SKIPPED
+}
+
+/// One event to send, or already sent: the outbox and the history. Holds no raw contact details.
+model ConversionEvent {
+  id            String           @id @default(cuid())
+  destinationId String
+  workspaceId   String
+  /// Plain id on purpose: the history outlives a removed lead
+  leadId        String?
+  stage         LeadStatus
+  /// The id the platform deduplicates on
+  eventId       String
+  eventName     String
+  eventTime     DateTime
+  status        ConversionStatus @default(QUEUED)
+  attempts      Int              @default(0)
+  error         String?
+  /// What was sent (contact details already hashed) and what came back
+  payload       Json?
+  response      Json?
+  matchKeys     String[]
+  /// Sent by the demo connector; nothing left Ashniva
+  simulated     Boolean          @default(false)
+  durationMs    Int?
+  sentAt        DateTime?
+  createdAt     DateTime         @default(now())
+
+  destination ConversionDestination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+
+  @@unique([destinationId, eventId])
+  @@index([workspaceId, createdAt])
+  @@index([status, createdAt])
+  @@map("conversion_events")
+}
+
 // ───────────────────────── Audit ─────────────────────────
 
 model AuditLog {
@@ -797,14 +880,16 @@ model Notification {
 
 /// Which emails a user wants. In-app notifications are always created; a missing row means every email is on.
 model NotificationPreference {
-  userId        String   @id
-  ruleAlerts    Boolean  @default(true)
-  reportCopies  Boolean  @default(true)
-  lowAiBalance  Boolean  @default(true)
-  syncFailures  Boolean  @default(true)
-  spendAlerts   Boolean  @default(true)
-  anomalyAlerts Boolean  @default(true)
-  updatedAt     DateTime @updatedAt
+  userId         String   @id
+  ruleAlerts     Boolean  @default(true)
+  reportCopies   Boolean  @default(true)
+  lowAiBalance   Boolean  @default(true)
+  syncFailures   Boolean  @default(true)
+  spendAlerts    Boolean  @default(true)
+  anomalyAlerts  Boolean  @default(true)
+  digests        Boolean  @default(true)
+  deliveryAlerts Boolean  @default(true)
+  updatedAt      DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

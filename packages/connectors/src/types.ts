@@ -160,6 +160,24 @@ export interface ExternalLead {
   fields: Record<string, string[]>;
 }
 
+/** One server-side conversion, ready to send: contact details already hashed. */
+export interface ConversionPayload {
+  event_name: string;
+  /** Unix seconds */
+  event_time: number;
+  /** The platform deduplicates on this */
+  event_id: string;
+  action_source: "system_generated";
+  user_data: { lead_id?: string; em?: string[]; ph?: string[] };
+  custom_data: { event_source: "crm"; lead_event_source: string; value?: number; currency?: string };
+}
+
+export interface ConversionResult {
+  received: number;
+  /** The platform's reply, kept for the event log */
+  response: Record<string, unknown>;
+}
+
 export interface AdPlatformConnector {
   readonly platform: Platform;
   /** False when the platform's app credentials are missing from the environment. */
@@ -223,6 +241,12 @@ export interface AdPlatformConnector {
 
   /** Leads submitted after `since` (all of them when null), across every form this login can read. */
   fetchLeads?(auth: ConnectorAuth, params: { since: Date | null }): Promise<ExternalLead[]>;
+
+  /** Server-side conversion events (Conversions API). Optional: platforms that accept them. */
+  sendConversions?(auth: ConnectorAuth, datasetId: string, events: ConversionPayload[], testEventCode?: string | null): Promise<ConversionResult>;
+
+  /** Datasets (pixels) of an ad account that can receive conversions. */
+  listDatasets?(auth: ConnectorAuth, account: AccountRef): Promise<{ id: string; name: string }[]>;
 
   /**
    * Account billing as the platform reports it: its own spending limit, what is owed, and

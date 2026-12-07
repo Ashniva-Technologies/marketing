@@ -12,6 +12,8 @@ import { toast } from "sonner";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { FormField } from "@/components/form-field";
 import { AnomalySettingsCard } from "@/components/settings/anomaly-settings-card";
+import { DigestSettingsCard } from "@/components/settings/digest-settings-card";
+import { ProfitSettingsCard } from "@/components/settings/profit-settings-card";
 import { SettingsCard } from "@/components/settings/settings-card";
 import { WorkspaceForm } from "@/components/settings/workspace-form";
 import {
@@ -90,8 +92,7 @@ export default function GeneralSettingsPage() {
           description="Your company or agency. Every workspace, member and integration belongs to it."
           footer={
             canEditOrg && (
-              <Button type="submit" size="sm" disabled={isSubmitting || !isDirty}>
-                {isSubmitting && <Loader2 className="animate-spin" />}
+              <Button type="submit" size="sm" loading={isSubmitting} disabled={!isDirty}>
                 Save
               </Button>
             )
@@ -103,7 +104,7 @@ export default function GeneralSettingsPage() {
             </FormField>
             <FormField id="org-id" label="Organization ID" hint="Share this with support if you need help.">
               <div className="flex gap-2">
-                <Input id="org-id" value={org.id} readOnly className="font-mono text-xs text-muted-foreground" />
+                <Input id="org-id" value={org.id} readOnly className="font-mono text-[13px] text-muted-foreground" />
                 <Button
                   type="button"
                   variant="outline"
@@ -139,6 +140,10 @@ export default function GeneralSettingsPage() {
         />
       </SettingsCard>
 
+      <ProfitSettingsCard />
+
+      <DigestSettingsCard />
+
       <AnomalySettingsCard />
 
       <SettingsCard
@@ -154,7 +159,7 @@ export default function GeneralSettingsPage() {
             <Link href={`/w/${workspace.id}/settings/team`}>Transfer ownership on the Team page</Link>
           </Button>
         ) : (
-          <Button size="sm" variant="outline" className="text-destructive hover:text-destructive" onClick={() => setLeaving(true)}>
+          <Button size="sm" variant="outline" className="text-destructive hover:bg-destructive-soft hover:text-destructive" onClick={() => setLeaving(true)}>
             <LogOut /> Leave {org.name}
           </Button>
         )}
@@ -163,7 +168,7 @@ export default function GeneralSettingsPage() {
       {can("org:delete") && (
         <SettingsCard
           title="Danger zone"
-          className="border-destructive/40"
+          tone="danger"
           description="Permanently delete this organization and everything in it."
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -174,8 +179,8 @@ export default function GeneralSettingsPage() {
             </ul>
             <Button
               size="sm"
-              variant="outline"
-              className="shrink-0 border-destructive/40 text-destructive hover:bg-destructive/5 hover:text-destructive"
+              variant="destructive"
+              className="shrink-0"
               onClick={() => {
                 setConfirmName("");
                 setDeleting(true);
@@ -215,7 +220,7 @@ export default function GeneralSettingsPage() {
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className="bg-destructive text-white hover:bg-destructive/90"
+              variant="destructive"
               disabled={busy || !nameMatches}
               onClick={(e) => {
                 e.preventDefault();
@@ -236,7 +241,7 @@ export default function GeneralSettingsPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Stay</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" disabled={busy} onClick={(e) => { e.preventDefault(); void leave(); }}>
+            <AlertDialogAction variant="destructive" disabled={busy} onClick={(e) => { e.preventDefault(); void leave(); }}>
               {busy && <Loader2 className="animate-spin" />} Leave
             </AlertDialogAction>
           </AlertDialogFooter>

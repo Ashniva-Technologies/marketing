@@ -64,3 +64,9 @@ export type MetricKey = keyof MetricSet;
 
 /** Metrics where a lower value is better. Used to color trend indicators. */
 export const LOWER_IS_BETTER: ReadonlySet<MetricKey> = new Set(["cpc", "cpm", "cpa"]);
+
+/** ROAS at which sales just cover ad spend, given the share of revenue kept after product costs (1-100). */
+export const breakEvenRoas = (marginPct: number): number => 100 / marginPct;
+
+/** What is left after product costs and ad spend: revenue × margin − spend. */
+export const profitAfterAds = (spend: number, conversionValue: number, marginPct: number): number => (conversionValue * marginPct) / 100 - spend;

@@ -144,11 +144,11 @@ export function ReportEditor({ report: initial }: { report: ReportDTO | null }) 
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-4 animate-rise lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 flex-1 space-y-2">
           <div>
-            <Link href={`/w/${workspace.id}/reports`} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-              <ArrowLeft className="size-4" /> Reports
+            <Link href={`/w/${workspace.id}/reports`} className="group inline-flex items-center gap-1.5 rounded-md text-[0.8125rem] font-semibold text-muted-foreground transition-colors hover:text-foreground">
+              <ArrowLeft className="size-4 transition-transform duration-200 group-hover:-translate-x-0.5" /> Reports
             </Link>
           </div>
           <Input
@@ -156,14 +156,14 @@ export function ReportEditor({ report: initial }: { report: ReportDTO | null }) 
             onChange={(e) => setName(e.target.value)}
             disabled={isClient}
             aria-label="Report name"
-            className="h-auto max-w-xl border-transparent px-0 text-xl font-semibold tracking-tight shadow-none hover:border-input focus-visible:border-input focus-visible:px-2 sm:text-[22px] dark:bg-transparent"
+            className="h-auto max-w-xl border-transparent bg-transparent px-0 py-1 text-[1.625rem] leading-tight font-extrabold tracking-[-0.02em] shadow-none transition-[padding,border-color,box-shadow] hover:border-input focus-visible:border-input focus-visible:bg-card focus-visible:px-2.5 sm:text-[2rem] dark:bg-transparent"
           />
           {report && (
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               {report.schedule.frequency && (
-                <Badge variant="secondary" className="gap-1"><CalendarClock className="size-3" /> {report.schedule.frequency.toLowerCase()} email</Badge>
+                <Badge variant="info" className="gap-1"><CalendarClock className="size-3" /> {report.schedule.frequency.toLowerCase()} email</Badge>
               )}
-              {report.shareToken && <Badge variant="secondary" className="gap-1"><Link2 className="size-3" /> Shared link on</Badge>}
+              {report.shareToken && <Badge variant="violet" className="gap-1"><Link2 className="size-3" /> Shared link on</Badge>}
               {report.schedule.nextRunAt && <span>Next send {dateTime(report.schedule.nextRunAt)}</span>}
             </div>
           )}
@@ -172,7 +172,7 @@ export function ReportEditor({ report: initial }: { report: ReportDTO | null }) 
           {report && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" className="bg-card"><Download /> Export</Button>
+                <Button variant="outline"><Download /> Export</Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem asChild>
@@ -186,8 +186,8 @@ export function ReportEditor({ report: initial }: { report: ReportDTO | null }) 
           )}
           {report && !isClient && (
             <>
-              <Button variant="outline" className="bg-card" onClick={() => setShareOpen(true)}><Link2 /> Share</Button>
-              <Button variant="outline" className="bg-card" onClick={() => setScheduleOpen(true)}><CalendarClock /> Schedule</Button>
+              <Button variant="outline" onClick={() => setShareOpen(true)}><Link2 /> Share</Button>
+              <Button variant="outline" onClick={() => setScheduleOpen(true)}><CalendarClock /> Schedule</Button>
             </>
           )}
           {!isClient && (
@@ -200,9 +200,9 @@ export function ReportEditor({ report: initial }: { report: ReportDTO | null }) 
 
       <div className="grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
         {!isClient && (
-          <Card className="h-fit gap-5 p-5 xl:sticky xl:top-20">
+          <Card className="h-fit gap-5 p-5 animate-rise [--i:1] xl:sticky xl:top-20">
             <div className="space-y-2">
-              <Label className="text-[13px]">Metrics</Label>
+              <Label className="text-[13px] font-semibold">Metrics</Label>
               <div className="flex flex-wrap gap-1.5">
                 {REPORT_METRICS.map((m) => {
                   const on = config.metrics.includes(m);
@@ -211,7 +211,11 @@ export function ReportEditor({ report: initial }: { report: ReportDTO | null }) 
                       key={m}
                       type="button"
                       onClick={() => toggleMetric(m)}
-                      className={cn("rounded-md border px-2 py-1 text-xs transition-colors", on ? "border-primary bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted")}
+                      aria-pressed={on}
+                      className={cn(
+                        "rounded-full border px-2.5 py-1 text-xs font-semibold outline-none transition-[background-color,color,border-color,transform] duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-95",
+                        on ? "border-primary/40 bg-primary-soft text-primary-ink" : "bg-card text-muted-foreground hover:border-input hover:text-foreground",
+                      )}
                     >
                       {METRIC_FORMATS[m]!.label}
                     </button>
@@ -242,7 +246,7 @@ export function ReportEditor({ report: initial }: { report: ReportDTO | null }) 
             </FormField>
             {platforms.length > 1 && (
               <div className="space-y-2">
-                <Label className="text-[13px]">Platforms</Label>
+                <Label className="text-[13px] font-semibold">Platforms</Label>
                 <div className="flex flex-wrap gap-1.5">
                   {platforms.map((p: Platform) => {
                     const on = config.platforms.length === 0 || config.platforms.includes(p);
@@ -257,7 +261,11 @@ export function ReportEditor({ report: initial }: { report: ReportDTO | null }) 
                             return { ...c, platforms: next.length === platforms.length || next.length === 0 ? [] : next };
                           })
                         }
-                        className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-opacity", !on && "opacity-40")}
+                        aria-pressed={on}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full border py-1 pr-2.5 pl-1 text-xs font-semibold outline-none transition-[opacity,background-color,border-color] duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                          on ? "border-primary/40 bg-primary-soft text-primary-ink" : "bg-card text-muted-foreground opacity-60 hover:opacity-100",
+                        )}
                       >
                         <PlatformIcon platform={p} size="xs" /> {PLATFORM_INFO[p].name.replace(" Ads", "")}
                       </button>
@@ -266,7 +274,7 @@ export function ReportEditor({ report: initial }: { report: ReportDTO | null }) 
                 </div>
               </div>
             )}
-            <label className="flex items-center justify-between gap-3 text-sm">
+            <label className="flex items-center justify-between gap-3 border-t pt-4 text-sm font-medium">
               Compare with previous period
               <Switch checked={config.compare} onCheckedChange={(v) => setConfig((c) => ({ ...c, compare: v }))} />
             </label>
@@ -282,14 +290,16 @@ export function ReportEditor({ report: initial }: { report: ReportDTO | null }) 
           {preview.isError ? (
             <Card><ErrorState message={preview.error.message} onRetry={() => preview.refetch()} /></Card>
           ) : !preview.data ? (
-            <div className="space-y-4">
-              <Skeleton className="h-20 rounded-xl" />
+            <div role="status" aria-busy="true" aria-label="Loading preview" className="space-y-4">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-3">
+                {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[92px] rounded-xl" />)}
+              </div>
               <Skeleton className="h-64 rounded-xl" />
               <Skeleton className="h-80 rounded-xl" />
             </div>
           ) : (
-            <div className={cn("transition-opacity", preview.isFetching && "opacity-60")}>
-              <p className="mb-3 text-xs text-muted-foreground">
+            <div className={cn("transition-opacity duration-200", preview.isFetching && "opacity-60")} aria-busy={preview.isFetching || undefined}>
+              <p className="mb-3 inline-flex flex-wrap items-center gap-x-1 rounded-full bg-sunken px-3 py-1 text-xs font-medium text-muted-foreground tabular">
                 {preview.data.range.from} → {preview.data.range.to}
                 {preview.data.compareRange && ` · compared with ${preview.data.compareRange.from} → ${preview.data.compareRange.to}`}
               </p>
@@ -314,7 +324,7 @@ export function ReportEditor({ report: initial }: { report: ReportDTO | null }) 
               <AlertDialogFooter>
                 <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
                 <AlertDialogAction
-                  className="bg-destructive text-white hover:bg-destructive/90"
+                  variant="destructive"
                   disabled={deleting}
                   onClick={(e) => {
                     // Keep the dialog open until the delete finishes.

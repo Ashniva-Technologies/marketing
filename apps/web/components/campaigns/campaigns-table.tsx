@@ -116,8 +116,8 @@ export function CampaignsTable({
             <div className="flex min-w-0 items-center gap-3">
               <PlatformIcon platform={c.platform} size="md" />
               <div className="min-w-0">
-                <div className="truncate font-medium group-hover:text-primary">{c.name}</div>
-                <div className="truncate text-xs text-muted-foreground">
+                <div className="truncate font-semibold transition-colors group-hover:text-primary-ink">{c.name}</div>
+                <div className="truncate text-[0.8125rem] text-muted-foreground">
                   {c.adAccount.name}
                   {c.objective && <> · {humanize(c.objective)}</>}
                 </div>
@@ -141,7 +141,6 @@ export function CampaignsTable({
                   checked={c.status === "ACTIVE"}
                   onCheckedChange={(on) => setStatus.mutate({ id: c.id, name: c.name, status: on ? "ACTIVE" : "PAUSED" })}
                   aria-label={c.status === "ACTIVE" ? "Pause campaign" : "Activate campaign"}
-                  className="scale-90"
                 />
               )}
               <StatusDot status={c.status} />
@@ -160,14 +159,14 @@ export function CampaignsTable({
           if (!canEdit) return label;
           return (
             <button
-              className="group/budget -mx-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-muted"
+              className="group/budget -mx-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 font-semibold text-primary-ink underline-offset-4 transition-colors hover:bg-primary-soft hover:underline focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:outline-none"
               onClick={(e) => {
                 e.stopPropagation();
                 setEditing(c);
               }}
             >
               {label}
-              <Pencil className="size-3 text-muted-foreground opacity-0 transition-opacity group-hover/budget:opacity-100" />
+              <Pencil className="size-3 opacity-0 transition-opacity group-hover/budget:opacity-100 group-focus-visible/budget:opacity-100" />
             </button>
           );
         },
@@ -200,8 +199,42 @@ export function CampaignsTable({
   const runBulk = (status: "ACTIVE" | "PAUSED") =>
     bulk.mutate({ ids: selectedIds, status }, { onSuccess: () => setSelection({}) });
 
+  const open = selectedIds.length > 0;
+  // Keeps the count while the bar slides shut, so it doesn't flash "0 selected".
+  const [shownCount, setShownCount] = useState(0);
+  if (open && shownCount !== selectedIds.length) setShownCount(selectedIds.length);
+
   return (
     <>
+      <div
+        data-testid="bulk-bar"
+        aria-hidden={!open}
+        inert={!open}
+        className={cn(
+          "grid transition-[grid-template-rows,opacity] duration-(--dur-slow) ease-soft-out",
+          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <div className="flex flex-wrap items-center gap-2.5 bg-primary-soft px-3.5 py-2.5 text-sm font-semibold text-primary-ink">
+            <span className="mr-1 tabular" aria-live="polite">{shownCount} selected</span>
+            <Button size="sm" variant="outline" disabled={bulk.isPending} onClick={() => runBulk("PAUSED")}>
+              <Pause /> Pause
+            </Button>
+            <Button size="sm" variant="outline" disabled={bulk.isPending} onClick={() => runBulk("ACTIVE")}>
+              <Play /> Activate
+            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button size="icon-sm" variant="ghost" className="ml-auto text-primary-ink hover:bg-card/60" onClick={() => setSelection({})} aria-label="Clear selection">
+                  <X />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Clear selection</TooltipContent>
+            </Tooltip>
+          </div>
+        </div>
+      </div>
       <div className="overflow-x-auto">
         <Table>
           <TableHeader>
@@ -219,16 +252,16 @@ export function CampaignsTable({
                         <button
                           onClick={h.column.getToggleSortingHandler()}
                           className={cn(
-                            "-mx-1 inline-flex items-center gap-1 rounded px-1 py-0.5 hover:text-foreground",
+                            "-mx-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:outline-none",
                             sorted && "text-foreground",
                             meta?.align === "right" && "flex-row-reverse",
                           )}
                         >
                           {flexRender(h.column.columnDef.header, h.getContext())}
                           {sorted === "asc" ? (
-                            <ArrowUp className="size-3" />
+                            <ArrowUp className="size-3 text-primary-ink" />
                           ) : sorted === "desc" ? (
-                            <ArrowDown className="size-3" />
+                            <ArrowDown className="size-3 text-primary-ink" />
                           ) : (
                             <ArrowUpDown className="size-3 opacity-30" />
                           )}
@@ -256,10 +289,10 @@ export function CampaignsTable({
                     <TableCell
                       key={cell.id}
                       className={cn(
-                        "py-2.5 whitespace-nowrap tabular",
+                        "py-3 whitespace-nowrap tabular",
                         meta?.align === "right" && "text-right",
                         meta?.className,
-                        cell.column.id === "spend" && "font-medium",
+                        cell.column.id === "spend" && "font-semibold",
                         i === 0 && !canEdit && "pl-4",
                         i === all.length - 1 && "pr-4",
                       )}
@@ -271,47 +304,25 @@ export function CampaignsTable({
               </TableRow>
             ))}
           </TableBody>
-          <TableFooter className="bg-muted/40">
+          <TableFooter>
             <TableRow className="hover:bg-transparent">
               {canEdit && <TableCell className="pl-4" />}
-              <TableCell className={cn("font-medium", !canEdit && "pl-4")}>
+              <TableCell className={cn("font-bold", !canEdit && "pl-4")}>
                 Total · {campaigns.length} {campaigns.length === 1 ? "campaign" : "campaigns"}
               </TableCell>
               <TableCell />
               <TableCell />
-              <TableCell className="text-right font-semibold tabular">{money(totals.spend, currency)}</TableCell>
+              <TableCell className="text-right font-bold tabular">{money(totals.spend, currency)}</TableCell>
               <TableCell className={cn("text-right tabular", IMPR_CLASS)}>{number(totals.impressions, { currency })}</TableCell>
               <TableCell className="text-right tabular">{number(totals.clicks, { currency })}</TableCell>
               <TableCell className="text-right tabular">{percent(totals.ctr)}</TableCell>
               <TableCell className="text-right tabular">{number(totals.conversions, { decimals: 1, currency })}</TableCell>
               <TableCell className="text-right tabular">{money(totals.cpa, currency, { decimals: 0 })}</TableCell>
-              <TableCell className="pr-4 text-right font-semibold tabular">{multiple(totals.roas)}</TableCell>
+              <TableCell className="pr-4 text-right font-bold tabular">{multiple(totals.roas)}</TableCell>
             </TableRow>
           </TableFooter>
         </Table>
       </div>
-
-      {selectedIds.length > 0 && (
-        <div className="fixed inset-x-0 bottom-6 z-30 flex justify-center px-4 animate-fade-up">
-          <div className="flex items-center gap-1 rounded-xl border bg-popover p-1.5 pl-4 shadow-xl">
-            <span className="mr-2 text-sm font-medium tabular">{selectedIds.length} selected</span>
-            <Button size="sm" variant="outline" disabled={bulk.isPending} onClick={() => runBulk("PAUSED")}>
-              <Pause /> Pause
-            </Button>
-            <Button size="sm" variant="outline" disabled={bulk.isPending} onClick={() => runBulk("ACTIVE")}>
-              <Play /> Activate
-            </Button>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button size="icon-sm" variant="ghost" onClick={() => setSelection({})} aria-label="Clear selection">
-                  <X />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Clear selection</TooltipContent>
-            </Tooltip>
-          </div>
-        </div>
-      )}
 
       <BudgetDialog campaign={editing} workspaceId={workspaceId} onOpenChange={(o) => !o && setEditing(null)} />
     </>

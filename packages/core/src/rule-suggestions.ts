@@ -8,6 +8,9 @@ import { applyRuleAction } from "./rules";
 
 export class SuggestionError extends Error {}
 
+/** A week without an answer and the moment has passed. */
+export const SUGGESTION_TTL_MS = 7 * 86_400_000;
+
 const actionsOf = (s: Pick<RuleSuggestion, "actions">): RuleAction[] => z.array(ruleActionSchema).parse(s.actions);
 
 /** Approves a suggestion: applies its actions to the campaign now, as that person. */
@@ -15,6 +18,10 @@ export async function approveSuggestion(workspaceId: string, suggestionId: strin
   const s = await prisma.ruleSuggestion.findFirst({ where: { id: suggestionId, workspaceId }, include: { rule: true } });
   if (!s) throw new SuggestionError("That suggestion no longer exists.");
   if (s.status !== "PENDING") throw new SuggestionError(s.status === "APPLIED" ? "This suggestion was already applied." : "This suggestion is no longer open.");
+  if (s.createdAt.getTime() < Date.now() - SUGGESTION_TTL_MS) {
+    await prisma.ruleSuggestion.updateMany({ where: { id: s.id, status: "PENDING" }, data: { status: "EXPIRED" } });
+    throw new SuggestionError("This suggestion has expired.");
+  }
   const org = await prisma.organization.findUniqueOrThrow({ where: { id: s.orgId } });
   if (isOrgLocked(org)) throw new SuggestionError("Your organization is read-only until a plan is active.");
 
@@ -23,6 +30,10 @@ export async function approveSuggestion(workspaceId: string, suggestionId: strin
     await prisma.ruleSuggestion.update({ where: { id: s.id }, data: { status: "FAILED", error: "The campaign is gone.", resolvedAt: new Date(), resolvedById: userId } });
     throw new SuggestionError("That campaign is no longer in your account.");
   }
+
+  // Claimed in one step, so two people approving at once can't apply a budget change twice.
+  const claimed = await prisma.ruleSuggestion.updateMany({ where: { id: s.id, status: "PENDING" }, data: { status: "APPLIED", resolvedAt: new Date(), resolvedById: userId } });
+  if (claimed.count === 0) throw new SuggestionError("This suggestion is no longer open.");
 
   const actor = { orgId: s.orgId, workspaceId: s.workspaceId, userId, via: `Rule: ${s.rule.name} (approved)` };
   const done: string[] = [];
@@ -36,7 +47,6 @@ export async function approveSuggestion(workspaceId: string, suggestionId: strin
     await prisma.ruleSuggestion.update({ where: { id: s.id }, data: { status: "FAILED", error: message.slice(0, 500), resolvedAt: new Date(), resolvedById: userId } });
     throw new SuggestionError(message);
   }
-  await prisma.ruleSuggestion.update({ where: { id: s.id }, data: { status: "APPLIED", resolvedAt: new Date(), resolvedById: userId } });
   await audit({ orgId: s.orgId, workspaceId: s.workspaceId, userId, action: "rule_suggestion.approved", entityType: "campaign", entityId: s.campaignId, entityName: s.campaignName, changes: { actions: { from: null, to: done }, rule: { from: null, to: s.rule.name } } });
   return { applied: done };
 }

@@ -97,16 +97,16 @@ export default function BrandingPage() {
         title="White-label branding"
         description="Your clients see this on PDF reports, scheduled report emails and shared report links."
         footer={
-          <Button size="sm" onClick={save} disabled={saving || !validColor}>
-            {saving && <Loader2 className="animate-spin" />} Save branding
+          <Button size="sm" onClick={save} loading={saving} disabled={!validColor}>
+            Save branding
           </Button>
         }
       >
         <div className="space-y-5">
           <div className="space-y-2">
-            <span className="text-[13px] font-medium">Logo</span>
-            <div className="flex items-center gap-4">
-              <div className="flex h-16 w-40 items-center justify-center rounded-lg border bg-muted/30 p-2">
+            <span className="text-[13px] font-semibold">Logo</span>
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex h-16 w-40 items-center justify-center rounded-xl border border-dashed border-input bg-sunken p-2">
                 {b.brandLogoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={b.brandLogoUrl} alt="Logo" className="max-h-full max-w-full object-contain" />
@@ -119,7 +119,7 @@ export default function BrandingPage() {
                   {uploading ? <Loader2 className="animate-spin" /> : <ImagePlus />} {b.brandLogoUrl ? "Replace" : "Upload logo"}
                 </Button>
                 {b.brandLogoUrl && (
-                  <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={removeLogo} disabled={removing}>
+                  <Button size="sm" variant="ghost" className="text-muted-foreground hover:bg-destructive-soft hover:text-destructive" onClick={removeLogo} disabled={removing}>
                     {removing ? <Loader2 className="animate-spin" /> : <Trash2 />} Remove
                   </Button>
                 )}
@@ -144,7 +144,7 @@ export default function BrandingPage() {
             </FormField>
             <FormField id="brand-color" label="Brand colour" error={validColor ? undefined : { message: "Use a hex colour like #3b5bdb" }}>
               <div className="flex gap-2">
-                <input type="color" value={validColor ? color : "#3b5bdb"} onChange={(e) => setColor(e.target.value)} className="h-9 w-12 cursor-pointer rounded-md border bg-transparent p-1" aria-label="Pick colour" />
+                <input type="color" value={validColor ? color : "#3b5bdb"} onChange={(e) => setColor(e.target.value)} className="h-10 w-12 shrink-0 cursor-pointer rounded-lg border border-input bg-card p-1 shadow-soft-1 transition-shadow hover:shadow-soft-2" aria-label="Pick colour" />
                 <Input id="brand-color" value={color} onChange={(e) => setColor(e.target.value)} className="font-mono" maxLength={7} />
               </div>
             </FormField>
@@ -156,7 +156,7 @@ export default function BrandingPage() {
       </SettingsCard>
 
       <SettingsCard title="Preview" description="How the top of a PDF report will look.">
-        <div className="overflow-hidden rounded-lg border bg-white p-5 text-[#1c2333]">
+        <div className="overflow-hidden rounded-xl border bg-white p-5 text-[#1c2333] shadow-soft-1">
           <div className="flex items-start justify-between">
             {b.brandLogoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -166,7 +166,7 @@ export default function BrandingPage() {
             )}
             <span className="text-right text-xs text-gray-500">{workspace.name}<br />Last 30 days</span>
           </div>
-          <div className="mt-3 h-0.5" style={{ background: validColor ? color : "#3b5bdb" }} />
+          <div className="mt-3 h-0.5 transition-colors duration-200" style={{ background: validColor ? color : "#3b5bdb" }} />
           <p className="mt-4 text-lg font-bold">Monthly performance summary</p>
           <p className="mt-6 border-t pt-2 text-[10px] text-gray-500">{footer || `Prepared by ${name || org.name}`}</p>
         </div>

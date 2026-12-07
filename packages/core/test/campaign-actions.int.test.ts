@@ -152,7 +152,7 @@ describe("notify", () => {
     const manager = await createUser();
     await addMember(orgId, admin, "ADMIN");
     await addMember(orgId, analyst, "ANALYST");
-    await addMember(orgId, manager, "MANAGER");
+    await addMember(orgId, manager, "MANAGER", [workspaceId]);
     await prisma.notificationPreference.create({ data: { userId: admin.id, syncFailures: false } });
     const count = await notify({ orgId, workspaceId, type: "t", title: "T".repeat(300), body: "<b>x</b>", link: "/w/1", roles: ["OWNER", "ADMIN"], userIds: [manager.id], email: true, emailPref: "syncFailures" });
     expect(count).toBe(3);

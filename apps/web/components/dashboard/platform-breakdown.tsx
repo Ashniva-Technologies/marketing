@@ -1,7 +1,10 @@
+"use client";
+
 import { PLATFORM_INFO, PLATFORMS, type Platform, type PlatformBreakdown as Row } from "@ashniva/shared";
+import { useState } from "react";
 import { PlatformIcon } from "@/components/platform-icon";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Button } from "@/components/ui/button";
+import { SectionCard } from "@/components/ui/section-card";
 import { money, moneyCompact, multiple, number } from "@/lib/format";
 
 /**
@@ -35,66 +38,56 @@ export const spendColor = (platform: Platform) => SPEND_COLORS[platform] ?? PLAT
 export const sortBySpend = (rows: Row[]) =>
   [...rows].sort((a, b) => b.metrics.spend - a.metrics.spend || PLATFORMS.indexOf(a.platform) - PLATFORMS.indexOf(b.platform));
 
+/** Rows shown before "+ N more platforms". */
+const SHOWN = 5;
+
 export function PlatformBreakdown({ rows: unsorted, currency }: { rows: Row[]; currency: string }) {
   const rows = sortBySpend(unsorted);
   const total = rows.reduce((s, r) => s + r.metrics.spend, 0);
+  const top = rows[0]?.metrics.spend ?? 0;
+  const [expanded, setExpanded] = useState(false);
+  const hidden = rows.length - SHOWN;
+  const shown = expanded || hidden <= 1 ? rows : rows.slice(0, SHOWN);
 
   return (
-    <Card className="gap-4">
-      <CardHeader>
-        <CardTitle>Spend by platform</CardTitle>
-        <CardDescription>Share of spend and return for the selected period</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        {/* A hairline gap between segments keeps neighbours apart even when their colours are close. */}
-        <div className="flex h-2.5 w-full gap-px overflow-hidden rounded-full bg-muted">
-          {rows.filter((r) => r.metrics.spend > 0).map((r) => (
-            <Tooltip key={r.platform}>
-              <TooltipTrigger asChild>
-                <div
-                  className="h-full transition-[width] duration-700 ease-out first:rounded-l-full last:rounded-r-full"
-                  style={{
-                    width: `${total ? (r.metrics.spend / total) * 100 : 0}%`,
-                    background: spendColor(r.platform),
-                  }}
-                />
-              </TooltipTrigger>
-              <TooltipContent>
-                {PLATFORM_INFO[r.platform].name} · {money(r.metrics.spend, currency)}
-              </TooltipContent>
-            </Tooltip>
-          ))}
-        </div>
-
-        <div className="divide-y">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-4 pb-2 text-xs font-medium text-muted-foreground">
-            <span>Platform</span>
-            <span className="w-20 text-right">Spend</span>
-            <span className="hidden w-14 text-right sm:block">Conv.</span>
-            <span className="w-14 text-right">ROAS</span>
-          </div>
-          {rows.map((r) => {
-            const share = total ? r.metrics.spend / total : 0;
-            return (
-              <div key={r.platform} className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-4 py-2.5 text-sm">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <PlatformIcon platform={r.platform} size="md" />
-                  <div className="min-w-0">
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: spendColor(r.platform) }} />
-                      <span className="truncate font-medium">{PLATFORM_INFO[r.platform].name}</span>
-                    </div>
-                    <div className="text-xs text-muted-foreground tabular">{(share * 100).toFixed(1)}% of spend</div>
-                  </div>
+    <SectionCard rise title="Spend by platform" description="Share of spend and return for the selected period">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-3.5 pb-2 text-xs font-semibold text-muted-foreground sm:gap-x-4">
+        <span>Platform</span>
+        <span className="w-20 text-right">Spend</span>
+        <span className="hidden w-14 text-right sm:block">Conv.</span>
+        <span className="w-12 text-right">ROAS</span>
+      </div>
+      <ul className="divide-y">
+        {rows.length === 0 && <li className="py-6 text-center text-sm text-muted-foreground">No spend in this period.</li>}
+        {shown.map((r, i) => {
+          const share = total ? r.metrics.spend / total : 0;
+          return (
+            <li key={r.platform} className="grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-3.5 gap-y-2 py-2.5 text-sm sm:gap-x-4">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <PlatformIcon platform={r.platform} size="md" />
+                <div className="min-w-0">
+                  <div className="truncate font-semibold">{PLATFORM_INFO[r.platform].name}</div>
+                  <div className="text-xs font-medium text-muted-foreground tabular">{(share * 100).toFixed(1)}% of spend</div>
                 </div>
-                <span className="w-20 text-right font-medium tabular">{moneyCompact(r.metrics.spend, currency)}</span>
-                <span className="hidden w-14 text-right text-muted-foreground tabular sm:block">{number(r.metrics.conversions, { currency })}</span>
-                <span className="w-14 text-right tabular">{multiple(r.metrics.roas)}</span>
               </div>
-            );
-          })}
-        </div>
-      </CardContent>
-    </Card>
+              <span className="w-20 text-right font-semibold tabular" title={money(r.metrics.spend, currency)}>{moneyCompact(r.metrics.spend, currency)}</span>
+              <span className="hidden w-14 text-right text-muted-foreground tabular sm:block">{number(r.metrics.conversions, { currency })}</span>
+              <span className="w-12 text-right text-muted-foreground tabular">{multiple(r.metrics.roas)}</span>
+              <div className="col-span-full h-1.5 overflow-hidden rounded-full bg-sunken" aria-hidden>
+                <div
+                  className="h-full rounded-full transition-[width] duration-700 ease-soft-out animate-grow-x"
+                  style={{ width: `${top ? (r.metrics.spend / top) * 100 : 0}%`, background: spendColor(r.platform), "--i": i } as React.CSSProperties}
+                />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {hidden > 1 && (
+        <Button variant="link" size="sm" className="mt-1 h-auto px-0" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>
+          {expanded ? "Show fewer" : `+ ${hidden} more platforms`}
+        </Button>
+      )}
+    </SectionCard>
   );
 }

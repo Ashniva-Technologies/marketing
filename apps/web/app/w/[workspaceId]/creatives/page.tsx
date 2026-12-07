@@ -2,7 +2,7 @@
 
 import type { CreativeDTO } from "@ashniva/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { Copy, ImagePlus, Loader2, MoreHorizontal, Search, Trash2, Upload } from "lucide-react";
+import { Copy, ImagePlus, MoreHorizontal, Search, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/page-header";
@@ -104,8 +104,8 @@ export default function CreativesPage() {
         description="Images and videos for your ads. Use them in the campaign builder on any platform."
         actions={
           canEdit && (
-            <Button onClick={() => inputRef.current?.click()} disabled={uploading > 0}>
-              {uploading ? <Loader2 className="animate-spin" /> : <Upload />}
+            <Button onClick={() => inputRef.current?.click()} loading={uploading > 0}>
+              {!uploading && <Upload />}
               {uploading ? `Uploading ${uploading}…` : "Upload"}
             </Button>
           )
@@ -123,7 +123,7 @@ export default function CreativesPage() {
         }}
       />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 animate-rise [--i:1] sm:flex-row sm:items-center sm:justify-between">
         <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
           <TabsList>
             <TabsTrigger value="ALL">All</TabsTrigger>
@@ -133,19 +133,27 @@ export default function CreativesPage() {
         </Tabs>
         <div className="relative sm:w-64">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by file name…" className="h-8 pl-8" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by file name…" className="pl-8" aria-label="Search by file name" />
         </div>
       </div>
 
       {creatives.isError ? (
         <Card><ErrorState message={creatives.error.message} onRetry={() => creatives.refetch()} /></Card>
       ) : !creatives.data ? (
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="aspect-[4/5] rounded-xl" />)}
+        <div role="status" aria-busy="true" aria-label="Loading creatives" className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+          {Array.from({ length: 10 }).map((_, i) => (
+            <div key={i} className="surface-card overflow-hidden">
+              <Skeleton className="aspect-square rounded-none" />
+              <div className="space-y-2 p-3">
+                <Skeleton className="h-3.5 w-3/4" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
+            </div>
+          ))}
         </div>
       ) : creatives.data.length === 0 ? (
         <Card
-          className={cn("border-2 border-dashed transition-colors", dragging && "border-primary bg-primary/5")}
+          className={cn("border-2 border-dashed border-input bg-sunken/50 shadow-none transition-colors duration-200", dragging && "border-primary bg-primary-soft/60")}
         >
           <EmptyState
             icon={ImagePlus}
@@ -157,13 +165,13 @@ export default function CreativesPage() {
       ) : items.length === 0 ? (
         <Card><EmptyState icon={Search} title="No matches" description="Try a different search or filter." /></Card>
       ) : (
-        <div className={cn("grid grid-cols-2 gap-4 rounded-xl transition-colors sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5", dragging && "bg-primary/5 ring-2 ring-primary ring-offset-4 ring-offset-background")}>
-          {items.map((c, i) => (
-            <Card key={c.id} className="group gap-0 overflow-hidden py-0 animate-fade-up" style={{ animationDelay: `${Math.min(i, 12) * 25}ms` }}>
+        <div className={cn("stagger grid grid-cols-2 gap-4 rounded-xl transition-colors duration-200 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5", dragging && "bg-primary-soft/50 ring-2 ring-primary ring-offset-4 ring-offset-background")}>
+          {items.map((c) => (
+            <Card key={c.id} className="lift group gap-0 overflow-hidden py-0">
               <CreativeThumb creative={c} className="aspect-square border-b" />
               <div className="flex items-start gap-2 p-3">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium" title={c.name}>{c.name}</p>
+                  <p className="truncate text-sm font-semibold" title={c.name}>{c.name}</p>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
                     {formatLabel(c) && <Badge variant="secondary" className="h-5 px-1.5 text-[10px] font-medium">{formatLabel(c)}</Badge>}
                     <span className="text-[11px] text-muted-foreground">{fileSize(c.sizeBytes)}</span>
@@ -172,7 +180,7 @@ export default function CreativesPage() {
                 </div>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon-sm" className="-mr-1 opacity-60 group-hover:opacity-100" aria-label="Creative actions">
+                    <Button variant="ghost" size="icon-sm" className="-mr-1 opacity-60 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100" aria-label="Creative actions">
                       <MoreHorizontal />
                     </Button>
                   </DropdownMenuTrigger>
@@ -208,7 +216,7 @@ export default function CreativesPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={remove}>
+            <AlertDialogAction variant="destructive" onClick={remove}>
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

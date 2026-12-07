@@ -5,6 +5,7 @@
 import type { ConnectorAuth, ExternalLead } from "@ashniva/connectors";
 import { prisma, type PlatformConnection, type Prisma } from "@ashniva/db";
 import { connectors } from "./connectors";
+import { CONVERSION_MAX_AGE_MS, queueLeadConversions } from "./conversions";
 
 const OVERLAP_MS = 24 * 3600_000;
 
@@ -98,6 +99,12 @@ export async function syncLeads(connection: PlatformConnection, auth: ConnectorA
 
   // New leads only; a lead's answers never change after submission. Rows that already exist are
   // skipped, never updated, so the team's status and note (left at their defaults here) survive every sync.
-  const res = await prisma.lead.createMany({ data: rows, skipDuplicates: true });
-  return res.count;
+  const created = await prisma.lead.createManyAndReturn({ data: rows, skipDuplicates: true, select: { id: true, createdTime: true } });
+  // Tell Meta about the new arrivals (first stage), where that is turned on. A first sync can bring
+  // in old leads, which Meta would reject. This never fails the sync.
+  const fresh = created.filter((l) => Date.now() - l.createdTime.getTime() < CONVERSION_MAX_AGE_MS);
+  for (const lead of fresh) {
+    await queueLeadConversions([lead.id], lead.createdTime).catch((err) => console.error("[conversions] new lead not queued", lead.id, err));
+  }
+  return created.length;
 }

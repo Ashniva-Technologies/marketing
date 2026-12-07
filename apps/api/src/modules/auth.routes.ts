@@ -217,7 +217,8 @@ authRouter.post("/invitations/accept", authLimiter, async (req, res) => {
     // Existing accounts must be signed in as the invited email.
     const token = req.cookies?.[ACCESS_COOKIE] as string | undefined;
     const claims = token ? verifyAccess(token) : null;
-    if (claims?.sub !== user.id) throw unauthorized(`Sign in as ${invite.email} to accept this invitation.`);
+    const session = claims ? await prisma.session.findUnique({ where: { id: claims.sid }, select: { revokedAt: true } }) : null;
+    if (claims?.sub !== user.id || !session || session.revokedAt) throw unauthorized(`Sign in as ${invite.email} to accept this invitation.`);
   } else {
     if (!input.name || !input.password) throw badRequest("Enter your name and a password to create your account.");
     user = await prisma.user.create({

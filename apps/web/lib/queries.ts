@@ -23,6 +23,9 @@ import type {
 import type {
   AlertWebhookDTO,
   AnomalySettingsDTO,
+  DigestSettingsDTO,
+  ProfitSettingsDTO,
+  TodayDTO,
   RuleSuggestionDTO,
   AiInsightsResponse,
   AiStatusDTO,
@@ -245,6 +248,9 @@ export const qk2 = {
   alertWebhooks: (org: string) => ["alert-webhooks", org] as const,
   ruleSuggestions: (ws: string) => ["rule-suggestions", ws] as const,
   anomalySettings: (ws: string) => ["anomaly-settings", ws] as const,
+  digestSettings: (ws: string) => ["digest-settings", ws] as const,
+  profitSettings: (ws: string) => ["profit-settings", ws] as const,
+  today: (ws: string) => ["today", ws] as const,
   anomalySnooze: (ws: string, id: string) => ["anomaly-snooze", ws, id] as const,
   aiStatus: (ws: string) => ["ai-status", ws] as const,
   aiWallet: (org: string) => ["ai-wallet", org] as const,
@@ -312,6 +318,12 @@ export const useBilling = (org: string) =>
 
 export const useRuleSuggestions = (ws: string, enabled = true) =>
   useQuery({ queryKey: qk2.ruleSuggestions(ws), queryFn: () => api<RuleSuggestionDTO[]>(`/workspaces/${ws}/rule-suggestions`), enabled });
+export const useProfitSettings = (ws: string) =>
+  useQuery({ queryKey: qk2.profitSettings(ws), queryFn: () => api<ProfitSettingsDTO>(`/workspaces/${ws}/profit-settings`) });
+export const useToday = (ws: string) =>
+  useQuery({ queryKey: qk2.today(ws), queryFn: () => api<TodayDTO>(`/workspaces/${ws}/today`), staleTime: 60_000 });
+export const useDigestSettings = (ws: string) =>
+  useQuery({ queryKey: qk2.digestSettings(ws), queryFn: () => api<DigestSettingsDTO>(`/workspaces/${ws}/digest-settings`) });
 export const useAnomalySettings = (ws: string) =>
   useQuery({ queryKey: qk2.anomalySettings(ws), queryFn: () => api<AnomalySettingsDTO>(`/workspaces/${ws}/anomaly-settings`) });
 export const useAlertWebhooks = (org: string, enabled = true) =>

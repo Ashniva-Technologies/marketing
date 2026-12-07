@@ -47,23 +47,23 @@ const ENDPOINTS = [
 
 export default function ApiDocsPage() {
   return (
-    <article className="mx-auto max-w-3xl px-5 py-16 sm:py-20">
-      <header className="mb-10 border-b pb-8">
-        <p className="text-sm font-semibold text-primary">Developers</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{BRAND.name} API</h1>
+    <article className="mx-auto max-w-3xl px-5 py-14 sm:py-20">
+      <header className="mb-10 border-b pb-8 animate-rise">
+        <p className="text-sm font-bold text-primary">Developers</p>
+        <h1 className="mt-2 text-3xl font-extrabold tracking-[-0.02em] sm:text-4xl">{BRAND.name} API</h1>
         <p className="mt-3 text-muted-foreground">
           A read-only REST API for pulling campaigns and performance into BI tools, data warehouses and your own scripts.
           Available on the Agency plan.
         </p>
       </header>
 
-      <section className="space-y-4">
-        <h2 className="text-lg font-semibold">Authentication</h2>
+      <section className="space-y-4 animate-rise [--i:1]">
+        <h2 className="text-lg font-bold">Authentication</h2>
         <p className="text-[15px] leading-7 text-foreground/85">
           Create a key in <strong>Settings → API keys</strong> and send it as a bearer token. Keys belong to an
           organization and can read every workspace in it.
         </p>
-        <pre className="overflow-x-auto rounded-lg border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
+        <pre className="surface-sunken overflow-x-auto p-4 font-mono text-xs leading-relaxed">
 {`curl https://app.ashniva.com/api/v1/workspaces \\
   -H "Authorization: Bearer ak_live_…"`}
         </pre>
@@ -73,23 +73,23 @@ export default function ApiDocsPage() {
         </p>
       </section>
 
-      <section className="mt-12 space-y-8">
-        <h2 className="text-lg font-semibold">Endpoints</h2>
+      <section className="mt-12 space-y-5 animate-rise [--i:2]">
+        <h2 className="text-lg font-bold">Endpoints</h2>
         {ENDPOINTS.map((e) => (
-          <div key={e.path} className="space-y-3">
+          <div key={e.path} className="surface-card space-y-3 p-5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-success/10 px-2 py-0.5 font-mono text-xs font-semibold text-success">{e.method}</span>
-              <code className="font-mono text-sm break-all">{e.path}</code>
+              <span className="rounded-full bg-success-soft px-2.5 py-0.5 font-mono text-xs font-bold text-success">{e.method}</span>
+              <code className="min-w-0 font-mono text-sm font-semibold break-all">{e.path}</code>
             </div>
             <p className="text-[15px] text-foreground/85">{e.description}</p>
-            <pre className="overflow-x-auto rounded-lg border bg-muted/40 p-4 font-mono text-xs leading-relaxed">{e.example}</pre>
+            <pre className="surface-sunken overflow-x-auto p-4 font-mono text-xs leading-relaxed">{e.example}</pre>
           </div>
         ))}
       </section>
 
-      <section className="mt-12 space-y-3">
-        <h2 className="text-lg font-semibold">Errors</h2>
-        <p className="text-[15px] leading-7 text-foreground/85">
+      <section className="mt-12 space-y-3 animate-rise [--i:3]">
+        <h2 className="text-lg font-bold">Errors</h2>
+        <p className="text-[15px] leading-7 text-foreground/85 [overflow-wrap:anywhere]">
           Errors return a JSON body like <code>{`{ "error": { "code": "UNAUTHORIZED", "message": "…" } }`}</code>. Common
           codes: <code>401 UNAUTHORIZED</code> (missing or revoked key), <code>402 FEATURE_LOCKED</code> (plan doesn&apos;t include
           the API), <code>404 NOT_FOUND</code>, <code>422 VALIDATION_ERROR</code> and <code>429 RATE_LIMITED</code>.

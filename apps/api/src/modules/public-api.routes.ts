@@ -10,7 +10,7 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { HttpError, notFound, parse } from "../lib/errors";
-import { metricsByEntity, timeseries, toCampaignRow, dateFilter } from "./analytics.service";
+import { metricsByEntity, timeseries, toCampaignRow, dateFilter, workspaceAccounts } from "./analytics.service";
 
 declare global {
   namespace Express {
@@ -55,7 +55,7 @@ publicApiRouter.use(
 async function workspaceOf(req: Request) {
   const ws = await prisma.workspace.findFirst({ where: { id: req.params.workspaceId as string, orgId: req.apiOrg!.id, archivedAt: null } });
   if (!ws) throw notFound("Workspace");
-  const accounts = await prisma.adAccount.findMany({ where: { workspaceId: ws.id }, select: { id: true } });
+  const accounts = await workspaceAccounts(ws.id);
   return { ws, accountIds: accounts.map((a) => a.id) };
 }
 
@@ -69,8 +69,9 @@ publicApiRouter.get("/workspaces/:workspaceId/campaigns", async (req, res) => {
   const { accountIds } = await workspaceOf(req);
   const campaigns = await prisma.campaign.findMany({
     where: {
-      adAccountId: { in: accountIds },
+      adAccountId: { in: q.adAccountId ? accountIds.filter((id) => id === q.adAccountId) : accountIds },
       status: q.status ?? { not: "REMOVED" },
+      ...(q.search ? { name: { contains: q.search, mode: "insensitive" as const } } : {}),
       ...(q.platform ? { platform: q.platform } : {}),
     },
     include: { adAccount: { select: { id: true, name: true, currency: true } } },

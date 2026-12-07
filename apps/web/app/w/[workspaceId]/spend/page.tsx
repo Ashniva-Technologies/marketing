@@ -6,13 +6,15 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/page-header";
-import { EmptyState, ErrorState } from "@/components/app/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
+import { AnimatedNumber } from "@/components/animated-number";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { PlatformIcon, PlatformLabel } from "@/components/platform-icon";
 import { BudgetDialog, SpendLimitDialog } from "@/components/spend/spend-dialogs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/section-card";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,19 +35,19 @@ const monthLabel = (month: string) =>
 
 /** Bar colour by how much of the budget is used. */
 const usedTone = (used: number | null) =>
-  used == null ? "bg-primary" : used >= 1 ? "bg-destructive" : used >= 0.8 ? "bg-amber-500" : "bg-emerald-500";
+  used == null ? "bg-primary" : used >= 1 ? "bg-destructive" : used >= 0.8 ? "bg-warning" : "bg-success";
 
 function UsageBar({ used, className }: { used: number | null; className?: string }) {
   return (
-    <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-muted", className)} role="presentation">
-      <div className={cn("h-full rounded-full transition-all", usedTone(used))} style={{ width: `${Math.min(100, Math.round((used ?? 0) * 100))}%` }} />
+    <div className={cn("h-2 w-full overflow-hidden rounded-full bg-sunken", className)} role="presentation">
+      <div className={cn("h-full rounded-full transition-[width] duration-500 ease-soft animate-grow-x", usedTone(used))} style={{ width: `${Math.min(100, Math.round((used ?? 0) * 100))}%` }} />
     </div>
   );
 }
 
 const HEALTH: Record<BillingHealth, { label: string; icon: typeof CircleCheck; className: string }> = {
-  ok: { label: "Billing OK", icon: CircleCheck, className: "text-emerald-600 dark:text-emerald-400" },
-  attention: { label: "Needs a look", icon: AlertTriangle, className: "text-amber-600 dark:text-amber-400" },
+  ok: { label: "Billing OK", icon: CircleCheck, className: "text-success" },
+  attention: { label: "Needs a look", icon: AlertTriangle, className: "text-warning" },
   blocked: { label: "Ads stopped", icon: OctagonX, className: "text-destructive" },
   unknown: { label: "Status unknown", icon: AlertTriangle, className: "text-muted-foreground" },
 };
@@ -107,19 +109,21 @@ export default function SpendPage() {
       ) : (
         <>
           {attention.length > 0 && (
-            <Card className="border-amber-500/40 bg-amber-500/5 p-4">
+            <Card className="border-warning/40 bg-warning-soft/70 p-4 animate-rise [--i:1]">
               <div className="flex gap-3">
-                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
-                <div className="space-y-1 text-sm">
-                  <p className="font-medium">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-card text-warning shadow-soft-1">
+                  <AlertTriangle className="size-4" aria-hidden />
+                </span>
+                <div className="min-w-0 space-y-1 text-sm">
+                  <p className="font-semibold">
                     {attention.length === 1 ? "1 ad account needs" : `${attention.length} ad accounts need`} attention on its platform
                   </p>
-                  <ul className="space-y-0.5 text-muted-foreground">
+                  <ul className="space-y-0.5 text-muted-foreground [overflow-wrap:anywhere]">
                     {attention.map((a) => (
                       <li key={a.id}>
                         {a.name} ({PLATFORM_INFO[a.platform].name}): {a.platformBilling?.note ?? "Check the platform's billing."}{" "}
                         {a.billingUrl && (
-                          <a href={a.billingUrl} target="_blank" rel="noreferrer" className="font-medium text-primary underline-offset-4 hover:underline">
+                          <a href={a.billingUrl} target="_blank" rel="noreferrer" className="font-semibold text-primary underline-offset-4 hover:underline">
                             Open billing
                           </a>
                         )}
@@ -131,33 +135,31 @@ export default function SpendPage() {
             </Card>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Stat label={`Spent in ${monthLabel(data.month)}`} value={money(data.totals.monthSpend, currency)} sub={!data.converted && hasOtherCurrencies(data.accounts, currency) ? "Other currencies not converted" : undefined} />
+          <div className="stagger grid gap-3.5 sm:grid-cols-3">
+            <Stat label={`Spent in ${monthLabel(data.month)}`} value={<AnimatedNumber value={data.totals.monthSpend} format={(v) => money(v, currency)} />} sub={!data.converted && hasOtherCurrencies(data.accounts, currency) ? "Other currencies not converted" : undefined} />
             <Stat
               label="Monthly budgets"
-              value={data.totals.monthlyBudget == null ? "Not set" : money(data.totals.monthlyBudget, currency)}
+              value={data.totals.monthlyBudget == null ? "Not set" : <AnimatedNumber value={data.totals.monthlyBudget} format={(v) => money(v, currency)} />}
               sub={data.totals.monthlyBudget == null ? "Set a budget per ad account below" : `${Math.round((budgetUsed(data.totals.monthSpend, data.totals.monthlyBudget) ?? 0) * 100)}% used`}
               bar={budgetUsed(data.totals.monthSpend, data.totals.monthlyBudget)}
             />
-            <Stat label="Projected month end" value={money(data.totals.projectedMonthSpend, currency)} sub="At this month's daily average" />
+            <Stat label="Projected month end" value={<AnimatedNumber value={data.totals.projectedMonthSpend} format={(v) => money(v, currency)} />} sub="At this month's daily average" />
           </div>
 
-          <Card className="p-5">
-            <h2 className="text-sm font-semibold">Spend by platform</h2>
-            <p className="mt-0.5 text-xs text-muted-foreground">How this month&apos;s spend splits across platforms, in {currency}.</p>
-            <div className="mt-4 space-y-3">
-              {data.platforms.map((p) => {
+          <SectionCard rise style={{ "--i": 3 } as React.CSSProperties} title="Spend by platform" description={<>How this month&apos;s spend splits across platforms, in {currency}.</>}>
+            <div className="space-y-3.5">
+              {data.platforms.map((p, i) => {
                 const used = budgetUsed(p.monthSpend, p.monthlyBudget);
                 return (
                   <div key={p.platform} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 sm:grid-cols-[12rem_minmax(0,1fr)_auto]">
                     <PlatformLabel platform={p.platform} className="text-sm" />
                     <div className="order-3 col-span-2 sm:order-none sm:col-span-1">
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                        <div className="h-full rounded-full" style={{ width: `${Math.max(p.share * 100, p.monthSpend > 0 ? 1 : 0)}%`, backgroundColor: PLATFORM_INFO[p.platform].color }} />
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-sunken">
+                        <div className="h-full rounded-full animate-grow-x" style={{ width: `${Math.max(p.share * 100, p.monthSpend > 0 ? 1 : 0)}%`, backgroundColor: PLATFORM_INFO[p.platform].color, "--i": i } as React.CSSProperties} />
                       </div>
                     </div>
                     <div className="text-right text-sm tabular-nums">
-                      <span className="font-medium">{money(p.monthSpend, currency)}</span>
+                      <span className="font-semibold">{money(p.monthSpend, currency)}</span>
                       <span className="ml-1.5 text-xs text-muted-foreground">{Math.round(p.share * 100)}%</span>
                       {p.monthlyBudget != null && (
                         <div className={cn("text-xs", used != null && used >= 1 ? "text-destructive" : "text-muted-foreground")}>
@@ -169,17 +171,21 @@ export default function SpendPage() {
                 );
               })}
             </div>
-          </Card>
+          </SectionCard>
 
-          <Card className="overflow-hidden p-0">
-            <div className="border-b px-5 py-4">
-              <h2 className="text-sm font-semibold">Ad accounts</h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
+          <SectionCard
+            flush
+            rise
+            style={{ "--i": 4 } as React.CSSProperties}
+            title="Ad accounts"
+            description={
+              <>
                 Amounts are in each account&apos;s own currency. Each platform bills its own account: pay there with its card, invoice or
                 prepaid balance.
-              </p>
-            </div>
-            <div className="divide-y md:hidden">
+              </>
+            }
+          >
+            <div className="divide-y border-t md:hidden">
               {data.accounts.map((a) => (
                 <AccountCard key={a.id} {...rowProps(a)} />
               ))}
@@ -203,7 +209,7 @@ export default function SpendPage() {
               </TableBody>
             </Table>
             </div>
-          </Card>
+          </SectionCard>
         </>
       )}
 
@@ -215,14 +221,14 @@ export default function SpendPage() {
 
 const hasOtherCurrencies = (accounts: SpendAccountDTO[], currency: string) => accounts.some((a) => a.currency !== currency);
 
-function Stat({ label, value, sub, bar }: { label: string; value: string; sub?: string; bar?: number | null }) {
+function Stat({ label, value, sub, bar }: { label: string; value: React.ReactNode; sub?: string; bar?: number | null }) {
   return (
-    <Card className="gap-1 p-5">
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <p className="text-2xl font-semibold tracking-tight tabular-nums">{value}</p>
+    <div className="surface-card lift grid content-start gap-1 p-4">
+      <p className="text-[0.8125rem] font-semibold text-muted-foreground">{label}</p>
+      <p className="type-kpi truncate">{value}</p>
       {bar !== undefined && bar !== null && <UsageBar used={bar} className="mt-1" />}
-      {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
-    </Card>
+      {sub && <p className="text-[0.8125rem] text-muted-foreground">{sub}</p>}
+    </div>
   );
 }
 
@@ -242,7 +248,7 @@ function AccountName({ account: a }: { account: SpendAccountDTO }) {
       <PlatformIcon platform={a.platform} size="sm" className="mt-0.5" />
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="truncate font-medium">{a.name}</span>
+          <span className="truncate font-semibold">{a.name}</span>
           {a.sample && <Badge variant="secondary">Sample</Badge>}
         </div>
         <div className="text-xs break-all text-muted-foreground">
@@ -258,7 +264,7 @@ function MonthSpend({ account: a }: { account: SpendAccountDTO }) {
   return (
     <div>
       <div className="tabular-nums">
-        <span className="font-medium">{money(a.monthSpend, a.currency)}</span>
+        <span className="font-semibold">{money(a.monthSpend, a.currency)}</span>
         {a.budget && <span className="text-muted-foreground"> / {money(a.budget.monthlyLimit, a.currency)}</span>}
       </div>
       {a.budget ? (
@@ -293,7 +299,7 @@ function PlatformBilling({ account: a }: { account: SpendAccountDTO }) {
   const health = HEALTH[billing.health];
   return (
     <div className="space-y-0.5 text-xs">
-      <div className={cn("flex items-center gap-1 text-[13px] font-medium", health.className)}>
+      <div className={cn("flex items-center gap-1 text-[13px] font-semibold", health.className)}>
         <health.icon className="size-3.5" /> {health.label}
       </div>
       {billing.note && <div className="text-muted-foreground">{billing.note}</div>}
@@ -394,13 +400,11 @@ function AccountCard(props: AccountProps) {
 function SpendSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-28 rounded-xl" />
-        ))}
-      </div>
+      <LoadingState variant="cards" rows={3} label="Loading spend" />
       <Skeleton className="h-48 rounded-xl" />
-      <Skeleton className="h-72 rounded-xl" />
+      <div className="surface-card overflow-hidden">
+        <LoadingState variant="table" rows={4} label="Loading ad accounts" />
+      </div>
     </div>
   );
 }

@@ -6,23 +6,27 @@ export function SettingsCard({
   title,
   description,
   footer,
+  tone = "default",
   className,
   children,
 }: {
   title: string;
   description?: React.ReactNode;
   footer?: React.ReactNode;
+  /** "danger" gives the card a red hairline, a red title and a red-tinted footer (Danger zone). */
+  tone?: "default" | "danger";
   className?: string;
   children: React.ReactNode;
 }) {
+  const danger = tone === "danger";
   return (
-    <Card className={cn("gap-5", className)}>
+    <Card className={cn("gap-5", danger && "border-destructive/35", className)}>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
+        <CardTitle className={cn(danger && "text-destructive")}>{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
       <CardContent>{children}</CardContent>
-      {footer && <CardFooter className="justify-end gap-2 border-t bg-muted/30 py-3">{footer}</CardFooter>}
+      {footer && <CardFooter className={cn("flex-wrap justify-end gap-2.5", danger && "bg-destructive-soft/60")}>{footer}</CardFooter>}
     </Card>
   );
 }

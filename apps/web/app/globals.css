@@ -7,9 +7,44 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter);
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-inter);
+  --font-heading: var(--font-jakarta), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Soft UI extras: sunken trays, primary tints, helper pastels and status tints */
+  --color-sunken: var(--sunken);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-ink: var(--primary-ink);
+  --color-lilac-soft: var(--lilac-soft);
+  --color-lilac-ink: var(--lilac-ink);
+  --color-sky-soft: var(--sky-soft);
+  --color-sky-ink: var(--sky-ink);
+  --color-success-soft: var(--success-soft);
+  --color-warning-soft: var(--warning-soft);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-violet: var(--violet);
+  --color-violet-soft: var(--violet-soft);
+  --color-neutral-soft: var(--neutral-soft);
+  /* Two-layer shadows tinted with the primary hue (plain black at night) */
+  --shadow-soft-1: var(--sh-1);
+  --shadow-soft-2: var(--sh-2);
+  --shadow-soft-3: var(--sh-3);
+  --shadow-soft-4: var(--sh-4);
+  --shadow-xs: var(--sh-1);
+  --shadow-sm: var(--sh-1);
+  --shadow-md: var(--sh-2);
+  --shadow-lg: var(--sh-3);
+  --shadow-xl: var(--sh-4);
+  --shadow-2xl: var(--sh-4);
+  --shadow-btn-primary: var(--sh-btn-primary);
+  --shadow-btn-primary-hover: var(--sh-btn-primary-hover);
+  --shadow-btn-danger: var(--sh-btn-danger);
+  --ease-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-soft-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -41,114 +76,182 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  /* With --radius 12px: sm 8, md 10, lg 12 (buttons, fields), xl 18 (cards), 2xl 24 (dialogs) */
+  --radius-sm: calc(var(--radius) * 0.667);
+  --radius-md: calc(var(--radius) * 0.834);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: calc(var(--radius) * 1.5);
+  --radius-2xl: calc(var(--radius) * 2);
+  --radius-3xl: calc(var(--radius) * 2.334);
+  --radius-4xl: calc(var(--radius) * 2.667);
 }
 
 /*
- * Ashniva Ads design tokens.
- * Cool neutral greys with a single indigo accent; white cards on a soft canvas.
+ * Ashniva design tokens: "Soft UI", Peach Sorbet palette.
+ * Warm terracotta primary on apricot cream, lilac and sky helpers. Pastel surfaces in
+ * gentle layers; text stays dark, buttons solid, every field keeps a border and focus ring.
  */
 :root {
-  --background: oklch(0.984 0.002 264);
-  --foreground: oklch(0.2 0.018 266);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.018 266);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.2 0.018 266);
-  --primary: oklch(0.51 0.2 266);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.962 0.006 264);
-  --secondary-foreground: oklch(0.25 0.02 266);
-  --muted: oklch(0.962 0.006 264);
-  --muted-foreground: oklch(0.5 0.02 264);
-  --accent: oklch(0.955 0.014 266);
-  --accent-foreground: oklch(0.3 0.08 266);
-  --destructive: oklch(0.58 0.22 25);
-  --success: oklch(0.6 0.14 158);
-  --warning: oklch(0.72 0.15 70);
-  --border: oklch(0.915 0.007 264);
-  --input: oklch(0.9 0.008 264);
-  --ring: oklch(0.51 0.2 266);
-  --chart-1: oklch(0.53 0.19 266);
-  --chart-2: oklch(0.7 0.12 190);
-  --chart-3: oklch(0.77 0.14 75);
-  --chart-4: oklch(0.64 0.19 15);
-  --chart-5: oklch(0.6 0.18 305);
-  --radius: 0.625rem;
-  --sidebar: oklch(1 0 0);
-  --sidebar-foreground: oklch(0.32 0.02 266);
-  --sidebar-primary: oklch(0.51 0.2 266);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.958 0.012 266);
-  --sidebar-accent-foreground: oklch(0.22 0.04 266);
-  --sidebar-border: oklch(0.925 0.006 264);
-  --sidebar-ring: oklch(0.51 0.2 266);
+  --background: #fbf5f1;
+  --foreground: #311f18;
+  --card: #ffffff;
+  --card-foreground: #311f18;
+  --popover: #ffffff;
+  --popover-foreground: #311f18;
+  --primary: #b5482e;
+  --primary-foreground: #ffffff;
+  --primary-soft: #fde6dc;
+  --primary-ink: #93361f;
+  --secondary: #fde6dc;
+  --secondary-foreground: #93361f;
+  --sunken: #f7ece5;
+  --muted: #f7ece5;
+  --muted-foreground: #6e5549;
+  --accent: #f7ece5;
+  --accent-foreground: #311f18;
+  --lilac-soft: #e6e1fb;
+  --lilac-ink: #4f3fa8;
+  --sky-soft: #dcf0fb;
+  --sky-ink: #1e5f86;
+  --destructive: #c03546;
+  --destructive-foreground: #ffffff;
+  --destructive-soft: #fde3e6;
+  --success: #17704b;
+  --success-soft: #dcf2e7;
+  --warning: #8f5d0c;
+  --warning-soft: #fcefd3;
+  --info: #245f9a;
+  --info-soft: #e0edfa;
+  --violet: #6b4fc8;
+  --violet-soft: #ece6fd;
+  --neutral-soft: #f1ebe7;
+  --border: #f0e1d7;
+  --input: #dcc3b3;
+  --ring: #b5482e;
+  --chart-1: #b5482e;
+  --chart-2: #7b68d6;
+  --chart-3: #2f8fbf;
+  --chart-4: #d4922a;
+  --chart-5: #3c9a76;
+  --radius: 0.75rem;
+  --sidebar: #fdf8f5;
+  --sidebar-foreground: #6e5549;
+  --sidebar-primary: #b5482e;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ffffff;
+  --sidebar-accent-foreground: #311f18;
+  --sidebar-border: #f0e1d7;
+  --sidebar-ring: #b5482e;
+
+  /* Shadows: a tight near layer plus a soft far one, tinted with the primary hue */
+  --sh-rgb: 140 70 40;
+  --sh-1: 0 1px 2px rgb(var(--sh-rgb) / 0.07), 0 1px 1px rgb(var(--sh-rgb) / 0.04);
+  --sh-2: 0 1px 2px rgb(var(--sh-rgb) / 0.05), 0 6px 16px -6px rgb(var(--sh-rgb) / 0.14);
+  --sh-3: 0 2px 6px rgb(var(--sh-rgb) / 0.07), 0 16px 34px -12px rgb(var(--sh-rgb) / 0.24);
+  --sh-4: 0 6px 14px rgb(var(--sh-rgb) / 0.08), 0 34px 80px -20px rgb(var(--sh-rgb) / 0.36);
+  --scrim: rgb(var(--sh-rgb) / 0.28);
+  --sh-btn-primary: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1px 2px rgb(var(--sh-rgb) / 0.2), 0 6px 14px -6px color-mix(in srgb, var(--primary) 70%, transparent);
+  --sh-btn-primary-hover: inset 0 1px 0 rgb(255 255 255 / 0.25), 0 2px 4px rgb(var(--sh-rgb) / 0.18), 0 10px 22px -8px color-mix(in srgb, var(--primary) 80%, transparent);
+  --sh-btn-danger: 0 1px 2px rgb(var(--sh-rgb) / 0.2), 0 6px 14px -6px color-mix(in srgb, var(--destructive) 70%, transparent);
+
+  /* Motion: small and quick; all of it is switched off under prefers-reduced-motion */
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --dur-spring: 420ms;
+  --dur-rise: 520ms;
 }
 
 .dark {
-  --background: oklch(0.155 0.01 266);
-  --foreground: oklch(0.96 0.004 264);
-  --card: oklch(0.195 0.012 266);
-  --card-foreground: oklch(0.96 0.004 264);
-  --popover: oklch(0.205 0.012 266);
-  --popover-foreground: oklch(0.96 0.004 264);
-  --primary: oklch(0.67 0.16 266);
-  --primary-foreground: oklch(0.16 0.02 266);
-  --secondary: oklch(0.255 0.014 266);
-  --secondary-foreground: oklch(0.94 0.004 264);
-  --muted: oklch(0.245 0.013 266);
-  --muted-foreground: oklch(0.69 0.018 264);
-  --accent: oklch(0.27 0.03 266);
-  --accent-foreground: oklch(0.92 0.03 266);
-  --destructive: oklch(0.68 0.19 22);
-  --success: oklch(0.7 0.14 158);
-  --warning: oklch(0.78 0.14 75);
-  --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 13%);
-  --ring: oklch(0.67 0.16 266);
-  --chart-1: oklch(0.68 0.16 266);
-  --chart-2: oklch(0.74 0.12 190);
-  --chart-3: oklch(0.8 0.13 75);
-  --chart-4: oklch(0.7 0.17 15);
-  --chart-5: oklch(0.7 0.15 305);
-  --sidebar: oklch(0.175 0.011 266);
-  --sidebar-foreground: oklch(0.8 0.012 264);
-  --sidebar-primary: oklch(0.67 0.16 266);
-  --sidebar-primary-foreground: oklch(0.16 0.02 266);
-  --sidebar-accent: oklch(0.245 0.016 266);
-  --sidebar-accent-foreground: oklch(0.96 0.004 264);
-  --sidebar-border: oklch(1 0 0 / 8%);
-  --sidebar-ring: oklch(0.67 0.16 266);
+  --background: #1b1512;
+  --foreground: #f7ede7;
+  --card: #251d19;
+  --card-foreground: #f7ede7;
+  --popover: #2a211c;
+  --popover-foreground: #f7ede7;
+  --primary: #ffb398;
+  --primary-foreground: #2b130a;
+  --primary-soft: #43291f;
+  --primary-ink: #ffcdb9;
+  --secondary: #43291f;
+  --secondary-foreground: #ffcdb9;
+  --sunken: #30261f;
+  --muted: #30261f;
+  --muted-foreground: #c5afa3;
+  --accent: #30261f;
+  --accent-foreground: #f7ede7;
+  --lilac-soft: #2b2745;
+  --lilac-ink: #c9c0ff;
+  --sky-soft: #1d3240;
+  --sky-ink: #a6d9f5;
+  --destructive: #ff9aa6;
+  --destructive-foreground: #3a0d14;
+  --destructive-soft: #46222a;
+  --success: #86dcb1;
+  --success-soft: #1c3a2e;
+  --warning: #f2c46d;
+  --warning-soft: #3b301a;
+  --info: #9cc8f5;
+  --info-soft: #1d3248;
+  --violet: #c5b5ff;
+  --violet-soft: #2f2950;
+  --neutral-soft: #2f2722;
+  --border: #3e312a;
+  --input: #5e4b40;
+  --ring: #ffb398;
+  --chart-1: #ffb398;
+  --chart-2: #b3a6ff;
+  --chart-3: #7cc6e8;
+  --chart-4: #f2c46d;
+  --chart-5: #86dcb1;
+  --sidebar: #201916;
+  --sidebar-foreground: #c5afa3;
+  --sidebar-primary: #ffb398;
+  --sidebar-primary-foreground: #2b130a;
+  --sidebar-accent: #2c231e;
+  --sidebar-accent-foreground: #f7ede7;
+  --sidebar-border: #3e312a;
+  --sidebar-ring: #ffb398;
+
+  --sh-rgb: 0 0 0;
+  --sh-1: 0 1px 2px rgb(0 0 0 / 0.45);
+  --sh-2: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 20px -8px rgb(0 0 0 / 0.55);
+  --sh-3: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 2px 6px rgb(0 0 0 / 0.4), 0 18px 40px -12px rgb(0 0 0 / 0.65);
+  --sh-4: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 8px 20px rgb(0 0 0 / 0.45), 0 40px 90px -20px rgb(0 0 0 / 0.75);
+  --scrim: rgb(0 0 0 / 0.55);
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    @apply font-sans;
+    color-scheme: light;
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
   body {
     @apply bg-background text-foreground;
+    transition: background-color var(--dur-slow) var(--ease-soft), color var(--dur-slow) var(--ease-soft);
+  }
+  h1, h2, h3 {
+    text-wrap: balance;
   }
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;
   }
-  html {
-    @apply font-sans;
-  }
-}
-
-@layer base {
-  html {
-    -webkit-font-smoothing: antialiased;
-    text-rendering: optimizeLegibility;
-  }
   ::selection {
     background: color-mix(in oklch, var(--primary) 22%, transparent);
+  }
+  /* Fallback focus ring for anything that doesn't draw its own (components use ring-*) */
+  :where(a, button, summary, [role="button"], [role="tab"], [tabindex]):focus-visible {
+    outline: 3px solid color-mix(in oklch, var(--ring) 45%, transparent);
+    outline-offset: 2px;
   }
 }
 
@@ -160,7 +263,214 @@
   }
 }
 
-/* ───── Subtle motion ───── */
+/* ───── Soft UI building blocks (see .data/ui-backup/softui-guide.md) ───── */
+
+/* A raised card: white tray, hairline border, two-layer shadow, 18px corners. */
+@utility surface-card {
+  background-color: var(--card);
+  color: var(--card-foreground);
+  border: 1px solid color-mix(in oklch, var(--border) 75%, transparent);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--sh-2);
+}
+/* A recessed tray (table heads, card footers, quiet panels). */
+@utility surface-sunken {
+  background-color: var(--sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+/* Hover lift for clickable cards: up 2px, deeper shadow. */
+@utility lift {
+  transition: translate var(--dur-base) var(--ease-soft), box-shadow var(--dur-base) var(--ease-soft), border-color var(--dur-base) var(--ease-soft);
+  &:hover {
+    translate: 0 -2px;
+    --tw-shadow: var(--sh-3);
+    box-shadow: var(--sh-3);
+  }
+}
+/* Page and card titles */
+@utility type-page-title {
+  font-size: clamp(1.625rem, 1.2rem + 1.4vw, 2rem);
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+@utility type-section-title {
+  font-size: 1.0625rem;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+@utility type-kpi {
+  font-size: clamp(1.375rem, 1rem + 1.1vw, 1.75rem);
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+/* Small keyboard hint, e.g. ⌘K */
+@utility kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 1.375rem;
+  padding: 0 0.4375rem;
+  border-radius: 0.4375rem;
+  border: 1px solid var(--border);
+  background: var(--sunken);
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+/* A table outside the Table component that should look like one: sunken head, hairlines, row tint. */
+@utility soft-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+  & th {
+    text-align: left;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--muted-foreground);
+    padding: 0.625rem 0.875rem;
+    background: var(--sunken);
+    white-space: nowrap;
+    border-bottom: 1px solid var(--border);
+  }
+  & td {
+    padding: 0.75rem 0.875rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+    transition: background-color var(--dur-fast) var(--ease-soft);
+  }
+  & tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  & tbody tr:hover td {
+    background: color-mix(in oklch, var(--primary-soft) 45%, var(--card));
+  }
+}
+
+/* A table that turns into label/value cards on phones. Give each <td> a data-label; the main
+   cell gets .stack-lead (shown full width, no label). Wide screens keep the normal table. */
+@utility stack-table {
+  @media (width < 40rem) {
+    & thead { display: none; }
+    & tbody tr { display: grid; padding: 0.625rem 0; }
+    & td { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; border: 0; padding: 0.25rem 0.875rem; text-align: right; white-space: normal; }
+    & td::before { content: attr(data-label); flex: none; color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 600; text-align: left; }
+    & td:not([data-label])::before, & td.stack-lead::before { display: none; }
+    & td.stack-lead { display: block; text-align: left; }
+  }
+}
+
+/* ───── Motion ───── */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(12px); }
+}
+@keyframes soft-fade {
+  from { opacity: 0; }
+}
+@keyframes shimmer {
+  0% { background-position: 120% 0; }
+  100% { background-position: -120% 0; }
+}
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes grow-y {
+  from { transform: scaleY(0); }
+}
+@keyframes grow-x {
+  from { transform: scaleX(0); }
+}
+@keyframes wipe {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes ring-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in oklch, currentColor 60%, transparent); }
+  100% { box-shadow: 0 0 0 7px transparent; }
+}
+
+/* Entrance: rise 12px and fade in. Set --i (0, 1, 2…) for a 45ms stagger. */
+@utility animate-rise {
+  animation: rise var(--dur-rise) var(--ease-soft-out) backwards;
+  animation-delay: calc(min(var(--i, 0), 14) * 45ms);
+}
+/* Put on a grid or list: each direct child rises in turn (45ms apart, capped at 14). */
+@utility stagger {
+  & > * {
+    animation: rise var(--dur-rise) var(--ease-soft-out) backwards;
+    animation-delay: calc(min(var(--i, 0), 14) * 45ms);
+  }
+  & > :nth-child(2) { --i: 1; }
+  & > :nth-child(3) { --i: 2; }
+  & > :nth-child(4) { --i: 3; }
+  & > :nth-child(5) { --i: 4; }
+  & > :nth-child(6) { --i: 5; }
+  & > :nth-child(7) { --i: 6; }
+  & > :nth-child(8) { --i: 7; }
+  & > :nth-child(9) { --i: 8; }
+  & > :nth-child(10) { --i: 9; }
+  & > :nth-child(11) { --i: 10; }
+  & > :nth-child(12) { --i: 11; }
+  & > :nth-child(n + 13) { --i: 12; }
+}
+@utility animate-soft-fade {
+  animation: soft-fade 900ms var(--ease-soft) 350ms backwards;
+}
+@utility animate-shimmer {
+  background-image: linear-gradient(90deg, var(--sunken) 0%, color-mix(in oklch, var(--sunken) 40%, var(--card)) 50%, var(--sunken) 100%);
+  background-size: 220% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+/* SVG line draw-in: give the path pathLength="1". */
+@utility animate-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 1100ms var(--ease-soft-out) 150ms forwards;
+}
+/* Bars growing from the baseline / from the left. Use --i to stagger. */
+@utility animate-grow-y {
+  transform-origin: bottom;
+  animation: grow-y 700ms var(--ease-soft-out) backwards;
+  animation-delay: calc(var(--i, 0) * 22ms);
+}
+@utility animate-grow-x {
+  transform-origin: left;
+  animation: grow-x 800ms var(--ease-soft-out) backwards;
+  animation-delay: calc(var(--i, 0) * 50ms);
+}
+/* Reveal left to right (sparklines, charts). */
+@utility animate-wipe {
+  animation: wipe 1100ms var(--ease-soft-out) 200ms backwards;
+}
+/* A live dot with a soft ring. */
+@utility animate-ring-pulse {
+  animation: ring-pulse 1.8s ease-out infinite;
+}
+
+/* A dot travelling along a flow wire (Conversions). Put it inside a position:relative line. */
+@keyframes travel-x {
+  0% { left: 0; opacity: 0; }
+  15%, 85% { opacity: 1; }
+  100% { left: calc(100% - 8px); opacity: 0; }
+}
+@keyframes travel-y {
+  0% { top: 0; opacity: 0; }
+  15%, 85% { opacity: 1; }
+  100% { top: calc(100% - 8px); opacity: 0; }
+}
+@utility animate-travel {
+  animation: travel-y 2.4s var(--ease-soft) infinite;
+  @media (width >= 48rem) {
+    animation-name: travel-x;
+  }
+}
+
+/* Older names kept for existing screens */
 @keyframes fade-up {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
@@ -175,10 +485,32 @@
 .animate-pulse-dot {
   animation: pulse-dot 1.6s ease-in-out infinite;
 }
+
+/* Toasts (sonner): soft surface, 16px corners, tinted status colours */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  border-radius: 1rem;
+  box-shadow: var(--sh-3);
+  padding: 0.875rem 0.875rem 0.875rem 1rem;
+  font-family: var(--font-sans);
+}
+[data-sonner-toaster] [data-sonner-toast] [data-title] {
+  font-weight: 700;
+}
+[data-sonner-toaster] [data-sonner-toast] [data-description] {
+  color: var(--muted-foreground);
+}
+[data-sonner-toaster] [data-sonner-toast] [data-close-button] {
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--muted-foreground);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

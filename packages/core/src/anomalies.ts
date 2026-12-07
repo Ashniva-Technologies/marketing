@@ -5,7 +5,7 @@
  * One notification per workspace and kind (at most one a day), listing the worst campaigns.
  */
 import { prisma } from "@ashniva/db";
-import { PLATFORM_INFO, money } from "@ashniva/shared";
+import { PLATFORM_INFO, money, multiple } from "@ashniva/shared";
 import { isOrgLocked } from "./entitlements";
 import { alertActionUrl } from "./alert-actions";
 import { notify } from "./notifications";
@@ -15,6 +15,8 @@ export interface DailyPoint {
   date: string;
   spend: number;
   conversions: number;
+  /** Conversion value, when known; lets alerts say what ROAS did. */
+  value?: number;
 }
 
 export const ANOMALY = {
@@ -39,7 +41,16 @@ export interface SpikeFinding {
   latest: number;
   average: number;
   ratio: number;
+  /** ROAS on the spike day and over the days before it, when conversion value is tracked. */
+  roasLatest: number | null;
+  roasBefore: number | null;
 }
+
+const roasOf = (rows: DailyPoint[]): number | null => {
+  const spend = rows.reduce((s, p) => s + p.spend, 0);
+  const value = rows.reduce((s, p) => s + (p.value ?? 0), 0);
+  return spend > 0 && value > 0 ? value / spend : null;
+};
 
 /** `points` are one campaign's daily rows, oldest first. */
 export function detectSpendSpike(points: DailyPoint[], today: string, spikeRatio: number = ANOMALY.spikeRatio): SpikeFinding | null {
@@ -50,7 +61,7 @@ export function detectSpendSpike(points: DailyPoint[], today: string, spikeRatio
   const average = history.reduce((s, p) => s + p.spend, 0) / history.length;
   if (average <= 0) return null;
   const ratio = latest.spend / average;
-  return ratio >= spikeRatio ? { latest: latest.spend, average, ratio } : null;
+  return ratio >= spikeRatio ? { latest: latest.spend, average, ratio, roasLatest: roasOf([latest]), roasBefore: roasOf(history) } : null;
 }
 
 export interface LostConversionsFinding {
@@ -113,12 +124,12 @@ export async function checkAnomalies(now = new Date()): Promise<AnomalyRun> {
   const rows = await prisma.metricDaily.findMany({
     where: { level: "CAMPAIGN", adAccountId: { in: accounts.map((a) => a.id) }, date: { gte: since } },
     orderBy: { date: "asc" },
-    select: { entityId: true, date: true, spend: true, conversions: true },
+    select: { entityId: true, date: true, spend: true, conversions: true, conversionValue: true },
   });
   const byCampaign = new Map<string, DailyPoint[]>();
   for (const r of rows) {
     const list = byCampaign.get(r.entityId) ?? [];
-    list.push({ date: r.date.toISOString().slice(0, 10), spend: Number(r.spend), conversions: Number(r.conversions) });
+    list.push({ date: r.date.toISOString().slice(0, 10), spend: Number(r.spend), conversions: Number(r.conversions), value: Number(r.conversionValue) });
     byCampaign.set(r.entityId, list);
   }
 
@@ -138,7 +149,7 @@ export async function checkAnomalies(now = new Date()): Promise<AnomalyRun> {
       add(spikes, account.workspaceId, {
         campaign: c,
         weight: spike.latest - spike.average,
-        text: `${label}: ${money(spike.latest, account.currency)} on ${points.at(-1)!.date}, ${spike.ratio.toFixed(1)}× its recent daily average of ${money(spike.average, account.currency)}`,
+        text: `${label}: ${money(spike.latest, account.currency)} on ${points.at(-1)!.date}, ${spike.ratio.toFixed(1)}× its recent daily average of ${money(spike.average, account.currency)}${spike.roasLatest != null && spike.roasBefore != null ? `. ROAS ${multiple(spike.roasLatest)} on the day, ${multiple(spike.roasBefore)} before` : ""}`,
       });
     }
     const dead = detectLostConversions(points, today, settings?.anomalyDeadDays ?? ANOMALY.deadDays);

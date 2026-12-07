@@ -38,6 +38,10 @@ export async function notify(input: NotificationInput) {
   const members = await prisma.membership.findMany({
     where: {
       orgId: input.orgId,
+      // An alert about one workspace only reaches people who can open that workspace.
+      ...(input.workspaceId
+        ? { AND: [{ OR: [{ role: { in: ["OWNER", "ADMIN"] as Role[] } }, { workspaces: { some: { workspaceId: input.workspaceId } } }] }] }
+        : {}),
       OR: [
         ...(input.userIds?.length ? [{ userId: { in: input.userIds } }] : []),
         ...(input.roles?.length ? [{ role: { in: input.roles } }] : []),
@@ -69,7 +73,7 @@ export async function notify(input: NotificationInput) {
       to,
       subject: input.title,
       heading: esc(input.title),
-      body: esc(input.body ?? ""),
+      body: esc(input.body ?? "").replace(/\n/g, "<br>"),
       cta: input.link ? { label: input.ctaLabel ?? "Open in Ashniva Ads", url: `${web}${input.link}` } : undefined,
     }).catch((err) => console.error("[notify] email failed", err));
   }

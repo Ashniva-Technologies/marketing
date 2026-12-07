@@ -2,6 +2,7 @@
 
 import { differenceInCalendarDays, parseISO } from "date-fns";
 import {
+  Bell,
   Bot,
   Check,
   ChevronsUpDown,
@@ -17,6 +18,7 @@ import {
   Moon,
   Plug,
   Plus,
+  Radio,
   Settings,
   ShieldCheck,
   Sun,
@@ -70,6 +72,7 @@ const NAV_GROUPS = [
     items: [
       { href: "overview", label: "Overview", icon: LayoutDashboard },
       { href: "reports", label: "Reports", icon: FileText },
+      { href: "alerts", label: "Alerts", icon: Bell },
     ],
   },
   {
@@ -78,6 +81,7 @@ const NAV_GROUPS = [
       { href: "campaigns", label: "Campaigns", icon: Megaphone },
       { href: "formats", label: "Ad formats", icon: LayoutGrid, permission: "campaigns:edit" },
       { href: "leads", label: "Leads", icon: Contact },
+      { href: "conversions", label: "Conversions", icon: Radio },
       { href: "creatives", label: "Creatives", icon: FileImage },
       { href: "spend", label: "Spend & billing", icon: Wallet },
       { href: "automations", label: "Automations", icon: Bot },
@@ -93,7 +97,7 @@ export function AppSidebar() {
 
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className="pb-0">
+      <SidebarHeader className="px-3 pt-3.5 pb-0">
         <WorkspaceSwitcher />
       </SidebarHeader>
 
@@ -200,10 +204,10 @@ function WorkspaceSwitcher() {
             <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
               <LogoMark className="size-8" />
               <div className="grid flex-1 text-left leading-tight">
-                <span className="truncate text-sm font-semibold text-sidebar-accent-foreground">{workspace.name}</span>
-                <span className="truncate text-xs text-sidebar-foreground/70">{org.name}</span>
+                <span className="truncate text-sm font-bold text-sidebar-accent-foreground">{workspace.name}</span>
+                <span className="truncate text-[0.8125rem] text-sidebar-foreground">{org.name}</span>
               </div>
-              <ChevronsUpDown className="ml-auto size-4 text-sidebar-foreground/60" />
+              <ChevronsUpDown className="ml-auto size-4! text-sidebar-foreground" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -217,7 +221,7 @@ function WorkspaceSwitcher() {
                 <DropdownMenuLabel className="text-xs text-muted-foreground">{o.name}</DropdownMenuLabel>
                 {o.workspaces.map((w) => (
                   <DropdownMenuItem key={w.id} onSelect={() => router.push(`/w/${w.id}/overview`)} className="gap-2.5">
-                    <span className="flex size-6 items-center justify-center rounded-md border bg-muted text-[10px] font-semibold">
+                    <span className="flex size-7 items-center justify-center rounded-lg bg-sky-soft text-[10px] font-extrabold text-sky-ink">
                       {initials(w.name)}
                     </span>
                     <span className="flex-1 truncate">{w.name}</span>
@@ -230,7 +234,7 @@ function WorkspaceSwitcher() {
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => router.push(`/w/${workspace.id}/settings/workspaces?new=1`)} className="gap-2.5">
-                  <span className="flex size-6 items-center justify-center rounded-md border border-dashed">
+                  <span className="flex size-7 items-center justify-center rounded-lg border border-dashed border-input">
                     <Plus className="size-3.5" />
                   </span>
                   <span>New workspace</span>
@@ -250,15 +254,15 @@ function TrialCard() {
   if (org.plan !== "TRIAL" || !org.trialEndsAt || state === "collapsed") return null;
   const days = Math.max(0, differenceInCalendarDays(parseISO(org.trialEndsAt), new Date()));
   return (
-    <div className="mx-1 mb-1 rounded-lg border bg-gradient-to-b from-primary/[0.06] to-transparent p-3">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold text-sidebar-accent-foreground">Free trial</span>
-        <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
+    <div className="mx-0.5 mt-2.5 mb-1.5 rounded-2xl border bg-linear-160 from-primary-soft to-[color-mix(in_oklch,var(--lilac-soft)_60%,var(--card))] p-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-bold text-sidebar-accent-foreground">Free trial</span>
+        <Badge className="h-[22px] px-2 text-[11px]">
           {days} {days === 1 ? "day" : "days"} left
         </Badge>
       </div>
-      <p className="mt-1 text-xs leading-relaxed text-sidebar-foreground/75">Upgrade to keep syncing your ad accounts.</p>
-      <Button asChild size="sm" className="mt-2.5 h-7 w-full text-xs">
+      <p className="mt-1 mb-2.5 text-[0.8125rem] leading-snug text-sidebar-foreground">Upgrade to keep syncing your ad accounts.</p>
+      <Button asChild size="sm" className="w-full">
         <Link href={`/w/${workspace.id}/settings/billing`}>View plans</Link>
       </Button>
     </div>
@@ -284,21 +288,21 @@ function UserMenu() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton size="lg" className="data-[state=open]:bg-sidebar-accent">
-              <Avatar className="size-8 rounded-lg">
-                <AvatarFallback className="rounded-lg bg-primary/10 text-xs font-semibold text-primary">
+              <Avatar className="size-8 rounded-[10px] after:rounded-[10px]">
+                <AvatarFallback className="rounded-[10px] bg-primary-soft text-xs font-extrabold text-primary-ink">
                   {initials(me.user.name)}
                 </AvatarFallback>
               </Avatar>
               <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-medium text-sidebar-accent-foreground">{me.user.name}</span>
-                <span className="truncate text-xs text-sidebar-foreground/70">{me.user.email}</span>
+                <span className="truncate font-bold text-sidebar-accent-foreground">{me.user.name}</span>
+                <span className="truncate text-[0.8125rem] text-sidebar-foreground">{me.user.email}</span>
               </div>
-              <ChevronsUpDown className="ml-auto size-4 text-sidebar-foreground/60" />
+              <ChevronsUpDown className="ml-auto size-4! text-sidebar-foreground" />
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent className="min-w-56" side={isMobile ? "bottom" : "right"} align="end" sideOffset={6}>
             <DropdownMenuLabel className="font-normal">
-              <div className="text-sm font-medium">{me.user.name}</div>
+              <div className="text-sm font-bold text-foreground">{me.user.name}</div>
               <div className="text-xs text-muted-foreground">{me.user.email}</div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />

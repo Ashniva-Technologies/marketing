@@ -1,11 +1,11 @@
 "use client";
 
-import { Check, Circle, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { SectionCard } from "@/components/ui/section-card";
 import { useAlertWebhooks, useRules } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -115,34 +115,46 @@ export function SetupChecklist({ hasCampaigns }: { hasCampaigns: boolean }) {
   }
 
   return (
-    <Card className="gap-0 p-0" data-testid="setup-checklist">
-      <div className="flex items-start justify-between gap-4 border-b px-5 py-4">
-        <div>
-          <h2 className="font-semibold">Finish setting up</h2>
-          <p className="text-sm text-muted-foreground">{done} of {steps.length} done</p>
-        </div>
-        <Button variant="ghost" size="icon" className="-mr-2 -mt-1 size-8" onClick={dismiss} aria-label="Hide this checklist">
+    <SectionCard
+      rise
+      data-testid="setup-checklist"
+      title="Finish setting up"
+      description={`${done} of ${steps.length} done`}
+      action={
+        <Button variant="ghost" size="icon-sm" className="-mr-1.5 -mt-1" onClick={dismiss} aria-label="Hide this checklist">
           <X />
         </Button>
+      }
+    >
+      <div className="h-2 overflow-hidden rounded-full bg-sunken" aria-hidden>
+        <div
+          className="h-full origin-left rounded-full bg-[linear-gradient(90deg,var(--primary),color-mix(in_oklch,var(--primary)_60%,var(--chart-3)))] animate-grow-x"
+          style={{ width: `${(done / steps.length) * 100}%`, "--i": 4 } as React.CSSProperties}
+        />
       </div>
-      <ul className="divide-y">
+      <ul className="mt-3 grid gap-1">
         {steps.map((s) => (
-          <li key={s.key} className="flex items-center gap-3 px-5 py-3.5">
-            <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full", s.done ? "bg-primary text-primary-foreground" : "text-muted-foreground")}>
-              {s.done ? <Check className="size-3.5" /> : <Circle className="size-5" />}
+          <li key={s.key} className="flex items-center gap-3 rounded-xl p-2 transition-colors hover:bg-sunken/60">
+            <span
+              className={cn(
+                "flex size-[22px] shrink-0 items-center justify-center rounded-full border-[1.5px]",
+                s.done ? "border-primary bg-primary text-primary-foreground" : "border-input",
+              )}
+            >
+              {s.done && <Check className="size-3" strokeWidth={3} />}
             </span>
             <div className="min-w-0 flex-1">
               <div className={cn("text-sm font-medium", s.done && "text-muted-foreground line-through")}>{s.title}</div>
-              {!s.done && <p className="text-xs text-muted-foreground">{s.body}</p>}
+              {!s.done && <p className="text-[0.8125rem] text-muted-foreground">{s.body}</p>}
             </div>
             {!s.done && (
-              <Button asChild size="sm" variant="outline">
+              <Button asChild size="sm" variant="outline" className="shrink-0">
                 <Link href={s.href}>{s.cta}</Link>
               </Button>
             )}
           </li>
         ))}
       </ul>
-    </Card>
+    </SectionCard>
   );
 }

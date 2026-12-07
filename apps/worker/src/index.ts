@@ -12,19 +12,24 @@ const { isConnectorError } = await import("@ashniva/connectors");
 const { prisma } = await import("@ashniva/db");
 const {
   AUTOMATION_QUEUE,
+  CONVERSIONS_QUEUE,
   SYNC_QUEUE,
   activeSyncConnectionIds,
   checkAnomalies,
   checkSpendBudgets,
+  deliverConversion,
   deliverReport,
   enqueueSync,
   evaluateRule,
   getAutomationQueue,
+  getConversionsQueue,
   getSyncQueue,
   isOrgLocked,
   loadPlatformSettings,
   redisConnection,
   refreshRates,
+  sendDueDigests,
+  sweepConversions,
   syncConnection,
 } = await import("@ashniva/core");
 
@@ -131,6 +136,16 @@ const automationWorker = new Worker(
         if (run.alerts) log(`anomalies: ${run.checked} campaigns checked, ${run.alerts} alerts`);
         return run;
       }
+      case "conversions-tick": {
+        // Events left waiting because Redis was unreachable when they were recorded.
+        return sweepConversions();
+      }
+      case "digest-tick": {
+        // The 9:00 morning summaries, in each workspace's own timezone.
+        const run = await sendDueDigests(now);
+        if (run.sent) log(`digests: ${run.sent} sent`);
+        return run;
+      }
       case "fx-refresh": {
         // ECB reference rates for currency conversion in workspace totals.
         const { stored } = await refreshRates();
@@ -141,7 +156,19 @@ const automationWorker = new Worker(
   { connection: redisConnection(), concurrency: 2 },
 );
 
-for (const [name, w] of [["sync", syncWorker], ["automation", automationWorker]] as const) {
+// ───────── Conversions API ─────────
+
+const conversionsWorker = new Worker(
+  CONVERSIONS_QUEUE,
+  async (job) => {
+    await refreshSettings();
+    const finalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+    return { status: await deliverConversion(job.data.eventRowId, { finalAttempt }) };
+  },
+  { connection: redisConnection(), concurrency: 4 },
+);
+
+for (const [name, w] of [["sync", syncWorker], ["automation", automationWorker], ["conversions", conversionsWorker]] as const) {
   w.on("failed", (job, err) => log(`${name} job ${job?.name}:${job?.id} failed: ${err.message}`));
   w.on("error", (err) => log(`${name} worker error: ${err.message}`));
 }
@@ -160,6 +187,8 @@ await getAutomationQueue().upsertJobScheduler("rules-tick", { every: 5 * 60_000 
 await getAutomationQueue().upsertJobScheduler("reports-tick", { every: 5 * 60_000 }, { name: "reports-tick" });
 // Spend comes in with each sync; checking budgets every 15 minutes keeps a pause close to the limit.
 await getAutomationQueue().upsertJobScheduler("spend-tick", { every: 15 * 60_000 }, { name: "spend-tick" });
+await getAutomationQueue().upsertJobScheduler("conversions-tick", { every: 5 * 60_000 }, { name: "conversions-tick" });
+await getAutomationQueue().upsertJobScheduler("digest-tick", { every: 30 * 60_000 }, { name: "digest-tick" });
 await getAutomationQueue().upsertJobScheduler("anomaly-tick", { every: 60 * 60_000 }, { name: "anomaly-tick" });
 // The ECB publishes once a weekday around 16:00 CET; checking every 6 hours keeps the cache current.
 await getAutomationQueue().upsertJobScheduler("fx-refresh", { every: 6 * 60 * 60_000 }, { name: "fx-refresh" });
@@ -167,8 +196,8 @@ log(`worker ready · re-syncing every ${intervalMin} min (running campaigns ever
 
 async function shutdown() {
   log("shutting down");
-  await Promise.all([syncWorker.close(), automationWorker.close()]);
-  await Promise.all([getSyncQueue().close(), getAutomationQueue().close()]);
+  await Promise.all([syncWorker.close(), automationWorker.close(), conversionsWorker.close()]);
+  await Promise.all([getSyncQueue().close(), getAutomationQueue().close(), getConversionsQueue().close()]);
   await prisma.$disconnect();
   process.exit(0);
 }

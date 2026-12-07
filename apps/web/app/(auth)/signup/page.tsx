@@ -3,10 +3,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { registerSchema, type MeResponse, type RegisterInput } from "@ashniva/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
+import { AuthAlert, AuthHeading } from "@/components/auth/auth-ui";
 import { FormField } from "@/components/form-field";
 import { PasswordInput } from "@/components/password-input";
 import { Button } from "@/components/ui/button";
@@ -37,33 +37,28 @@ export default function SignupPage() {
 
   return (
     <>
-      <div className="mb-8 space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Create your account</h1>
-        <p className="text-sm text-muted-foreground">Choose a plan after you sign up. The workspace stays read-only until then.</p>
-      </div>
+      <AuthHeading title="Create your account">
+        Choose a plan after you sign up. The workspace stays read-only until then.
+      </AuthHeading>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {errors.root && (
-          <div className="flex items-start gap-2.5 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-sm text-destructive animate-fade-up">
-            <AlertCircle className="mt-0.5 size-4 shrink-0" />
-            {errors.root.message}
-          </div>
+          <AuthAlert>{errors.root.message}</AuthAlert>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField id="name" label="Full name" error={errors.name}>
-            <Input id="name" autoComplete="name" placeholder="Priya Sharma" autoFocus className="h-10" {...form.register("name")} />
+            <Input id="name" autoComplete="name" placeholder="Priya Sharma" autoFocus className="h-11" {...form.register("name")} />
           </FormField>
           <FormField id="companyName" label="Company" error={errors.companyName}>
-            <Input id="companyName" autoComplete="organization" placeholder="Acme Media" className="h-10" {...form.register("companyName")} />
+            <Input id="companyName" autoComplete="organization" placeholder="Acme Media" className="h-11" {...form.register("companyName")} />
           </FormField>
         </div>
         <FormField id="email" label="Work email" error={errors.email}>
-          <Input id="email" type="email" autoComplete="email" placeholder="you@company.com" className="h-10" {...form.register("email")} />
+          <Input id="email" type="email" autoComplete="email" placeholder="you@company.com" className="h-11" {...form.register("email")} />
         </FormField>
         <FormField id="password" label="Password" error={errors.password} hint="At least 8 characters, with a letter and a number.">
-          <PasswordInput id="password" autoComplete="new-password" className="h-10" {...form.register("password")} />
+          <PasswordInput id="password" autoComplete="new-password" className="h-11" {...form.register("password")} />
         </FormField>
-        <Button type="submit" className="h-10 w-full" disabled={isSubmitting}>
-          {isSubmitting && <Loader2 className="animate-spin" />}
+        <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
           Create account
         </Button>
         <p className="text-center text-xs leading-relaxed text-muted-foreground">
@@ -78,9 +73,9 @@ export default function SignupPage() {
           .
         </p>
       </form>
-      <p className="mt-8 text-center text-sm text-muted-foreground">
+      <p className="mt-7 text-center text-sm text-muted-foreground">
         Already have an account?{" "}
-        <Link href="/login" className="font-medium text-primary hover:underline">
+        <Link href="/login" className="font-semibold text-primary underline-offset-4 hover:underline">
           Sign in
         </Link>
       </p>

@@ -1,0 +1,166 @@
+/**
+ * Conversions API: lead stages recorded and delivered, nothing sent unless turned on,
+ * no raw contact details in what leaves, and who may change what.
+ */
+import { connectors, deliverConversion, hashEmail, hashPhone, sha256 } from "@ashniva/core";
+import { ConnectorError, type AdPlatformConnector } from "@ashniva/connectors";
+import { DEFAULT_CONVERSION_MAPPINGS, type Platform } from "@ashniva/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { as } from "../helpers/api";
+import { prisma, resetDb } from "../helpers/db";
+import { addMember, createConnection, createOrg, createUser, type OrgOptions } from "../helpers/factories";
+
+beforeEach(async () => {
+  await resetDb();
+  vi.spyOn(console, "info").mockImplementation(() => undefined);
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+afterEach(() => vi.restoreAllMocks());
+
+async function setup(opts: { mode?: "DEMO" | "LIVE"; org?: OrgOptions } = {}) {
+  const owner = await createUser();
+  const { org, workspace } = await createOrg(owner, opts.org);
+  const { connection } = await createConnection(org.id, { workspaceId: workspace.id, mode: opts.mode ?? "DEMO" });
+  const lead = await prisma.lead.create({
+    data: {
+      orgId: org.id,
+      workspaceId: workspace.id,
+      connectionId: connection.id,
+      platform: "META",
+      externalId: "1203948576612345",
+      name: "Riya Sharma",
+      email: " Riya@Example.com ",
+      phone: "+91 98765 43210",
+      fields: {},
+      createdTime: new Date(),
+    },
+  });
+  const base = `/api/workspaces/${workspace.id}/conversions`;
+  return { owner, org, workspace, connection, lead, base };
+}
+
+type Setup = Awaited<ReturnType<typeof setup>>;
+
+const body = (s: Setup, patch: Record<string, unknown> = {}) => ({
+  connectionId: s.connection.id,
+  datasetId: "123456789012",
+  mappings: DEFAULT_CONVERSION_MAPPINGS,
+  privacyAccepted: true,
+  ...patch,
+});
+
+async function turnOn(s: Setup, patch: Record<string, unknown> = {}) {
+  const client = await as(s.owner);
+  expect((await client.put(`${s.base}/destination`).send(body(s, patch))).status).toBe(200);
+  expect((await client.post(`${s.base}/toggle`).send({ enabled: true })).status).toBe(200);
+  return client;
+}
+
+const move = async (s: Setup, status: string) => (await as(s.owner)).patch(`/api/workspaces/${s.workspace.id}/leads/${s.lead.id}`).send({ status });
+
+const liveConnector = (sendConversions: AdPlatformConnector["sendConversions"]) => {
+  const real = connectors().get.bind(connectors());
+  vi.spyOn(connectors(), "get").mockImplementation((platform: Platform, mode) => (mode === "DEMO" ? real(platform, mode) : ({ platform, sendConversions } as AdPlatformConnector)));
+};
+
+describe("conversions", () => {
+  it("records nothing until sending is turned on", async () => {
+    const s = await setup();
+    expect((await move(s, "CONTACTED")).status).toBe(200);
+    await (await as(s.owner)).put(`${s.base}/destination`).send(body(s));
+    expect((await move(s, "QUALIFIED")).status).toBe(200);
+    expect(await prisma.conversionEvent.count()).toBe(0);
+  });
+
+  it("records a stage once, hashed, and delivers it", async () => {
+    const s = await setup();
+    const client = await turnOn(s);
+    await move(s, "QUALIFIED");
+    await move(s, "CONTACTED");
+    await move(s, "QUALIFIED");
+
+    const rows = await prisma.conversionEvent.findMany({ orderBy: { eventId: "asc" } });
+    expect(rows.map((r) => r.stage).sort()).toEqual(["CONTACTED", "QUALIFIED"]);
+    const row = rows.find((r) => r.stage === "QUALIFIED")!;
+    expect(row.matchKeys).toEqual(["lead_id", "email", "phone"]);
+    const sent = JSON.stringify(row.payload);
+    expect(sent).toContain(sha256("riya@example.com"));
+    expect(sent).not.toMatch(/riya|98765|Sharma/i);
+
+    expect(await deliverConversion(row.id)).toBe("SENT");
+    const list = await client.get(`${s.base}/events?status=SENT`);
+    expect(list.body).toMatchObject([{ leadName: "Riya Sharma", eventName: "Qualified", simulated: true }]);
+    expect((await client.get(s.base)).body.stats).toMatchObject({ sent: 1, matchLeadId: 100 });
+  });
+
+  it("normalises contact details before hashing", () => {
+    expect(hashEmail("  A@B.CO ")).toBe(sha256("a@b.co"));
+    expect(hashPhone("0091-98765 43210")).toBe(sha256("919876543210"));
+    expect(hashPhone("n/a")).toBeNull();
+  });
+
+  it("retries a temporary error and pauses, with an alert, on a dead login", async () => {
+    const s = await setup({ mode: "LIVE" });
+    const send = vi.fn().mockRejectedValueOnce(new ConnectorError("RATE_LIMITED", "Slow down")).mockRejectedValue(new ConnectorError("AUTH_EXPIRED", "Token expired"));
+    liveConnector(send);
+    const client = await turnOn(s);
+    await move(s, "WON");
+    const row = await prisma.conversionEvent.findFirstOrThrow();
+
+    await expect(deliverConversion(row.id)).rejects.toThrow("Slow down");
+    expect((await prisma.conversionEvent.findUniqueOrThrow({ where: { id: row.id } })).status).toBe("QUEUED");
+    expect(await deliverConversion(row.id)).toBe("FAILED");
+
+    const destination = await prisma.conversionDestination.findFirstOrThrow();
+    expect(destination.pausedAt).not.toBeNull();
+    expect(await prisma.notification.count({ where: { type: "conversions.paused" } })).toBe(1);
+
+    const retry = await client.post(`${s.base}/retry-failed`);
+    expect(retry.body).toEqual({ queued: 1 });
+    // Still paused: it waits instead of failing again.
+    expect(await deliverConversion(row.id)).toBe("QUEUED");
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("never returns a pasted token", async () => {
+    const s = await setup();
+    const client = await as(s.owner);
+    const token = "EAAB-this-is-a-pasted-dataset-token";
+    const put = await client.put(`${s.base}/destination`).send(body(s, { connectionId: null, accessToken: token }));
+    expect(put.body).toMatchObject({ hasOwnToken: true });
+    const got = await client.get(s.base);
+    expect(JSON.stringify([put.body, got.body])).not.toContain(token);
+    expect((await prisma.conversionDestination.findFirstOrThrow()).tokenEnc).not.toContain(token);
+  });
+
+  it("won't turn on without the privacy confirmation, or send with another workspace's login", async () => {
+    const s = await setup();
+    const client = await as(s.owner);
+    await client.put(`${s.base}/destination`).send(body(s, { privacyAccepted: false }));
+    expect((await client.post(`${s.base}/toggle`).send({ enabled: true })).status).toBe(400);
+
+    const other = await createConnection(s.org.id, { workspaceId: null });
+    expect((await client.put(`${s.base}/destination`).send(body(s, { connectionId: other.connection.id }))).status).toBe(400);
+  });
+
+  it("lets managers retry but not configure, and analysts only look", async () => {
+    const s = await setup();
+    await turnOn(s);
+    const manager = await createUser();
+    const analyst = await createUser();
+    await addMember(s.org.id, manager, "MANAGER", [s.workspace.id]);
+    await addMember(s.org.id, analyst, "ANALYST", [s.workspace.id]);
+
+    expect((await (await as(manager)).put(`${s.base}/destination`).send(body(s))).status).toBe(403);
+    expect((await (await as(manager)).post(`${s.base}/retry-failed`)).status).toBe(200);
+    expect((await (await as(analyst)).post(`${s.base}/retry-failed`)).status).toBe(403);
+    expect((await (await as(analyst)).get(s.base)).status).toBe(200);
+  });
+
+  it("is not part of the Starter plan", async () => {
+    const s = await setup({ org: { plan: "STARTER" } });
+    const client = await as(s.owner);
+    expect((await client.get(s.base)).body.available).toBe(false);
+    expect((await client.put(`${s.base}/destination`).send(body(s))).status).toBe(402);
+  });
+});

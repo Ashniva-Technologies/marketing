@@ -12,8 +12,9 @@ import {
 import { Area, AreaChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
 import { FxNote } from "@/components/campaigns/fx-note";
 import { PlatformIcon } from "@/components/platform-icon";
-import { Card } from "@/components/ui/card";
 import { ChartContainer } from "@/components/ui/chart";
+import { DeltaPill, KpiTile } from "@/components/ui/kpi-tile";
+import { SectionCard } from "@/components/ui/section-card";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { longDate, shortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -27,29 +28,33 @@ export function ReportView({ result, className }: { result: ReportResult; classN
 
   return (
     <div className={cn("space-y-5", className)}>
-      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border md:grid-cols-3 xl:grid-cols-6">
+      <div className="stagger grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-3">
         {metrics.slice(0, 6).map((m) => {
           const change = result.previousTotals ? percentChange(result.totals[m], result.previousTotals[m]) : null;
           const good = change == null ? null : LOWER_IS_BETTER.has(m as MetricKey) ? change < 0 : change > 0;
+          const flat = change != null && Math.abs(change) < 0.0005;
           return (
-            <div key={m} className="bg-card px-4 py-3">
-              <div className="text-xs font-medium text-muted-foreground">{METRIC_FORMATS[m]!.label}</div>
-              <div className="mt-1 text-lg font-semibold tracking-tight tabular">{METRIC_FORMATS[m]!.short(result.totals[m], currency)}</div>
-              {change != null && Number.isFinite(change) && (
-                <div className={cn("text-xs font-medium tabular", Math.abs(change) < 0.0005 ? "text-muted-foreground" : good ? "text-success" : "text-destructive")}>
-                  {change > 0 ? "▲" : "▼"} {Math.abs(change * 100).toFixed(1)}%
-                </div>
-              )}
-            </div>
+            <KpiTile
+              key={m}
+              className="pb-4"
+              label={METRIC_FORMATS[m]!.label}
+              value={METRIC_FORMATS[m]!.short(result.totals[m], currency)}
+              footnote={
+                change != null && Number.isFinite(change) ? (
+                  <DeltaPill direction={flat ? "flat" : change > 0 ? "up" : "down"} tone={flat ? "neutral" : good ? "good" : "bad"}>
+                    {Math.abs(change * 100).toFixed(1)}%
+                  </DeltaPill>
+                ) : undefined
+              }
+            />
           );
         })}
       </div>
       <FxNote fx={result.fx} className="-mt-2" />
 
       {chart && result.series.length > 1 && (
-        <Card className="gap-3 px-4 py-4">
-          <div className="text-sm font-medium">{METRIC_FORMATS[chart]!.label} by day</div>
-          <ChartContainer config={{ v: { label: METRIC_FORMATS[chart]!.label, color } }} className="aspect-auto h-[220px] w-full">
+        <SectionCard title={`${METRIC_FORMATS[chart]!.label} by day`} rise>
+          <ChartContainer config={{ v: { label: METRIC_FORMATS[chart]!.label, color } }} className="aspect-auto h-[220px] w-full animate-soft-fade">
             <AreaChart data={result.series} margin={{ left: 4, right: 8, top: 8 }}>
               <defs>
                 <linearGradient id="report-fill" x1="0" y1="0" x2="0" y2="1">
@@ -57,27 +62,27 @@ export function ReportView({ result, className }: { result: ReportResult; classN
                   <stop offset="100%" stopColor={color} stopOpacity={0.01} />
                 </linearGradient>
               </defs>
-              <CartesianGrid vertical={false} strokeDasharray="3 3" />
+              <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="var(--border)" />
               <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={8} tickFormatter={shortDate} interval={Math.max(0, Math.ceil(result.series.length / 8) - 1)} />
               <YAxis tickLine={false} axisLine={false} width={56} tickFormatter={(v: number) => METRIC_FORMATS[chart]!.short(v, currency)} />
               <Tooltip
                 cursor={{ stroke: "var(--border)" }}
                 content={({ active, payload, label }) =>
                   active && payload?.length ? (
-                    <div className="rounded-lg border bg-popover px-3 py-2 text-xs shadow-lg">
-                      <div className="font-medium">{longDate(String(label))}</div>
-                      <div className="mt-1 tabular">{METRIC_FORMATS[chart]!.format(payload[0]!.value as number, currency)}</div>
+                    <div className="rounded-[10px] border bg-popover px-3 py-2 text-xs shadow-soft-3">
+                      <div className="font-semibold">{longDate(String(label))}</div>
+                      <div className="mt-1 font-bold tabular">{METRIC_FORMATS[chart]!.format(payload[0]!.value as number, currency)}</div>
                     </div>
                   ) : null
                 }
               />
-              <Area type="monotone" dataKey="value" stroke={color} strokeWidth={2} fill="url(#report-fill)" animationDuration={500} />
+              <Area type="monotone" dataKey="value" stroke={color} strokeWidth={2} fill="url(#report-fill)" animationDuration={900} animationEasing="ease-out" />
             </AreaChart>
           </ChartContainer>
-        </Card>
+        </SectionCard>
       )}
 
-      <Card className="gap-0 overflow-hidden py-0">
+      <div className="surface-card overflow-hidden animate-rise [--i:2]">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -91,7 +96,7 @@ export function ReportView({ result, className }: { result: ReportResult; classN
             <TableBody>
               {result.rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={metrics.length + 1} className="py-10 text-center text-sm text-muted-foreground">
+                  <TableCell colSpan={metrics.length + 1} className="py-12 text-center text-sm text-muted-foreground">
                     No data for this period.
                   </TableCell>
                 </TableRow>
@@ -101,7 +106,7 @@ export function ReportView({ result, className }: { result: ReportResult; classN
                     <TableCell className="max-w-[360px] pl-4">
                       <span className="flex items-center gap-2">
                         {r.platform && <PlatformIcon platform={r.platform as Platform} size="xs" />}
-                        <span className="truncate font-medium">{config.dimension === "date" ? longDate(r.label) : r.label}</span>
+                        <span className="truncate font-semibold">{config.dimension === "date" ? longDate(r.label) : r.label}</span>
                       </span>
                     </TableCell>
                     {metrics.map((m) => (
@@ -114,7 +119,7 @@ export function ReportView({ result, className }: { result: ReportResult; classN
               )}
             </TableBody>
             {result.rows.length > 0 && (
-              <TableFooter className="bg-muted/40">
+              <TableFooter>
                 <TableRow className="hover:bg-transparent">
                   <TableCell className="pl-4 font-semibold">Total</TableCell>
                   {metrics.map((m) => (
@@ -127,7 +132,7 @@ export function ReportView({ result, className }: { result: ReportResult; classN
             )}
           </Table>
         </div>
-      </Card>
+      </div>
     </div>
   );
 }

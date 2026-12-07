@@ -88,6 +88,7 @@ export const CREDENTIAL_GROUPS: CredentialGroup[] = [
       { key: "META_APP_ID", label: "App ID", placeholder: "1234567890123456" },
       { key: "META_APP_SECRET", label: "App secret", secret: true },
       { key: "META_API_VERSION", label: "Marketing API version", optional: true, placeholder: "v26.0", help: "Leave empty for the version this release was built for." },
+      { key: "META_LEAD_ACCESS", label: "Ask for lead access", optional: true, placeholder: "true", help: "Type true once your Meta app has the lead-access use case. Users then reconnect to sync Instant Form leads." },
     ],
   },
   {
@@ -570,7 +571,7 @@ export const catalogPlanSchema = z.object({
   priceMonthly: z.number().int().min(0).max(10_000_000),
   /** `null` means unlimited */
   limits: z.object({ workspaces: limit, adAccounts: limit, members: limit }),
-  features: z.array(z.enum(["campaign_builder", "scheduled_reports", "automation_rules", "ai_assistant", "white_label", "public_api"])),
+  features: z.array(z.enum(["campaign_builder", "scheduled_reports", "automation_rules", "ai_assistant", "white_label", "public_api", "conversions_api"])),
   highlights: z.array(z.string().trim().min(1).max(80)).max(12),
   popular: z.boolean().default(false),
 });
