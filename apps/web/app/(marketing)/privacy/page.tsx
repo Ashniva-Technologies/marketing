@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Privacy policy" };
 export default function PrivacyPage() {
   const email = BRAND.supportEmail;
   return (
-    <LegalPage title="Privacy policy" updated="7 December 2026">
+    <LegalPage title="Privacy policy" updated="8 December 2026">
       <section>
         <p>
           This policy explains what information {BRAND.name} (“we”, “us”), operated by {BRAND.company}, collects when you
@@ -29,8 +29,9 @@ export default function PrivacyPage() {
             metrics (impressions, clicks, spend, conversions and conversion value).
           </li>
           <li>
-            <strong>Lead data:</strong> when you sync leads from an ad platform&apos;s forms, we store the answers people
-            submitted, such as their name, email address and phone number, for your organization to follow up.
+            <strong>Lead data:</strong> when you sync leads from an ad platform&apos;s forms, or a CRM or website you connect
+            sends them to us, we store the details provided, such as name, email address and phone number, for your
+            organization to follow up.
           </li>
           <li>
             <strong>Usage information:</strong> actions you take in the product (for example, pausing a campaign) are

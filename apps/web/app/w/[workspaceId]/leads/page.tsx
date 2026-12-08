@@ -5,7 +5,9 @@ import {
   LEAD_SORTS,
   LEAD_STATUSES,
   LEAD_STATUS_LABELS,
+  CRM_LEADS,
   PLATFORMS,
+  type LeadPlatform,
   PLATFORM_INFO,
   isPlatform,
   isPlatformShown,
@@ -14,7 +16,7 @@ import {
   type LeadStatus,
   type Platform,
 } from "@ashniva/shared";
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Clock, Contact, Download, Mail, Phone, Search, StickyNote, TriangleAlert, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Clock, Contact, Download, Mail, Phone, Search, StickyNote, TriangleAlert, X, Webhook } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
@@ -64,6 +66,7 @@ const GROUPS: { label: string; ids: Platform[] }[] = [
 
 /** Platforms whose leads are synced today; the rest are listed as coming soon. */
 const LEAD_SYNC_PLATFORMS: readonly Platform[] = ["META"];
+const CRM_INFO = { name: "CRM & website", description: "Leads your CRM or website sends in with a webhook or API key." };
 
 const SOURCES: Record<string, string> = { fb: "Facebook", ig: "Instagram", an: "Audience Network", ms: "Messenger", unknown: "Other" };
 const sourceName = (s: string | null) => SOURCES[s ?? "unknown"] ?? s ?? "Other";
@@ -121,6 +124,7 @@ export default function LeadsPage() {
 function Leads() {
   const params = useSearchParams();
   const requested = params.get("platform");
+  if (requested === CRM_LEADS) return <PlatformLeads key={requested} platform={CRM_LEADS} />;
   if (isPlatform(requested) && isPlatformShown(requested)) return <PlatformLeads key={requested} platform={requested} />;
   return <PlatformGallery />;
 }
@@ -130,7 +134,7 @@ function PlatformGallery() {
   const router = useRouter();
   // Only the per-platform counts are needed here, so ask for a single row.
   const leads = useLeads(workspace.id, { page: 1, pageSize: 1 });
-  const counts = Object.fromEntries(PLATFORMS.map((platform) => [platform, 0])) as Record<Platform, number>;
+  const counts = Object.fromEntries([...PLATFORMS, CRM_LEADS].map((platform) => [platform, 0])) as Record<LeadPlatform, number>;
   for (const row of leads.data?.byPlatform ?? []) counts[row.platform] = row.count;
   const comingSoon = GROUPS.flatMap((group) => group.ids).filter((platform) => isPlatformShown(platform) && !LEAD_SYNC_PLATFORMS.includes(platform));
 
@@ -177,6 +181,25 @@ function PlatformGallery() {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={() => router.push(`/w/${workspace.id}/leads?platform=${CRM_LEADS}`)}
+              className="surface-card lift group flex h-full cursor-pointer flex-col gap-3 p-[18px] text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/45"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <span className="flex size-10 items-center justify-center rounded-xl bg-sky-soft text-sky-ink"><Webhook className="size-5" aria-hidden /></span>
+                <Badge variant={counts[CRM_LEADS] ? "success" : "secondary"} dot>{counts[CRM_LEADS] ? `${counts[CRM_LEADS]} lead${counts[CRM_LEADS] === 1 ? "" : "s"}` : "No leads"}</Badge>
+              </div>
+              <div className="flex-1">
+                <div className="text-base font-bold">{CRM_INFO.name}</div>
+                <p className="mt-1 line-clamp-2 text-[0.8125rem] leading-relaxed text-muted-foreground">{CRM_INFO.description}</p>
+              </div>
+              <div className="flex items-center justify-end">
+                <span className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary-soft px-3 text-[0.8125rem] font-semibold text-primary-ink">
+                  Open <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
+                </span>
+              </div>
+            </button>
           </div>
         </section>
       )}
@@ -249,11 +272,11 @@ function FacetSelect({ label, all, value, options, onChange }: { label: string; 
   );
 }
 
-function PlatformLeads({ platform }: { platform: Platform }) {
+function PlatformLeads({ platform }: { platform: LeadPlatform }) {
   const { workspace, can } = useWorkspace();
   const router = useRouter();
   const params = useSearchParams();
-  const info = PLATFORM_INFO[platform];
+  const info = platform === CRM_LEADS ? CRM_INFO : PLATFORM_INFO[platform];
   const range = useDateRange();
   const { from, to } = range;
   const canManage = can("leads:manage");
@@ -505,7 +528,7 @@ function PlatformLeads({ platform }: { platform: Platform }) {
           </div>
 
           {data.total === 0 ? (
-            <Card className="animate-rise"><EmptyState icon={Contact} title={`No leads from ${info.name}`} description={narrowing > 0 ? "No leads match these filters. Clear a filter or widen the date range." : platform === "META" ? "Facebook and Instagram Instant Form leads show up here after a sync. Try a wider date range, or reconnect Meta if lead access was not granted." : LEAD_SYNC_PLATFORMS.includes(platform) ? `${info.name} leads for this date range show up here after they sync.` : `Lead sync for ${info.name} is coming soon. Use ${info.name}'s own lead export for now.`} /></Card>
+            <Card className="animate-rise"><EmptyState icon={Contact} title={`No leads from ${info.name}`} description={narrowing > 0 ? "No leads match these filters. Clear a filter or widen the date range." : platform === CRM_LEADS ? "Leads your CRM or website sends show up here. Create a connection under Integrations → CRM & website leads." : platform === "META" ? "Facebook and Instagram Instant Form leads show up here after a sync. Try a wider date range, or reconnect Meta if lead access was not granted." : LEAD_SYNC_PLATFORMS.includes(platform) ? `${info.name} leads for this date range show up here after they sync.` : `Lead sync for ${info.name} is coming soon. Use ${info.name}'s own lead export for now.`} /></Card>
           ) : (
             <Card className={cn("gap-0 overflow-hidden py-0 animate-rise transition-opacity duration-300", leads.isPlaceholderData && "opacity-60")} style={vars({ "--i": 7 })}>
               <Table className="stack-table">

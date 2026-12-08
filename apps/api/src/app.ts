@@ -13,6 +13,7 @@ import { alertActionsRouter } from "./modules/alerts.routes";
 import { slackCallbackRouter } from "./modules/org-extras.routes";
 import { billingWebhookRouter } from "./modules/billing.routes";
 import { filesRouter } from "./modules/files.routes";
+import { leadIntakeRouter } from "./modules/lead-intake.routes";
 import { notificationsRouter } from "./modules/notifications.routes";
 import { publicApiRouter } from "./modules/public-api.routes";
 import { publicReportsRouter } from "./modules/reports.routes";
@@ -43,7 +44,7 @@ export function createApp() {
       logger,
       autoLogging: { ignore: (req) => req.url === "/api/health" },
       customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info"),
-      serializers: { req: (req) => ({ method: req.method, url: req.url }), res: (res) => ({ status: res.statusCode }) },
+      serializers: { req: (req) => ({ method: req.method, url: req.url.replace(/lk_live_[\w-]+/g, "lk_live_…") }), res: (res) => ({ status: res.statusCode }) },
     }),
   );
 
@@ -60,6 +61,7 @@ export function createApp() {
   app.use("/api/files", filesRouter);
   app.use("/api/public/reports", publicReportsRouter);
   app.use("/api/v1", publicApiRouter);
+  app.use("/api/inbound", leadIntakeRouter);
   app.use("/api/notifications", requireAuth, notificationsRouter);
   app.use("/api/alert-actions", requireAuth, alertActionsRouter);
   app.use("/api/admin", requireAuth, requireSuperAdmin, adminRouter);

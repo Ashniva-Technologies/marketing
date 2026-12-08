@@ -15,3 +15,4 @@ export * from "./platform-settings";
 export * from "./notifications";
 export * from "./spend";
 export * from "./conversions";
+export * from "./lead-intake";

@@ -1,3 +1,4 @@
+import type { LeadPlatform } from "./lead-intake";
 import type { AdPreviewData } from "./builder/preview";
 import type { AccountOptionKind, BuilderIssue, TargetingValue } from "./builder/types";
 /**
@@ -495,7 +496,8 @@ export type LeadSort = (typeof LEAD_SORTS)[number];
  * Every filter combines with the others (AND).
  */
 export interface LeadQuery {
-  platform?: Platform;
+  /** An ad platform, or "CRM" for leads that came from no platform */
+  platform?: LeadPlatform;
   /** "fb", "ig"…; "unknown" = no source */
   source?: string;
   campaignId?: string;
@@ -516,7 +518,7 @@ export interface LeadQuery {
 
 export interface LeadDTO {
   id: string;
-  platform: Platform;
+  platform: LeadPlatform;
   /** "fb" / "ig" on Meta */
   source: string | null;
   name: string | null;
@@ -585,7 +587,7 @@ export interface LeadsResponse {
   byStatus: { status: LeadStatus; count: number }[];
   bySource: { source: string; count: number }[];
   /** How many leads each platform contributed in this response's filter. */
-  byPlatform: { platform: Platform; count: number }[];
+  byPlatform: { platform: LeadPlatform; count: number }[];
   /** Leads per hour of day (0-23) in the workspace timezone */
   byHour: number[];
   byDay: { date: string; count: number }[];

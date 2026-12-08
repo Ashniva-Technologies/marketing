@@ -321,16 +321,17 @@ model Workspace {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  org        Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  members    MembershipWorkspace[]
-  adAccounts AdAccount[]
-  auditLogs  AuditLog[]
-  creatives  Creative[]
-  drafts     CampaignDraft[]
-  reports    Report[]
-  rules      Rule[]
-  leads      Lead[]
+  org                    Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  members                MembershipWorkspace[]
+  adAccounts             AdAccount[]
+  auditLogs              AuditLog[]
+  creatives              Creative[]
+  drafts                 CampaignDraft[]
+  reports                Report[]
+  rules                  Rule[]
+  leads                  Lead[]
   conversionDestinations ConversionDestination[]
+  leadSources            LeadSource[]
 
   @@unique([orgId, slug])
   @@map("workspaces")
@@ -369,7 +370,7 @@ model PlatformConnection {
   adAccounts AdAccount[]
   syncRuns   SyncRun[]
 
-  leads Lead[]
+  leads                  Lead[]
   conversionDestinations ConversionDestination[]
 
   @@unique([orgId, platform, externalUserId])
@@ -555,8 +556,14 @@ model Lead {
   id                String     @id @default(cuid())
   orgId             String
   workspaceId       String
-  connectionId      String
-  platform          Platform
+  /// Set for leads pulled from a connected ad platform; null for leads a CRM sent in
+  connectionId      String?
+  /// The ad platform the lead came from; null for CRM and website leads
+  platform          Platform?
+  /// The inbound CRM source that created this lead, if one did
+  leadSourceId      String?
+  /// The sender's own id for it, so a re-send updates instead of adding a copy
+  crmId             String?
   /// The platform's own lead id
   externalId        String
   /// Where it came from on the platform, e.g. "fb" or "ig"
@@ -588,10 +595,12 @@ model Lead {
   statusUpdatedAt   DateTime?
   statusUpdatedById String?
 
-  workspace  Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  connection PlatformConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  workspace  Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  connection PlatformConnection? @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  leadSource LeadSource?         @relation(fields: [leadSourceId], references: [id], onDelete: SetNull)
 
   @@unique([orgId, platform, externalId])
+  @@unique([leadSourceId, crmId])
   @@index([workspaceId, createdTime])
   @@index([workspaceId, status])
   @@index([campaignId])
@@ -603,29 +612,29 @@ model Lead {
 
 /// Where a workspace sends lead stage changes back to an ad platform. Off until someone turns it on.
 model ConversionDestination {
-  id               String    @id @default(cuid())
-  orgId            String
-  workspaceId      String
-  platform         Platform
+  id            String    @id @default(cuid())
+  orgId         String
+  workspaceId   String
+  platform      Platform
   /// The platform login whose token sends events. Null when a dataset token was pasted instead.
-  connectionId     String?
-  datasetId        String
-  datasetName      String?
+  connectionId  String?
+  datasetId     String
+  datasetName   String?
   /// AES-256-GCM encrypted dataset access token, when pasted
-  tokenEnc         String?
-  testEventCode    String?
+  tokenEnc      String?
+  testEventCode String?
   /// Lead status → { send, event, value? } (see ConversionMappings in @ashniva/shared)
-  mappings         Json
-  enabled          Boolean   @default(false)
+  mappings      Json
+  enabled       Boolean   @default(false)
   /// Set when someone confirmed their privacy policy covers sharing lead data
-  privacyAckAt     DateTime?
+  privacyAckAt  DateTime?
   /// Sending stops here after repeated failures until someone resumes it
-  pausedAt         DateTime?
-  pauseReason      String?
-  failuresInRow    Int       @default(0)
-  lastTestAt       DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  pausedAt      DateTime?
+  pauseReason   String?
+  failuresInRow Int       @default(0)
+  lastTestAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   workspace  Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   connection PlatformConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
@@ -1120,4 +1129,42 @@ model AnomalySnooze {
 
   @@index([until])
   @@map("anomaly_snoozes")
+}
+
+/// A secret address another system (a CRM, a website) sends leads to.
+model LeadSource {
+  id             String    @id @default(cuid())
+  orgId          String
+  workspaceId    String
+  name           String
+  /// First characters of the key, to tell keys apart
+  keyPrefix      String
+  keyHash        String    @unique
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  lastReceivedAt DateTime?
+  revokedAt      DateTime?
+
+  workspace Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  leads     Lead[]
+  requests  LeadSourceRequest[]
+
+  @@index([workspaceId])
+  @@map("lead_sources")
+}
+
+/// What happened to each lead a source sent. No contact details are kept here.
+model LeadSourceRequest {
+  id        String   @id @default(cuid())
+  sourceId  String
+  createdAt DateTime @default(now())
+  /// CREATED, UPDATED or REJECTED
+  outcome   String
+  reference String?
+  message   String?
+
+  source LeadSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([sourceId, createdAt])
+  @@map("lead_source_requests")
 }

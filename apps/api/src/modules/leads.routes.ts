@@ -1,6 +1,7 @@
 import { audit, contactOf, fxContext, queueLeadConversions } from "@ashniva/core";
 import { prisma, num, type Lead, type Prisma } from "@ashniva/db";
 import {
+  CRM_LEADS,
   LEAD_NOTE_MAX,
   LEAD_SORTS,
   LEAD_STATUSES,
@@ -32,7 +33,7 @@ const query = z.object({
   from: isoDate,
   to: isoDate,
   source: z.string().max(20).optional(),
-  platform: z.enum(PLATFORMS).optional(),
+  platform: z.enum([...PLATFORMS, CRM_LEADS]).optional(),
   campaignId: id.optional(),
   adGroupId: id.optional(),
   adId: id.optional(),
@@ -64,7 +65,8 @@ function leadWhere(q: LeadsQuery, workspaceId: string, createdTime: Prisma.DateT
   return {
     workspaceId,
     createdTime,
-    ...(q.platform ? { platform: q.platform } : {}),
+    // "CRM" = leads that belong to no ad platform.
+    ...(q.platform ? { platform: q.platform === CRM_LEADS ? null : q.platform } : {}),
     // "unknown" is how the summary labels leads with no source.
     ...(q.source ? { source: q.source === "unknown" ? null : q.source } : {}),
     ...(q.campaignId ? { campaignId: q.campaignId } : {}),
@@ -187,7 +189,7 @@ const blank = (v: string | null) => !v?.trim();
 
 const toDTO = (l: Lead, estCost: number | null, currency: string, users: Map<string, string>): LeadDTO => ({
   id: l.id,
-  platform: l.platform,
+  platform: l.platform ?? CRM_LEADS,
   source: l.source,
   name: l.name,
   email: l.email,
@@ -232,7 +234,7 @@ leadsRouter.get("/leads", async (req, res) => {
   const byCampaign = new Map<string, { campaignId: string | null; name: string; count: number; cost: number; qualified: number }>();
   leads.forEach((l, i) => {
     bySource.set(l.source ?? "unknown", (bySource.get(l.source ?? "unknown") ?? 0) + 1);
-    byPlatform.set(l.platform, (byPlatform.get(l.platform) ?? 0) + 1);
+    byPlatform.set(l.platform ?? CRM_LEADS, (byPlatform.get(l.platform ?? CRM_LEADS) ?? 0) + 1);
     const p = parts(l.createdTime, tz);
     byHour[p.hour]!++;
     byDay.set(p.day, (byDay.get(p.day) ?? 0) + 1);
@@ -254,14 +256,14 @@ leadsRouter.get("/leads", async (req, res) => {
 
   // Surface "reconnect to read leads" without failing the page.
   const runs = await prisma.syncRun.findMany({
-    where: { status: "SUCCESS", connection: { mode: "LIVE", ...(q.platform ? { platform: q.platform } : {}), adAccounts: { some: { workspaceId: req.workspace!.id } } } },
+    where: { status: "SUCCESS", connection: { mode: "LIVE", ...(q.platform && q.platform !== CRM_LEADS ? { platform: q.platform } : {}), adAccounts: { some: { workspaceId: req.workspace!.id } } } },
     orderBy: { startedAt: "desc" },
     take: 5,
     select: { stats: true, connectionId: true },
   });
   const latestPerConnection = new Map<string, unknown>();
   for (const r of runs) if (!latestPerConnection.has(r.connectionId)) latestPerConnection.set(r.connectionId, r.stats);
-  const leadsError = [...latestPerConnection.values()].map((s) => (s as { leadsError?: string } | null)?.leadsError).find(Boolean) ?? null;
+  const leadsError = q.platform === CRM_LEADS ? null : [...latestPerConnection.values()].map((s) => (s as { leadsError?: string } | null)?.leadsError).find(Boolean) ?? null;
 
   const start = (q.page - 1) * q.pageSize;
   const pageRows = leads.slice(start, start + q.pageSize);

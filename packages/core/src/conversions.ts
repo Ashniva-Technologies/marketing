@@ -89,7 +89,7 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
     const mapping = mappingsOf(destination)[lead.status];
     if (!mapping.send) continue;
 
-    const simulated = lead.connection.mode === "DEMO" || (!destination.tokenEnc && destination.connection?.mode === "DEMO");
+    const simulated = lead.connection?.mode === "DEMO" || (!destination.tokenEnc && destination.connection?.mode === "DEMO");
     const { user_data, matchKeys } = matchData(lead, simulated);
     const eventId = `${lead.id}-${lead.status}`;
     const payload: ConversionPayload = {

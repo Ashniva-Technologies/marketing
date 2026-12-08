@@ -26,6 +26,7 @@ import { builderRouter } from "./builder.routes";
 import { creativesRouter } from "./creatives.routes";
 import { conversionsRouter } from "./conversions.routes";
 import { leadsRouter } from "./leads.routes";
+import { leadSourcesRouter } from "./lead-sources.routes";
 import { reportsRouter } from "./reports.routes";
 import { alertsRouter } from "./alerts.routes";
 import { insightsRouter } from "./insights.routes";
@@ -49,7 +50,7 @@ import {
 
 export const workspacesRouter = Router({ mergeParams: true });
 workspacesRouter.use(loadWorkspace, requireActivePlanForWrites);
-workspacesRouter.use(creativesRouter, adMediaRouter, leadsRouter, builderRouter, reportsRouter, rulesRouter, alertsRouter, insightsRouter, aiRouter, spendRouter, conversionsRouter);
+workspacesRouter.use(creativesRouter, adMediaRouter, leadsRouter, builderRouter, reportsRouter, rulesRouter, alertsRouter, insightsRouter, aiRouter, spendRouter, conversionsRouter, leadSourcesRouter);
 
 const campaignInclude = { adAccount: { select: { id: true, name: true, currency: true } } } as const;
 

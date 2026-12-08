@@ -50,6 +50,8 @@ const ACTIONS: Record<string, { icon: LucideIcon; text: string; tone?: string }>
   "creative.deleted": { icon: History, text: "deleted creative" },
   "leads.exported": { icon: History, text: "exported leads from" },
   "lead.status_changed": { icon: History, text: "changed the status of lead" },
+  "lead_source.created": { icon: History, text: "created the CRM connection" },
+  "lead_source.revoked": { icon: History, text: "removed the CRM connection" },
   "lead.note_changed": { icon: History, text: "edited the note on lead" },
   "conversions.created": { icon: History, text: "set up the Conversions API for" },
   "conversions.updated": { icon: History, text: "changed Conversions API settings for" },

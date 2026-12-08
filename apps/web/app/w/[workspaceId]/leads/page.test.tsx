@@ -43,7 +43,9 @@ describe("Leads gallery", () => {
     navigation.reset({ pathname: "/w/ws_1/leads", search: { platform: "TIKTOK" } });
     leadsApi(() => makeLeads({ byPlatform: [] }));
     renderWithProviders(<LeadsPage />);
-    expect(await screen.findByText("No leads")).toBeInTheDocument();
+    // One card for Meta and one for CRM & website leads.
+    expect(await screen.findAllByText("No leads")).toHaveLength(2);
+    expect(screen.getByRole("button", { name: /CRM & website/ })).toBeInTheDocument();
   });
 });
 

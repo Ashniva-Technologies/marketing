@@ -100,6 +100,21 @@ export async function syncLeads(connection: PlatformConnection, auth: ConnectorA
   // New leads only; a lead's answers never change after submission. Rows that already exist are
   // skipped, never updated, so the team's status and note (left at their defaults here) survive every sync.
   const created = await prisma.lead.createManyAndReturn({ data: rows, skipDuplicates: true, select: { id: true, createdTime: true } });
+  // A CRM may have sent one of these in before the sync saw it. Give that row the ad it came from,
+  // in its own workspace only; its status and note stay as they are.
+  const fromCrm = await prisma.lead.findMany({
+    where: { orgId: connection.orgId, platform: connection.platform, connectionId: null, externalId: { in: rows.map((r) => r.externalId) } },
+    select: { id: true, externalId: true, workspaceId: true },
+  });
+  for (const lead of fromCrm) {
+    const row = rows.find((r) => r.externalId === lead.externalId && r.workspaceId === lead.workspaceId);
+    if (!row) continue;
+    const { source, isOrganic, formId, formName, pageId, campaignId, adGroupId, adId, externalAdId, campaignName, adGroupName, adName } = row;
+    await prisma.lead.update({
+      where: { id: lead.id },
+      data: { connectionId: connection.id, source, isOrganic, formId, formName, pageId, campaignId, adGroupId, adId, externalAdId, campaignName, adGroupName, adName },
+    });
+  }
   // Tell Meta about the new arrivals (first stage), where that is turned on. A first sync can bring
   // in old leads, which Meta would reject. This never fails the sync.
   const fresh = created.filter((l) => Date.now() - l.createdTime.getTime() < CONVERSION_MAX_AGE_MS);

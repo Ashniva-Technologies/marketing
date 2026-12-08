@@ -57,6 +57,7 @@ import { ApiError, api } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { toastError } from "@/lib/forms";
 import { friendlySyncError } from "@/lib/sync-errors";
+import { LeadSourcesSection } from "@/components/integrations/lead-sources";
 import { qk, useAdAccounts, useConnections, usePlatforms, type PlatformCatalogItem } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -76,6 +77,7 @@ export default function IntegrationsPage() {
       <PlatformsSection />
       <ConnectionsSection />
       <AdAccountsSection />
+      <LeadSourcesSection />
     </div>
   );
 }
