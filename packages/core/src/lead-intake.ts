@@ -40,6 +40,7 @@ const text = (v: unknown, max = MAX_VALUE): string | null => {
 
 interface IncomingLead {
   crmId: string;
+  phoneCrmId: string | null;
   reference: string | null;
   name: string | null;
   email: string | null;
@@ -114,12 +115,16 @@ export function readLead(raw: unknown): IncomingLead {
   if (!reference && !contact && !metaLeadId) throw new Rejected("Send at least an id, email or phone.");
   // Without an id of the sender's own, the contact detail is what makes a re-send recognisable.
   const crmId = reference ?? (contact ? `auto:${sha256(contact).slice(0, 32)}` : `meta:${metaLeadId}`);
-  return { crmId, reference, name, email, phone, status, note, source, campaignName, createdTime, metaLeadId, fields };
+  // A lead first sent with only a phone number must still be found once its email arrives too.
+  const phoneDigits = phone?.replace(/\D/g, "");
+  const phoneCrmId = !reference && email && phoneDigits ? `auto:${sha256(phoneDigits).slice(0, 32)}` : null;
+  return { crmId, phoneCrmId, reference, name, email, phone, status, note, source, campaignName, createdTime, metaLeadId, fields };
 }
 
 /** The lead this one is a newer copy of: sent before by this source, or already synced from Meta. */
 async function existingLead(source: LeadSource, lead: IncomingLead): Promise<Lead | null> {
-  const sent = await prisma.lead.findUnique({ where: { leadSourceId_crmId: { leadSourceId: source.id, crmId: lead.crmId } } });
+  const byCrmId = (crmId: string) => prisma.lead.findUnique({ where: { leadSourceId_crmId: { leadSourceId: source.id, crmId } } });
+  const sent = (await byCrmId(lead.crmId)) ?? (lead.phoneCrmId ? await byCrmId(lead.phoneCrmId) : null);
   if (sent || !lead.metaLeadId) return sent;
   const synced = await prisma.lead.findUnique({ where: { orgId_platform_externalId: { orgId: source.orgId, platform: "META", externalId: lead.metaLeadId } } });
   // Another client's lead in the same organization is never touched.
@@ -137,11 +142,13 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
     const lead = await prisma.lead.update({
       where: { id: current.id },
       data: {
+        // Remember the sender's id on a synced lead, so later updates without metaLeadId still find it.
+        ...(!current.leadSourceId ? { leadSourceId: source.id, crmId: input.crmId } : {}),
         // Only what was sent changes; a missing value never wipes one.
         ...(input.name ? { name: input.name } : {}),
         ...(input.email ? { email: input.email } : {}),
         ...(input.phone ? { phone: input.phone } : {}),
-        ...(input.campaignName && current.leadSourceId ? { campaignName: input.campaignName } : {}),
+        ...(input.campaignName && !current.connectionId ? { campaignName: input.campaignName } : {}),
         ...(Object.keys(input.fields).length ? { fields: { ...(current.fields as Record<string, string[]>), ...input.fields } } : {}),
         ...(stageChanged ? { status: input.status! } : {}),
         ...(noteChanged ? { note: input.note } : {}),

@@ -60,7 +60,7 @@ export default function ApiDocsPage() {
       <section className="space-y-4 animate-rise [--i:1]">
         <h2 className="text-lg font-bold">Authentication</h2>
         <p className="text-[15px] leading-7 text-foreground/85">
-          Create a key in <strong>Settings → API keys</strong> and send it as a bearer token. Keys belong to an
+          Create a key in <strong>Settings → Developer API</strong> and send it as a bearer token. Keys belong to an
           organization and can read every workspace in it.
         </p>
         <pre className="surface-sunken overflow-x-auto p-4 font-mono text-xs leading-relaxed">

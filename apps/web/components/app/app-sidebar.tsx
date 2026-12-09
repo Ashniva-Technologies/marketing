@@ -19,6 +19,7 @@ import {
   Plug,
   Plus,
   Radio,
+  Globe,
   Settings,
   ShieldCheck,
   Sun,
@@ -71,6 +72,7 @@ const NAV_GROUPS = [
     label: "Analyze",
     items: [
       { href: "overview", label: "Overview", icon: LayoutDashboard },
+      { href: "site", label: "Site analytics", icon: Globe, permission: "data:view" },
       { href: "reports", label: "Reports", icon: FileText },
       { href: "alerts", label: "Alerts", icon: Bell },
     ],

@@ -101,7 +101,30 @@ export interface ConversionStatsDTO {
   lastSentAt: string | null;
 }
 
+/** Won leads sent to Google Ads as offline conversions, tied to the ad click (gclid) the person left on the tracked site. */
+export const googleConversionSchema = z
+  .object({
+    adAccountId: z.string().trim().min(1).max(50),
+    conversionActionId: z.string().trim().regex(/^\d{5,20}$/, "The conversion action ID is the number in the Google Ads URL (ctId)."),
+    mappings: z.object(Object.fromEntries(LEAD_STATUSES.map((s) => [s, mapping])) as Record<LeadStatus, typeof mapping>),
+    enabled: z.boolean(),
+    privacyAccepted: z.boolean(),
+  })
+  .strict();
+export interface ConversionGoogleDTO {
+  adAccountId: string | null;
+  conversionActionId: string | null;
+  mappings: ConversionDestinationDTO["mappings"];
+  enabled: boolean;
+  privacyAccepted: boolean;
+  pausedAt: string | null;
+  pauseReason: string | null;
+  /** Google Ads accounts in this workspace that can be picked */
+  accounts: { id: string; name: string }[];
+}
+
 export interface ConversionOverviewDTO {
+  google?: ConversionGoogleDTO;
   /** The plan includes the Conversions API */
   available: boolean;
   destination: ConversionDestinationDTO | null;

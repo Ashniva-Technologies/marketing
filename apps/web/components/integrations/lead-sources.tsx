@@ -6,6 +6,7 @@ import { Check, ChevronDown, Copy, History, Plus, Trash2, Webhook } from "lucide
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { FormField } from "@/components/form-field";
@@ -33,13 +34,9 @@ const example = (url: string, secret: string) =>
 function CopyField({ label, value, multiline = false }: { label: string; value: string; multiline?: boolean }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      toast.error("Couldn't copy here", { description: "Select the text and copy it yourself." });
-    }
+    if (!(await copyText(value))) return void toast.error("Couldn't copy here", { description: "Select the text and copy it yourself." });
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   }
   return (
     <div className="space-y-1.5">

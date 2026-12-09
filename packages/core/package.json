@@ -23,7 +23,7 @@
     "ioredis": "^5.8.0",
     "nodemailer": "^10.0.11",
     "pdfkit": "^0.20.2",
-    "zod": "^4.6.5"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

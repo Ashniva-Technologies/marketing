@@ -163,4 +163,52 @@ describe("conversions", () => {
     expect((await client.get(s.base)).body.available).toBe(false);
     expect((await client.put(`${s.base}/destination`).send(body(s))).status).toBe(402);
   });
+
+  it("sends a website or CRM lead only when the same person clicked a Meta ad on the tracked site, tied to that click", async () => {
+    const s = await setup();
+    await turnOn(s);
+    const site = await prisma.siteProperty.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, name: "Acme", domain: "acme.com", publicKey: `pk_live_${Math.random()}` } });
+    const crm = (email: string, phone?: string) =>
+      prisma.lead.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, externalId: `crm:${Math.random()}`, platform: null, name: "Asha", email, phone, fields: {}, createdTime: new Date() } });
+    const known = await crm(" Asha@Example.com ");
+    const stranger = await crm("nobody@example.com");
+    await prisma.siteIdentity.create({ data: { propertyId: site.id, visitorId: "visitor0001", emailHash: sha256("asha@example.com"), phoneHash: null } });
+    const at = new Date("2026-12-01T10:00:00Z");
+    await prisma.siteEvent.create({ data: { propertyId: site.id, visitorId: "visitor0001", sessionId: "session0001", type: "pageview", path: "/", clickIdType: "fbclid", clickId: "IwAR123", createdAt: at } });
+
+    const client = await as(s.owner);
+    for (const lead of [known, stranger]) expect((await client.patch(`/api/workspaces/${s.workspace.id}/leads/${lead.id}`).send({ status: "QUALIFIED" })).status).toBe(200);
+    const rows = await prisma.conversionEvent.findMany();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.leadId).toBe(known.id);
+    const payload = rows[0]!.payload as { user_data: { fbc?: string; em?: string[] } };
+    expect(payload.user_data.fbc).toBe(`fb.1.${at.getTime()}.IwAR123`);
+    expect(payload.user_data.em).toEqual([hashEmail("asha@example.com")]);
+    expect(rows[0]!.matchKeys).toEqual(expect.arrayContaining(["email", "fbc"]));
+  });
+
+  it("sends a won lead to Google as an offline conversion, tied to the gclid the person left on the site", async () => {
+    const s = await setup();
+    const conn = await prisma.platformConnection.create({ data: { orgId: s.org.id, platform: "GOOGLE", mode: "DEMO", externalUserId: "sample-google", accessTokenEnc: "x" } });
+    const account = await prisma.adAccount.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, connectionId: conn.id, platform: "GOOGLE", externalId: "1234567890", name: "Google", currency: "INR", status: "ACTIVE" } });
+    const client = await as(s.owner);
+    const set = await client.put(`${s.base}/google`).send({ adAccountId: account.id, conversionActionId: "987654321", mappings: DEFAULT_CONVERSION_MAPPINGS, enabled: true, privacyAccepted: true });
+    expect(set.status).toBe(200);
+    expect(set.body).toMatchObject({ adAccountId: account.id, conversionActionId: "987654321", enabled: true });
+
+    const site = await prisma.siteProperty.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, name: "Acme", domain: "acme.com", publicKey: `pk_live_${Math.random()}` } });
+    const crm = (email: string) => prisma.lead.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, externalId: `crm:${Math.random()}`, platform: null, name: "Asha", email, fields: {}, createdTime: new Date() } });
+    const known = await crm("asha@example.com");
+    const stranger = await crm("nobody@example.com");
+    await prisma.siteIdentity.create({ data: { propertyId: site.id, visitorId: "visitor0001", emailHash: sha256("asha@example.com"), phoneHash: null } });
+    await prisma.siteEvent.create({ data: { propertyId: site.id, visitorId: "visitor0001", sessionId: "session0001", type: "pageview", path: "/", clickIdType: "gclid", clickId: "Cj0KCQ-gclid" } });
+    for (const lead of [known, stranger]) expect((await client.patch(`/api/workspaces/${s.workspace.id}/leads/${lead.id}`).send({ status: "QUALIFIED" })).status).toBe(200);
+
+    const rows = await prisma.conversionEvent.findMany({ where: { destination: { platform: "GOOGLE" } } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.leadId).toBe(known.id);
+    expect(rows[0]!.payload).toMatchObject({ gclid: "Cj0KCQ-gclid", user_data: {} });
+    expect(rows[0]!.matchKeys).toEqual(["gclid"]);
+    expect(await deliverConversion(rows[0]!.id)).toBe("SENT");
+  });
 });

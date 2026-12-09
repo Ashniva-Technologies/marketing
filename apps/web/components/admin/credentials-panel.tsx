@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 import { FormField } from "@/components/form-field";
 import { PlatformIcon } from "@/components/platform-icon";
 import { Badge } from "@/components/ui/badge";
@@ -306,8 +307,8 @@ function CopyBox({
           size="sm"
           variant="outline"
           className="shrink-0"
-          onClick={() => {
-            void navigator.clipboard.writeText(value);
+          onClick={async () => {
+            if (!(await copyText(value))) return void toast.error("Couldn't copy here", { description: "Select the text and copy it yourself." });
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
           }}

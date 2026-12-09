@@ -111,7 +111,7 @@ function BudgetForm({
           <p className="flex items-start gap-2 rounded-xl border border-warning/25 bg-warning-soft px-3 py-2.5 text-[0.8125rem] text-foreground animate-rise">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
             <span>
-            This is a {change > 0 ? "increase" : "decrease"} of {Math.abs(change * 100).toFixed(0)}%. Large changes can
+            This is {change > 0 ? "an increase" : "a decrease"} of {Math.abs(change * 100).toFixed(0)}%. Large changes can
             send the campaign back into the platform&apos;s learning phase.</span>
           </p>
         )}

@@ -25,7 +25,7 @@ const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: Rocket,
     title: "Build once, launch everywhere",
-    body: "Create a campaign one time and launch it on Meta and Google together, with per-platform checks before it goes live.",
+    body: "Build Meta and Google campaigns in one place, with per-platform checks before anything goes live.",
   },
   {
     icon: Bot,

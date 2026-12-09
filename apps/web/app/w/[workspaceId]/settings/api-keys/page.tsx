@@ -6,6 +6,7 @@ import { Check, Copy, Info, KeyRound, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 import { EmptyState, LoadingState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { FormField } from "@/components/form-field";
@@ -144,8 +145,8 @@ export default function ApiKeysPage() {
                 size="icon"
                 className="shrink-0"
                 aria-label={copied ? "Copied" : "Copy API key"}
-                onClick={() => {
-                  void navigator.clipboard.writeText(secret);
+                onClick={async () => {
+                  if (!(await copyText(secret))) return void toast.error("Couldn't copy here", { description: "Select the text and copy it yourself." });
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1500);
                 }}

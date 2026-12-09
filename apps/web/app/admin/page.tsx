@@ -21,6 +21,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useDeferredValue, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 import { CredentialsPanel, useCredentials } from "@/components/admin/credentials-panel";
 import { PricingEditor } from "@/components/admin/pricing-editor";
 import { Logo } from "@/components/brand";
@@ -741,12 +742,8 @@ function ImportantLinks({
               size="sm"
               disabled={!row.href}
               onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(row.href);
-                  toast.success("Copied", { description: row.label });
-                } catch {
-                  toast.error("Couldn't copy the link", { description: "Select the link and copy it by hand." });
-                }
+                if (await copyText(row.href)) toast.success("Copied", { description: row.label });
+                else toast.error("Couldn't copy the link", { description: "Select the link and copy it by hand." });
               }}
             >
               <Copy /> Copy

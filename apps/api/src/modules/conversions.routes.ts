@@ -18,7 +18,10 @@ import { prisma, type ConversionDestination, type ConversionEvent, type Prisma }
 import {
   conversionDestinationSchema,
   conversionEventsQuery,
+  googleConversionSchema,
+  type ConversionGoogleDTO,
   conversionToggleSchema,
+  DEFAULT_CONVERSION_MAPPINGS,
   planHasFeature,
   type ConversionDatasetDTO,
   type ConversionDestinationDTO,
@@ -53,6 +56,27 @@ const toDestination = (d: ConversionDestination): ConversionDestinationDTO => ({
   pauseReason: d.pauseReason,
   lastTestAt: d.lastTestAt?.toISOString() ?? null,
 });
+
+const findGoogle = (workspaceId: string) => prisma.conversionDestination.findUnique({ where: { workspaceId_platform: { workspaceId, platform: "GOOGLE" } } });
+
+async function googleOf(workspaceId: string): Promise<ConversionGoogleDTO> {
+  const [d, accounts] = await Promise.all([
+    findGoogle(workspaceId),
+    prisma.adAccount.findMany({ where: { workspaceId, platform: "GOOGLE" }, select: { id: true, name: true, externalId: true, connectionId: true } }),
+  ]);
+  const [customer, action] = d?.datasetId.split(":") ?? [];
+  const picked = accounts.find((a) => a.externalId === customer && a.connectionId === d?.connectionId);
+  return {
+    adAccountId: picked?.id ?? null,
+    conversionActionId: action ?? null,
+    mappings: d ? mappingsOf(d) : DEFAULT_CONVERSION_MAPPINGS,
+    enabled: d?.enabled ?? false,
+    privacyAccepted: Boolean(d?.privacyAckAt),
+    pausedAt: d?.pausedAt?.toISOString() ?? null,
+    pauseReason: d?.pauseReason ?? null,
+    accounts: accounts.map((a) => ({ id: a.id, name: a.name })),
+  };
+}
 
 const find = (workspaceId: string) => prisma.conversionDestination.findUnique({ where: { workspaceId_platform: { workspaceId, platform: "META" } } });
 
@@ -123,6 +147,7 @@ conversionsRouter.get("/conversions", async (req, res) => {
     stats: await stats(workspaceId, ws.timezone),
     leadsError: (run?.stats as { leadsError?: string } | null)?.leadsError ?? null,
     currency: ws.currency,
+    google: await googleOf(workspaceId),
   };
   res.json(body);
 });
@@ -183,6 +208,33 @@ conversionsRouter.put("/conversions/destination", requirePermission("integration
     ip: req.ip,
   });
   res.json(toDestination(saved));
+});
+
+conversionsRouter.put("/conversions/google", requirePermission("integrations:manage"), async (req, res) => {
+  assertFeature(req.org!, "conversions_api");
+  const input = parse(googleConversionSchema, req.body);
+  const workspaceId = req.workspace!.id;
+  const account = await prisma.adAccount.findFirst({ where: { id: input.adAccountId, workspaceId, platform: "GOOGLE" } });
+  if (!account) throw badRequest("Pick a Google Ads account in this workspace.");
+  if (input.enabled && !input.privacyAccepted) throw badRequest("Confirm that your privacy policy covers sharing lead data first.");
+  const login = (account.meta as { loginCustomerId?: string } | null)?.loginCustomerId;
+  const before = await findGoogle(workspaceId);
+  const data = {
+    connectionId: account.connectionId,
+    datasetId: [account.externalId, input.conversionActionId, ...(login ? [login] : [])].join(":"),
+    datasetName: account.name,
+    mappings: input.mappings as unknown as Prisma.InputJsonValue,
+    privacyAckAt: input.privacyAccepted ? (before?.privacyAckAt ?? new Date()) : null,
+    enabled: input.enabled && input.privacyAccepted,
+    ...(input.enabled ? { pausedAt: null, pauseReason: null, failuresInRow: 0 } : {}),
+  };
+  const saved = await prisma.conversionDestination.upsert({
+    where: { workspaceId_platform: { workspaceId, platform: "GOOGLE" } },
+    create: { ...data, orgId: req.org!.id, workspaceId, platform: "GOOGLE" },
+    update: data,
+  });
+  await audit({ orgId: req.org!.id, workspaceId, userId: req.userId, action: before ? "conversions.updated" : "conversions.created", entityType: "conversions", entityId: saved.id, entityName: `Google: ${account.name}`, ip: req.ip });
+  res.json(await googleOf(workspaceId));
 });
 
 conversionsRouter.post("/conversions/test", requirePermission("integrations:manage"), async (req, res) => {

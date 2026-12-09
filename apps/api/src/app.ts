@@ -22,6 +22,8 @@ import { authRouter } from "./modules/auth.routes";
 import { catalogRouter } from "./modules/catalog.routes";
 import { oauthRouter } from "./modules/integrations.routes";
 import { orgsRouter } from "./modules/orgs.routes";
+import { mountSiteCollector } from "./modules/site-collect.routes";
+import { mountSiteShare } from "./modules/site-share.routes";
 import { workspacesRouter } from "./modules/workspaces.routes";
 
 export function createApp() {
@@ -30,6 +32,8 @@ export function createApp() {
   app.set("trust proxy", config().TRUST_PROXY);
 
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
+  // Any website may send analytics events, so those two routes come before the app-only CORS rule.
+  mountSiteCollector(app);
   app.use(cors({ origin: config().WEB_URL, credentials: true }));
   // Picks up keys and prices the owner changed in the admin console (cached for a few seconds).
   app.use((_req, _res, next) => {
@@ -37,7 +41,8 @@ export function createApp() {
   });
   // The billing webhook needs the raw body for its signature, so it's mounted before the JSON parser.
   app.use("/api/billing/webhook", billingWebhookRouter);
-  app.use(express.json({ limit: "1mb" }));
+  // Postgres cannot store NUL characters, so they are dropped here instead of failing at the database.
+  app.use(express.json({ limit: "1mb", reviver: (_key, value) => (typeof value === "string" ? value.replaceAll("\0", "") : value) }));
   app.use(cookieParser());
   app.use(
     pinoHttp({
@@ -59,6 +64,7 @@ export function createApp() {
   app.use("/api/oauth/slack", slackCallbackRouter);
   app.use("/api/oauth", oauthRouter);
   app.use("/api/files", filesRouter);
+  mountSiteShare(app);
   app.use("/api/public/reports", publicReportsRouter);
   app.use("/api/v1", publicApiRouter);
   app.use("/api/inbound", leadIntakeRouter);

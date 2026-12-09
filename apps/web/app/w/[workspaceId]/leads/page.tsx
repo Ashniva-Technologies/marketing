@@ -27,6 +27,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { PlatformIcon } from "@/components/platform-icon";
+import { LeadJourney } from "@/components/site/lead-journey";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -136,7 +137,9 @@ function PlatformGallery() {
   const leads = useLeads(workspace.id, { page: 1, pageSize: 1 });
   const counts = Object.fromEntries([...PLATFORMS, CRM_LEADS].map((platform) => [platform, 0])) as Record<LeadPlatform, number>;
   for (const row of leads.data?.byPlatform ?? []) counts[row.platform] = row.count;
-  const comingSoon = GROUPS.flatMap((group) => group.ids).filter((platform) => isPlatformShown(platform) && !LEAD_SYNC_PLATFORMS.includes(platform));
+  // A platform that already has leads (sample data, say) gets a card too, or they would be unreachable.
+  const withCards = [...new Set([...LEAD_SYNC_PLATFORMS, ...PLATFORMS.filter((platform) => counts[platform] > 0)])].filter(isPlatformShown);
+  const comingSoon = GROUPS.flatMap((group) => group.ids).filter((platform) => isPlatformShown(platform) && !withCards.includes(platform));
 
   return (
     <div className="space-y-6">
@@ -155,7 +158,7 @@ function PlatformGallery() {
         <section className="space-y-3">
           <h2 className="text-sm font-bold text-muted-foreground animate-rise">Lead sync</h2>
           <div className="stagger grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3.5">
-            {LEAD_SYNC_PLATFORMS.filter(isPlatformShown).map((platform) => {
+            {withCards.map((platform) => {
               const info = PLATFORM_INFO[platform];
               const count = counts[platform];
               return (
@@ -355,9 +358,13 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
           <>
             <DateRangePicker />
             {can("leads:export") && (
-              <Button asChild variant="outline" disabled={!data?.total}>
-                <a href={exportHref} download><Download /> Export CSV</a>
-              </Button>
+              data?.total ? (
+                <Button asChild variant="outline">
+                  <a href={exportHref} download><Download /> Export CSV</a>
+                </Button>
+              ) : (
+                <Button variant="outline" disabled><Download /> Export CSV</Button>
+              )
             )}
           </>
         }
@@ -625,6 +632,9 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                 )}
                 <div className="animate-rise" style={vars({ "--i": 3 })}>
                   <LeadNote key={open.id} lead={open} canManage={canManage} saving={update.isPending} onSave={(note, done) => update.mutate({ id: open.id, note }, { onSuccess: () => { toast.success("Note saved"); done(); }, onError: (err) => toast.error("Couldn't save the note", { description: errorMessage(err) }) })} />
+                </div>
+                <div className="animate-rise" style={vars({ "--i": 4 })}>
+                  <LeadJourney key={open.id} leadId={open.id} />
                 </div>
                 <div className="border-t pt-4 text-xs text-muted-foreground">
                   {sourceName(open.source)}{open.isOrganic ? " (organic)" : ""} · {filled(open.campaignName) ?? "Unknown campaign"} · {filled(open.adName) ?? filled(open.formName) ?? "—"}

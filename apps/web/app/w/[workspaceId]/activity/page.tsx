@@ -57,6 +57,25 @@ const ACTIONS: Record<string, { icon: LucideIcon; text: string; tone?: string }>
   "conversions.updated": { icon: History, text: "changed Conversions API settings for" },
   "conversions.enabled": { icon: History, text: "turned on sending conversions to" },
   "conversions.disabled": { icon: History, text: "turned off sending conversions to" },
+  "admin.account_created": { icon: History, text: "created an account for" },
+  "admin.ai_tokens_adjusted": { icon: History, text: "adjusted AI tokens for" },
+  "admin.org_updated": { icon: History, text: "changed the plan or status of" },
+  "ai_tokens.purchased": { icon: History, text: "bought AI tokens for" },
+  "alert_webhook.created": { icon: History, text: "added the alert channel" },
+  "alert_webhook.deleted": { icon: History, text: "removed the alert channel" },
+  "api_key.created": { icon: History, text: "created the API key" },
+  "api_key.revoked": { icon: History, text: "revoked the API key" },
+  "billing.cancelled": { icon: History, text: "cancelled the subscription of" },
+  "billing.subscribed": { icon: History, text: "subscribed" },
+  "branding.logo_removed": { icon: History, text: "removed the logo of" },
+  "branding.logo_updated": { icon: History, text: "changed the logo of" },
+  "branding.updated": { icon: History, text: "updated the branding of" },
+  "member.invite_revoked": { icon: History, text: "cancelled the invite for" },
+  "org.operator_access_granted": { icon: History, text: "granted operator access to" },
+  "org.ownership_transferred": { icon: History, text: "made the owner" },
+  "workspace.anomaly_settings_updated": { icon: History, text: "changed anomaly alerts for" },
+  "workspace.digest_settings_updated": { icon: History, text: "changed the digest for" },
+  "workspace.profit_margin_updated": { icon: History, text: "changed the profit margin of" },
   "rule.created": { icon: History, text: "created rule" },
   "rule.updated": { icon: History, text: "updated rule" },
   "rule.deleted": { icon: History, text: "deleted rule" },
@@ -83,7 +102,7 @@ function dayLabel(iso: string) {
 function describeChange(a: AuditLogDTO, currency: string) {
   const budget = a.changes?.dailyBudget;
   if (budget) {
-    const fmt = (v: unknown) => (typeof v === "number" ? money(v, currency) : "—");
+    const fmt = (v: unknown) => (typeof v === "number" ? money(v, typeof a.changes?.currency?.to === "string" ? a.changes.currency.to : currency) : "—");
     return `from ${fmt(budget.from)} to ${fmt(budget.to)}`;
   }
   const role = a.changes?.role;

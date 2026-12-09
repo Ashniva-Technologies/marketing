@@ -350,7 +350,7 @@ leadsRouter.get("/leads/export", requirePermission("leads:export"), async (req, 
         cost == null ? "" : cost.toFixed(2),
         LEAD_STATUS_LABELS[l.status],
         l.note,
-        ...fieldKeys.map((k) => (f[k] ?? []).join("; ")),
+        ...fieldKeys.map((k) => (Object.hasOwn(f, k) ? f[k]! : []).join("; ")),
       ]
         .map(csvCell)
         .join(","),

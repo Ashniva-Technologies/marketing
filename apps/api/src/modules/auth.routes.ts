@@ -111,6 +111,8 @@ authRouter.post("/change-password", requireAuth, authLimiter, async (req, res) =
       where: { userId: user.id, revokedAt: null, id: { not: req.sessionId } },
       data: { revokedAt: new Date() },
     }),
+    // A reset link requested before this change must not be able to undo it.
+    prisma.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } }),
   ]);
   res.status(204).end();
 });
@@ -147,7 +149,8 @@ authRouter.post("/reset-password", authLimiter, async (req, res) => {
   const passwordHash = await hashPassword(input.password);
   await prisma.$transaction(async (tx) => {
     await tx.user.update({ where: { id: record.userId }, data: { passwordHash } });
-    await tx.passwordResetToken.update({ where: { id: record.id }, data: { usedAt: new Date() } });
+    // Every outstanding link dies with this one.
+    await tx.passwordResetToken.updateMany({ where: { userId: record.userId, usedAt: null }, data: { usedAt: new Date() } });
     await tx.session.updateMany({ where: { userId: record.userId, revokedAt: null }, data: { revokedAt: new Date() } });
     // The link was emailed to them, so it proves they own the address (also how admin-created accounts get verified).
     await markEmailVerified(tx, record.userId);

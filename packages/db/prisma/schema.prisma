@@ -332,6 +332,7 @@ model Workspace {
   leads                  Lead[]
   conversionDestinations ConversionDestination[]
   leadSources            LeadSource[]
+  siteProperties         SiteProperty[]
 
   @@unique([orgId, slug])
   @@map("workspaces")
@@ -591,6 +592,9 @@ model Lead {
   status            LeadStatus @default(NEW)
   /// The team's note on the lead (up to 2,000 characters)
   note              String?
+  /// What the client said about this lead from a share link, and when
+  clientComment     String?
+  clientCommentAt   DateTime?
   /// Last time the status or note changed, and who changed it (a user id; kept when that user is deleted)
   statusUpdatedAt   DateTime?
   statusUpdatedById String?
@@ -1167,4 +1171,136 @@ model LeadSourceRequest {
 
   @@index([sourceId, createdAt])
   @@map("lead_source_requests")
+}
+
+/// A website a workspace tracks with the Ashniva script
+model SiteProperty {
+  id          String    @id @default(cuid())
+  orgId       String
+  workspaceId String
+  name        String
+  /// The site's own host, e.g. "example.com". Events from other hosts are dropped.
+  domain      String
+  /// Goes in the page's script tag, so it is not a secret
+  publicKey   String    @unique
+  /// [{ id, name, type: "page" | "event", match }]
+  goals       Json      @default("[]")
+  /// Session replay is off until someone turns it on; the share of visits recorded is in percent
+  replayEnabled   Boolean @default(false)
+  replaySamplePct Int     @default(100)
+  /// Pause ads that send visitors to a page whose form or code has broken (off until someone turns it on)
+  autoPause       Boolean @default(false)
+  /// Clients who get the weekly summary email on Monday morning, and when it last went out
+  weeklyEmailTo   String[] @default([])
+  weeklyEmailAt   DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  lastEventAt DateTime?
+  archivedAt  DateTime?
+
+  workspace  Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  events     SiteEvent[]
+  identities SiteIdentity[]
+  replays    SiteReplayChunk[]
+  shares     SiteShare[]
+
+  @@index([workspaceId])
+  @@map("site_properties")
+}
+
+/// One thing a visitor did on a tracked site: a page view, a goal, a form submit or leaving a page
+model SiteEvent {
+  id           String   @id @default(cuid())
+  propertyId   String
+  createdAt    DateTime @default(now())
+  visitorId    String
+  sessionId    String
+  /// pageview, event or leave
+  type         String
+  /// The event's name, for type "event" (form_submit, a goal, anything the site sends)
+  name         String?
+  path         String?
+  title        String?
+  referrerHost String?
+  /// paid, organic, social, email, referral or direct
+  channel      String?
+  utmSource    String?
+  utmMedium    String?
+  utmCampaign  String?
+  utmTerm      String?
+  utmContent   String?
+  /// gclid, fbclid, msclkid, ttclid or li_fat_id
+  clickIdType  String?
+  clickId      String?
+  device       String?
+  browser      String?
+  os           String?
+  /// For "leave": time spent on the page, in milliseconds
+  engagedMs    Int?
+  /// For "leave": deepest scroll, in percent
+  scrollPct    Int?
+  props        Json?
+
+  property SiteProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, createdAt])
+  @@index([propertyId, visitorId, createdAt])
+  @@index([propertyId, sessionId])
+  @@map("site_events")
+}
+
+/// Who a visitor turned out to be, as one-way hashes of the email or phone they typed into a form
+model SiteIdentity {
+  id         String   @id @default(cuid())
+  propertyId String
+  visitorId  String
+  emailHash  String?
+  phoneHash  String?
+  createdAt  DateTime @default(now())
+
+  property SiteProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, visitorId])
+  @@index([propertyId, emailHash])
+  @@index([propertyId, phoneHash])
+  @@map("site_identities")
+}
+
+/// A slice of one visit's recording (rrweb events, gzipped JSON). Chunks are put back in order by firstAt.
+model SiteReplayChunk {
+  id         String   @id @default(cuid())
+  propertyId String
+  sessionId  String
+  /// When the first and last event in the chunk happened (milliseconds since 1970, from the visitor's clock)
+  firstAt    BigInt
+  lastAt     BigInt
+  events     Int
+  data       Bytes
+  createdAt  DateTime @default(now())
+
+  property SiteProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, sessionId, firstAt])
+  @@index([propertyId, createdAt])
+  @@map("site_replay_chunks")
+}
+
+/// A link a client can open without signing in, showing the website's reports read-only.
+model SiteShare {
+  id           String    @id @default(cuid())
+  propertyId   String
+  token        String    @unique
+  name         String?
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  expiresAt    DateTime?
+  revokedAt    DateTime?
+  lastViewedAt DateTime?
+  /// Lets the client see leads (name hidden) and mark them good or bad
+  allowLeadFeedback Boolean  @default(false)
+
+  property SiteProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId])
+  @@map("site_shares")
 }

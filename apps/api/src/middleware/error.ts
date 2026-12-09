@@ -54,6 +54,10 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     res.status(409).json({ error: { code: "CONFLICT", message: "That already exists." } } satisfies ApiErrorBody);
     return;
   }
+  if (err && typeof err === "object" && (err as { type?: string }).type === "entity.too.large") {
+    res.status(413).json({ error: { code: "TOO_LARGE", message: "That request is too large." } } satisfies ApiErrorBody);
+    return;
+  }
   if (err instanceof SyntaxError && "body" in err) {
     res.status(400).json({ error: { code: "BAD_JSON", message: "Malformed JSON body." } } satisfies ApiErrorBody);
     return;

@@ -98,7 +98,7 @@ describe("changeCampaignBudget", () => {
     const after = await prisma.campaign.findUniqueOrThrow({ where: { id: campaign.id } });
     expect(Number(after.dailyBudget)).toBe(1500);
     expect(after.raw).toEqual({ daily_budget: "1500", other: 1 });
-    expect((await prisma.auditLog.findFirstOrThrow()).changes).toEqual({ dailyBudget: { from: 1000, to: 1500 } });
+    expect((await prisma.auditLog.findFirstOrThrow()).changes).toEqual({ dailyBudget: { from: 1000, to: 1500 }, currency: { from: null, to: "INR" } });
   });
 
   it("doesn't invent raw fields on other platforms", async () => {

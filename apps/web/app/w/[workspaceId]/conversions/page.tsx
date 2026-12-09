@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ErrorState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { useConversions } from "@/components/conversions/api";
+import { GoogleConversionsCard } from "@/components/conversions/google-card";
 import { ConversionsHeader, ConversionsPanel } from "@/components/conversions/panel";
 import { ConversionsWizard } from "@/components/conversions/wizard";
 import { UpgradeCard } from "@/components/settings/upgrade-card";
@@ -18,6 +19,18 @@ const DESCRIPTION = "Send lead stages back to Meta, so it finds more people like
 
 /** The setup wizard until sending has been turned on; the live panel after that. */
 export default function ConversionsPage() {
+  const { workspace, org, can } = useWorkspace();
+  const overview = useConversions(workspace.id);
+  const google = overview.data?.available ? overview.data.google : undefined;
+  return (
+    <>
+      <MetaConversions />
+      {google && google.accounts.length > 0 && <div className="mt-5 sm:mt-6"><GoogleConversionsCard workspaceId={workspace.id} google={google} canConfigure={can("integrations:manage") && !org.locked} /></div>}
+    </>
+  );
+}
+
+function MetaConversions() {
   const { workspace, org, can } = useWorkspace();
   const overview = useConversions(workspace.id);
   const [view, setView] = useState<"auto" | "setup">("auto");

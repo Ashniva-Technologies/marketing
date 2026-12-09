@@ -2,7 +2,7 @@
 
 import type { ProfitSettingsDTO } from "@ashniva/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { FormField } from "@/components/form-field";
@@ -23,9 +23,12 @@ export function ProfitSettingsCard() {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (settings.data) setValue(settings.data.marginPct == null ? "" : String(settings.data.marginPct));
-  }, [settings.data]);
+  // Fill the field when the saved value arrives or changes, during render rather than in an effect.
+  const [shown, setShown] = useState<typeof settings.data>(undefined);
+  if (settings.data && settings.data !== shown) {
+    setShown(settings.data);
+    setValue(settings.data.marginPct == null ? "" : String(settings.data.marginPct));
+  }
 
   const parsed = value.trim() === "" ? null : Number(value);
   const invalid = parsed != null && (!Number.isFinite(parsed) || parsed < 1 || parsed > 100);

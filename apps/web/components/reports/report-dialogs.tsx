@@ -4,6 +4,7 @@ import type { ReportDTO } from "@ashniva/shared";
 import { Check, Copy, Link2, Loader2, Mail, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 import { FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -217,8 +218,8 @@ export function ShareDialog({
               <Input value={link} readOnly className="font-mono text-xs" onFocus={(e) => e.target.select()} />
               <Button
                 variant="outline"
-                onClick={() => {
-                  void navigator.clipboard.writeText(link);
+                onClick={async () => {
+                  if (!(await copyText(link))) return void toast.error("Couldn't copy here", { description: "Select the text and copy it yourself." });
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1500);
                 }}

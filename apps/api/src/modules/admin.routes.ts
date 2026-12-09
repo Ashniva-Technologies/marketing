@@ -213,6 +213,7 @@ adminRouter.post("/orgs/:orgId/ai-tokens", async (req, res) => {
   );
   const org = await prisma.organization.findUnique({ where: { id: req.params.orgId as string } });
   if (!org) throw notFound("Organization");
+  if (org.aiTokenBalance + input.tokens < 0) throw badRequest(`This organization only has ${org.aiTokenBalance} tokens to remove.`);
   const balance = await adjustAiTokens(org.id, input.tokens, input.note || (input.tokens > 0 ? "Granted by Ashniva" : "Removed by Ashniva"), req.userId ?? null);
   await audit({
     orgId: org.id,

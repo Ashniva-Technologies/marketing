@@ -5,7 +5,7 @@
  */
 import { ConnectorError, isConnectorError, type ConnectorAuth, type ConversionPayload } from "@ashniva/connectors";
 import { prisma, Prisma, type ConversionDestination, type ConversionEvent, type Lead } from "@ashniva/db";
-import { DEFAULT_CONVERSION_MAPPINGS, planHasFeature, type ConversionMappings, type PlanId } from "@ashniva/shared";
+import { DEFAULT_CONVERSION_MAPPINGS, normalizeEmail, phoneKey, planHasFeature, type ConversionMappings, type PlanId } from "@ashniva/shared";
 import { connectors } from "./connectors";
 import { decryptSecret, sha256 } from "./crypto";
 import { isOrgLocked } from "./entitlements";
@@ -58,6 +58,36 @@ function matchData(lead: Pick<Lead, "externalId" | "email" | "phone">, simulated
   return { user_data, matchKeys };
 }
 
+/**
+ * A lead a CRM or the website sent in has no Meta lead id. If the same person visited the tracked site after
+ * clicking a Meta ad, that click id lets Meta tie the lead's stage back to the ad (the "fbc" value).
+ */
+export async function metaClickOf(lead: Pick<Lead, "workspaceId" | "email" | "phone">): Promise<string | null> {
+  const id = await clickOf(lead, "fbclid");
+  return id ? `fb.1.${id.at}.${id.id}` : null;
+}
+
+/** The first ad click id of this type left by a visitor who later identified as this lead. */
+export async function clickOf(lead: Pick<Lead, "workspaceId" | "email" | "phone">, type: "fbclid" | "gclid"): Promise<{ id: string; at: number } | null> {
+  const hashes = [lead.email ? sha256(normalizeEmail(lead.email)) : null, lead.phone && phoneKey(lead.phone) ? sha256(phoneKey(lead.phone)!) : null].filter((h): h is string => !!h);
+  if (!hashes.length) return null;
+  const sites = await prisma.siteProperty.findMany({ where: { workspaceId: lead.workspaceId }, select: { id: true } });
+  if (!sites.length) return null;
+  const idents = await prisma.siteIdentity.findMany({
+    where: { propertyId: { in: sites.map((s) => s.id) }, OR: [{ emailHash: { in: hashes } }, { phoneHash: { in: hashes } }] },
+    select: { propertyId: true, visitorId: true },
+    take: 50,
+  });
+  if (!idents.length) return null;
+  const click = await prisma.siteEvent.findFirst({
+    where: { OR: idents.map((i) => ({ propertyId: i.propertyId, visitorId: i.visitorId })), type: "pageview", clickIdType: type, clickId: { not: null } },
+    orderBy: { createdAt: "asc" },
+    select: { clickId: true, createdAt: true },
+  });
+  if (!click?.clickId) return null;
+  return { id: click.clickId, at: click.createdAt.getTime() };
+}
+
 type OrgBilling = Parameters<typeof isOrgLocked>[0];
 const orgSelect = { plan: true, trialEndsAt: true, subscriptionStatus: true, currentPeriodEnd: true } as const;
 const mayUse = (org: OrgBilling) => !isOrgLocked(org) && planHasFeature(org.plan as PlanId, "conversions_api");
@@ -77,27 +107,42 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
   const leads = await prisma.lead.findMany({ where: { id: { in: leadIds } }, include: { connection: { select: { mode: true } } } });
   if (leads.length === 0) return 0;
   const destinations = await prisma.conversionDestination.findMany({
-    where: { workspaceId: { in: [...new Set(leads.map((l) => l.workspaceId))] }, platform: "META", enabled: true },
+    where: { workspaceId: { in: [...new Set(leads.map((l) => l.workspaceId))] }, platform: { in: ["META", "GOOGLE"] }, enabled: true },
     include: { workspace: { select: { currency: true, org: { select: orgSelect } } }, connection: { select: { mode: true } } },
   });
-  const byWorkspace = new Map(destinations.filter((d) => mayUse(d.workspace.org)).map((d) => [d.workspaceId, d]));
+  const byWorkspace = new Map<string, typeof destinations>();
+  for (const d of destinations.filter((x) => mayUse(x.workspace.org))) byWorkspace.set(d.workspaceId, [...(byWorkspace.get(d.workspaceId) ?? []), d]);
 
   let queued = 0;
-  for (const lead of leads) {
-    const destination = byWorkspace.get(lead.workspaceId);
-    if (!destination || lead.platform !== "META") continue;
+  for (const lead of leads) for (const destination of byWorkspace.get(lead.workspaceId) ?? []) {
+    const google = destination.platform === "GOOGLE";
+    // Google only learns of a lead through the click id (gclid) the same person left on the tracked site.
+    const gclid = google ? ((await clickOf(lead, "gclid"))?.id ?? null) : null;
+    if (google && !gclid) continue;
+    // Website and CRM leads are sent to Meta only when they can be tied to a Meta ad click on the tracked site.
+    const fbc = google || lead.platform === "META" ? null : lead.platform === null ? await metaClickOf(lead) : undefined;
+    if (!google && lead.platform !== "META" && !fbc) continue;
     const mapping = mappingsOf(destination)[lead.status];
     if (!mapping.send) continue;
 
     const simulated = lead.connection?.mode === "DEMO" || (!destination.tokenEnc && destination.connection?.mode === "DEMO");
     const { user_data, matchKeys } = matchData(lead, simulated);
+    if (fbc) {
+      user_data.fbc = fbc;
+      matchKeys.push("fbc");
+    }
+    if (gclid) {
+      matchKeys.length = 0;
+      matchKeys.push("gclid");
+    }
     const eventId = `${lead.id}-${lead.status}`;
     const payload: ConversionPayload = {
       event_name: mapping.event,
       event_time: Math.floor(eventTime.getTime() / 1000),
       event_id: eventId,
       action_source: "system_generated",
-      user_data,
+      user_data: gclid ? {} : user_data,
+      ...(gclid ? { gclid } : {}),
       custom_data: {
         event_source: "crm",
         lead_event_source: LEAD_EVENT_SOURCE,
@@ -152,7 +197,7 @@ export async function backfillConversions(workspaceId: string) {
 /** The token that sends for a destination: the pasted dataset token, else the Meta login's. */
 async function destinationAuth(destination: ConversionDestination & { connection: Parameters<typeof getConnectorAuth>[0] | null }): Promise<ConnectorAuth> {
   if (destination.tokenEnc) return { accessToken: decryptSecret(destination.tokenEnc) };
-  if (!destination.connection) throw new ConnectorError("AUTH_EXPIRED", "The Meta account used for sending was disconnected. Reconnect it in the settings.");
+  if (!destination.connection) throw new ConnectorError("AUTH_EXPIRED", "The ad account login used for sending was disconnected. Reconnect it in the settings.");
   return getConnectorAuth(destination.connection);
 }
 
@@ -177,17 +222,17 @@ export async function deliverConversion(eventRowId: string, opts: { finalAttempt
   };
   if (!destination.enabled) return skip("Sending was turned off.");
   if (destination.workspace.archivedAt || !mayUse(destination.workspace.org)) return skip("Sending isn't available on the current plan.");
-  if (Date.now() - row.eventTime.getTime() > CONVERSION_MAX_AGE_MS) return skip("Too old to send: Meta accepts events up to 7 days old.");
+  if (Date.now() - row.eventTime.getTime() > CONVERSION_MAX_AGE_MS) return skip(`Too old to send: ${destination.platform === "GOOGLE" ? "Google" : "Meta"} accepts events up to 7 days old.`);
   // Paused events wait; resuming queues them again.
   if (destination.pausedAt) return "QUEUED";
 
   const started = Date.now();
   await prisma.conversionEvent.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } });
   try {
-    const connector = connectors().get("META", row.simulated ? "DEMO" : "LIVE");
+    const connector = connectors().get(destination.platform, row.simulated ? "DEMO" : "LIVE");
     const auth = row.simulated ? { accessToken: "sample" } : await destinationAuth(destination);
     const result = await connector.sendConversions!(auth, destination.datasetId, [row.payload as unknown as ConversionPayload]);
-    if (result.received < 1) throw new ConnectorError("INVALID_REQUEST", "Meta did not accept the event.", result.response);
+    if (result.received < 1) throw new ConnectorError("INVALID_REQUEST", `${destination.platform === "GOOGLE" ? "Google" : "Meta"} did not accept the event.`, result.response);
     await prisma.$transaction([
       prisma.conversionEvent.update({
         where: { id: row.id },

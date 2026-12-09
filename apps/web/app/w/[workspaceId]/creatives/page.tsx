@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Copy, ImagePlus, MoreHorizontal, Search, Trash2, Upload } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 import { PageHeader } from "@/components/app/page-header";
 import { EmptyState, ErrorState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
@@ -187,8 +188,7 @@ export default function CreativesPage() {
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem
                       onSelect={() => {
-                        void navigator.clipboard.writeText(new URL(c.url, window.location.origin).toString());
-                        toast.success("Link copied");
+                        void copyText(new URL(c.url, window.location.origin).toString()).then((ok) => (ok ? toast.success("Link copied") : toast.error("Couldn't copy the link")));
                       }}
                     >
                       <Copy /> Copy link

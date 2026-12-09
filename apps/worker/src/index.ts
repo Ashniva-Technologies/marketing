@@ -28,6 +28,9 @@ const {
   loadPlatformSettings,
   redisConnection,
   refreshRates,
+  checkSiteAlerts,
+  pruneSiteData,
+  sendWeeklySiteEmails,
   sendDueDigests,
   sweepConversions,
   syncConnection,
@@ -134,7 +137,10 @@ const automationWorker = new Worker(
         // Spend spikes and campaigns that spend without recording conversions.
         const run = await checkAnomalies(now);
         if (run.alerts) log(`anomalies: ${run.checked} campaigns checked, ${run.alerts} alerts`);
-        return run;
+        // The same hourly pass also watches tracked websites.
+        const site = await checkSiteAlerts(now);
+        if (site.alerts) log(`site alerts: ${site.checked} sites checked, ${site.alerts} alerts`);
+        return { ...run, site };
       }
       case "conversions-tick": {
         // Events left waiting because Redis was unreachable when they were recorded.
@@ -145,6 +151,16 @@ const automationWorker = new Worker(
         const run = await sendDueDigests(now);
         if (run.sent) log(`digests: ${run.sent} sent`);
         return run;
+      }
+      case "site-weekly": {
+        const run = await sendWeeklySiteEmails();
+        if (run.sent) log(`site weekly emails: sent ${run.sent}`);
+        return run;
+      }
+      case "site-retention": {
+        const gone = await pruneSiteData();
+        if (gone.replays || gone.events) log(`site data: removed ${gone.replays} recording chunks and ${gone.events} old events`);
+        return gone;
       }
       case "fx-refresh": {
         // ECB reference rates for currency conversion in workspace totals.
@@ -191,6 +207,8 @@ await getAutomationQueue().upsertJobScheduler("conversions-tick", { every: 5 * 6
 await getAutomationQueue().upsertJobScheduler("digest-tick", { every: 30 * 60_000 }, { name: "digest-tick" });
 await getAutomationQueue().upsertJobScheduler("anomaly-tick", { every: 60 * 60_000 }, { name: "anomaly-tick" });
 // The ECB publishes once a weekday around 16:00 CET; checking every 6 hours keeps the cache current.
+await getAutomationQueue().upsertJobScheduler("site-weekly", { every: 30 * 60_000 }, { name: "site-weekly" });
+await getAutomationQueue().upsertJobScheduler("site-retention", { every: 6 * 60 * 60_000 }, { name: "site-retention" });
 await getAutomationQueue().upsertJobScheduler("fx-refresh", { every: 6 * 60 * 60_000 }, { name: "fx-refresh" });
 log(`worker ready · re-syncing every ${intervalMin} min (running campaigns every ${activeIntervalMin || "-"} min) · rules & reports checked every 5 min`);
 

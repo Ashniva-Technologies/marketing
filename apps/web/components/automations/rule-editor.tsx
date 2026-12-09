@@ -113,6 +113,8 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
     if (rule) return;
     const wanted = new URLSearchParams(window.location.search).get("template");
     const t = wanted ? RULE_TEMPLATES.find((x) => x.name === wanted) : undefined;
+    // The address is only known in the browser, so this cannot be the initial state (hydration).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (t) applyTemplate(t);
     // Only once, when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -122,14 +124,18 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
   const setAction = (i: number, patch: Partial<RuleAction>) =>
     set({ actions: form.actions.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
 
-  async function save(): Promise<RuleDTO | null> {
+  const dirty = JSON.stringify(form) !== baseline;
+
+  async function save(input: RuleInput = form): Promise<RuleDTO | null> {
     setBusy("save");
     try {
       const result = saved
-        ? await api<RuleDTO>(`/workspaces/${workspace.id}/rules/${saved.id}`, { method: "PATCH", body: form })
-        : await api<RuleDTO>(`/workspaces/${workspace.id}/rules`, { method: "POST", body: form });
+        ? await api<RuleDTO>(`/workspaces/${workspace.id}/rules/${saved.id}`, { method: "PATCH", body: input })
+        : await api<RuleDTO>(`/workspaces/${workspace.id}/rules`, { method: "POST", body: input });
       setSaved(result);
-      setBaseline(JSON.stringify(form));
+      setForm(input);
+      setBaseline(JSON.stringify(input));
+      setPreview(null);
       void queryClient.invalidateQueries({ queryKey: qk2.rules(workspace.id) });
       toast.success("Rule saved", { description: result.isActive ? "It will run on the next check." : "It's paused; switch it on when ready." });
       if (!saved) router.replace(`/w/${workspace.id}/automations/${result.id}`);
@@ -143,7 +149,8 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
   }
 
   async function run(dryRun: boolean) {
-    const r = saved ?? (await save());
+    // Previewing a new rule stores it switched off, so nothing can act on it before it has been looked at.
+    const r = saved ?? (await save({ ...form, isActive: false }));
     if (!r) return;
     setBusy(dryRun ? "preview" : "run");
     try {
@@ -199,10 +206,10 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
             <label className="flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-input bg-card px-3 text-sm font-semibold shadow-soft-1">
               <Switch checked={form.isActive} onCheckedChange={(v) => set({ isActive: v })} /> {form.isActive ? "Active" : "Paused"}
             </label>
-            <Button variant="outline" disabled={!!busy || form.name.trim().length < 2} onClick={() => run(true)}>
+            <Button variant="outline" disabled={!!busy || form.name.trim().length < 2 || (!!saved && dirty)} title={saved && dirty ? "Save your changes to preview them" : undefined} onClick={() => run(true)}>
               {busy === "preview" ? <Loader2 className="animate-spin" /> : <Search />} Preview matches
             </Button>
-            <Button disabled={!!busy || form.name.trim().length < 2} onClick={save}>
+            <Button disabled={!!busy || form.name.trim().length < 2} onClick={() => save()}>
               {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} Save rule
             </Button>
           </div>
@@ -453,7 +460,7 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
         </div>
 
         <div className="min-w-0 space-y-6 animate-rise [--i:3]">
-          {preview && <RunCard run={preview} currency={currency} title={preview.dryRun ? "Preview" : "Latest run"} onRunNow={canEdit && preview.dryRun && preview.matched > 0 ? () => run(false) : undefined} running={busy === "run"} />}
+          {preview && !dirty && <RunCard run={preview} currency={currency} title={preview.dryRun ? "Preview" : "Latest run"} onRunNow={canEdit && preview.dryRun && preview.matched > 0 ? () => run(false) : undefined} running={busy === "run"} />}
           {saved && <RunHistory ruleId={saved.id} currency={currency} />}
           {!preview && !saved && (
             <Card className="gap-2.5 bg-sunken/70 p-5 text-sm text-muted-foreground shadow-soft-1">

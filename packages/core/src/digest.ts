@@ -164,7 +164,7 @@ export async function buildDigest(workspace: { id: string; currency: string; pro
 }
 
 /** The calendar day it is in `timezone` at `now`, as YYYY-MM-DD. */
-const dayIn = (now: Date, timezone: string) => {
+export const dayIn = (now: Date, timezone: string) => {
   try {
     return new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(now);
   } catch {
@@ -172,7 +172,7 @@ const dayIn = (now: Date, timezone: string) => {
   }
 };
 
-const parts = (now: Date, timezone: string) => {
+export const parts = (now: Date, timezone: string) => {
   try {
     const f = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", hourCycle: "h23", weekday: "short" }).formatToParts(now);
     return { hour: Number(f.find((p) => p.type === "hour")?.value), weekday: f.find((p) => p.type === "weekday")?.value ?? "" };

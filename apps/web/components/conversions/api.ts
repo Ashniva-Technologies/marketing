@@ -6,6 +6,7 @@ import type {
   ConversionDestinationInput,
   ConversionEventDetailDTO,
   ConversionEventDTO,
+  ConversionGoogleDTO,
   ConversionOverviewDTO,
   ConversionStatus,
   ConversionTestResultDTO,
@@ -93,4 +94,14 @@ export function useConversionActions(workspaceId: string) {
       onError: failed("Couldn't retry"),
     }),
   };
+}
+
+export function useGoogleConversions(workspaceId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { adAccountId: string; conversionActionId: string; mappings: ConversionGoogleDTO["mappings"]; enabled: boolean; privacyAccepted: boolean }) =>
+      api<ConversionGoogleDTO>(`${base(workspaceId)}/google`, { method: "PUT", body }),
+    onSuccess: () => client.invalidateQueries({ queryKey: key(workspaceId) }),
+    onError: (err: Error) => toast.error("Couldn't save", { description: err.message }),
+  });
 }

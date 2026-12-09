@@ -32,7 +32,7 @@ import { Router, type Request, type Response } from "express";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { config, isProd, oauthRedirectUri } from "../config";
-import { badRequest, forbidden, notFound, parse } from "../lib/errors";
+import { badRequest, conflict, forbidden, notFound, parse } from "../lib/errors";
 import { isSuperAdmin } from "../lib/serialize";
 import { logger } from "../lib/logger";
 import { ACCESS_COOKIE, rotateSession, verifyAccess } from "../lib/session";
@@ -384,6 +384,14 @@ integrationsRouter.post("/sample-data", requirePermission("integrations:manage")
   const { workspaceId } = parse(authorizeBody, req.body);
   const ws = await prisma.workspace.findFirst({ where: { id: workspaceId, orgId: req.org!.id, archivedAt: null } });
   if (!ws) throw notFound("Workspace");
+  // Sample accounts exist once per organization, so loading them again elsewhere would add nothing.
+  const elsewhere = await prisma.adAccount.findMany({
+    where: { orgId: req.org!.id, connection: { mode: "DEMO" } },
+    select: { workspaceId: true, workspace: { select: { name: true, archivedAt: true } } },
+  });
+  if (elsewhere.length && elsewhere.every((a) => a.workspaceId && a.workspaceId !== ws.id && !a.workspace?.archivedAt)) {
+    throw conflict(`Sample data is already in the "${elsewhere[0]!.workspace!.name}" workspace. Remove it there first, then load it here.`);
+  }
   const ids = await createSampleConnections(req.org!.id, ws.id, req.userId!);
   await prisma.platformConnection.updateMany({ where: { id: { in: ids } }, data: { syncStatus: "QUEUED" } });
   for (const id of ids) await enqueueSync(id, "sample");

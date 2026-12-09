@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { FormField } from "@/components/form-field";
 import { AnomalySettingsCard } from "@/components/settings/anomaly-settings-card";
@@ -111,8 +112,7 @@ export default function GeneralSettingsPage() {
                   size="icon"
                   aria-label="Copy organization ID"
                   onClick={() => {
-                    void navigator.clipboard.writeText(org.id);
-                    toast.success("Copied to clipboard");
+                    void copyText(org.id).then((ok) => (ok ? toast.success("Copied to clipboard") : toast.error("Couldn't copy here", { description: "Select the text and copy it yourself." })));
                   }}
                 >
                   <Copy />

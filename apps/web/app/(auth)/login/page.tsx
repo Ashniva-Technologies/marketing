@@ -34,7 +34,12 @@ export default function LoginPage() {
 }
 
 /** Only allow same-site relative redirects. */
-const safeNext = (next: string | null) => (next && next.startsWith("/") && !next.startsWith("//") ? next : "/app");
+const safeNext = (next: string | null) => {
+  if (!next?.startsWith("/")) return "/app";
+  // Resolve it the way the browser will: "/\\evil.example" looks relative but leaves the site.
+  const url = new URL(next, window.location.origin);
+  return url.origin === window.location.origin ? url.pathname + url.search + url.hash : "/app";
+};
 
 function LoginForm() {
   const router = useRouter();

@@ -168,7 +168,9 @@ export interface ConversionPayload {
   /** The platform deduplicates on this */
   event_id: string;
   action_source: "system_generated";
-  user_data: { lead_id?: string; em?: string[]; ph?: string[] };
+  /** Google: the click id the lead came in with */
+  gclid?: string;
+  user_data: { lead_id?: string; em?: string[]; ph?: string[]; fbc?: string };
   custom_data: { event_source: "crm"; lead_event_source: string; value?: number; currency?: string };
 }
 

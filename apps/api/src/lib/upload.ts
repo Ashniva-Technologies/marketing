@@ -8,12 +8,15 @@ export const VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
 /** In-memory multipart parser; files go straight to object storage afterwards. */
 export const upload = multer({
   storage: multer.memoryStorage(),
+  // File names arrive as UTF-8; the default reads them as Latin-1 and garbles Hindi or accented names.
+  defParamCharset: "utf8",
   limits: { fileSize: 200 * 1024 * 1024, files: 10 },
 });
 
 /** Logos are small: the request is cut off at 2 MB instead of buffering a large file. */
 export const logoUpload = multer({
   storage: multer.memoryStorage(),
+  defParamCharset: "utf8",
   limits: { fileSize: 2 * 1024 * 1024, files: 1 },
 });
 

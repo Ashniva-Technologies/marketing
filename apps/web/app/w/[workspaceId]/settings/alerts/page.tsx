@@ -6,6 +6,7 @@ import { BellRing, Check, Copy, Pencil, Plus, Send, Trash2 } from "lucide-react"
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 import { EmptyState, LoadingState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { FormField } from "@/components/form-field";
@@ -283,8 +284,8 @@ export default function AlertChannelsPage() {
                 size="icon"
                 className="shrink-0"
                 aria-label={copied ? "Copied" : "Copy signing secret"}
-                onClick={() => {
-                  void navigator.clipboard.writeText(secret);
+                onClick={async () => {
+                  if (!(await copyText(secret))) return void toast.error("Couldn't copy here", { description: "Select the text and copy it yourself." });
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1500);
                 }}
