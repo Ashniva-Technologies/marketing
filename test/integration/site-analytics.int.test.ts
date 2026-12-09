@@ -629,14 +629,15 @@ describe("client feedback on leads", () => {
 describe("ad and page mismatch", () => {
   const fetchMock = vi.fn();
   const realLookup = pageFetchDeps.lookup;
+  const realGet = pageFetchDeps.get;
   beforeEach(() => {
     fetchMock.mockReset();
-    vi.stubGlobal("fetch", fetchMock);
+    pageFetchDeps.get = fetchMock as never;
     pageFetchDeps.lookup = (async () => [{ address: "93.184.216.34", family: 4 }]) as never;
     clearPageTextCache();
   });
   afterEach(() => {
-    vi.unstubAllGlobals();
+    pageFetchDeps.get = realGet;
     pageFetchDeps.lookup = realLookup;
   });
 

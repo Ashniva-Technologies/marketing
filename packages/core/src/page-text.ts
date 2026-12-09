@@ -1,5 +1,8 @@
 /** Reads what a landing page actually says, safely: for the "does the ad match the page?" report. */
 import { lookup } from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
+import { Readable } from "node:stream";
 import { isIP } from "node:net";
 import { isPrivateAddress } from "./webhooks";
 
@@ -62,9 +65,51 @@ export function extractPageText(html: string): PageText {
 /** Every word worth comparing an ad against, in one string. */
 export const pageTextForMatch = (p: PageText) => [p.title, p.description, ...p.headings, p.text].filter(Boolean).join(" ");
 
-/** Lets tests swap DNS without touching the network. */
+export interface PinnedTarget {
+  address: string;
+  family: number;
+}
+
+/**
+ * One GET that connects to the address we already checked, not to whatever the name resolves to a moment later,
+ * so DNS rebinding can't swap in a private address between the check and the connection. The Host header and TLS
+ * name still use the real hostname.
+ */
+function pinnedGet(url: URL, target: PinnedTarget | null, opts: { headers: Record<string, string>; signal: AbortSignal }): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const secure = url.protocol === "https:";
+    const req = (secure ? https : http).request(
+      url,
+      {
+        method: "GET",
+        headers: opts.headers,
+        signal: opts.signal,
+        ...(target
+          ? {
+              // Node asks for every address when connecting with autoSelectFamily, and for one otherwise.
+              lookup: (_host: string, o: { all?: boolean }, cb: (err: Error | null, address: unknown, family?: number) => void) =>
+                o?.all ? cb(null, [{ address: target.address, family: target.family }]) : cb(null, target.address, target.family),
+            }
+          : {}),
+      } as https.RequestOptions,
+      (res) => {
+        const headers = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) for (const x of Array.isArray(v) ? v : v === undefined ? [] : [v]) headers.append(k, x);
+        const status = res.statusCode ?? 0;
+        const body = status === 204 || status === 304 || (status >= 300 && status < 400) ? null : (Readable.toWeb(res) as unknown as ReadableStream);
+        if (!body) res.resume();
+        resolve(new Response(body, { status, headers }));
+      },
+    );
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+/** Lets tests swap DNS and the network without touching either. */
 export const pageFetchDeps = {
   lookup: (host: string) => lookup(host, { all: true }),
+  get: pinnedGet,
 };
 
 const bare = (host: string) => host.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
@@ -75,7 +120,7 @@ const sameSite = (host: string, domain: string) => {
 };
 
 /** Refuses anything that isn't plain http(s) on the site's own domain and a public address. Throws PageFetchError. */
-async function assertAllowed(url: URL, domain: string) {
+async function assertAllowed(url: URL, domain: string): Promise<PinnedTarget | null> {
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new PageFetchError("Only http and https pages can be read.");
   if (url.username || url.password) throw new PageFetchError("The address has a login in it.");
   if (!sameSite(url.hostname, domain)) throw new PageFetchError("The page is not on this website's domain.");
@@ -83,12 +128,13 @@ async function assertAllowed(url: URL, domain: string) {
   if (/^localhost$|\.local$|\.internal$/i.test(host)) throw new PageFetchError("That address is private.");
   if (isIP(host)) {
     if (isPrivateAddress(host)) throw new PageFetchError("That address is private.");
-    return;
+    return null;
   }
   const addresses = await pageFetchDeps.lookup(host).catch(() => {
     throw new PageFetchError("Couldn't find that host.");
   });
   if (addresses.length === 0 || addresses.some((a) => isPrivateAddress(a.address))) throw new PageFetchError("That address is private.");
+  return { address: addresses[0]!.address, family: addresses[0]!.family };
 }
 
 async function readCapped(res: Response): Promise<string> {
@@ -119,16 +165,10 @@ export async function fetchPageTextUncached(rawUrl: string, domain: string): Pro
     throw new PageFetchError("Not a valid address.");
   }
   for (let hop = 0; ; hop++) {
-    await assertAllowed(url, domain);
+    const target = await assertAllowed(url, domain);
     let res: Response;
     try {
-      res = await fetch(url, {
-        method: "GET",
-        redirect: "manual",
-        credentials: "omit",
-        headers: { "User-Agent": USER_AGENT, Accept: "text/html" },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
+      res = await pageFetchDeps.get(url, target, { headers: { "User-Agent": USER_AGENT, Accept: "text/html" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch {
       throw new PageFetchError("The page didn't answer.");
     }

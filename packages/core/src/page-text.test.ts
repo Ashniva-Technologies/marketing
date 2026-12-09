@@ -37,20 +37,23 @@ describe("extractPageText", () => {
 
 describe("fetchPageTextUncached", () => {
   const fetchMock = vi.fn();
+  const realGet = pageFetchDeps.get;
   beforeEach(() => {
     fetchMock.mockReset();
-    vi.stubGlobal("fetch", fetchMock);
+    pageFetchDeps.get = fetchMock as never;
     pageFetchDeps.lookup = vi.fn(async () => PUBLIC) as never;
     clearPageTextCache();
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    pageFetchDeps.get = realGet;
+  });
 
   it("reads a page on the site's domain or a subdomain, sending no cookies", async () => {
     fetchMock.mockResolvedValue(html("<title>Hello</title><h1>Welcome</h1>"));
     expect((await fetchPageTextUncached("https://shop.acme.com/lp", "acme.com")).headings).toEqual(["Welcome"]);
-    const init = fetchMock.mock.calls[0]![1] as RequestInit;
-    expect(init.redirect).toBe("manual");
-    expect(init.credentials).toBe("omit");
+    const [, target, init] = fetchMock.mock.calls[0]! as [URL, { address: string }, { headers: Record<string, string> }];
+    // It connects to the address that was checked, not to a fresh DNS answer.
+    expect(target.address).toBe(PUBLIC[0]!.address);
     expect(JSON.stringify(init.headers)).not.toMatch(/cookie/i);
     expect(JSON.stringify(init.headers)).toMatch(/AshnivaPageCheck/);
   });
@@ -113,5 +116,24 @@ describe("fetchPageTextUncached", () => {
     expect((await fetchPageText("https://acme.com/c", "acme.com"))?.title).toBe("Cached");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(await fetchPageText("http://127.0.0.1/", "127.0.0.1")).toBeNull();
+  });
+});
+
+describe("pinned connection", () => {
+  it("really connects to the given address while keeping the page's own Host header", async () => {
+    const http = await import("node:http");
+    const server = http.createServer((req, res) => {
+      res.setHeader("content-type", "text/html");
+      res.end(`<title>${req.headers.host}</title>`);
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const port = (server.address() as { port: number }).port;
+    try {
+      // The name does not resolve anywhere: only the pinned address can make this work.
+      const res = await pageFetchDeps.get(new URL(`http://pinned.invalid:${port}/`), { address: "127.0.0.1", family: 4 }, { headers: {}, signal: AbortSignal.timeout(3000) });
+      expect(await res.text()).toBe(`<title>pinned.invalid:${port}</title>`);
+    } finally {
+      server.close();
+    }
   });
 });
