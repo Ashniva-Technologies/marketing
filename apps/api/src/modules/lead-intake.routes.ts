@@ -3,7 +3,7 @@
  *   POST /leads          with `Authorization: Bearer lk_live_…`
  *   POST /leads/lk_live_…  for tools that only let you paste a URL
  */
-import { ingestLeads, isOrgLocked, sha256 } from "@ashniva/core";
+import { googleKeyMatches, googleLeadToIntake, ingestLeads, isOrgLocked, sha256 } from "@ashniva/core";
 import { prisma } from "@ashniva/db";
 import { LEAD_INTAKE_MAX_BATCH, PLANS, type PlanId } from "@ashniva/shared";
 import express, { Router, type Request } from "express";
@@ -62,4 +62,32 @@ leadIntakeRouter.post(["/leads", "/leads/:key"], async (req, res) => {
   const result = await ingestLeads(source, items);
   // All rejected = the sender must see a failure, not a success.
   res.status(result.rejected === result.received ? 422 : result.created ? 201 : 200).json(result);
+});
+
+/**
+ * Google Ads lead form webhook: POST /leads/google/gw_live_… with Google's `google_key` in the body.
+ * Google retries on anything but a 2xx, so a test lead is acknowledged and not stored.
+ */
+leadIntakeRouter.post("/leads/google/:token", async (req, res) => {
+  const token = String(req.params.token ?? "");
+  const found = token.startsWith("gw_live_")
+    ? await prisma.leadSource.findUnique({ where: { keyHash: sha256(token) }, include: { workspace: { include: { org: true } } } })
+    : null;
+  const body: unknown = req.body;
+  const data = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
+  if (!found || found.kind !== "GOOGLE" || found.revokedAt || found.workspace.archivedAt || !data || !googleKeyMatches(data.google_key, found.googleKeyHash)) {
+    throw new HttpError(401, "UNAUTHORIZED", "This webhook address or Google key is wrong or has been rotated.");
+  }
+  const { org } = found.workspace;
+  if (!PLANS[org.plan as PlanId].features.includes("public_api")) throw new HttpError(402, "FEATURE_LOCKED", "Receiving Google leads requires the Agency plan.");
+  if (isOrgLocked(org)) throw new HttpError(402, "ORG_LOCKED", "This organization's plan is inactive.");
+
+  if (data.is_test === true || data.is_test === "true") {
+    res.status(200).json({ status: "ignored", reason: "test lead" });
+    return;
+  }
+  if (!data.lead_id) throw badRequest("A Google lead has a lead_id.");
+  const result = await ingestLeads(found, [googleLeadToIntake(data)]);
+  if (result.rejected) throw new HttpError(422, "LEAD_REJECTED", result.results[0]?.message ?? "This lead couldn't be saved.");
+  res.status(result.created ? 201 : 200).json({ status: result.created ? "created" : "duplicate" });
 });

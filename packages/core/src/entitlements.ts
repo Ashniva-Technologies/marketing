@@ -46,22 +46,25 @@ export function assertFeature(org: OrgBilling, feature: Feature) {
   }
 }
 
-export async function orgUsage(orgId: string) {
+/** The prisma client or an interactive-transaction client, so a limit check can run inside a lock. */
+export type UsageDb = Pick<typeof prisma, "workspace" | "adAccount" | "membership" | "invitation">;
+
+export async function orgUsage(orgId: string, db: UsageDb = prisma) {
   const [workspaces, adAccounts, members, invites] = await Promise.all([
-    prisma.workspace.count({ where: { orgId, archivedAt: null } }),
-    prisma.adAccount.count({ where: { orgId, workspaceId: { not: null }, connection: { mode: "LIVE" } } }),
-    prisma.membership.count({ where: { orgId } }),
-    prisma.invitation.count({ where: { orgId, acceptedAt: null, expiresAt: { gt: new Date() } } }),
+    db.workspace.count({ where: { orgId, archivedAt: null } }),
+    db.adAccount.count({ where: { orgId, workspaceId: { not: null }, connection: { mode: "LIVE" } } }),
+    db.membership.count({ where: { orgId } }),
+    db.invitation.count({ where: { orgId, acceptedAt: null, expiresAt: { gt: new Date() } } }),
   ]);
   return { workspaces, adAccounts, members: members + invites };
 }
 
 /** Throws when adding one more of `resource` would exceed the plan. Sample-data accounts don't count. */
-export async function assertWithinLimit(org: OrgBilling & { id: string }, resource: "workspaces" | "adAccounts" | "members") {
+export async function assertWithinLimit(org: OrgBilling & { id: string }, resource: "workspaces" | "adAccounts" | "members", db: UsageDb = prisma) {
   assertNotLocked(org);
   const limit = PLANS[org.plan as PlanId].limits[resource];
   if (!Number.isFinite(limit)) return;
-  const usage = await orgUsage(org.id);
+  const usage = await orgUsage(org.id, db);
   if (usage[resource] >= limit) {
     const label = { workspaces: "workspaces", adAccounts: "connected ad accounts", members: "team members" }[resource];
     throw new EntitlementError(

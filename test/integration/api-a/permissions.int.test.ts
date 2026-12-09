@@ -230,7 +230,8 @@ const WORKSPACE_ROUTES: Spec[] = [
   { name: "POST /drafts", rule: "campaigns:edit", ok: 201, call: (cl, x) => cl.post(w(x, "/drafts")).send({ name: "D", payload: draftPayload(x.c.adAccount.id) }) },
   { name: "PATCH /drafts/:id", rule: "campaigns:edit", ok: 200, call: (cl, x) => cl.patch(w(x, `/drafts/${x.c.draft.id}`)).send({ name: "D2", payload: draftPayload(x.c.adAccount.id) }) },
   { name: "POST /drafts/:id/duplicate", rule: "campaigns:edit", ok: 201, call: (cl, x) => cl.post(w(x, `/drafts/${x.c.draft.id}/duplicate`)) },
-  { name: "POST /drafts/:id/validate", rule: "campaigns:edit", ok: 200, call: (cl, x) => cl.post(w(x, `/drafts/${x.c.draft.id}/validate`)) },
+  // The fixture draft is a bare payload, which validation rightly calls damaged (422): allowed roles get past the permission check.
+  { name: "POST /drafts/:id/validate", rule: "campaigns:edit", ok: 422, call: (cl, x) => cl.post(w(x, `/drafts/${x.c.draft.id}/validate`)) },
   {
     name: "DELETE /drafts/:id",
     rule: "campaigns:edit",

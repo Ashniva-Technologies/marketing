@@ -119,12 +119,12 @@ export function LeakCard({ data }: { data: SiteLeakDTO }) {
   );
 }
 
-const VERDICT = { mismatch: ["Does not match", "text-destructive"], weak: ["Partly matches", "text-amber-600"], ok: ["Matches", "text-emerald-600"], unknown: ["No page title seen", "text-muted-foreground"] } as const;
+const VERDICT = { mismatch: ["Does not match", "text-destructive"], weak: ["Partly matches", "text-amber-600"], ok: ["Matches", "text-emerald-600"], unknown: ["Page not read", "text-muted-foreground"] } as const;
 
 /** Ad promise against what the landing page says, next to how many visitors left straight away. */
 export function MismatchCard({ data }: { data: SiteMismatchDTO }) {
   return (
-    <SectionCard rise title="Do the ads match the page?" description="Compares each live ad's words with the title of the page it sends people to. A mismatch is a common reason visitors leave at once.">
+    <SectionCard rise title="Do the ads match the page?" description="Compares each live ad's words with what the page it sends people to says: its title, description, headings and opening text. A mismatch is a common reason visitors leave at once.">
       {!data.rows.length ? (
         <EmptyState icon={Target} title="No live ads land on this website" description="Ads with a link to this website show up here." />
       ) : (
@@ -134,7 +134,7 @@ export function MismatchCard({ data }: { data: SiteMismatchDTO }) {
             {data.rows.map((r) => (
               <TableRow key={r.adId}>
                 <TableCell className="max-w-64"><div className="truncate font-medium">{r.headline || r.adName}</div><div className="truncate text-xs text-muted-foreground">{r.campaignName}</div></TableCell>
-                <TableCell className="max-w-64"><div className="truncate">{r.pageTitle || r.path}</div>{r.missing.length > 0 && r.verdict !== "ok" && <div className="truncate text-xs text-muted-foreground">Page does not mention: {r.missing.join(", ")}</div>}</TableCell>
+                <TableCell className="max-w-64"><div className="truncate">{r.pageTitle || r.path}</div>{r.missing.length > 0 && r.verdict !== "ok" && <div className="text-xs text-muted-foreground">The ad promises, but the page never says: <span className="font-medium text-foreground">{r.missing.join(", ")}</span></div>}{r.source === "title" && <div className="text-xs text-muted-foreground">Page text could not be read, so only its title was checked.</div>}</TableCell>
                 <TableCell><span className={cn("font-semibold", VERDICT[r.verdict][1])}>{VERDICT[r.verdict][0]}{r.score !== null ? ` · ${r.score}%` : ""}</span></TableCell>
                 <TableCell className="text-right tabular-nums">{r.bouncePct === null ? "—" : `${r.bouncePct}% of ${r.paidVisits}`}</TableCell>
               </TableRow>

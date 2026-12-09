@@ -1,4 +1,4 @@
-import { assertFeature, connectors, getConnectorAuth, inspectDraft, launchDraft } from "@ashniva/core";
+import { assertFeature, connectors, DraftInvalidError, getConnectorAuth, inspectDraft, launchDraft } from "@ashniva/core";
 import { prisma, type CampaignDraft, type Prisma } from "@ashniva/db";
 import {
   COUNTRIES,
@@ -159,7 +159,14 @@ builderRouter.delete("/drafts/:draftId", requirePermission("campaigns:edit"), as
 /** Every problem in the saved draft, so the review step can list them. */
 builderRouter.post("/drafts/:draftId/validate", requirePermission("campaigns:edit"), async (req, res) => {
   const d = await findDraft(req.workspace!.id, req.params.draftId as string);
-  const { issues } = await inspectDraft(req.workspace!.id, d.payload).catch((err: { issues?: unknown[] }) => ({ issues: err.issues ?? [] }));
+  const { issues } = await inspectDraft(req.workspace!.id, d.payload).catch((err: unknown) => {
+    if (err instanceof DraftInvalidError) return { issues: err.issues };
+    // A stored payload with an odd shape (wrong types, missing parts) is the draft's fault, not a server error.
+    if (err instanceof TypeError || err instanceof RangeError || (err as Error | null)?.name === "PrismaClientValidationError") {
+      throw new DraftInvalidError([{ level: "setup", message: "This draft is damaged or incomplete. Start a new campaign." }]);
+    }
+    throw err;
+  });
   res.json({ ok: issues.length === 0, issues });
 });
 

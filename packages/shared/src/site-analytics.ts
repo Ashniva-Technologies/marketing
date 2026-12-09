@@ -341,10 +341,10 @@ export function maskContact(email: string | null | undefined, phone: string | nu
 const STOP = new Set("the a an and or of to for in on at with your you our is are be by from this that it as get all new best free more".split(" "));
 const words = (t: string | null | undefined) => new Set((t ?? "").toLowerCase().normalize("NFKD").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2 && !STOP.has(w)));
 
-/** How much of what an ad promises shows up in the page's title, 0-100. Null when either side has no words to compare. */
-export function adPageMatch(adText: string, pageTitle: string): { score: number; missing: string[] } | null {
+/** How much of what an ad promises shows up in the page's text (or just its title), 0-100. Null when either side has no words to compare. */
+export function adPageMatch(adText: string, pageText: string): { score: number; missing: string[] } | null {
   const ad = words(adText);
-  const page = words(pageTitle);
+  const page = words(pageText);
   if (!ad.size || !page.size) return null;
   const missing = [...ad].filter((w) => !page.has(w));
   return { score: Math.round(((ad.size - missing.length) / ad.size) * 100), missing: missing.slice(0, 6) };
@@ -358,6 +358,8 @@ export interface SiteMismatchDTO {
     headline: string | null;
     path: string;
     pageTitle: string | null;
+    /** What the match was made against: the page's real text, or only its title when the page couldn't be read. */
+    source?: "page" | "title";
     /** 0-100, or null when the page title was never seen */
     score: number | null;
     missing: string[];

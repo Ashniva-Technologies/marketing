@@ -1,5 +1,5 @@
 /** Website analytics for a workspace: set up sites, read reports, follow one lead's visits. Mounted under the workspace router. */
-import { audit, randomToken, sha256 } from "@ashniva/core";
+import { audit, fetchPageText, pageTextForMatch, randomToken, sha256, type PageText } from "@ashniva/core";
 import { prisma, Prisma, type SiteProperty } from "@ashniva/db";
 import {
   CHANNELS,
@@ -766,6 +766,12 @@ siteAnalyticsRouter.get("/site/properties/:propertyId/mismatch", requirePermissi
     SELECT landing AS path, max(title) AS title, count(*) AS visits, count(*) FILTER (WHERE views <= 1) AS bounced
     FROM s WHERE paid AND landing IS NOT NULL GROUP BY 1`;
   const byPath = new Map(pages.map((x) => [x.path.length > 1 ? x.path.replace(/\/+$/, "") : x.path, x]));
+  // Read each distinct landing page once (a few at a time, and not more than 20) so the match uses what the page says, not just its title.
+  const urls = [...new Set(ads.map((a) => a.finalUrl!).filter((u) => /^https?:\/\//i.test(u)))].slice(0, 20);
+  const pageText = new Map<string, PageText | null>();
+  for (let i = 0; i < urls.length; i += 5) {
+    await Promise.all(urls.slice(i, i + 5).map(async (u) => pageText.set(u, await fetchPageText(u, p.domain))));
+  }
   const rows: SiteMismatchDTO["rows"] = ads.flatMap((a) => {
     let path = "/";
     try {
@@ -775,11 +781,15 @@ siteAnalyticsRouter.get("/site/properties/:propertyId/mismatch", requirePermissi
     }
     path = path.length > 1 ? path.replace(/\/+$/, "") : path;
     const page = byPath.get(path);
-    const match = page?.title ? adPageMatch(`${a.headline ?? ""} ${a.body ?? ""}`, page.title) : null;
+    const adText = `${a.headline ?? ""} ${a.body ?? ""}`;
+    const read = pageText.get(a.finalUrl!);
+    const fromPage = read ? adPageMatch(adText, pageTextForMatch(read)) : null;
+    const match = fromPage ?? (page?.title ? adPageMatch(adText, page.title) : null);
+    const source = fromPage ? ("page" as const) : match ? ("title" as const) : undefined;
     const visits = n(page?.visits);
     const bouncePct = visits >= 10 ? Math.round((n(page?.bounced) / visits) * 100) : null;
     const verdict = match === null ? "unknown" : match.score < 40 ? "mismatch" : match.score < 70 ? "weak" : "ok";
-    return [{ adId: a.id, adName: a.name, campaignName: a.campaign.name, headline: a.headline, path, pageTitle: page?.title ?? null, score: match?.score ?? null, missing: match?.missing ?? [], paidVisits: visits, bouncePct, verdict }];
+    return [{ adId: a.id, adName: a.name, campaignName: a.campaign.name, headline: a.headline, path, pageTitle: read?.title || page?.title || null, source, score: match?.score ?? null, missing: match?.missing ?? [], paidVisits: visits, bouncePct, verdict }];
   });
   rows.sort((a, b) => (a.score ?? 101) - (b.score ?? 101));
   res.json({ rows } satisfies SiteMismatchDTO);

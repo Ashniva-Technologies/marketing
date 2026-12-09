@@ -2,7 +2,8 @@
  * Website analytics: the script's events land on the right site, other sites and bots are ignored,
  * reports add up, funnels count in order, and a lead's visits are found by the email they typed.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { pageFetchDeps, clearPageTextCache } from "@ashniva/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { anon, as } from "../helpers/api";
 import { prisma, resetDb } from "../helpers/db";
 import { addMember, createOrg, createUser } from "../helpers/factories";
@@ -626,18 +627,65 @@ describe("client feedback on leads", () => {
 });
 
 describe("ad and page mismatch", () => {
-  it("compares the ad's words with the landing page's title and shows the bounce", async () => {
+  const fetchMock = vi.fn();
+  const realLookup = pageFetchDeps.lookup;
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+    pageFetchDeps.lookup = (async () => [{ address: "93.184.216.34", family: 4 }]) as never;
+    clearPageTextCache();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    pageFetchDeps.lookup = realLookup;
+  });
+
+  async function seed(finalUrl: string, headline = "Cheap flights to Goa") {
     const s = await setup();
     const conn = await prisma.platformConnection.create({ data: { orgId: s.org.id, platform: "META", mode: "DEMO", externalUserId: "sample-meta", accessTokenEnc: "x" } });
     const account = await prisma.adAccount.create({ data: { orgId: s.org.id, connectionId: conn.id, platform: "META", externalId: "demo-1", name: "Meta", currency: s.workspace.currency, status: "ACTIVE", workspaceId: s.workspace.id } });
     const campaign = await prisma.campaign.create({ data: { adAccountId: account.id, platform: "META", externalId: "c1", name: "Goa", status: "ACTIVE" } });
     const group = await prisma.adGroup.create({ data: { adAccountId: account.id, campaignId: campaign.id, externalId: "g1", name: "G", status: "ACTIVE" } });
-    await prisma.ad.create({ data: { adAccountId: account.id, campaignId: campaign.id, adGroupId: group.id, externalId: "a1", name: "Ad", status: "ACTIVE", headline: "Cheap flights to Goa", finalUrl: "https://acme.com/lp/" } });
+    await prisma.ad.create({ data: { adAccountId: account.id, campaignId: campaign.id, adGroupId: group.id, externalId: "a1", name: "Ad", status: "ACTIVE", headline, finalUrl } });
     const events = Array.from({ length: 12 }, (_, i) => ({ t: "pageview", v: `visitor${i}0000`, s: `session${i}0000`, p: "/lp", ti: "Wedding photography packages", us: "google", um: "cpc", r: "" }));
     await send(s.site.publicKey, events);
-    const res = await (await as(s.owner)).get(`${s.base}/site/properties/${s.site.id}/mismatch?from=${today()}&to=${today()}`);
+    const get = async () => (await (await as(s.owner)).get(`${s.base}/site/properties/${s.site.id}/mismatch?from=${today()}&to=${today()}`));
+    return { ...s, get };
+  }
+
+  it("falls back to the page title when the page cannot be read, and shows the bounce", async () => {
+    fetchMock.mockRejectedValue(new Error("no network in tests"));
+    const s = await seed("https://acme.com/lp/");
+    const res = await s.get();
     expect(res.status).toBe(200);
-    expect(res.body.rows[0]).toMatchObject({ headline: "Cheap flights to Goa", path: "/lp", score: 0, verdict: "mismatch", paidVisits: 12, bouncePct: 100 });
+    expect(res.body.rows[0]).toMatchObject({ headline: "Cheap flights to Goa", path: "/lp", score: 0, verdict: "mismatch", source: "title", paidVisits: 12, bouncePct: 100 });
     expect(res.body.rows[0].missing).toContain("flights");
+  });
+
+  it("compares the ad with the page's real text", async () => {
+    fetchMock.mockResolvedValue(new Response("<title>Holidays</title><meta name=description content='Cheap flights'><h1>Goa trips</h1><script>var x</script>", { headers: { "content-type": "text/html" } }));
+    const s = await seed("https://acme.com/lp/");
+    const res = await s.get();
+    expect(res.body.rows[0]).toMatchObject({ source: "page", score: 100, verdict: "ok", pageTitle: "Holidays" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]![0])).toBe("https://acme.com/lp/");
+    await s.get();
+    expect(fetchMock).toHaveBeenCalledTimes(1); // cached
+  });
+
+  it("lists what the ad promises that the page never says", async () => {
+    fetchMock.mockResolvedValue(new Response("<title>Goa</title><h1>Hotels</h1>", { headers: { "content-type": "text/html" } }));
+    const s = await seed("https://acme.com/lp");
+    const row = (await s.get()).body.rows[0];
+    expect(row).toMatchObject({ source: "page", verdict: "mismatch" });
+    expect(row.missing).toEqual(expect.arrayContaining(["cheap", "flights"]));
+  });
+
+  it("never fetches a private address or another domain, even through a redirect", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 302, headers: { location: "http://169.254.169.254/latest/meta-data" } }));
+    const s = await seed("https://acme.com/lp");
+    expect((await s.get()).body.rows[0]).toMatchObject({ source: "title", score: 0 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    for (const call of fetchMock.mock.calls) expect(String(call[0])).not.toContain("169.254");
   });
 });

@@ -17,9 +17,14 @@ export const createLeadSourceSchema = z.object({
   name: z.string().trim().min(2, "Give it a name, e.g. the CRM it comes from.").max(60, "Keep the name under 60 characters."),
 });
 
+/** Where Google Ads sends lead form submissions: this path, then the source's token. */
+export const GOOGLE_LEAD_PATH = "/api/inbound/leads/google";
+
 export interface LeadSourceDTO {
   id: string;
   name: string;
+  /** CRM (default) or GOOGLE (a Google Ads lead form webhook) */
+  kind: "CRM" | "GOOGLE";
   keyPrefix: string;
   createdAt: string;
   lastReceivedAt: string | null;
@@ -47,4 +52,9 @@ export interface LeadIntakeResult {
   updated: number;
   rejected: number;
   results: { reference: string | null; outcome: LeadSourceRequestDTO["outcome"]; leadId: string | null; message: string | null }[];
+}
+
+/** Shown once when a Google webhook is created or rotated: `key` is the address token, `googleKey` the secret to paste into Google. */
+export interface CreatedGoogleLeadSourceDTO extends CreatedLeadSourceDTO {
+  googleKey: string;
 }

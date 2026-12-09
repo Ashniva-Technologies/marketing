@@ -179,3 +179,75 @@ describe("managing connections", () => {
     expect(JSON.stringify(res.body)).not.toContain(key);
   });
 });
+
+describe("Google Ads lead form webhook", () => {
+  async function google(s: Awaited<ReturnType<typeof setup>>) {
+    const res = await (await as(s.owner)).post(`${s.base}/lead-sources/google`).send({ name: "Google Ads lead forms" });
+    expect(res.status).toBe(201);
+    return res.body as { id: string; key: string; googleKey: string };
+  }
+  const post = async (token: string, body: object) => (await anon()).post(`/api/inbound/leads/google/${token}`).send(body);
+  const payload = (googleKey: string, extra: object = {}) => ({
+    lead_id: "gl-1",
+    api_version: "1.0",
+    form_id: 123,
+    campaign_id: 456,
+    gcl_id: "Cj0KCQ-test",
+    google_key: googleKey,
+    is_test: false,
+    user_column_data: [
+      { column_id: "FULL_NAME", column_name: "Full Name", string_value: "Asha Verma" },
+      { column_id: "EMAIL", column_name: "User Email", string_value: "asha@example.com" },
+      { column_id: "PHONE_NUMBER", column_name: "User Phone", string_value: "+919800000000" },
+      { column_id: "CITY", column_name: "City", string_value: "Pune" },
+    ],
+    ...extra,
+  });
+
+  it("stores a lead with its gclid and answers a re-send without a copy", async () => {
+    const s = await setup();
+    const g = await google(s);
+    const res = await post(g.key, payload(g.googleKey));
+    expect(res.status).toBe(201);
+    const row = await prisma.lead.findFirstOrThrow({ where: { workspaceId: s.workspace.id } });
+    expect(row).toMatchObject({ name: "Asha Verma", email: "asha@example.com", phone: "+919800000000", gclid: "Cj0KCQ-test", source: "google" });
+    expect(row.fields).toMatchObject({ City: ["Pune"], campaign_id: ["456"], form_id: ["123"] });
+    expect((await post(g.key, payload(g.googleKey))).status).toBe(200);
+    expect(await prisma.lead.count()).toBe(1);
+    // Neither the address token nor the key is stored in the clear.
+    const stored = JSON.stringify(await prisma.leadSource.findMany());
+    expect(stored).not.toContain(g.key);
+    expect(stored).not.toContain(g.googleKey);
+  });
+
+  it("refuses a wrong key or address, and acknowledges a test lead without storing it", async () => {
+    const s = await setup();
+    const g = await google(s);
+    expect((await post(g.key, payload("wrong"))).status).toBe(401);
+    expect((await post(g.key, { ...payload(g.googleKey), google_key: undefined })).status).toBe(401);
+    expect((await post("gw_live_nope", payload(g.googleKey))).status).toBe(401);
+    const test = await post(g.key, payload(g.googleKey, { is_test: true }));
+    expect(test.status).toBe(200);
+    expect(await prisma.lead.count()).toBe(0);
+  });
+
+  it("rotating stops the old address and key", async () => {
+    const s = await setup();
+    const g = await google(s);
+    const rotated = (await (await as(s.owner)).post(`${s.base}/lead-sources/${g.id}/rotate`)).body as typeof g;
+    expect((await post(g.key, payload(g.googleKey))).status).toBe(401);
+    expect((await post(rotated.key, payload(g.googleKey))).status).toBe(401);
+    expect((await post(rotated.key, payload(rotated.googleKey))).status).toBe(201);
+  });
+
+  it("is not usable as a CRM key, and needs the plan and permission", async () => {
+    const s = await setup();
+    const g = await google(s);
+    expect((await send(g.key, lead)).status).toBe(401);
+    const member = await createUser();
+    await addMember(s.org.id, member, "MANAGER", [s.workspace.id]);
+    expect((await (await as(member)).post(`${s.base}/lead-sources/google`).send({ name: "x1" })).status).toBe(403);
+    await prisma.organization.update({ where: { id: s.org.id }, data: { plan: "STARTER" } });
+    expect((await post(g.key, payload(g.googleKey))).status).toBe(402);
+  });
+});

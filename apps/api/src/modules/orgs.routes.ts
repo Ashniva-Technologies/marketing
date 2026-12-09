@@ -268,29 +268,26 @@ orgsRouter.post("/:orgId/invitations", requirePermission("members:manage"), requ
   const workspaces = await prisma.workspace.findMany({ where: { id: { in: input.workspaceIds }, orgId, archivedAt: null }, select: { id: true } });
   if (input.role !== "ADMIN" && workspaces.length === 0) throw badRequest("Choose at least one workspace.");
 
-  // Re-inviting the same email replaces the pending invite, so it mustn't count against the limit.
-  const pending = await prisma.invitation.findMany({ where: { orgId, email: input.email, acceptedAt: null } });
-  await prisma.invitation.deleteMany({ where: { id: { in: pending.map((p) => p.id) } } });
-  try {
-    await assertWithinLimit(req.org!, "members");
-  } catch (err) {
-    if (pending.length) await prisma.invitation.createMany({ data: pending });
-    throw err;
-  }
-
   const token = randomToken();
   const inviter = await prisma.user.findUniqueOrThrow({ where: { id: req.userId! } });
-  const invite = await prisma.invitation.create({
-    data: {
-      orgId,
-      email: input.email,
-      role: input.role,
-      workspaceIds: workspaces.map((w) => w.id),
-      tokenHash: sha256(token),
-      invitedById: inviter.id,
-      expiresAt: new Date(Date.now() + INVITE_TTL_MS),
-    },
-    include: { invitedBy: { select: { name: true } } },
+  // The limit check and the insert run under a per-org lock, so parallel invites can't all pass the check.
+  // Re-inviting the same email replaces the pending invite (so it doesn't count); a refusal rolls that back.
+  const invite = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"invite:" + orgId}))`;
+    await tx.invitation.deleteMany({ where: { orgId, email: input.email, acceptedAt: null } });
+    await assertWithinLimit(req.org!, "members", tx);
+    return tx.invitation.create({
+      data: {
+        orgId,
+        email: input.email,
+        role: input.role,
+        workspaceIds: workspaces.map((w) => w.id),
+        tokenHash: sha256(token),
+        invitedById: inviter.id,
+        expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+      },
+      include: { invitedBy: { select: { name: true } } },
+    });
   });
   await sendInvite(req.org!.name, inviter.name, input.email, input.role, token);
   await audit({ orgId, userId: req.userId, action: "member.invited", entityType: "invitation", entityId: invite.id, entityName: input.email });

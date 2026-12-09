@@ -116,8 +116,8 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
   let queued = 0;
   for (const lead of leads) for (const destination of byWorkspace.get(lead.workspaceId) ?? []) {
     const google = destination.platform === "GOOGLE";
-    // Google only learns of a lead through the click id (gclid) the same person left on the tracked site.
-    const gclid = google ? ((await clickOf(lead, "gclid"))?.id ?? null) : null;
+    // Google only learns of a lead through the click id (gclid): the one its lead form sent, or one the same person left on the tracked site.
+    const gclid = google ? (lead.gclid ?? (await clickOf(lead, "gclid"))?.id ?? null) : null;
     if (google && !gclid) continue;
     // Website and CRM leads are sent to Meta only when they can be tied to a Meta ad click on the tracked site.
     const fbc = google || lead.platform === "META" ? null : lead.platform === null ? await metaClickOf(lead) : undefined;

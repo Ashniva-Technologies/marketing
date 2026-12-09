@@ -25,7 +25,9 @@ const LINE = "#e5e7eb";
 const GOOD = "#15803d";
 const BAD = "#b91c1c";
 
-const FONT_FILES = ["Inter-Regular.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf"] as const;
+const FONT_FILES = ["Inter-Regular.ttf", "Inter-SemiBold.ttf", "Inter-Bold.ttf", "NotoSansDevanagari-Regular.ttf", "NotoSansDevanagari-Bold.ttf"] as const;
+/** Inter has no Devanagari glyphs, so text containing any is set in Noto Sans Devanagari instead. */
+const DEVANAGARI = /[\u0900-\u097F\uA8E0-\uA8FF]/;
 const FONT_SUBDIRS = [path.join("packages", "core", "assets", "fonts"), path.join("assets", "fonts")];
 
 /** This module's own directory: packages/core/src in dev, apps/<app>/dist once bundled. */
@@ -93,6 +95,26 @@ export async function renderReportPdf(r: ReportResult): Promise<Buffer> {
   doc.registerFont("R", path.join(dir, "Inter-Regular.ttf"));
   doc.registerFont("S", path.join(dir, "Inter-SemiBold.ttf"));
   doc.registerFont("B", path.join(dir, "Inter-Bold.ttf"));
+  doc.registerFont("HR", path.join(dir, "NotoSansDevanagari-Regular.ttf"));
+  doc.registerFont("HB", path.join(dir, "NotoSansDevanagari-Bold.ttf"));
+  // Remember the font in use so Hindi strings can swap to the Devanagari face for just that call.
+  let current = "R";
+  const setFont = doc.font.bind(doc) as (name: string, ...rest: unknown[]) => PDFKit.PDFDocument;
+  (doc as unknown as { font: typeof setFont }).font = (name, ...rest) => {
+    if (typeof name === "string") current = name;
+    return setFont(name, ...rest);
+  };
+  const setText = doc.text.bind(doc) as (text: string, ...rest: unknown[]) => PDFKit.PDFDocument;
+  (doc as unknown as { text: typeof setText }).text = (text, ...rest) => {
+    if (typeof text !== "string" || !DEVANAGARI.test(text)) return setText(text, ...rest);
+    const face = current === "R" ? "HR" : "HB";
+    setFont(face);
+    try {
+      return setText(text, ...rest);
+    } finally {
+      setFont(current);
+    }
+  };
 
   const chunks: Buffer[] = [];
   doc.on("data", (c: Buffer) => chunks.push(c));

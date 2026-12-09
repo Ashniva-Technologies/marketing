@@ -269,6 +269,19 @@ describe("invitations", () => {
     expect((await anon.get(`/api/auth/invitations/${tokenFromMail("one@example.test", "/invite/")}`)).status).toBe(200);
   });
 
+  it("parallel invites can't exceed the plan's member limit", async () => {
+    const owner = await quickUser();
+    const { org } = await createOrg(owner, { plan: "STARTER" }); // 2 members, owner is 1
+    const c = await signedIn(owner);
+    const url = `/api/orgs/${org.id}/invitations`;
+    const results = await Promise.all(
+      Array.from({ length: 5 }, (_, i) => c.post(url).send({ email: `p${i}@example.test`, role: "ADMIN" })),
+    );
+    expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(results.filter((r) => r.status === 402)).toHaveLength(4);
+    expect(await prisma.invitation.count({ where: { orgId: org.id } })).toBe(1);
+  });
+
   it("a re-invite refused by the limit keeps the existing pending invite", async () => {
     const owner = await quickUser();
     const { org } = await createOrg(owner, { plan: "STARTER" });

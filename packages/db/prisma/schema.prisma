@@ -565,6 +565,8 @@ model Lead {
   leadSourceId      String?
   /// The sender's own id for it, so a re-send updates instead of adding a copy
   crmId             String?
+  /// The Google ad click id a Google lead form sent, so the lead can be matched to Google conversions
+  gclid             String?
   /// The platform's own lead id
   externalId        String
   /// Where it came from on the platform, e.g. "fb" or "ig"
@@ -1144,6 +1146,10 @@ model LeadSource {
   /// First characters of the key, to tell keys apart
   keyPrefix      String
   keyHash        String    @unique
+  /// CRM (a key in a header or address) or GOOGLE (a Google Ads lead form webhook: keyHash is the address token)
+  kind           String    @default("CRM")
+  /// GOOGLE only: hash of the secret Google sends back as google_key
+  googleKeyHash  String?
   createdById    String?
   createdAt      DateTime  @default(now())
   lastReceivedAt DateTime?

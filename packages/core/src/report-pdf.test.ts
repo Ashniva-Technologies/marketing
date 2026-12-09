@@ -57,3 +57,12 @@ describe("report PDF fonts outside the repo root", () => {
     expect(reportFontDir()).toBe(fonts);
   });
 });
+
+describe("report PDF Hindi text", () => {
+  it("embeds a Devanagari font only when the report has Hindi text", async () => {
+    const hindi = await renderReportPdf({ ...report(), name: "साप्ताहिक रिपोर्ट", workspaceName: "ग्राहक क" });
+    expect(hindi.toString("latin1")).toContain("NotoSansDevanagari");
+    const latin = await renderReportPdf(report());
+    expect(latin.toString("latin1")).not.toContain("NotoSansDevanagari");
+  });
+});

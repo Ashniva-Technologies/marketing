@@ -31,6 +31,12 @@ export function createApp() {
   app.disable("x-powered-by");
   app.set("trust proxy", config().TRUST_PROXY);
 
+  // Postgres cannot store NUL characters: drop encoded NULs (%00) from the path and query string,
+  // which is where req.params and req.query come from.
+  app.use((req, _res, next) => {
+    if (/%00/i.test(req.url)) req.url = req.url.replace(/%00/gi, "");
+    next();
+  });
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   // Any website may send analytics events, so those two routes come before the app-only CORS rule.
   mountSiteCollector(app);

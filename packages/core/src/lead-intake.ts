@@ -28,6 +28,7 @@ const ALIASES = {
   campaignName: ["campaign", "campaignname", "utmcampaign"],
   createdAt: ["createdat", "createdtime", "date"],
   metaLeadId: ["metaleadid", "facebookleadid", "leadgenid"],
+  gclid: ["gclid"],
 } as const;
 
 const plain = (k: string) => k.toLowerCase().replace(/[\s_-]/g, "");
@@ -51,6 +52,7 @@ interface IncomingLead {
   campaignName: string | null;
   createdTime: Date | null;
   metaLeadId: string | null;
+  gclid: string | null;
   fields: Record<string, string[]>;
 }
 
@@ -99,6 +101,7 @@ export function readLead(raw: unknown): IncomingLead {
   const note = take("note", LEAD_NOTE_MAX);
   const source = take("source", 20)?.toLowerCase() ?? null;
   const campaignName = take("campaignName", 200);
+  const gclid = take("gclid", 200);
 
   const fields: Record<string, string[]> = {};
   const addField = (key: string, value: unknown) => {
@@ -118,7 +121,7 @@ export function readLead(raw: unknown): IncomingLead {
   // A lead first sent with only a phone number must still be found once its email arrives too.
   const phoneDigits = phone?.replace(/\D/g, "");
   const phoneCrmId = !reference && email && phoneDigits ? `auto:${sha256(phoneDigits).slice(0, 32)}` : null;
-  return { crmId, phoneCrmId, reference, name, email, phone, status, note, source, campaignName, createdTime, metaLeadId, fields };
+  return { crmId, phoneCrmId, reference, name, email, phone, status, note, source, campaignName, createdTime, metaLeadId, gclid, fields };
 }
 
 /** The lead this one is a newer copy of: sent before by this source, or already synced from Meta. */
@@ -148,6 +151,7 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
         ...(input.name ? { name: input.name } : {}),
         ...(input.email ? { email: input.email } : {}),
         ...(input.phone ? { phone: input.phone } : {}),
+        ...(input.gclid ? { gclid: input.gclid } : {}),
         ...(input.campaignName && !current.connectionId ? { campaignName: input.campaignName } : {}),
         ...(Object.keys(input.fields).length ? { fields: { ...(current.fields as Record<string, string[]>), ...input.fields } } : {}),
         ...(stageChanged ? { status: input.status! } : {}),
@@ -172,6 +176,7 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
       name: input.name,
       email: input.email,
       phone: input.phone,
+      gclid: input.gclid,
       fields: input.fields,
       createdTime: input.createdTime ?? new Date(),
       status: input.status ?? "NEW",

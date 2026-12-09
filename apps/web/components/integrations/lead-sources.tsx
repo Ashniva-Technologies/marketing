@@ -1,8 +1,8 @@
 "use client";
 
-import { LEAD_INTAKE_PATH, planHasFeature, type CreatedLeadSourceDTO, type LeadSourceDTO, type LeadSourceRequestDTO } from "@ashniva/shared";
+import { GOOGLE_LEAD_PATH, LEAD_INTAKE_PATH, planHasFeature, type CreatedGoogleLeadSourceDTO, type CreatedLeadSourceDTO, type LeadSourceDTO, type LeadSourceRequestDTO } from "@ashniva/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Copy, History, Plus, Trash2, Webhook } from "lucide-react";
+import { Check, ChevronDown, Copy, History, Plus, RefreshCw, Trash2, Webhook } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -76,6 +76,71 @@ function RequestLog({ sourceId }: { sourceId: string }) {
   );
 }
 
+/** Google Ads lead form extensions post to one webhook per workspace; the address and Google's key are shown only when made. */
+function GoogleLeadCard({ sources }: { sources: LeadSourceDTO[] }) {
+  const { workspace } = useWorkspace();
+  const queryClient = useQueryClient();
+  const google = sources.find((s) => s.kind === "GOOGLE");
+  const [busy, setBusy] = useState(false);
+  const [shown, setShown] = useState<CreatedGoogleLeadSourceDTO | null>(null);
+  const [confirmRotate, setConfirmRotate] = useState(false);
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+
+  async function run(path: string, body?: object) {
+    setBusy(true);
+    try {
+      setShown(await api<CreatedGoogleLeadSourceDTO>(`/workspaces/${workspace.id}/lead-sources/${path}`, { method: "POST", body }));
+      setConfirmRotate(false);
+      await queryClient.invalidateQueries({ queryKey: key(workspace.id) });
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <SectionCard
+      flush
+      rise
+      title="Google Ads lead forms"
+      description={`Leads from a Google Ads lead form extension land in ${workspace.name}. Paste the webhook URL and key into the form's lead delivery settings.`}
+      action={
+        google ? (
+          <Button size="sm" variant="outline" onClick={() => setConfirmRotate(true)}><RefreshCw /> Rotate</Button>
+        ) : (
+          <Button size="sm" loading={busy} onClick={() => run("google", { name: "Google Ads lead forms" })}><Plus /> Set up</Button>
+        )
+      }
+    >
+      <div className="space-y-3 px-5 py-4">
+        {google ? (
+          <p className="text-[0.8125rem] text-muted-foreground">
+            <span className="rounded bg-sunken px-1 font-mono">{google.keyPrefix}…</span> · {google.leads} lead{google.leads === 1 ? "" : "s"} ·{" "}
+            {google.lastReceivedAt ? `last received ${timeAgo(google.lastReceivedAt)}` : "nothing received yet"}. The address and key are shown only when created or rotated.
+          </p>
+        ) : (
+          <p className="text-[0.8125rem] text-muted-foreground">Not set up yet.</p>
+        )}
+        {shown && (
+          <div className="min-w-0 animate-rise space-y-4">
+            <CopyField label="Webhook URL" value={`${origin}${GOOGLE_LEAD_PATH}/${shown.key}`} />
+            <CopyField label="Key" value={shown.googleKey} />
+            <p className="text-[0.8125rem] text-muted-foreground">Copy both now. In Google Ads, open the lead form extension, choose Webhook integration, paste them, and send a test lead.</p>
+          </div>
+        )}
+        {confirmRotate && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg bg-sunken px-3 py-2.5 text-[0.8125rem]">
+            <span className="flex-1">The current URL and key stop working at once. Update Google right after.</span>
+            <Button size="sm" variant="outline" onClick={() => setConfirmRotate(false)}>Cancel</Button>
+            <Button size="sm" loading={busy} onClick={() => google && run(`${google.id}/rotate`)}>Rotate</Button>
+          </div>
+        )}
+      </div>
+    </SectionCard>
+  );
+}
+
 /** Addresses a CRM or website can send this workspace's leads to. Owners and admins only. */
 export function LeadSourcesSection() {
   const { org, workspace, can } = useWorkspace();
@@ -98,6 +163,7 @@ export function LeadSourcesSection() {
   const [removing, setRemoving] = useState<LeadSourceDTO | null>(null);
 
   if (!allowed) return null;
+  const crmSources = (sources.data ?? []).filter((s) => s.kind !== "GOOGLE");
 
   const url = typeof window === "undefined" ? LEAD_INTAKE_PATH : `${window.location.origin}${LEAD_INTAKE_PATH}`;
 
@@ -146,11 +212,11 @@ export function LeadSourcesSection() {
             <ErrorState message="Couldn't load CRM connections." onRetry={() => sources.refetch()} />
           ) : !sources.data ? (
             <LoadingState variant="table" rows={2} label="Loading CRM connections" />
-          ) : !sources.data.length ? (
+          ) : !crmSources.length ? (
             <EmptyState icon={Webhook} title="No CRM connected" description="Create a connection and give its URL and key to whoever runs the CRM." />
           ) : (
             <ul className="stagger divide-y">
-              {sources.data.map((s) => (
+              {crmSources.map((s) => (
                 <li key={s.id} className="px-5 py-3.5">
                   <div className="flex flex-wrap items-center gap-3">
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-sky-soft text-sky-ink">
@@ -177,6 +243,7 @@ export function LeadSourcesSection() {
           )}
         </SectionCard>
       )}
+      {included && sources.data && <div className="mt-4"><GoogleLeadCard sources={sources.data} /></div>}
 
       <Dialog open={creating} onOpenChange={(o) => { setCreating(o); if (!o) setCreated(null); }}>
         <DialogContent className="sm:max-w-xl">
