@@ -705,6 +705,13 @@ model ConversionEvent {
   /// Website events: the tracked site and the visit (session) they were seen in, so one visit sends one of each
   propertyId    String?
   sessionId     String?
+  /// Google Data Manager API: the request that carried this event, and how Google processed it (asynchronously, after
+  /// the 200): PENDING (not checked yet), PROCESSING, SUCCESS, FAILED, PARTIAL_SUCCESS, or EXPIRED (no answer in 24 hours)
+  googleRequestId       String?
+  googleRequestState    String?
+  googleStatusCheckedAt DateTime?
+  /// When to check next; moved ahead while a worker checks, so two workers never check the same request at once
+  googleStatusNextAt    DateTime?
   createdAt     DateTime         @default(now())
 
   destination ConversionDestination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
@@ -714,6 +721,7 @@ model ConversionEvent {
   @@index([propertyId, sessionId])
   @@index([propertyId, createdAt])
   @@index([status, createdAt])
+  @@index([googleRequestState, googleStatusNextAt])
   @@map("conversion_events")
 }
 
@@ -787,10 +795,19 @@ model AdAudienceSync {
   size       Int       @default(0)
   error      String?
   simulated  Boolean   @default(false)
+  /// Google Data Manager API: the requests this sync sent and how Google processed them (asynchronously, after the
+  /// 200): PENDING, PROCESSING, SUCCESS, FAILED, PARTIAL_SUCCESS or EXPIRED, with the records it accepted and rejected
+  googleRequestIds      String[]
+  googleRequestState    String?
+  googleConfirmed       Int?
+  googleRejected        Int?
+  googleStatusCheckedAt DateTime?
+  googleStatusNextAt    DateTime?
 
   audience AdAudience @relation(fields: [audienceId], references: [id], onDelete: Cascade)
 
   @@index([audienceId, startedAt])
+  @@index([googleRequestState, googleStatusNextAt])
   @@map("ad_audience_syncs")
 }
 

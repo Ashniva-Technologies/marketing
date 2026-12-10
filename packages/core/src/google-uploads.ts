@@ -24,3 +24,23 @@ export function googleUploadOptions(api: GoogleUploadApi, consentAt: Date | null
   }
   return { api, consentGranted: Boolean(consentAt) };
 }
+
+/**
+ * Data Manager API requests are processed after the 200, so the worker checks them later (requestStatus:retrieve).
+ * Google's guidance (https://developers.google.com/data-manager/api/devguides/diagnostics): first check 30 minutes
+ * after the request, then back off by 1.3x up to 60 minutes apart, for at most 24 hours.
+ */
+export const DATA_MANAGER_FIRST_CHECK_MS = 30 * 60_000;
+
+/** The Data Manager request ids an upload answered with (none for the legacy API or other platforms). */
+export function dataManagerRequestIds(response: unknown): string[] {
+  const r = response as { api?: unknown; requestIds?: unknown } | null;
+  if (r?.api !== "DATA_MANAGER" || !Array.isArray(r.requestIds)) return [];
+  return r.requestIds.filter((id): id is string => typeof id === "string" && id.length > 0);
+}
+
+/** Columns that queue the first status check of a fresh upload, or clear an earlier one when there is nothing to check. */
+export const firstRequestCheck = (hasRequest: boolean, now = new Date()) =>
+  hasRequest
+    ? { googleRequestState: "PENDING", googleStatusCheckedAt: null, googleStatusNextAt: new Date(now.getTime() + DATA_MANAGER_FIRST_CHECK_MS) }
+    : { googleRequestState: null, googleStatusCheckedAt: null, googleStatusNextAt: null };

@@ -45,4 +45,5 @@ export * from "./ai-client";
 export * from "./site-ai-summary";
 export * from "./google-export";
 export * from "./google-uploads";
+export * from "./data-manager-status";
 export * from "./data-exports";

@@ -10,7 +10,7 @@
 import { GOOGLE_DATA_MANAGER_SCOPE, type BuilderDraft, type BuilderOptions, type EntityStatus, type TargetingKind, type TargetingSearchResult } from "@ashniva/shared";
 import { googleBuilderOptions, googleCreateCampaign, googleSearchTargeting, type GoogleApi } from "./builder";
 import { googleCreateUserList, googleUserListMembers } from "./audiences";
-import { dataManagerAudienceMembers, dataManagerConversions } from "./data-manager";
+import { dataManagerAudienceMembers, dataManagerConversions, dataManagerRequestStatus } from "./data-manager";
 import { ConnectorError, expiredGrant } from "../errors";
 import { allPages, codeFromStatus, requestJson, type RequestOptions } from "../http";
 import type {
@@ -182,6 +182,11 @@ export class GoogleAdsConnector implements AdPlatformConnector {
       return dataManagerAudienceMembers(auth.accessToken, target, members, op === "add" ? "ingest" : "remove", consentGranted);
     }
     return googleUserListMembers(this.adsFor(auth), account.externalId, loginCustomerId, audienceId, members, op === "add" ? "create" : "remove", consentGranted);
+  }
+
+  /** Data Manager API: how Google processed an upload it accepted earlier. */
+  retrieveRequestStatus(auth: ConnectorAuth, requestId: string) {
+    return dataManagerRequestStatus(auth.accessToken, requestId);
   }
 
   private adsFor(auth: ConnectorAuth) {

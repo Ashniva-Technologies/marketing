@@ -2,8 +2,8 @@
  * Conversions API: lead stages recorded and delivered, nothing sent unless turned on,
  * no raw contact details in what leaves, and who may change what.
  */
-import { connectors, deliverConversion, hashEmail, hashPhone, queueLeadValueUpdate, sha256, sweepConversions } from "@ashniva/core";
-import { ConnectorError, type AdPlatformConnector } from "@ashniva/connectors";
+import { checkConversionRequests, connectors, CONVERSION_PAUSE_AFTER, deliverConversion, hashEmail, hashPhone, queueLeadValueUpdate, sha256, sweepConversions } from "@ashniva/core";
+import { ConnectorError, setDemoRequestStatus, type AdPlatformConnector, type DataManagerRequestStatus } from "@ashniva/connectors";
 import { DEFAULT_CONVERSION_MAPPINGS, type Platform } from "@ashniva/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { as } from "../helpers/api";
@@ -15,7 +15,10 @@ beforeEach(async () => {
   vi.spyOn(console, "info").mockImplementation(() => undefined);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  setDemoRequestStatus(null);
+});
 
 async function setup(opts: { mode?: "DEMO" | "LIVE"; org?: OrgOptions } = {}) {
   const owner = await createUser();
@@ -434,5 +437,113 @@ describe("conversions", () => {
     expect((await client.post(`/api/orgs/${s.org.id}/connections/google/authorize`).send({ workspaceId: s.workspace.id })).status).toBe(200);
     expect(getAuthUrl.mock.calls[1]![0]).not.toHaveProperty("features");
     expect((await client.post(`/api/orgs/${s.org.id}/connections/meta/authorize`).send({ workspaceId: s.workspace.id, features: ["data_manager"] })).status).toBe(400);
+  });
+
+  describe("Data Manager request status", () => {
+    const MIN = 60_000;
+    /** A sample Google destination on the Data Manager API, and a way to send one won lead through it. */
+    async function google() {
+      const s = await setup();
+      const conn = await prisma.platformConnection.create({ data: { orgId: s.org.id, platform: "GOOGLE", mode: "DEMO", externalUserId: "sample-google", accessTokenEnc: "x" } });
+      const account = await prisma.adAccount.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, connectionId: conn.id, platform: "GOOGLE", externalId: "1234567890", name: "Google", currency: "INR", status: "ACTIVE" } });
+      const client = await as(s.owner);
+      const set = await client.put(`${s.base}/google`).send({ adAccountId: account.id, conversionActionId: "987654321", mappings: DEFAULT_CONVERSION_MAPPINGS, enabled: true, privacyAccepted: true });
+      expect(set.status).toBe(200);
+      let n = 0;
+      const send = async () => {
+        const lead = await prisma.lead.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, externalId: `crm:g${++n}`, platform: null, gclid: `Cj0-${n}`, fields: {}, createdTime: new Date() } });
+        expect((await client.patch(`/api/workspaces/${s.workspace.id}/leads/${lead.id}`).send({ status: "WON" })).status).toBe(200);
+        const row = await prisma.conversionEvent.findFirstOrThrow({ where: { leadId: lead.id, destination: { platform: "GOOGLE" } } });
+        expect(await deliverConversion(row.id)).toBe("SENT");
+        return prisma.conversionEvent.findUniqueOrThrow({ where: { id: row.id } });
+      };
+      const events = async () => (await client.get(`${s.base}/events`)).body as { id: string; status: string; error: string | null; googleCheck: string | null }[];
+      const destination = () => prisma.conversionDestination.findFirstOrThrow({ where: { platform: "GOOGLE" } });
+      return { ...s, send, events, destination };
+    }
+    const after = (row: { sentAt: Date | null }, ms: number) => new Date(row.sentAt!.getTime() + ms);
+    const answer = (state: DataManagerRequestStatus["state"], reason?: string) =>
+      setDemoRequestStatus((_id, records) => ({
+        state,
+        recordCount: records,
+        failedCount: state === "FAILED" || state === "PARTIAL_SUCCESS" ? records : 0,
+        errors: reason ? [{ reason, recordCount: records }] : [],
+        warnings: [],
+      }));
+
+    it("keeps the request id, checks it 30 minutes later, and marks the event confirmed once", async () => {
+      const g = await google();
+      const row = await g.send();
+      expect(row).toMatchObject({ googleRequestId: expect.stringMatching(/^sample-1-/), googleRequestState: "PENDING" });
+      expect((await g.events())[0]).toMatchObject({ status: "SENT", googleCheck: "PENDING" });
+      // A failure count from before is cleared by Google's confirmation, not by the 200.
+      await prisma.conversionDestination.updateMany({ data: { failuresInRow: 2 } });
+
+      expect(await checkConversionRequests(after(row, 10 * MIN))).toMatchObject({ checked: 0 });
+      expect(await checkConversionRequests(after(row, 31 * MIN))).toMatchObject({ checked: 1, confirmed: 1 });
+      expect(await prisma.conversionEvent.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ status: "SENT", googleRequestState: "SUCCESS", googleStatusNextAt: null, response: { requestStatus: { state: "SUCCESS" } } });
+      expect((await g.destination()).failuresInRow).toBe(0);
+      expect((await g.events())[0]).toMatchObject({ status: "SENT", googleCheck: "CONFIRMED" });
+      expect(await checkConversionRequests(after(row, 3 * 60 * MIN))).toMatchObject({ checked: 0 });
+    });
+
+    it("marks rejected events failed with Google's reason, pauses after repeated rejections with one alert, and two workers never check twice", async () => {
+      const g = await google();
+      answer("FAILED", "PROCESSING_ERROR_REASON_INVALID_GCLID");
+      const rows = [];
+      for (let i = 0; i < CONVERSION_PAUSE_AFTER; i++) rows.push(await g.send());
+      expect((await g.destination()).failuresInRow).toBe(0);
+
+      const now = after(rows.at(-1)!, 31 * MIN);
+      const [a, b] = await Promise.all([checkConversionRequests(now), checkConversionRequests(now)]);
+      expect(a.checked + b.checked).toBe(CONVERSION_PAUSE_AFTER);
+      expect(a.rejected + b.rejected).toBe(CONVERSION_PAUSE_AFTER);
+      const failed = await prisma.conversionEvent.findMany({ where: { id: { in: rows.map((r) => r.id) } } });
+      expect(failed.every((r) => r.status === "FAILED" && r.googleRequestState === "FAILED" && r.error === "Rejected by Google: invalid gclid")).toBe(true);
+      const destination = await g.destination();
+      expect(destination).toMatchObject({ failuresInRow: CONVERSION_PAUSE_AFTER, pauseReason: "Rejected by Google: invalid gclid" });
+      expect(destination.pausedAt).not.toBeNull();
+      expect(await prisma.notification.count({ where: { type: "conversions.paused" } })).toBe(1);
+      expect((await g.events())[0]).toMatchObject({ status: "FAILED", error: "Rejected by Google: invalid gclid", googleCheck: "REJECTED" });
+      expect(await checkConversionRequests(after(rows.at(-1)!, 2 * 60 * MIN))).toMatchObject({ checked: 0 });
+    });
+
+    it("counts a partial success as a rejection of the event", async () => {
+      const g = await google();
+      answer("PARTIAL_SUCCESS", "PROCESSING_ERROR_REASON_CONVERSION_PRECEDES_EVENT");
+      const row = await g.send();
+      expect(await checkConversionRequests(after(row, 31 * MIN))).toMatchObject({ rejected: 1 });
+      expect(await prisma.conversionEvent.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ status: "FAILED", googleRequestState: "PARTIAL_SUCCESS", error: "Rejected by Google: conversion precedes event" });
+      expect(await g.destination()).toMatchObject({ failuresInRow: 1, pausedAt: null });
+    });
+
+    it("checks a request still processing again later, backing off", async () => {
+      const g = await google();
+      answer("PROCESSING");
+      const row = await g.send();
+      const first = after(row, 31 * MIN);
+      expect(await checkConversionRequests(first)).toMatchObject({ processing: 1 });
+      const waiting = await prisma.conversionEvent.findUniqueOrThrow({ where: { id: row.id } });
+      expect(waiting).toMatchObject({ status: "SENT", googleRequestState: "PROCESSING" });
+      // 1.3x the 31 minutes waited, plus up to 2 minutes of jitter.
+      const wait = waiting.googleStatusNextAt!.getTime() - first.getTime();
+      expect(wait).toBeGreaterThanOrEqual(40 * MIN);
+      expect(wait).toBeLessThanOrEqual(43 * MIN);
+      expect(await checkConversionRequests(new Date(first.getTime() + 20 * MIN))).toMatchObject({ checked: 0 });
+
+      answer("SUCCESS");
+      expect(await checkConversionRequests(waiting.googleStatusNextAt!)).toMatchObject({ confirmed: 1 });
+      expect((await prisma.conversionEvent.findUniqueOrThrow({ where: { id: row.id } })).googleRequestState).toBe("SUCCESS");
+    });
+
+    it("gives up after 24 hours without an answer, without counting it as a failure", async () => {
+      const g = await google();
+      answer("PROCESSING");
+      const row = await g.send();
+      expect(await checkConversionRequests(after(row, 25 * 60 * MIN))).toMatchObject({ expired: 1 });
+      expect(await prisma.conversionEvent.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ status: "SENT", googleRequestState: "EXPIRED", googleStatusNextAt: null });
+      expect((await g.destination()).failuresInRow).toBe(0);
+      expect((await g.events())[0]).toMatchObject({ googleCheck: "UNCONFIRMED" });
+    });
   });
 });

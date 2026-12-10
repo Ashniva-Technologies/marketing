@@ -1,6 +1,6 @@
 "use client";
 
-import { CONVERSION_STATUS_LABELS, LEAD_STATUS_LABELS } from "@ashniva/shared";
+import { CONVERSION_STATUS_LABELS, GOOGLE_CHECK_LABELS, LEAD_STATUS_LABELS } from "@ashniva/shared";
 import { ArrowUpRight, RotateCw } from "lucide-react";
 import Link from "next/link";
 import { ErrorState } from "@/components/app/states";
@@ -82,6 +82,7 @@ export function EventSheet({ workspaceId, eventId, canRetry, onClose }: { worksp
                   <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5">
                     <Row label="Created">{timeAgo(e.createdAt)}</Row>
                     <Row label="Delivered">{e.sentAt ? timeAgo(e.sentAt) : "Not yet"}</Row>
+                    {e.googleCheck && e.googleCheck !== "REJECTED" && <Row label="Google">{GOOGLE_CHECK_LABELS[e.googleCheck]}</Row>}
                     <Row label="Matched by">{e.matchKeys.map((k) => MATCH_LABELS[k] ?? k).join(", ") || "Nothing to match"}</Row>
                     <Row label="Campaign">{e.campaignName ?? "Unknown"}</Row>
                     <Row label="Event id"><span className="font-mono text-xs">{e.eventId}</span></Row>

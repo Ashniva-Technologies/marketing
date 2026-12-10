@@ -220,6 +220,26 @@ export interface UploadOptions {
 /** Extra permissions a sign-in can ask for, on top of the platform's usual ones (Google: "data_manager"). */
 export type OAuthFeature = "data_manager";
 
+/**
+ * Google Data Manager API: how an accepted request ended up, read with requestStatus:retrieve. Google processes
+ * requests asynchronously, so records can still be rejected after the ingest call answered 200.
+ * https://developers.google.com/data-manager/api/devguides/diagnostics
+ */
+export type DataManagerRequestState = "PROCESSING" | "SUCCESS" | "FAILED" | "PARTIAL_SUCCESS" | "UNKNOWN";
+
+export interface DataManagerRequestStatus {
+  /** Over all destinations of the request: PROCESSING while any still is, SUCCESS/FAILED when all agree, else PARTIAL_SUCCESS */
+  state: DataManagerRequestState;
+  /** Records in the request (successful and failed), when Google reports it */
+  recordCount: number | null;
+  /** Records Google rejected */
+  failedCount: number;
+  /** Why, most records first (a record can be listed under several reasons) */
+  errors: { reason: string; recordCount: number }[];
+  /** Parts of records Google ignored without rejecting them */
+  warnings: { reason: string; recordCount: number }[];
+}
+
 export interface ConversionResult {
   received: number;
   /** The platform's reply, kept for the event log */
@@ -302,6 +322,8 @@ export interface AdPlatformConnector {
   addAudienceMembers?(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[], options?: UploadOptions): Promise<AudienceUploadResult>;
   /** Removes people from a customer list (same hashes as when they were added). */
   removeAudienceMembers?(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[], options?: UploadOptions): Promise<AudienceUploadResult>;
+  /** Google Data Manager API: how a request accepted earlier (its requestId) was processed. */
+  retrieveRequestStatus?(auth: ConnectorAuth, requestId: string): Promise<DataManagerRequestStatus>;
 
   /**
    * Account billing as the platform reports it: its own spending limit, what is owed, and

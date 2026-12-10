@@ -11,7 +11,7 @@ import { decryptSecret, sha256 } from "./crypto";
 import { isOrgLocked } from "./entitlements";
 import { notify } from "./notifications";
 import { enqueueConversion } from "./queue";
-import { googleUploadOptions } from "./google-uploads";
+import { dataManagerRequestIds, firstRequestCheck, googleUploadOptions } from "./google-uploads";
 import { getConnectorAuth } from "./tokens";
 import { withoutClientIp } from "./website-conversions";
 
@@ -311,7 +311,7 @@ export async function backfillConversions(workspaceId: string) {
 }
 
 /** The token that sends for a destination: the pasted dataset token, else the Meta login's. */
-async function destinationAuth(destination: ConversionDestination & { connection: Parameters<typeof getConnectorAuth>[0] | null }): Promise<ConnectorAuth> {
+export async function destinationAuth(destination: ConversionDestination & { connection: Parameters<typeof getConnectorAuth>[0] | null }): Promise<ConnectorAuth> {
   if (destination.tokenEnc) return { accessToken: decryptSecret(destination.tokenEnc) };
   if (!destination.connection) throw new ConnectorError("AUTH_EXPIRED", "The ad account login used for sending was disconnected. Reconnect it in the settings.");
   return getConnectorAuth(destination.connection);
@@ -371,13 +371,26 @@ export async function deliverConversion(eventRowId: string, opts: { finalAttempt
     const result = await connector.sendConversions!(auth, destination.datasetId, [payload as unknown as ConversionPayload], undefined, options);
     if (result.received < 1) throw new ConnectorError("INVALID_REQUEST", `${destination.platform === "GOOGLE" ? "Google" : "Meta"} did not accept the event.`, result.response);
     const scrubbed = withoutClientIp(payload);
+    // Data Manager: Google can still reject the event after this 200; the worker checks the request later, and only
+    // its confirmation clears the failure count (a rejection adds to it).
+    const [requestId] = destination.platform === "GOOGLE" ? dataManagerRequestIds(result.response) : [];
+    const sentAt = new Date();
     await prisma.$transaction([
       prisma.conversionEvent.update({
         where: { id: row.id },
         // Website events: the visitor's IP is dropped from the stored copy once Meta has it.
-        data: { status: "SENT", error: null, response: result.response as Prisma.InputJsonValue, sentAt: new Date(), durationMs: Date.now() - started, ...(scrubbed ? { payload: scrubbed } : {}) },
+        data: {
+          status: "SENT",
+          error: null,
+          response: result.response as Prisma.InputJsonValue,
+          sentAt,
+          durationMs: Date.now() - started,
+          googleRequestId: requestId ?? null,
+          ...firstRequestCheck(Boolean(requestId), sentAt),
+          ...(scrubbed ? { payload: scrubbed } : {}),
+        },
       }),
-      prisma.conversionDestination.update({ where: { id: destination.id }, data: { failuresInRow: 0 } }),
+      ...(requestId ? [] : [prisma.conversionDestination.update({ where: { id: destination.id }, data: { failuresInRow: 0 } })]),
     ]);
     return "SENT";
   } catch (err) {
@@ -397,7 +410,7 @@ export async function deliverConversion(eventRowId: string, opts: { finalAttempt
   }
 }
 
-async function recordFailure(destination: ConversionDestination, message: string, stopNow: boolean) {
+export async function recordFailure(destination: Pick<ConversionDestination, "id" | "orgId" | "workspaceId">, message: string, stopNow: boolean) {
   const updated = await prisma.conversionDestination.update({ where: { id: destination.id }, data: { failuresInRow: { increment: 1 } } });
   if (!stopNow && updated.failuresInRow < CONVERSION_PAUSE_AFTER) return;
   // Only the call that actually pauses sends the alert.

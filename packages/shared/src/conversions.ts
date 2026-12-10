@@ -169,6 +169,29 @@ export interface ConversionEventDTO {
   simulated: boolean;
   createdAt: string;
   sentAt: string | null;
+  /**
+   * Google Data Manager API uploads, checked after sending (Google processes them later): PENDING while Google is
+   * still processing, CONFIRMED, REJECTED (the reason is in error), UNCONFIRMED (no answer within 24 hours). Null otherwise.
+   */
+  googleCheck: GoogleRequestCheck | null;
+}
+
+export type GoogleRequestCheck = "PENDING" | "CONFIRMED" | "REJECTED" | "UNCONFIRMED";
+
+export const GOOGLE_CHECK_LABELS: Record<GoogleRequestCheck, string> = {
+  PENDING: "Google is still processing it",
+  CONFIRMED: "Confirmed by Google",
+  REJECTED: "Rejected by Google",
+  UNCONFIRMED: "Google didn't confirm it within 24 hours",
+};
+
+/** A stored Data Manager request state, as shown in the app. */
+export function googleRequestCheck(state: string | null | undefined): GoogleRequestCheck | null {
+  if (state === "PENDING" || state === "PROCESSING") return "PENDING";
+  if (state === "SUCCESS") return "CONFIRMED";
+  if (state === "FAILED" || state === "PARTIAL_SUCCESS") return "REJECTED";
+  if (state === "EXPIRED") return "UNCONFIRMED";
+  return null;
 }
 
 export interface ConversionEventDetailDTO extends ConversionEventDTO {

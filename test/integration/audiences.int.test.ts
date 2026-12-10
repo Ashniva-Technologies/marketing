@@ -2,8 +2,8 @@
  * Ad audiences: lists built from lead stages and site visits, synced to Meta and Google as hashes only,
  * sending just the changes, pausing after repeated failures, behind the same plan and privacy gate as conversions.
  */
-import { AUDIENCE_PAUSE_AFTER, connectors, googleAudienceHashes, metaAudienceHashes, metaPhoneHash, sha256, syncAudience, syncDueAudiences } from "@ashniva/core";
-import { ConnectorError, type AdPlatformConnector, type AudienceMember } from "@ashniva/connectors";
+import { AUDIENCE_PAUSE_AFTER, checkAudienceRequests, connectors, googleAudienceHashes, metaAudienceHashes, metaPhoneHash, sha256, syncAudience, syncDueAudiences } from "@ashniva/core";
+import { ConnectorError, setDemoRequestStatus, type AdPlatformConnector, type AudienceMember, type DataManagerRequestStatus } from "@ashniva/connectors";
 import type { Platform } from "@ashniva/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { as } from "../helpers/api";
@@ -15,7 +15,10 @@ beforeEach(async () => {
   vi.spyOn(console, "info").mockImplementation(() => undefined);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  setDemoRequestStatus(null);
+});
 
 async function setup(opts: { mode?: "DEMO" | "LIVE"; org?: OrgOptions } = {}) {
   const owner = await createUser();
@@ -272,5 +275,92 @@ describe("audiences", () => {
     const [m] = (await create(s, { preset: "qualified" })).body;
     expect((await client.patch(`${s.base}/${m.id}`).send({ consentGranted: true })).status).toBe(400);
     expect(m.consentGranted).toBe(false);
+  });
+
+  describe("Data Manager request status", () => {
+    const MIN = 60_000;
+    /** A sample Google list (Data Manager API) with the latest sync and its log. */
+    async function googleList() {
+      const s = await setup();
+      await s.lead("WON", "asha@example.com");
+      await s.lead("WON", "ravi@example.com");
+      const created = await create(s, { preset: "won", adAccountIds: [s.googleAccount.id] });
+      expect(created.status).toBe(201);
+      const [a] = created.body;
+      const sync = async () => {
+        expect(await syncAudience(a.id)).toMatchObject({ status: "SUCCESS" });
+        return prisma.adAudienceSync.findFirstOrThrow({ where: { audienceId: a.id }, orderBy: { startedAt: "desc" } });
+      };
+      const log = async () => (await (await as(s.owner)).get(`${s.base}/${a.id}/syncs`)).body;
+      const audience = () => prisma.adAudience.findUniqueOrThrow({ where: { id: a.id } });
+      return { ...s, id: a.id as string, sync, log, audience };
+    }
+    const after = (row: { finishedAt: Date | null }, ms: number) => new Date(row.finishedAt!.getTime() + ms);
+    const answer = (state: DataManagerRequestStatus["state"], rejected = (records: number) => records) =>
+      setDemoRequestStatus((_id, records) => ({
+        state,
+        recordCount: records,
+        failedCount: state === "FAILED" || state === "PARTIAL_SUCCESS" ? rejected(records) : 0,
+        errors: state === "FAILED" || state === "PARTIAL_SUCCESS" ? [{ reason: "PROCESSING_ERROR_REASON_INVALID_FORMAT", recordCount: rejected(records) }] : [],
+        warnings: [],
+      }));
+
+    it("checks a sync's requests 30 minutes later and shows what Google confirmed", async () => {
+      const g = await googleList();
+      const row = await g.sync();
+      expect(row).toMatchObject({ added: 2, googleRequestIds: [expect.stringMatching(/^sample-2-/)], googleRequestState: "PENDING" });
+      expect((await g.log())[0]).toMatchObject({ status: "SUCCESS", google: { check: "PENDING", confirmed: null, rejected: null } });
+      await prisma.adAudience.update({ where: { id: g.id }, data: { failuresInRow: 2 } });
+
+      expect(await checkAudienceRequests(after(row, 10 * MIN))).toMatchObject({ checked: 0 });
+      expect(await checkAudienceRequests(after(row, 31 * MIN))).toMatchObject({ checked: 1, confirmed: 1 });
+      expect((await g.log())[0]).toMatchObject({ status: "SUCCESS", google: { check: "CONFIRMED", confirmed: 2, rejected: 0 } });
+      expect((await g.audience()).failuresInRow).toBe(0);
+      expect(await checkAudienceRequests(after(row, 2 * 60 * MIN))).toMatchObject({ checked: 0 });
+      // A sync with nothing to send has nothing to check.
+      expect((await g.sync()).googleRequestState).toBeNull();
+    });
+
+    it("counts a sync Google rejected entirely as a failure, pausing after repeats with one alert", async () => {
+      const g = await googleList();
+      answer("FAILED");
+      for (let i = 0; i < AUDIENCE_PAUSE_AFTER; i++) {
+        if (i) await g.lead("WON", `new${i}@example.com`);
+        const row = await g.sync();
+        // Two workers at once: each request is checked once.
+        const runs = await Promise.all([checkAudienceRequests(after(row, 31 * MIN)), checkAudienceRequests(after(row, 31 * MIN))]);
+        expect(runs[0].checked + runs[1].checked).toBe(1);
+        expect((await g.audience()).failuresInRow).toBe(i + 1);
+      }
+      const audience = await g.audience();
+      expect(audience.pausedAt).not.toBeNull();
+      expect(audience.pauseReason).toBe("Google rejected 1 of 1: invalid format");
+      expect(await prisma.notification.count({ where: { type: "conversions.audience_paused" } })).toBe(1);
+      expect((await g.log()).at(-1)).toMatchObject({ status: "SUCCESS", error: "Google rejected 2 of 2: invalid format", google: { check: "REJECTED", confirmed: 0, rejected: 2 } });
+    });
+
+    it("records a partial success in the log without counting it as a failed sync", async () => {
+      const g = await googleList();
+      answer("PARTIAL_SUCCESS", () => 1);
+      const row = await g.sync();
+      expect(await checkAudienceRequests(after(row, 31 * MIN))).toMatchObject({ rejected: 1 });
+      expect((await g.log())[0]).toMatchObject({ error: "Google rejected 1 of 2: invalid format", google: { check: "REJECTED", confirmed: 1, rejected: 1 } });
+      expect(await g.audience()).toMatchObject({ failuresInRow: 0, pausedAt: null });
+    });
+
+    it("checks again later while Google is processing, and gives up after 24 hours", async () => {
+      const g = await googleList();
+      answer("PROCESSING");
+      const row = await g.sync();
+      expect(await checkAudienceRequests(after(row, 31 * MIN))).toMatchObject({ processing: 1 });
+      const waiting = await prisma.adAudienceSync.findUniqueOrThrow({ where: { id: row.id } });
+      expect(waiting.googleRequestState).toBe("PROCESSING");
+      expect(waiting.googleStatusNextAt!.getTime()).toBeGreaterThan(after(row, 70 * MIN).getTime());
+      expect((await g.log())[0]).toMatchObject({ google: { check: "PENDING" } });
+
+      expect(await checkAudienceRequests(after(row, 25 * 60 * MIN))).toMatchObject({ expired: 1 });
+      expect((await g.log())[0]).toMatchObject({ google: { check: "UNCONFIRMED", confirmed: null, rejected: null } });
+      expect(await g.audience()).toMatchObject({ failuresInRow: 0, pausedAt: null });
+    });
   });
 });

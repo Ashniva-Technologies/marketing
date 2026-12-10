@@ -8,6 +8,9 @@
  *    https://developers.google.com/data-manager/api/devguides/audiences/send-audience-members
  *  - errors:       google.rpc.Status, fast fail (one bad record fails the whole request)
  *    https://developers.google.com/data-manager/api/devguides/concepts/understand-errors
+ *  - status:       GET  https://datamanager.googleapis.com/v1/requestStatus:retrieve?requestId=…
+ *    https://developers.google.com/data-manager/api/devguides/diagnostics
+ *    https://developers.google.com/data-manager/api/reference/rest/v1/requestStatus/retrieve
  * Scope: https://www.googleapis.com/auth/datamanager (asked for only when a workspace uses this API).
  *
  * A destination is the account that owns the conversion action or list (operatingAccount, the Google Ads customer id
@@ -19,7 +22,7 @@
  */
 import { ConnectorError } from "../errors";
 import { codeFromStatus, requestJson } from "../http";
-import type { AudienceMember, AudienceUploadResult, ConversionPayload, ConversionResult } from "../types";
+import type { AudienceMember, AudienceUploadResult, ConversionPayload, ConversionResult, DataManagerRequestState, DataManagerRequestStatus } from "../types";
 
 const BASE = "https://datamanager.googleapis.com/v1";
 /** Events per events:ingest request (Google's limit is 2,000). */
@@ -166,4 +169,82 @@ export async function dataManagerAudienceMembers(
     if (res?.requestId) requestIds.push(res.requestId);
   }
   return { received: rows.length, response: { api: "DATA_MANAGER", members: rows.length, requestIds } };
+}
+
+type Counts = { reason?: string; recordCount?: string | number; recordIndices?: (string | number)[] }[];
+type IngestionStatus = { recordCount?: string | number };
+type RetrieveResponse = {
+  requestStatusPerDestination?: {
+    requestStatus?: string;
+    errorInfo?: { errorCounts?: Counts };
+    warningInfo?: { warningCounts?: Counts };
+    eventsIngestionStatus?: IngestionStatus;
+    audienceMembersIngestionStatus?: IngestionStatus;
+    audienceMembersRemovalStatus?: IngestionStatus;
+    removeAllAudienceMembersStatus?: IngestionStatus;
+  }[];
+};
+
+/** int64 fields come as strings in JSON. */
+const int = (v: string | number | undefined) => {
+  const n = Number(v ?? 0);
+  return Number.isFinite(n) ? n : 0;
+};
+
+const byReason = (counts: Counts) => {
+  const out = new Map<string, number>();
+  for (const c of counts) out.set(c.reason ?? "UNKNOWN", (out.get(c.reason ?? "UNKNOWN") ?? 0) + int(c.recordCount));
+  return [...out].map(([reason, recordCount]) => ({ reason, recordCount })).sort((a, b) => b.recordCount - a.recordCount);
+};
+
+/** Records rejected in one destination: a record listed under several reasons counts once when Google gives the indices. */
+function rejected(counts: Counts) {
+  if (counts.length && counts.every((c) => Array.isArray(c.recordIndices) && c.recordIndices.length === int(c.recordCount))) {
+    return new Set(counts.flatMap((c) => c.recordIndices!.map(String))).size;
+  }
+  return Math.max(0, ...counts.map((c) => int(c.recordCount)));
+}
+
+/** The status of every destination of a request, folded into one (we send one destination per request). */
+export function parseRequestStatus(body: unknown): DataManagerRequestStatus {
+  const dests = (body as RetrieveResponse | null)?.requestStatusPerDestination ?? [];
+  const states = dests.map((d) => d.requestStatus ?? "REQUEST_STATUS_UNKNOWN");
+  const known = new Set<string>(["SUCCESS", "FAILED", "PARTIAL_SUCCESS"]);
+  let state: DataManagerRequestState;
+  if (states.includes("PROCESSING")) state = "PROCESSING";
+  else if (!states.length || states.some((s) => !known.has(s))) state = "UNKNOWN";
+  else if (states.every((s) => s === "SUCCESS")) state = "SUCCESS";
+  else if (states.every((s) => s === "FAILED")) state = "FAILED";
+  else state = "PARTIAL_SUCCESS";
+
+  const records = dests.map((d) => {
+    const s = d.eventsIngestionStatus ?? d.audienceMembersIngestionStatus ?? d.audienceMembersRemovalStatus ?? d.removeAllAudienceMembersStatus;
+    return s?.recordCount == null ? null : int(s.recordCount);
+  });
+  const recordCount = records.some((r) => r != null) ? Math.max(...records.map((r) => r ?? 0)) : null;
+  const errorCounts = dests.flatMap((d) => d.errorInfo?.errorCounts ?? []);
+  let failedCount = Math.max(0, ...dests.map((d) => rejected(d.errorInfo?.errorCounts ?? [])));
+  // FAILED means every record failed, even when Google lists no counts.
+  if (state === "FAILED" && recordCount != null) failedCount = Math.max(failedCount, recordCount);
+  return {
+    state,
+    recordCount,
+    failedCount,
+    errors: byReason(errorCounts),
+    warnings: byReason(dests.flatMap((d) => d.warningInfo?.warningCounts ?? [])),
+  };
+}
+
+/**
+ * How Google processed a request it accepted earlier. Google's guidance: first check 30 minutes after the request,
+ * then back off (x1.3, at most 60 minutes apart), for up to 24 hours. The credentials must reach the account the same
+ * way the ingest request did (same login account), or Google answers PERMISSION_DENIED.
+ */
+export async function dataManagerRequestStatus(accessToken: string, requestId: string): Promise<DataManagerRequestStatus> {
+  const body = await requestJson<RetrieveResponse>(
+    `${BASE}/requestStatus:retrieve`,
+    { method: "GET", headers: { Authorization: `Bearer ${accessToken}` }, query: { requestId }, timeoutMs: 30_000 },
+    mapDataManagerError,
+  );
+  return parseRequestStatus(body);
 }

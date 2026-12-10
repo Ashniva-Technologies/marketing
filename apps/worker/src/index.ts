@@ -16,6 +16,7 @@ const {
   SYNC_QUEUE,
   activeSyncConnectionIds,
   checkAnomalies,
+  checkDataManagerRequests,
   checkSpendBudgets,
   deliverConversion,
   deliverReport,
@@ -158,6 +159,12 @@ const automationWorker = new Worker(
         // Events left waiting because Redis was unreachable when they were recorded.
         return sweepConversions();
       }
+      case "data-manager-tick": {
+        // Google processes Data Manager uploads after the 200: confirm or record the rejections (30 min to 24 h later).
+        const run = await checkDataManagerRequests(now);
+        if (run.conversions.checked || run.audiences.checked) log("data manager checks", run);
+        return run;
+      }
       case "digest-tick": {
         // The 9:00 morning summaries, in each workspace's own timezone.
         const run = await sendDueDigests(now);
@@ -226,6 +233,7 @@ await getAutomationQueue().upsertJobScheduler("reports-tick", { every: 5 * 60_00
 await getAutomationQueue().upsertJobScheduler("spend-tick", { every: 15 * 60_000 }, { name: "spend-tick" });
 await getAutomationQueue().upsertJobScheduler("audiences-tick", { every: 30 * 60_000 }, { name: "audiences-tick" });
 await getAutomationQueue().upsertJobScheduler("conversions-tick", { every: 5 * 60_000 }, { name: "conversions-tick" });
+await getAutomationQueue().upsertJobScheduler("data-manager-tick", { every: 15 * 60_000 }, { name: "data-manager-tick" });
 await getAutomationQueue().upsertJobScheduler("digest-tick", { every: 30 * 60_000 }, { name: "digest-tick" });
 await getAutomationQueue().upsertJobScheduler("anomaly-tick", { every: 60 * 60_000 }, { name: "anomaly-tick" });
 // The ECB publishes once a weekday around 16:00 CET; checking every 6 hours keeps the cache current.

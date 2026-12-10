@@ -1,6 +1,6 @@
 "use client";
 
-import { CONVERSION_STATUSES, CONVERSION_STATUS_LABELS, LEAD_STATUS_LABELS, type ConversionOverviewDTO, type ConversionStatsDTO, type ConversionStatus } from "@ashniva/shared";
+import { CONVERSION_STATUSES, CONVERSION_STATUS_LABELS, GOOGLE_CHECK_LABELS, LEAD_STATUS_LABELS, type ConversionOverviewDTO, type ConversionStatsDTO, type ConversionStatus } from "@ashniva/shared";
 import { AlertTriangle, ArrowRight, Eye, Pause, Play, RotateCw, Search, Send, Settings2 } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { AnimatedNumber } from "@/components/animated-number";
@@ -364,6 +364,7 @@ export function ConversionsPanel({ overview, onSettings }: { overview: Conversio
                       <span className="truncate">{e.eventName} · {timeAgo(e.createdAt)}{e.campaignName ? ` · ${e.campaignName}` : ""}</span>
                     </span>
                     {e.status === "FAILED" && e.error && <span className="mt-0.5 block truncate text-[0.8125rem] text-destructive">{e.error}</span>}
+                    {e.status === "SENT" && e.googleCheck && <span className="mt-0.5 block truncate text-[0.8125rem] text-muted-foreground">{GOOGLE_CHECK_LABELS[e.googleCheck]}</span>}
                   </button>
                   <ConversionStatusBadge status={e.status} />
                   {canRetry && e.status === "FAILED" && (

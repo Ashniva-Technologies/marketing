@@ -66,6 +66,11 @@ export interface AudienceSyncDTO {
   error: string | null;
   simulated: boolean;
   startedAt: string;
+  /**
+   * Google Data Manager API: how Google processed what this sync sent (checked later). REJECTED covers some or all
+   * records; confirmed and rejected are record counts once known. Null when nothing needed checking.
+   */
+  google: { check: "PENDING" | "CONFIRMED" | "REJECTED" | "UNCONFIRMED"; confirmed: number | null; rejected: number | null } | null;
 }
 
 export interface AudienceDTO {

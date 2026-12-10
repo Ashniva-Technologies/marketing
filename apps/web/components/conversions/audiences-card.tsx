@@ -8,6 +8,7 @@ import {
   type AudienceDTO,
   type AudiencePreset,
   type AudiencesOverviewDTO,
+  type AudienceSyncDTO,
 } from "@ashniva/shared";
 import { AlertTriangle, History, KeyRound, Pause, Play, RefreshCw, Trash2, Users } from "lucide-react";
 import { useState } from "react";
@@ -249,6 +250,14 @@ function AudienceRow({ workspaceId, audience: a, canConfigure, canSync }: { work
   );
 }
 
+/** What Google made of a sync's Data Manager upload, checked after it was sent. */
+function googleSyncCheck(g: NonNullable<AudienceSyncDTO["google"]>, error: string | null) {
+  if (g.check === "PENDING") return "Google is still processing it";
+  if (g.check === "UNCONFIRMED") return "Google didn't confirm it within 24 hours";
+  if (g.check === "CONFIRMED") return `Confirmed by Google${g.confirmed != null ? `: ${whole(g.confirmed)}` : ""}`;
+  return error ?? `Rejected by Google: ${whole(g.rejected ?? 0)}`;
+}
+
 function SyncLog({ workspaceId, id }: { workspaceId: string; id: string }) {
   const log = useAudienceSyncs(workspaceId, id);
   if (log.isError) return <p className="text-sm text-destructive">{log.error.message}</p>;
@@ -263,7 +272,10 @@ function SyncLog({ workspaceId, id }: { workspaceId: string; id: string }) {
         {log.data.map((r) => (
           <tr key={r.id} className="border-t align-top">
             <td className="py-1">{timeAgo(r.startedAt)}</td>
-            <td className={cn(r.status === "FAILED" && "text-destructive")}>{r.status === "SUCCESS" ? "Synced" : r.status === "FAILED" ? `Failed: ${r.error}` : `Skipped: ${r.error}`}</td>
+            <td className={cn((r.status === "FAILED" || r.google?.check === "REJECTED") && "text-destructive")}>
+              {r.status === "SUCCESS" ? "Synced" : r.status === "FAILED" ? `Failed: ${r.error}` : `Skipped: ${r.error}`}
+              {r.status === "SUCCESS" && r.google && <span className="block text-muted-foreground">{googleSyncCheck(r.google, r.error)}</span>}
+            </td>
             <td className="text-right tabular-nums">{whole(r.added)}</td>
             <td className="text-right tabular-nums">{whole(r.removed)}</td>
             <td className="text-right tabular-nums">{whole(r.size)}</td>

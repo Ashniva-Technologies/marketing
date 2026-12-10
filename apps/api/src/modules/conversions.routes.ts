@@ -24,6 +24,7 @@ import {
   type ConversionGoogleDTO,
   conversionToggleSchema,
   DEFAULT_CONVERSION_MAPPINGS,
+  googleRequestCheck,
   planHasFeature,
   type ConversionDatasetDTO,
   type ConversionDestinationDTO,
@@ -304,6 +305,7 @@ async function toEvents(rows: ConversionEvent[]): Promise<ConversionEventDTO[]> 
     const found = r.leadId ? byId.get(r.leadId) : undefined;
     const lead = found?.workspaceId === r.workspaceId ? found : undefined;
     const website = !r.leadId && !!r.propertyId;
+    const check = googleRequestCheck(r.googleRequestState);
     return {
       id: r.id,
       source: website ? "website" : "lead",
@@ -320,6 +322,8 @@ async function toEvents(rows: ConversionEvent[]): Promise<ConversionEventDTO[]> 
       simulated: r.simulated,
       createdAt: r.createdAt.toISOString(),
       sentAt: r.sentAt?.toISOString() ?? null,
+      // Only while the row still holds that outcome: a rejected event put back in the queue waits for a new answer.
+      googleCheck: (check === "REJECTED" ? r.status === "FAILED" : r.status === "SENT") ? check : null,
     };
   });
 }

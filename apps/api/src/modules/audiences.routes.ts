@@ -8,6 +8,7 @@ import { prisma, Prisma, type AdAudience } from "@ashniva/db";
 import {
   AUDIENCE_PRESET_INFO,
   createAudienceSchema,
+  googleRequestCheck,
   planHasFeature,
   updateAudienceSchema,
   type AudienceDTO,
@@ -186,6 +187,7 @@ audiencesRouter.get("/audiences/:audienceId/syncs", async (req, res) => {
     error: r.error,
     simulated: r.simulated,
     startedAt: r.startedAt.toISOString(),
+    google: ((check) => (check ? { check, confirmed: r.googleConfirmed, rejected: r.googleRejected } : null))(googleRequestCheck(r.googleRequestState)),
   }));
   res.json(body);
 });

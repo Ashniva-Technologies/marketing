@@ -40,7 +40,7 @@ export { OutbrainConnector } from "./outbrain";
 export { TradeDeskConnector } from "./tradedesk";
 export { ShopifyConnector } from "./shopify";
 export { YahooDspConnector } from "./yahoo";
-export { DemoConnector, DEMO_ACCOUNTS, DEMO_PLATFORMS, generateDemoMetrics, generateDemoStructure } from "./demo";
+export { DemoConnector, DEMO_ACCOUNTS, DEMO_PLATFORMS, generateDemoMetrics, generateDemoStructure, setDemoRequestStatus } from "./demo";
 
 export interface ConnectorsConfig {
   meta: MetaConfig;

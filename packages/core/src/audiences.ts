@@ -18,7 +18,7 @@ import { connectors } from "./connectors";
 import { sha256 } from "./crypto";
 import { isOrgLocked } from "./entitlements";
 import { notify } from "./notifications";
-import { googleUploadOptions } from "./google-uploads";
+import { dataManagerRequestIds, firstRequestCheck, googleUploadOptions } from "./google-uploads";
 import { getConnectorAuth } from "./tokens";
 
 /** Failed syncs in a row before syncing pauses and the admins are told (a dead login pauses at once). */
@@ -161,9 +161,23 @@ export async function syncAudience(audienceId: string): Promise<AudienceSyncOutc
   });
   if (claimed.count === 0) return { status: "BUSY", ...none };
 
+  // Data Manager requests sent by this sync: a successful sync has them checked later, as Google can still reject records.
+  const requestIds: string[] = [];
   const log = async (status: "SUCCESS" | "FAILED" | "SKIPPED", r: { added?: number; removed?: number; size: number; error?: string | null; simulated?: boolean }) => {
+    const finishedAt = new Date();
     await prisma.adAudienceSync.create({
-      data: { audienceId: audience.id, status, added: r.added ?? 0, removed: r.removed ?? 0, size: r.size, error: r.error ?? null, simulated: r.simulated ?? audience.simulated, finishedAt: new Date() },
+      data: {
+        audienceId: audience.id,
+        status,
+        added: r.added ?? 0,
+        removed: r.removed ?? 0,
+        size: r.size,
+        error: r.error ?? null,
+        simulated: r.simulated ?? audience.simulated,
+        finishedAt,
+        googleRequestIds: requestIds,
+        ...firstRequestCheck(status === "SUCCESS" && requestIds.length > 0, finishedAt),
+      },
     });
   };
   const skip = async (error: string): Promise<AudienceSyncOutcome> => {
@@ -204,19 +218,25 @@ export async function syncAudience(audienceId: string): Promise<AudienceSyncOutc
     // Each step is saved as soon as the platform has it, so a later failure never re-sends or loses track of it.
     for (let i = 0; i < toAdd.length; i += CHUNK * 2) {
       const part = toAdd.slice(i, i + CHUNK * 2);
-      await connector.addAudienceMembers(auth, ref, externalId, part.map(([, m]) => m), options);
+      const sent = await connector.addAudienceMembers(auth, ref, externalId, part.map(([, m]) => m), options);
+      if (audience.platform === "GOOGLE") requestIds.push(...dataManagerRequestIds(sent.response));
       await prisma.adAudienceMember.createMany({ data: part.map(([key, m]) => ({ audienceId: audience.id, key, emailHash: m.email ?? null, phoneHash: m.phone ?? null })), skipDuplicates: true });
       added += part.length;
     }
     for (let i = 0; i < toRemove.length; i += CHUNK * 2) {
       const part = toRemove.slice(i, i + CHUNK * 2);
-      await connector.removeAudienceMembers(auth, ref, externalId, part.map((m) => ({ email: m.emailHash, phone: m.phoneHash })), options);
+      const sent = await connector.removeAudienceMembers(auth, ref, externalId, part.map((m) => ({ email: m.emailHash, phone: m.phoneHash })), options);
+      if (audience.platform === "GOOGLE") requestIds.push(...dataManagerRequestIds(sent.response));
       await prisma.adAudienceMember.deleteMany({ where: { audienceId: audience.id, key: { in: part.map((m) => m.key) } } });
       removed += part.length;
     }
 
     const size = await prisma.adAudienceMember.count({ where: { audienceId: audience.id } });
-    await prisma.adAudience.update({ where: { id: audience.id }, data: { size, simulated, lastSyncAt: new Date(), lastSyncStatus: "SUCCESS", lastSyncError: null, failuresInRow: 0 } });
+    // Requests still to be confirmed by Google leave the failure count alone: the check clears it, or a rejection adds to it.
+    await prisma.adAudience.update({
+      where: { id: audience.id },
+      data: { size, simulated, lastSyncAt: new Date(), lastSyncStatus: "SUCCESS", lastSyncError: null, ...(requestIds.length ? {} : { failuresInRow: 0 }) },
+    });
     await log("SUCCESS", { added, removed, size, simulated });
     return { status: "SUCCESS", added, removed, size };
   } catch (err) {
@@ -232,7 +252,7 @@ export async function syncAudience(audienceId: string): Promise<AudienceSyncOutc
   }
 }
 
-async function pauseAudience(audience: AdAudience, message: string) {
+export async function pauseAudience(audience: Pick<AdAudience, "id" | "orgId" | "workspaceId" | "name">, message: string) {
   // Only the call that actually pauses sends the alert.
   const paused = await prisma.adAudience.updateMany({ where: { id: audience.id, pausedAt: null }, data: { pausedAt: new Date(), pauseReason: message } });
   if (paused.count === 0) return;

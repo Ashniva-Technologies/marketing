@@ -1,9 +1,9 @@
 /** Google offline conversions and Customer Match through the Data Manager API, against a mocked fetch: the exact requests Google gets. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DemoConnector } from "./demo";
+import { DemoConnector, setDemoRequestStatus } from "./demo";
 import { ConnectorError } from "./errors";
 import { GoogleAdsConnector } from "./google";
-import { DATA_MANAGER_MEMBER_BATCH, mapDataManagerError } from "./google/data-manager";
+import { DATA_MANAGER_MEMBER_BATCH, mapDataManagerError, parseRequestStatus } from "./google/data-manager";
 import type { ConversionPayload } from "./types";
 
 type Call = { url: URL; method: string; headers: Record<string, string>; body: string | undefined };
@@ -182,11 +182,86 @@ describe("Google sign-in", () => {
   });
 });
 
+describe("Data Manager request status", () => {
+  const dest = { operatingAccount: { accountType: "GOOGLE_ADS", accountId: "123" }, productDestinationId: "987" };
+
+  it("asks requestStatus:retrieve with the request id (GET, no body) and reads a success", async () => {
+    replies.push({ status: 200, body: { requestStatusPerDestination: [{ destination: dest, requestStatus: "SUCCESS", eventsIngestionStatus: { recordCount: "1" } }] } });
+    expect(await google.retrieveRequestStatus(auth, "req-42")).toEqual({ state: "SUCCESS", recordCount: 1, failedCount: 0, errors: [], warnings: [] });
+    const [c] = calls;
+    expect(c!.method).toBe("GET");
+    expect(c!.url.origin + c!.url.pathname).toBe("https://datamanager.googleapis.com/v1/requestStatus:retrieve");
+    expect(c!.url.searchParams.get("requestId")).toBe("req-42");
+    expect(c!.body).toBeUndefined();
+    expect(c!.headers.Authorization).toBe("Bearer tok");
+  });
+
+  it("counts rejected records once each, with the reasons, most first, and keeps warnings apart", () => {
+    const r = parseRequestStatus({
+      requestStatusPerDestination: [
+        {
+          destination: dest,
+          requestStatus: "PARTIAL_SUCCESS",
+          audienceMembersIngestionStatus: { recordCount: "10", userIdentifierCount: "12" },
+          errorInfo: {
+            errorCounts: [
+              { reason: "PROCESSING_ERROR_REASON_INVALID_FORMAT", recordCount: "1", recordIndices: ["4"] },
+              { reason: "PROCESSING_ERROR_REASON_HASHING", recordCount: "2", recordIndices: ["4", "7"] },
+            ],
+          },
+          warningInfo: { warningCounts: [{ reason: "PROCESSING_WARNING_REASON_INTERNAL_ERROR", recordCount: "3", recordIndices: ["0", "1", "2"] }] },
+        },
+      ],
+    });
+    expect(r).toEqual({
+      state: "PARTIAL_SUCCESS",
+      recordCount: 10,
+      failedCount: 2,
+      errors: [
+        { reason: "PROCESSING_ERROR_REASON_HASHING", recordCount: 2 },
+        { reason: "PROCESSING_ERROR_REASON_INVALID_FORMAT", recordCount: 1 },
+      ],
+      warnings: [{ reason: "PROCESSING_WARNING_REASON_INTERNAL_ERROR", recordCount: 3 }],
+    });
+  });
+
+  it("treats FAILED as every record rejected, PROCESSING as not done, and anything unknown as not done either", () => {
+    const failed = parseRequestStatus({
+      requestStatusPerDestination: [{ requestStatus: "FAILED", eventsIngestionStatus: { recordCount: "3" }, errorInfo: { errorCounts: [{ reason: "PROCESSING_ERROR_REASON_INVALID_GCLID", recordCount: "1" }] } }],
+    });
+    expect(failed).toMatchObject({ state: "FAILED", recordCount: 3, failedCount: 3 });
+    expect(parseRequestStatus({ requestStatusPerDestination: [{ requestStatus: "PROCESSING" }, { requestStatus: "SUCCESS" }] })).toMatchObject({ state: "PROCESSING", recordCount: null });
+    expect(parseRequestStatus({ requestStatusPerDestination: [{ requestStatus: "SUCCESS" }, { requestStatus: "FAILED" }] }).state).toBe("PARTIAL_SUCCESS");
+    expect(parseRequestStatus({ requestStatusPerDestination: [{ requestStatus: "REQUEST_STATUS_UNKNOWN" }] }).state).toBe("UNKNOWN");
+    expect(parseRequestStatus({}).state).toBe("UNKNOWN");
+  });
+
+  it("maps Google's errors (an unknown or expired request id)", async () => {
+    replies.push({ status: 404, body: { error: { code: 404, status: "NOT_FOUND", message: "Request not found." } } });
+    await expect(google.retrieveRequestStatus(auth, "gone")).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+    replies.push({ status: 403, body: { error: { code: 403, status: "PERMISSION_DENIED", message: "The caller does not have permission" } } });
+    await expect(google.retrieveRequestStatus(auth, "other-login")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
+  });
+});
+
 describe("demo connector", () => {
+  afterEach(() => setDemoRequestStatus(null));
+
   it("echoes the Google upload API without any request", async () => {
     const demo = new DemoConnector("GOOGLE");
     expect((await demo.sendConversions(auth, "1:2", [event()], null, { api: "GOOGLE_ADS" })).response).toMatchObject({ simulated: true, api: "GOOGLE_ADS" });
-    expect((await demo.addAudienceMembers(auth, {}, "1", [{ email: "a" }])).response).toMatchObject({ simulated: true, api: "DATA_MANAGER" });
+    expect((await demo.sendConversions(auth, "1:2", [event()], null, { api: "GOOGLE_ADS" })).response).not.toHaveProperty("requestIds");
+    expect((await demo.addAudienceMembers(auth, {}, "1", [{ email: "a" }])).response).toMatchObject({ simulated: true, api: "DATA_MANAGER", requestIds: [expect.stringMatching(/^sample-1-/)] });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("confirms sample requests unless told otherwise", async () => {
+    const demo = new DemoConnector("GOOGLE");
+    const { response } = await demo.addAudienceMembers(auth, {}, "1", [{ email: "a" }, { email: "b" }]);
+    const [id] = response.requestIds as string[];
+    expect(await demo.retrieveRequestStatus(auth, id!)).toEqual({ state: "SUCCESS", recordCount: 2, failedCount: 0, errors: [], warnings: [] });
+    setDemoRequestStatus((_id, records) => ({ state: "FAILED", recordCount: records, failedCount: records, errors: [{ reason: "PROCESSING_ERROR_REASON_HASHING", recordCount: records }], warnings: [] }));
+    expect(await demo.retrieveRequestStatus(auth, id!)).toMatchObject({ state: "FAILED", failedCount: 2 });
     expect(calls).toHaveLength(0);
   });
 });

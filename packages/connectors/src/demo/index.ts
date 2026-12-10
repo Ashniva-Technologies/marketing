@@ -19,6 +19,7 @@ import type {
   AccountRef,
   AccountStructure,
   AdPlatformConnector,
+  DataManagerRequestStatus,
   ExternalAdAccount,
   ExternalMetricRow,
   OAuthTokens,
@@ -190,6 +191,21 @@ const demoLimits = new Map<string, number | null>();
 /** Test hook: forgets sample limits set with setSpendLimit. */
 export const resetDemoBilling = () => demoLimits.clear();
 
+/**
+ * Sample Data Manager requests: the id carries the record count ("sample-<count>-<uuid>"), and a check reports every
+ * record accepted unless a test says otherwise with setDemoRequestStatus.
+ */
+type DemoRequestStatus = (requestId: string, recordCount: number) => DataManagerRequestStatus | Promise<DataManagerRequestStatus>;
+let demoRequestStatus: DemoRequestStatus | null = null;
+/** Test hook: what checking a sample Data Manager request reports (null: every record accepted). */
+export const setDemoRequestStatus = (fn: DemoRequestStatus | null) => {
+  demoRequestStatus = fn;
+};
+const demoRequestId = (records: number) => `sample-${records}-${globalThis.crypto.randomUUID()}`;
+/** Google samples on the Data Manager path get a request id, as a live upload would. */
+const demoDataManager = (platform: Platform, api: string | undefined, records: number) =>
+  platform !== "GOOGLE" ? {} : (api ?? "DATA_MANAGER") === "DATA_MANAGER" ? { api: "DATA_MANAGER", requestIds: [demoRequestId(records)] } : { api };
+
 export class DemoConnector implements AdPlatformConnector {
   constructor(readonly platform: Platform) {}
 
@@ -230,8 +246,7 @@ export class DemoConnector implements AdPlatformConnector {
   /** Sample accounts only pretend to send: nothing leaves Ashniva. */
   /** Google samples echo the API the workspace picked, so the event log shows which path a live send would take. */
   async sendConversions(_auth: unknown, _datasetId: string, events: unknown[], _testEventCode?: string | null, options: { api?: string } = {}) {
-    const api = this.platform === "GOOGLE" ? { api: options.api ?? "DATA_MANAGER" } : {};
-    return { received: events.length, response: { events_received: events.length, simulated: true, ...api } };
+    return { received: events.length, response: { events_received: events.length, simulated: true, ...demoDataManager(this.platform, options.api, events.length) } };
   }
 
   /** Sample customer lists: nothing leaves Ashniva; the id is made up from the account and name. */
@@ -243,12 +258,18 @@ export class DemoConnector implements AdPlatformConnector {
 
   async addAudienceMembers(_auth: unknown, _account: unknown, _audienceId: string, members: { email?: string | null; phone?: string | null }[], options: { api?: string } = {}) {
     const received = members.filter((m) => m.email || m.phone).length;
-    return { received, response: { num_received: received, simulated: true, ...(this.platform === "GOOGLE" ? { api: options.api ?? "DATA_MANAGER" } : {}) } };
+    return { received, response: { num_received: received, simulated: true, ...demoDataManager(this.platform, options.api, received) } };
   }
 
   async removeAudienceMembers(_auth: unknown, _account: unknown, _audienceId: string, members: { email?: string | null; phone?: string | null }[], options: { api?: string } = {}) {
     const received = members.filter((m) => m.email || m.phone).length;
-    return { received, response: { num_received: received, simulated: true, ...(this.platform === "GOOGLE" ? { api: options.api ?? "DATA_MANAGER" } : {}) } };
+    return { received, response: { num_received: received, simulated: true, ...demoDataManager(this.platform, options.api, received) } };
+  }
+
+  async retrieveRequestStatus(_auth: unknown, requestId: string): Promise<DataManagerRequestStatus> {
+    const records = Number(/^sample-(\d+)-/.exec(requestId)?.[1] ?? 0);
+    if (demoRequestStatus) return demoRequestStatus(requestId, records);
+    return { state: "SUCCESS", recordCount: records, failedCount: 0, errors: [], warnings: [] };
   }
 
   async listDatasets(_auth: unknown, account: { externalId: string }) {
