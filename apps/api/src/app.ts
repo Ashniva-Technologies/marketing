@@ -30,6 +30,7 @@ import { orgsRouter } from "./modules/orgs.routes";
 import { mountSiteCollector } from "./modules/site-collect.routes";
 import { mountServerSideTracking } from "./modules/site-server.routes";
 import { callLogRouter, mountSiteCalls } from "./modules/site-calls.routes";
+import { telephonyWebhookRouter } from "./modules/call-tracking.routes"; // Call tracking
 import { mountSiteShare } from "./modules/site-share.routes";
 import { landingPublicRouter } from "./modules/landing-public.routes"; // Landing pages
 import { mountSitePartial } from "./modules/site-partial.routes"; // Partial form capture
@@ -37,8 +38,12 @@ import { workspacesRouter } from "./modules/workspaces.routes";
 import { portalHostGuard } from "./lib/portal-host";
 import { portalRouter } from "./modules/portal.routes";
 import { portalAdminRouter } from "./modules/portal-admin.routes";
+import { onboardingAdminRouter } from "./modules/onboarding-admin.routes"; // Client onboarding
+import { onboardingPublicRouter } from "./modules/onboarding-public.routes"; // Client onboarding
+import { myTasksRouter } from "./modules/client-work.routes";
 import { pushRouter } from "./modules/push.routes";
 import { loadOrg } from "./middleware/auth";
+import { agencyBillingRouter } from "./modules/agency-billing.routes"; // Client billing
 
 export function createApp() {
   const app = express();
@@ -77,7 +82,7 @@ export function createApp() {
       logger,
       autoLogging: { ignore: (req) => req.url === "/api/health" },
       customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info"),
-      serializers: { req: (req) => ({ method: req.method, url: req.url.replace(/(lk|cw)_live_[\w-]+/g, "$1_live_…") }), res: (res) => ({ status: res.statusCode }) },
+      serializers: { req: (req) => ({ method: req.method, url: req.url.replace(/(lk|cw|ct)_live_[\w-]+/g, "$1_live_…") }), res: (res) => ({ status: res.statusCode }) },
     }),
   );
 
@@ -95,18 +100,23 @@ export function createApp() {
   app.use("/api/oauth", oauthRouter);
   app.use("/api/files", filesRouter);
   mountSiteShare(app);
+  app.use("/api/portal/onboarding", onboardingPublicRouter); // Client onboarding link (app host and portal domains)
   app.use("/api/portal", portalRouter);
   app.use("/api/public/reports", publicReportsRouter);
   app.use("/api/public/pages", landingPublicRouter); // Landing pages: render, form submits, phone codes
   app.use("/api/v1", integrationsApiRouter); // Looker Studio, Zapier / Make (own key check per route)
   app.use("/api/v1", publicApiRouter);
   app.use("/api/inbound/calls", callLogRouter);
+  app.use("/api/inbound/telephony", telephonyWebhookRouter); // Call tracking: Exotel / Twilio webhooks
   app.use("/api/inbound", leadIntakeRouter);
   app.use("/api/notifications", requireAuth, notificationsRouter);
   app.use("/api/push", requireAuth, pushRouter);
   app.use("/api/alert-actions", requireAuth, alertActionsRouter);
   app.use("/api/admin", requireAuth, requireSuperAdmin, adminRouter);
   app.use("/api/orgs/:orgId/portal", requireAuth, loadOrg, portalAdminRouter);
+  app.use("/api/orgs/:orgId/onboarding", requireAuth, loadOrg, onboardingAdminRouter); // Client onboarding
+  app.use("/api/orgs/:orgId/tasks", requireAuth, loadOrg, myTasksRouter); // My tasks across workspaces
+  app.use("/api/orgs/:orgId/client-billing", requireAuth, loadOrg, agencyBillingRouter); // Client billing: agency details, cost rates, profitability
   app.use("/api/orgs", requireAuth, orgsRouter);
   app.use("/api/workspaces/:workspaceId", requireAuth, workspacesRouter);
 

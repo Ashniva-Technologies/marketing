@@ -11,6 +11,7 @@ import { GOOGLE_DATA_MANAGER_SCOPE, type BuilderDraft, type BuilderOptions, type
 import { googleBuilderOptions, googleCreateCampaign, googleSearchTargeting, type GoogleApi } from "./builder";
 import { googleCreateUserList, googleUserListMembers } from "./audiences";
 import { googleExcludeLocations, googleRestoreLocations, type GoogleLocationApi } from "./locations";
+import { clientLinkStatus, inviteClientLink, type ManagerLinkApi } from "./manager-link";
 import { dataManagerAudienceMembers, dataManagerConversions, dataManagerRequestStatus } from "./data-manager";
 import { ConnectorError, expiredGrant } from "../errors";
 import { allPages, codeFromStatus, requestJson, type RequestOptions } from "../http";
@@ -639,5 +640,21 @@ export class GoogleAdsConnector implements AdPlatformConnector {
 
   createCampaign(auth: ConnectorAuth, account: AccountRef & { currency: string }, draft: BuilderDraft, assets: Map<string, BuilderAsset>): Promise<AccountStructure> {
     return googleCreateCampaign(this.builderApi(auth, account), account, draft, assets);
+  }
+
+  /** Client onboarding: manager account link invitations (see manager-link.ts). */
+  private managerLinkApi(auth: ConnectorAuth): ManagerLinkApi {
+    return {
+      post: (path, body, loginCustomerId) => this.ads(path, auth, { method: "POST", body, loginCustomerId }),
+      search: (customerId, query, loginCustomerId) => this.search(auth, { externalId: customerId, meta: { loginCustomerId } }, query),
+    };
+  }
+
+  inviteClient(auth: ConnectorAuth, managerId: string, clientId: string) {
+    return inviteClientLink(this.managerLinkApi(auth), managerId, clientId);
+  }
+
+  clientLinkStatus(auth: ConnectorAuth, managerId: string, clientId: string) {
+    return clientLinkStatus(this.managerLinkApi(auth), managerId, clientId);
   }
 }

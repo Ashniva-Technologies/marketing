@@ -1,10 +1,16 @@
 # Ashniva Ads: har feature ki guide (product owner ke liye)
 
-Branch `feature/advanced-phase6` · 10 Dec 2026 tak ka kaam (phase 5 tracking + phase 6 advanced features).
+Branch `feature/advanced-phase6` · 10 Dec 2026 tak ka kaam (phase 5 tracking + phase 6 advanced features + phase 7 agency operations).
 Ye guide batati hai ki product mein kya bana hai, kahan milta hai, kaise kaam karta hai aur local copy par kaise test karein.
 Screen ke naam, button labels aur API ke naam English mein hi rakhe gaye hain, taaki app mein seedha dhoondh sakein.
 
 > Purani detailed list (API endpoints ke saath) `docs/FEATURES-AND-FLOWS.md` mein hai. Ye file usse nayi hai aur baad ke saare features (tracking, attribution, audiences, exports) bhi cover karti hai.
+
+### Naya kya hai (phase 7)
+- **Calls:** [C10 Call tracking + AI call scoring](#c10-call-tracking-aur-ai-call-scoring-exotel-twilio)
+- **Agency operations (naya area J):** [J1 Client onboarding](#j1-client-onboarding-wizard-naya-client-ek-link) · [J2 Client updates + goals](#j2-client-updates-ai-narrative-milestone-alerts-aur-monthly-goals) · [J3 Client approvals](#j3-client-approvals-creatives-copy-drafts-landing-pages-budget) · [J4 Publish gate](#j4-campaign-publish-par-client-approval-gate-override-ke-saath) · [J5 Requests + tasks](#j5-client-requests-aur-tasks-board-my-tasks-ke-saath) · [J6 Notifications + reminders](#j6-client-work-notifications-aur-reminders) · [J7 Client billing + profit](#j7-client-billing-retainer-invoices-aur-profit-per-client)
+- **Badle hue:** [A2 roles](#a2-organizations-workspaces-roles-permissions-invites) (naye permissions) · [B5 builder](#b5-ad-formats-aur-campaign-builder-ai-fill-ke-saath) (approval gate) · [C1 leads](#c1-leads-inbox-status-value-follow-up-csv-export) (calls) · [C2 Lead ROI](#c2-lead-roi) (calls by campaign) · [D3 notifications](#d3-alerts-anomaly-delivery-channels) · [G2 weekly email](#g2-weekly-client-email) · [G4 portal](#g4-white-label-client-portal) (naya nav).
+- Naye env vars aur webhooks: [Setup / env vars](#setup--env-vars-naye-phase-6-aur-7).
 
 ### Naya kya hai (phase 6)
 - **Leads:** [C5 Speed to lead](#c5-speed-to-lead-routing-instant-reply-sla) · [C6 Spam lead detection](#c6-fake--spam-lead-detection) · [C7 WhatsApp inbox + CTWA](#c7-whatsapp-inbox-aur-click-to-whatsapp-ctwa-ads) · [C8 Two-way CRM sync](#c8-two-way-crm-sync-hubspot-zoho-salesforce-leadsquared) · [C9 Predicted lead value](#c9-predicted-lead-value-lead-scoring)
@@ -13,7 +19,7 @@ Screen ke naam, button labels aur API ke naam English mein hi rakhe gaye hain, t
 - **Landing pages, forms, consent:** [I1 Landing pages](#i1-landing-pages-aur-form-builder) · [I2 Phone OTP](#i2-phone-otp-verification) · [I3 Abandoned forms](#i3-abandoned-forms-partial-form-capture) · [I4 Consent Mode v2](#i4-google-consent-mode-v2)
 - **Commerce aur connectors:** [B9 Shopify LTV](#b9-shopify-ltv-aur-true-roas) · [B10 Reddit, Quora](#b10-reddit-ads-aur-quora-ads) · [H5 Looker Studio](#h5-looker-studio-connector) · [H6 Zapier / Make](#h6-zapier--make-rest-hooks-polling-actions)
 - **Client aur app:** [G4 White-label client portal](#g4-white-label-client-portal) · [D10 PWA + push](#d10-installable-app-pwa-aur-push-notifications)
-- Naye env vars: [Setup / env vars](#setup--env-vars-naye-phase-6).
+- Naye env vars: [Setup / env vars](#setup--env-vars-naye-phase-6-aur-7).
 
 ---
 
@@ -90,6 +96,7 @@ Dhyan dein: web production mode mein chalta hai, yaani pehle se build hona chahi
 - [C7. WhatsApp inbox aur click-to-WhatsApp (CTWA) ads](#c7-whatsapp-inbox-aur-click-to-whatsapp-ctwa-ads)
 - [C8. Two-way CRM sync (HubSpot, Zoho, Salesforce, LeadSquared)](#c8-two-way-crm-sync-hubspot-zoho-salesforce-leadsquared)
 - [C9. Predicted lead value (lead scoring)](#c9-predicted-lead-value-lead-scoring)
+- [C10. Call tracking aur AI call scoring (Exotel, Twilio)](#c10-call-tracking-aur-ai-call-scoring-exotel-twilio)
 
 **D. Reports, alerts, automation**
 - [D1. Reports](#d1-reports)
@@ -154,7 +161,16 @@ Dhyan dein: web production mode mein chalta hai, yaani pehle se build hona chahi
 - [I3. Abandoned forms (partial form capture)](#i3-abandoned-forms-partial-form-capture)
 - [I4. Google Consent Mode v2](#i4-google-consent-mode-v2)
 
-[Setup / env vars (naye, phase 6)](#setup--env-vars-naye-phase-6) · [Kya asli account se verify nahi hua](#saari-baaton-ka-saar-kya-asli-account-se-verify-nahi-hua) · [Checklist: kaunse features bane](#kaunse-features-bane--checklist)
+**J. Agency operations**
+- [J1. Client onboarding wizard (naya client, ek link)](#j1-client-onboarding-wizard-naya-client-ek-link)
+- [J2. Client updates: AI narrative, milestone alerts aur monthly goals](#j2-client-updates-ai-narrative-milestone-alerts-aur-monthly-goals)
+- [J3. Client approvals (creatives, copy, drafts, landing pages, budget)](#j3-client-approvals-creatives-copy-drafts-landing-pages-budget)
+- [J4. Campaign publish par client approval gate (override ke saath)](#j4-campaign-publish-par-client-approval-gate-override-ke-saath)
+- [J5. Client requests aur tasks board (My tasks ke saath)](#j5-client-requests-aur-tasks-board-my-tasks-ke-saath)
+- [J6. Client work notifications aur reminders](#j6-client-work-notifications-aur-reminders)
+- [J7. Client billing (retainer invoices) aur profit per client](#j7-client-billing-retainer-invoices-aur-profit-per-client)
+
+[Setup / env vars (naye, phase 6 aur 7)](#setup--env-vars-naye-phase-6-aur-7) · [Kya asli account se verify nahi hua](#saari-baaton-ka-saar-kya-asli-account-se-verify-nahi-hua) · [Checklist: kaunse features bane](#kaunse-features-bane--checklist)
 
 ---
 
@@ -178,6 +194,7 @@ Dhyan dein: web production mode mein chalta hai, yaani pehle se build hona chahi
 **Kahan milega:** Sidebar workspace switcher; Settings → Team, Workspaces, General.
 **Kaise kaam karta hai:**
 - Roles: **Owner** (sab, billing, org delete), **Admin** (team, integrations, workspaces, campaigns), **Manager** (assigned workspaces mein campaigns edit, leads manage/export), **Analyst** aur **Client** (sirf dekhna).
+- Phase 7 permissions: `tasks:manage` (Owner, Admin, Manager, Analyst — tasks board, J5), `approvals:send` (Owner, Admin, Manager — J3), `approvals:override` (Owner, Admin — bina approval publish, J4), `client_billing:manage` (Owner, Admin — J7; Manager sirf apna Time log). Client role main app mein board/approvals/billing par 403, par portal mein approve / request changes / requests sirf Client role karta hai.
 - Manager/Analyst/Client sirf assigned workspaces dekhte hain. Owner ko koi manage nahi kar sakta; Admin ko sirf Owner.
 - Invite: 7 din valid, resend/revoke; member limit plan se. Ownership transfer, org leave, org delete (naam type karke).
 - Workspace: naam, currency, timezone; archive/restore.
@@ -277,7 +294,7 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 ### B5. Ad formats aur campaign builder (AI fill ke saath)
 **Kya hai:** Har platform ka apna native creation flow (Campaign → Ad set/Ad group → Ad), live preview ke saath.
 **Kahan milega:** Sidebar → **Ad formats** (gallery, har platform ka form kholta hai); Campaigns → **Create campaign** (`/campaigns/new`).
-**Kaise kaam karta hai:** Platform → ad account → objective/type → form. Autosave drafts, platform limits par validation, Review screen "Fix" links ke saath, Publish → platform par create. Meta: catalog product set ads, existing Page post ads. Google: audience segments aur PMax audience signals. AI: brief se poora ad bharna (AI fill), field suggestions, keywords, audience ideas, pre-launch review.
+**Kaise kaam karta hai:** Platform → ad account → objective/type → form. Autosave drafts, platform limits par validation, Review screen "Fix" links ke saath, Publish → platform par create. Draft client ko approval ke liye gaya ho to Review par **Client approval** card; client ke exact version approve kiye bina publish 409, Owner/Admin reason ke saath override (J4). Meta: catalog product set ads, existing Page post ads. Google: audience segments aur PMax audience signals. AI: brief se poora ad bharna (AI fill), field suggestions, keywords, audience ideas, pre-launch review.
 **Setup chahiye:** `campaigns:edit`; AI key + tokens AI ke liye. Specs `packages/shared/src/builder/specs/*`.
 **Kaise test karein:** Ad formats → Meta → ek format chuno → form bharo → preview badalta dekho → Review → sample account par Publish (simulated).
 **Limits:** Google Video campaigns API se nahi bante (YouTube Demand Gen se). Nayi custom audience builder se nahi banti, sirf existing attach (audiences ke liye E5 dekhein). Publish ke baad local save fail ho to retry duplicate bana sakta hai.
@@ -285,7 +302,7 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 ### B6. Creatives
 **Kya hai:** Image/video library.
 **Kahan milega:** Sidebar → **Creatives**.
-**Kaise kaam karta hai:** Drag-and-drop upload, format badges (1:1, 4:5, 9:16), local disk ya S3; video signature check. Page ke upar **Tired ads** card (B8); AI se bani images tags `ai-generated`, `variant` ke saath yahin save hoti hain.
+**Kaise kaam karta hai:** Drag-and-drop upload, format badges (1:1, 4:5, 9:16), local disk ya S3; video signature check. Page ke upar **Tired ads** card (B8); AI se bani images tags `ai-generated`, `variant` ke saath yahin save hoti hain; client onboarding brand kit (J1) ki images tag `brand-kit` ke saath.
 **Setup chahiye:** S3 vars production mein (warna `.data/.../uploads`).
 **Kaise test karein:** Ek image upload karo → badge dekho → builder mein pick karo.
 **Limits:** Rename/tags ka UI nahi.
@@ -357,8 +374,8 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 **Kya hai:** Har source ke leads ek jagah, follow-up workflow ke saath.
 **Kahan milega:** Sidebar → **Leads** → platform cards (Meta, CRM & website, aur jinke leads hain) → list → lead panel.
 **Kaise kaam karta hai:** Status: NEW → CONTACTED → QUALIFIED → WON / LOST; notes; lead value (paisa); breakdowns (source, ghanta, din, campaign, cost per lead); filters. Status/value badalne se conversions (E1–E3) aur audiences (E5) update hote hain. Lead panel mein journey, intent score aur recordings (site analytics se). CSV export mein Value column.
-- Phase 6 mein list par: **score pill** (score · predicted value, C9), **Suspicious/Spam** badge aur **Quality** filter (spam default chhupa, "Show spam", C6), **Owner** filter (member ya "Nobody yet", C5). Lead panel mein **Follow-up** box (owner, first contact, instant reply, quality override), **Predicted value** section, **Open chat** (WhatsApp, C7).
-- Naye sources bhi yahin: landing page forms (I1), abandoned forms (I3, alag rakhe jaate hain), CTWA chats (C7), CRM sync (C8), Zapier / Make (H6).
+- Phase 6 mein list par: **score pill** (score · predicted value, C9), **Suspicious/Spam** badge aur **Quality** filter (spam default chhupa, "Show spam", C6), **Owner** filter (member ya "Nobody yet", C5). Lead panel mein **Follow-up** box (owner, first contact, instant reply, quality override), **Predicted value** section, **Open chat** (WhatsApp, C7), aur phase 7 se **Calls** list (har call ka summary, AI score, detail — C10).
+- Naye sources bhi yahin: landing page forms (I1), abandoned forms (I3, alag rakhe jaate hain), CTWA chats (C7), CRM sync (C8), Zapier / Make (H6), phone calls (source "Phone call", C10).
 **Setup chahiye:** `leads:manage` (status/notes), `leads:export` (CSV) — Owner/Admin/Manager.
 **Kaise test karein:** Sample lead kholo → Qualified karo → value daalo → Conversions page par event dikhe → CSV export karo.
 **Limits:** Asli lead sync sirf Meta (Instant Forms) se; baaki platforms "coming soon" (Google ke liye C4 webhook). Account doosre workspace mein dene par purane leads purane workspace mein rehte hain.
@@ -366,7 +383,7 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 ### C2. Lead ROI
 **Kya hai:** Kaunse campaigns ache leads la rahe hain: cost per good lead, revenue, true ROAS, profit.
 **Kahan milega:** Leads page → "Which campaigns bring leads worth following up" (Lead ROI) card; leads page ke platform filter ke saath chalta hai.
-**Kaise kaam karta hai:** Spend + lead status + lead value jodta hai.
+**Kaise kaam karta hai:** Spend + lead status + lead value jodta hai. Calls hon to card ke neeche **Calls by campaign** (usi platform ki calls: spend, calls, answered, qualified, cost per qualified call — C10).
 **Setup chahiye:** `data:view`; leads par value bharna.
 **Kaise test karein:** Do leads Won karke value daalo → ROI card mein revenue/ROAS badle.
 **Limits:** Value na ho to revenue khali.
@@ -391,7 +408,7 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 **Kya hai:** Naya lead aate hi sahi insaan ko assign, lead ko turant WhatsApp/email reply, aur time par contact na ho to alert phir manager tak escalation. Har member aur campaign ka "kitni jaldi contact kiya".
 **Kahan milega:** Leads → **Routing and speed to lead** (`/w/<id>/leads/routing`: settings, rules, members, WhatsApp numbers); platform list → **Speed to lead** card (median, % within SLA, by member, by campaign, sabse lamba wait); lead panel → **Follow-up** (Owner, "Run the routing rules", First contact, instant reply ka haal, **Mark contacted**); list mein Owner filter.
 **Kaise kaam karta hai:**
-- Har intake par: Meta sync, CRM/website webhook (C3), landing page forms (I1), Google lead form (C4), call tracking (naye number se call). Sirf **fresh** (24 ghante ke andar) aur non-spam leads.
+- Har intake par: Meta sync, CRM/website webhook (C3), landing page forms (I1), Google lead form (C4), call tracking (naye number se call, C10; missed call par `lead_sla.missed_call`). Sirf **fresh** (24 ghante ke andar) aur non-spam leads.
 - **Rules:** upar se neeche, pehla match owner chunta hai, apne members mein **round-robin**. Conditions: platform, campaign, source, region (city/state/country/pincode answers, **ya phone ka desh** — "India", "IN", "+91"; bina code wala number workspace time zone ke code se), form, ya koi form answer; "is"/"contains"; saari match honi chahiye. Bina condition = catch-all. Max 30 rules.
 - **Members** (Owner, Admin, workspace ke Manager): Away, **cap** (itne New/Contacted ke baad skip), **working hours** (workspace timezone, raat ki shift bhi). Pehle on-shift, koi na ho to baaki free members. Owner ko `lead_sla.assigned` notification (`?lead=` link).
 - **Instant reply:** WhatsApp approved template (naam + language, optional `{{1}}` = first name) aur/ya email (`{{name}}`). Har lead ko ek baar; form par WhatsApp "No" ho to nahi, "Only with a yes" on ho to sirf "Yes" wale ko. Error lead par dikhta hai. Instant reply first contact nahi maana jaata. Number: routing rule ka number → campaign ka number ("Number per campaign", 2+ numbers par) → default. Phone libphonenumber se check.
@@ -475,6 +492,34 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 - Training ek process mein (5000 leads tak); bade workspaces ke liye sampling nahi.
 - Model har raat badal sakta hai, isliye purane open leads ka score bhi badalta hai.
 
+### C10. Call tracking aur AI call scoring (Exotel, Twilio)
+**Kya hai:** Ads se aane wali phone calls ka poora hisaab: kis source/campaign/ad click se aayi, answer hui ya miss, recording, aur AI read-out (intent, qualified haan/na, summary, sentiment, outcome, next step). Har caller ek lead (phone se dedupe), missed call par alert, aur AI ne qualified bola to lead **Qualified** — jo Meta/Google ko offline conversion jaata hai (E1/E2). Ye F12 (site par number swap + generic webhook) ke upar provider-connected flow hai.
+**Kahan milega:** Leads → **Calls** card (`/w/<id>/leads/calls`): **Calls** tab (KPI: Calls, Answered, Missed, Qualified (AI), Avg. talk time; filters: caller number, status, AI score, outcome; row → panel: status, talk time, tracking number, ad click, lead link, **recording player**, AI score + **Score now / Score again**, transcript), neeche **Calls by campaign** (spend, calls, answered, qualified, **cost per qualified call**). **Setup** tab: provider connect, Call handling (forward number, missed-call alerts, recording, AI call scoring, "Qualified calls qualify the lead", Exotel source IPs), **Tracking numbers**. Lead panel → **Calls** list (C1); platform page par Lead ROI ke neeche bhi Calls by campaign (C2).
+**Kaise kaam karta hai:**
+- **Provider adapter** (`packages/core/src/telephony.ts`): Exotel aur Twilio webhooks ek shape (`CallEvent`) mein; record `packages/core/src/call-tracking.ts`. Tables `call_providers` (workspace ka ek provider; token/secret **encrypted**, webhook address ka sirf **hash**), `call_tracking_numbers`, `calls`.
+- **Connect:** Exotel = Account SID + API key + API token + region (`api.in.exotel.com` India / `api.exotel.com` Singapore). Twilio = Account SID (AC…) + auth token. Connect par harmless read se check (Exotel `GET /v1/Accounts/<sid>/Calls.json`, Twilio `GET /2010-04-01/Accounts/<sid>.json`), galat → 400. Do address **ek baar** dikhte hain: **voice** (`/api/inbound/telephony/ct_live_…/voice`) aur **events** (`/api/inbound/telephony/ct_live_…`). "New webhook address" purana band karta hai; provider badla to naya address.
+- **Twilio webhook:** `X-Twilio-Signature` check (base64 HMAC-SHA1 auth token se, poora URL + sorted POST params); galat → 401, dusre Account SID ki call → 403. Voice URL TwiML deta hai: `<Dial action=… record="record-from-answer-dual" recordingStatusCallback=…><Number>forward number</Number></Dial>`. `<Dial action>` ka `DialCallStatus`/`DialCallDuration` asli outcome (caller leg "completed" hone se missed call answered nahi banti).
+- **Exotel webhook:** Exotel sign **nahi** karta, isliye (1) secret address, (2) optional **source IP / CIDR list**, (3) har call **Call Details API** (`GET https://<host>/v1/Accounts/<sid>/Calls/<CallSid>.json?details=true`, Basic auth) se confirm — Exotel ko call na pata ho → 401. Exotel ka record webhook se upar (`Details.Leg2Status` = business leg ka outcome, `Details.ConversationDuration` = talk time). API down → call "not confirmed" ke saath save + provider par error. StatusCallback (JSON/form) aur Passthru (GET) dono; times IST (+05:30). Connect applet **Dynamic URL** = voice address; jawab `{"fetch_after_attempt": false, "destination": {"numbers": ["+91…"]}}`.
+- **Ek call, kai webhooks:** `(workspace, provider, CallSid)` par ek row; baad ke webhooks merge (dial outcome wins, recording baad mein judti hai). Outgoing calls ignore.
+- **Source:** "To" number (ya ExoPhone) ke last 10 digits se tracking number. **One source** number: platform / campaign / UTM source / label. **Website pool (DNI)** number: site ki number list (`site_call_numbers`, F12) mein bhi; tracker har visit ko pool se ek fixed number dikhata hai (sabse kam-recently dikhaya pehle), call (1 ghante ke andar) us visit tak → utm, **gclid/fbclid** (visit ka ya usi visitor ka pichhle 90 din ka), Campaign match. Visitor par phone ka hash (SiteIdentity) save.
+- **Lead:** caller number (last 10 digits) se lead; na mile to naya lead: source "Phone call", platform/campaign call ke source se, gclid (DNI Google click), form answers mein number called / source / status. Naye lead par spam + routing + SLA (C5) aur pehla stage conversions mein. Answered call = first contact "call".
+- **Missed call alert:** missed/busy par ek baar `lead_sla.missed_call` (lead owner, warna Owner/Admin/Manager) — in-app + **Speed to lead** group wale Slack/webhook channels (D3); link call par khulta hai.
+- **Recording:** browser ko provider URL/credentials kabhi nahi. `GET /api/workspaces/<id>/calls/<callId>/recording` us waqt provider se laata hai (Range, `no-store`), sirf `leads:manage`, rate-limited, audit `calls.recording_played`. Sirf provider hosts: Twilio `api.twilio.com` (usi account ka path, `.mp3`), Exotel `*.exotel.com` (Basic auth), Amazon S3; https only.
+- **AI (worker job `call-ai`, 3 tries backoff; `calls-tick` har 10 min atke jobs):** answered + recorded + ≥15 sec + "AI call scoring" on → **transcribe** (Gemini `generateContent` inline audio ~14 MB tak; OpenAI/compatible `/v1/audio/transcriptions`, model `AI_TRANSCRIBE_MODEL` ya `gpt-transcribe`, 25 MB; Anthropic audio nahi leta → setting on nahi hoti) → **score** (JSON: intent, qualified, summary, sentiment, outcome booked/price_asked/info/complaint/spam/wrong_number/other, nextStep). Tokens `calls.transcribe`, `calls.score`. Tokens khatam / AI off / recording nahi → "skipped" + reason (retry nahi); provider busy → retry, aakhri par "failed". 30 min se lambi call transcribe nahi.
+- **Qualified → conversion:** "Qualified calls qualify the lead" on + lead New/Contacted (spam nahi) → `changeLead` se **Qualified** (audit "AI call scoring") → conversions: Google tab jab gclid ho, Meta tab jab lead Meta platform ka ho (static Meta number → phone hash) ya Meta click (fbc). Destinations, stage mapping, plan, spam — Conversions page ke hisaab se.
+- **Privacy:** `data:view` (Analyst/Client) ko caller number masked (`••••1234`) aur transcript nahi; recording sirf `leads:manage`.
+**Setup chahiye:** Exotel ya Twilio account + virtual numbers. Connect/numbers/settings `integrations:manage`; recording, Score now `leads:manage`; dekhna `data:view`. Public HTTPS (local par ngrok/cloudflared). Env `TELEPHONY_WEBHOOK_BASE`, `AI_TRANSCRIBE_MODEL` (optional), AI ke liye `AI_PROVIDER=GEMINI`/`OPENAI` + `AI_API_KEY`. Worker. Migration `20270107150000_call_tracking`.
+- **Twilio:** number → Voice "A call comes in" = **voice** address (HTTP POST); Status callback = **events** address; Setup → "Forward calls to" mein business phone.
+- **Exotel:** App Bazaar flow: Connect applet → Dynamic URL = **voice** address (ya Connect mein seedha number + recording on), flow ke end par Passthru = **events** address (ya StatusCallback). Optional Exotel IPs "source IPs" mein.
+- **DNI:** Site analytics → site → Calls mein **main number** set; Calls → Setup → Tracking numbers → "Website pool" se pool numbers (jitne ek saath visitors, utne numbers).
+**Kaise test karein:** `pnpm exec vitest run --project integration test/integration/call-tracking.int.test.ts` (Twilio signed webhooks, Exotel confirm + IP list, DNI gclid, missed alert, recording proxy, AI score → Qualified, retries), `packages/core/src/telephony.test.ts`, `apps/web/app/w/[workspaceId]/leads/calls/page.test.tsx`. Haath se (Twilio): connect → voice + events URL Twilio number par (ngrok) → forward number → call karo → Calls tab (In progress → Answered/Missed), recording play, AI on ho to score. Bina provider: test file jaisa `X-Twilio-Signature` (HMAC-SHA1(auth token, URL+params)) bana kar curl form POST.
+**Limits:**
+- Ek workspace = ek provider account. 100 tracking numbers per workspace; DNI pool site ki 25 numbers wali list mein.
+- Exotel webhooks unsigned — confirmation Call Details API par (API down → "not confirmed"). Twilio JSON webhooks (`bodySHA256`) aur shared-key signatures nahi; sirf default auth-token signature.
+- Recording sirf jab provider rakhe (Exotel mein Connect applet mein on). Speaker labels AI ka andaza. AI score sujhav hai, galat ho sakta hai.
+- Meta ko phone-only call event tabhi jab lead Meta platform ka ho (warna Meta click chahiye).
+- Docs se confirm: Twilio signature, voice params, recording `.mp3`; Exotel StatusCallback (koi signature nahi), Passthru, auth, Call Details; Gemini audio (20 MB, 32 tokens/sec); OpenAI transcriptions (25 MB, `gpt-transcribe`). **Assumed** (asli account par test nahi): Passthru mein Connect ke baad `DialCallStatus`/`DialCallDuration`/`RecordingUrl`; Exotel Dynamic URL JSON format (search snippet se); Exotel recording URL S3/`*.exotel.com` par Basic auth se; incoming Call Details mein `To`/`PhoneNumberSid` = ExoPhone; Twilio `Timestamp` param; Twilio recording Account SID + auth token Basic auth se; Gemini inline audio images jaisa format; OpenAI response mein `usage` na ho to tokens 32/sec se estimate.
+
 ---
 
 ## D. Reports, alerts, automation
@@ -499,6 +544,7 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 **Kya hai:** Kuch galat ho to batana: spend spike, kharch par conversion nahi, ad rejected/delivery issue, sync fail, login expire, site problems.
 **Kahan milega:** Notification bell (footer se **Alerts** page); Settings → General (anomaly settings); Settings → **Alerts** (channels); Settings → Notifications (email prefs).
 **Kaise kaam karta hai:** Anomaly har ghante; campaign mute (snooze); alert mein signed link → `/alert-action` → Pause ya 7 din mute. Channels: **Slack** (Add to Slack OAuth ya webhook URL paste), **WhatsApp** (Meta Cloud API template, +country numbers, Graph v27), **webhook** (signed); workspace aur alert type se limit, Test button, last error, max 5. Delivery SSRF-safe. **Push notifications** (D10) ek aur channel hai (per-type opt-in). Naye alert types: `creative.fatigue` (B8), `lead_sla.*` (C5), CRM sync paused (C8).
+- **Phase 7:** missed-call alert `lead_sla.missed_call` (C10, Speed to lead group ke channels par); "Client update … is ready for review" (J2, Slack/webhook bhi); `client_work.*` (J6) — Settings → Notifications mein email preference **`clientWork`** ("Client approvals, requests and tasks"), Settings → Alerts mein opt-in channel group. Client ko jaane wale **milestone alerts** (campaign live, 80% budget, goal reached, big sale/lead day) team alerts nahi, client updates (J2) ka hissa hain; Invoice draft ready (J7), onboarding finished (J1).
 **Setup chahiye:** Slack keys (one-click ke liye), WhatsApp Business number/token/template, email.
 **Kaise test karein:** Ek webhook channel banao (jaise webhook.site ya local listener) → Test → payload aaye.
 **Limits:** Asli WhatsApp account se test nahi hua. Saare recipients ek `To` mein jaate hain.
@@ -508,6 +554,7 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 **Kahan milega:** Sidebar → **Automations** → New / rule kholo; suggestions Overview "today" list mein.
 **Kaise kaam karta hai:** Worker har 5 min; cooldown, scope, dry-run preview, run history; templates workspace currency ke hisaab se. **Ask first** mode mein action nahi hota, suggestion banta hai (Approve/Dismiss, 7 din mein expire). AI "rule from sentence" sirf form bharta hai.
 - **Approvals panel ("Waiting for your approval") ab ye bhi leta hai:** AI copilot (D7) ke suggestions, jisme **ek ad / ad group ka pause** (`PAUSE_AD`, `ACTIVATE_AD`, `PAUSE_AD_GROUP`, `ACTIVATE_AD_GROUP`; Meta, Google, Demo) bhi; aur **balanced budget pairs** — copilot budget shift aur Budget optimizer (D8) — `DECREASE_BUDGET` + `INCREASE_BUDGET` exact rakam (`amount`, ad account currency) aur ek `pairKey` ke saath, ek row "A → B" (**Approve both**). Ek half approve/dismiss = dono; pehle cut, phir increase; increase fail ho to cut undo, isliye total daily budget nahi badalta.
+- Pending budget suggestions client ko approval ke liye bhi bheje ja sakte hain (J3); client ka approve budget nahi badalta, apply yahin se.
 **Setup chahiye:** Growth+ (`automation_rules`), `campaigns:edit`.
 **Kaise test karein:** Seeded rule kholo → Preview → Run now → history; ek rule ko ask-first karke suggestion approve karo.
 **Limits:** Money thresholds currency convert nahi hote; do log saath approve karein to budget do baar badal sakta hai. Rules khud abhi sirf campaign level par chalte hain; ad-level sirf copilot suggestions mein.
@@ -574,7 +621,7 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 - **Manifest** `/manifest.webmanifest` (icons 192/512 + maskable); client portal ka apna branded manifest (G4).
 - **Service worker** `/sw.js`: sirf `/_next/static/*` aur icons cache; **`/api/*` aur pages kabhi cache nahi**. Network na ho to `/offline.html`. Development mein asset caching ke bina.
 - **Push:** "Turn on for this device" → permission → subscription user ke saath save; max 10 devices; device hatana; "Send a test".
-- **Push types (per-type opt-in, pehli baar sab on):** New lead, Lead assigned to you, Lead not followed up in time (SLA), Ads paused, Budget alerts, Unusual spend. Mapping `lead.new`, `lead.assigned`/`lead_sla.assigned`, `lead_sla.missed`/`lead_sla.escalated`/`sla.*`, `site.ads_paused`/`campaign.paused`/`rule.paused`, `spend.budget_alert`/`spend.budget_reached`/`spend.billing_issue`, `anomaly.*` — `notify()` ka naya channel. **New lead** push Meta sync (7 din se purane nahi) aur CRM/website intake par, sirf push (bell nahi), Owner/Admin + workspace Managers ko. Digest, sync failure jaise baaki push mein nahi.
+- **Push types (per-type opt-in, pehli baar sab on):** New lead, Lead assigned to you, Lead not followed up in time (SLA), Ads paused, Budget alerts, Unusual spend. Mapping `lead.new`, `lead.assigned`/`lead_sla.assigned`, `lead_sla.missed`/`lead_sla.escalated`/`sla.*`, `site.ads_paused`/`campaign.paused`/`rule.paused`, `spend.budget_alert`/`spend.budget_reached`/`spend.billing_issue`, `anomaly.*` — `notify()` ka naya channel. Phase 7: "Client approvals and tasks" (`client_work.*`, J6). **New lead** push Meta sync (7 din se purane nahi) aur CRM/website intake par, sirf push (bell nahi), Owner/Admin + workspace Managers ko. Digest, sync failure jaise baaki push mein nahi.
 - **Protocol:** koi library nahi — VAPID JWT (ES256, RFC 8292) + aes128gcm (RFC 8291) `node:crypto` se; unit tests RFC 8291 Appendix A vectors. Sirf jaane push services (FCM, Mozilla, Apple, Windows; `WEB_PUSH_EXTRA_HOSTS` se aur). 404/410 ya 10 baar lagatar fail par device hatta hai.
 - **Mobile layout:** Leads inbox, Overview aur Alerts 375px par check: leads table card-style, lambi email/title wrap, alert ke tap area bade.
 **Setup chahiye:** `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (API + worker dono; command `.env.example` / DEPLOY.md → "Push notifications"). HTTPS (ya localhost). iPhone/iPad par pehle Home Screen par add (iOS 16.4+).
@@ -712,6 +759,7 @@ Sidebar → **Site analytics** (`data:view`). Tabs: Overview · Live · Funnels 
 **Kya hai:** Call/WhatsApp link taps aur asli calls ko visits aur leads se jodna.
 **Kahan milega:** Install & goals → **Call tracking**; report Ads & leads → **Calls & WhatsApp**.
 **Kaise kaam karta hai:** `tel:`/WhatsApp link taps apne aap events (`call_click`, `whatsapp_click`) — goal bana sakte hain. Tracking-number pool (max 25): traffic source ke hisaab se site ka number badalta hai. Provider webhook `POST /api/inbound/calls/<token>` (Exotel, Knowlarity, Twilio, generic; Exotel Passthru GET bhi). Call ko us visit se joda jaata hai jisne pichhle 1 ghante mein wo number dekha. Calls se lead → conversion (E1).
+- Provider account connect, recording, AI scoring aur Calls page ke liye C10 dekhein; C10 ke "Website pool" numbers isi list mein judte hain.
 **Setup chahiye:** Call provider se numbers + webhook URL provider mein.
 **Kaise test karein:** Page par `tel:` link tap karo → event; curl se token URL par sample call log bhejo.
 **Limits:** Knowlarity docs sirf partly verify hue. Exotel ke POST status callbacks mein bina timezone ka time ho to server time use hota hai. Main number par aayi calls visit se nahi judti. Asli provider account use nahi hua.
@@ -804,6 +852,8 @@ Sidebar → **Site analytics** (`data:view`). Tabs: Overview · Live · Funnels 
 
 ## G. Client aur paisa bachana
 
+Agency ke client kaam — onboarding, updates, approvals, tasks, billing — [J. Agency operations](#j-agency-operations) mein.
+
 ### G1. Client share links (reports + lead feedback)
 **Kya hai:** Client bina login ek link par visits, ads & leads, problems, forms, returning dekhe; leads ko good/bad mark aur comment kare.
 **Kahan milega:** Install & goals → **Share with your client**; client page `/share/<token>`.
@@ -813,6 +863,7 @@ Sidebar → **Site analytics** (`data:view`). Tabs: Overview · Live · Funnels 
 ### G2. Weekly client email
 **Kya hai:** Har Monday 9:00 (workspace timezone) client ko visitors, leads, what to fix aur report link.
 **Kahan milega:** Install & goals → Automatic actions → "Weekly email to your client" (max 5 emails).
+**Kaise kaam karta hai:** Jis workspace mein Client updates (J2) email se on hain, wahan ye email **skip** hota hai (double email nahi); J2 wala update website visitors bhi batata hai.
 **Setup chahiye:** Email.
 **Kaise test karein:** Email daalo → Monday ke tick ke baad API log.
 
@@ -835,6 +886,7 @@ Sidebar → **Site analytics** (`data:view`). Tabs: Overview · Live · Funnels 
 - **Kaun kya dekhe:** workspace tabhi jab agency **on** kare; Client/Manager/Analyst sirf assigned, Owner/Admin (preview) sab. Cards: Ad spend, Leads, Cost per lead, Lead ROI, Website summary, Website reports (overview, ads & leads, returning, forms, problems — recordings/live/lead details kabhi nahi), Lead feedback (naam/contact hidden; team ka decision override nahi). Har card server par check.
 - **Emails** agency ke naam (address wahi `EMAIL_FROM`), logo, colour se.
 - **Plan:** `white_label` (Agency, Trial). "Powered by Ashniva Ads" hatana **sirf Agency** par. Lock / trial khatam → "isn't available".
+- **Phase 7 nav:** Dashboard ke saath **Approvals** (`/approvals`, J3), **Requests** (`/requests`, J5), **This month's goals** card (J2), **Invoices** card (J7, agency "Show invoices in the client portal" on kare to). Onboarding link (J1) bhi portal domain par `https://<domain>/onboard/<token>` (bina login; `/api/portal/onboarding/*`). Approvals aur requests bhejne/dikhane ke liye workspace portal mein on hona zaroori.
 - **TLS:** `GET /api/portal/tls-ask?domain=` sirf verified portal (aur landing, I1) domains ke liye 200 — Caddy on-demand TLS (`deploy/Caddyfile`); nginx par certbot (DEPLOY.md → "Client portal custom domains").
 **Setup chahiye:** Agency/Trial; Branding; DNS (TXT + CNAME); HTTPS (Caddy ya nginx + certbot); clients ko Team se **Client** role + workspace assign. Email (warna link API log mein). Optional `APP_HOSTS` (app ke apne hosts jo kabhi portal na maane jaayein).
 **Kaise test karein:** Demo (Agency) → Settings → **Client portal** → "Portal is on" → domain `acme.localhost` → **Check DNS** (local par `.localhost` bina DNS verify; production mein nahi) → "What each client sees" mein "Ashniva Retail" + cards → Team se Client invite + assign → `http://acme.localhost:3300` → branded login → sirf chuna workspace. "Email me a sign-in link" → log mein `/magic?token=...`. Isolation: `http://acme.localhost:3300/w/<id>/overview` → portal 404; `http://localhost:3300` par portal session nahi chalta.
@@ -878,10 +930,10 @@ Sidebar → **Site analytics** (`data:view`). Tabs: Overview · Live · Funnels 
 | sync-all / sync-active | 180 min / 30 min (default) |
 | lead-sla-tick (C5), hooks-tick (H6) | 1 min |
 | rules-tick, reports-tick, conversions-tick, crm-tick (C8; per connection `crm-sync` job) | 5 min |
-| lead-scoring-tick (C9) | 10 min |
-| spend-tick, data-manager-tick, exports-tick | 15 min |
-| audiences-tick, digest-tick, site-weekly, shopify-tick (B9) | 30 min |
-| anomaly-tick, optimization-tick (D8 optimizers + reports, D9 geo tests start/end) | 60 min |
+| lead-scoring-tick (C9), calls-tick (C10; har call ka `call-ai` job) | 10 min |
+| spend-tick, data-manager-tick, exports-tick, client-updates-tick (J2), onboarding-tick (J1) | 15 min |
+| audiences-tick, digest-tick, site-weekly, shopify-tick (B9), client-work-tick (J6) | 30 min |
+| anomaly-tick, optimization-tick (D8 optimizers + reports, D9 geo tests start/end), billing-tick (J7) | 60 min |
 | site-retention, fx-refresh, fatigue-tick (B8) | 6 ghante |
 | lead-scoring-train (C9) | roz 02:30 (server time) |
 
@@ -972,7 +1024,189 @@ Sidebar → **Site analytics** (`data:view`). Tabs: Overview · Live · Funnels 
 
 ---
 
-## Setup / env vars (naye, phase 6)
+## J. Agency operations
+
+Agency ke roz ke client kaam: naya client onboard karna, client ko updates, approvals, requests/tasks aur client ko bill karna. Zyadatar cheezein client portal (G4) par client ko dikhti hain. Sidebar group **Client work** (Client approvals, Tasks, Client billing) + **Client onboarding** + **Time log**.
+
+### J1. Client onboarding wizard (naya client, ek link)
+**Kya hai:** Agency naya client add kare → app uska **workspace** aur **onboarding checklist** banata hai, client ko **ek branded link** (email ya WhatsApp) milta hai. Client bina account banaye steps bharta hai: business details, goals, brand kit, competitors, ad account access, website tracking aur (agar hain) agency ke terms. Agency har client ka progress aur kya kiski wajah se atka hai ek jagah dekhti hai.
+**Kahan milega:** Agency: sidebar → **Client onboarding** (`/w/<id>/onboarding`, `workspaces:manage` = Owner/Admin); tabs **Clients**, **Templates**, **Access & terms**; button **Add client**. Client: `https://<app>/onboard/<token>`, ya G4 portal on + verified ho to `https://<portal domain>/onboard/<token>` (web `proxy.ts` → `/portal/onboard/<token>`). API: agency `/api/orgs/:orgId/onboarding/*`; client `/api/portal/onboarding/:token/*` (isliye portal domain par bhi chalta hai).
+**Kaise kaam karta hai:**
+- **Add client:** naam, website, contact (naam, email, WhatsApp), currency, time zone, template, required steps, platforms (Meta, Google + manual: LinkedIn, Microsoft, TikTok, Snapchat, Pinterest, X, Reddit, Amazon, Quora). Plan ki workspace limit (402). Website di ho (aur workspace mein koi site na ho) to tracked site (F1) bhi. Jawab mein link, share text aur `wa.me` link; "Email the link" par agency naam/logo/colour wala email (sender naam portal settings se).
+- **Link:** token ka sirf SHA-256 hash + encrypted copy (agency dobara copy kar sake). 30 din valid; **New link** (purana band), **Revoke link**. Portal domain par sirf usi agency ke links (doosri → 404). Org lock → "isn't valid". Har jawab `no-store`, `noindex`, `no-referrer`. Rate limit per IP: 120 reads/min, 40 writes/min, 6 checks/min.
+- **Steps:** `todo`, `waiting` (client ne kiya, agency/platform confirm baaki), `done`, `skipped`. Agency **Mark done / Reopen / Skip** (automatic check se upar). Sab required done → `completedAt`, Owner/Admin (aur banane wale) ko notification + email "<client> finished onboarding"; uske baad link se changes 409.
+- **Business details:** `ClientBusinessProfile` (business/legal name, website, industry, city, country, time zone, currency, **GSTIN** optional + format check, billing address, billing email) — J7 billing yahin se prefill karta hai. Workspace time zone + currency bhi update.
+- **Goals:** monthly budget, leads/month, target CPL, target ROAS, notes → `saveGoals` (`workspace-goals.ts`) se is mahine se **workspace monthly goals** (J2; pehle set revenue nahi hatta).
+- **Brand kit:** logo (PNG/JPG/WebP/SVG, 5 MB, max 3), product photos (PNG/JPG/WebP, 15 MB, max 30), guidelines (PDF/PNG/JPG, 20 MB, max 3), fonts (TTF/OTF/WOFF/WOFF2, 5 MB, max 6) — type **bytes** se check. PNG/JPG/WebP logo aur photos **Creatives** (B6) mein tag `brand-kit`. Colours (max 8), font naam, guidelines text. Non-image download hamesha `attachment`, CSP `default-src 'none'`.
+- **Competitors:** max 20 (naam, website, notes); khali = skipped.
+- **Ad account access:**
+  - **Google Ads:** client customer ID → agency **MCC** se `CustomerClientLinkService` invitation (PENDING) (Access & terms mein Google login + MCC ID ho to). Client: Google Ads → Admin → Access and security → Managers → **Accept**. Worker har 15 min `customer_client_link.status`; ACTIVE → accounts refresh → client workspace mein **auto-attach** + sync. REFUSED/CANCELED/INACTIVE → "Declined".
+  - **Meta:** ad account ID (act_…, number ya Ads Manager URL) + optional Page ID → agency Business se `POST /{business_id}/client_ad_accounts` (ADVERTISE, ANALYZE) aur `client_pages`. Client Business settings → Requests mein accept. Worker `GET /{business_id}/client_ad_accounts` mein dikhte hi attach. API error → "failed" + client ko manual steps (Business settings → Partners → Add → agency **Business ID** (copy button) → ad account + Page).
+  - Settings (ID/login) nahi → seedha manual steps; client ne khud access diya aur account agency login ko dikha to bhi attach. **Baaki platforms:** manual steps (agency email ke saath) + "I've done this" → waiting.
+  - Sample (DEMO) login par pehle check par "accepted" + pehla free sample account attach (sirf local test). Account kisi aur workspace mein ho to nahi chheda; plan ki ad account limit check.
+- **Tracking:** tracker snippet (F1), GTM steps, WordPress/Shopify hint. **Check install** = site ka `lastEventAt` (Install & goals wala "Receiving data"); event aate hi done. Conversion destinations (E1/E2) on/off bhi dikhta hai. "My developer added it" → waiting.
+- **Terms:** Access & terms mein text ya https link ho to required; naam + tick, time aur IP save.
+- **Reminders (worker `onboarding-tick`, 15 min):** contact email, reminders on, client ke steps baaki, `reminderDays` (default 3) beete → email (sirf client wale bache steps), max 5; sirf agency/platform par atka ho to nahi. Claim se duplicate nahi. **Send reminder** turant.
+- **Templates:** per agency max 20 (required steps + platforms + ek **default**); badalne se chal rahe clients nahi badalte.
+- **Audit:** `onboarding.created`, `.step_set`, `.link_*`, `.reminded`, `.account_attached`, `.completed`, `.template_*`, `.settings_updated`.
+**Setup chahiye:** Migration `20270110100000_client_onboarding`. Worker. Email (warna log mein `📧 [email not sent ...] link=...`). Auto access: Access & terms mein Meta Business ID + Meta login (`business_management` scope pehle se) aur/ya Google MCC ID + wo Google login jisko MCC dikhe. Branded link ke liye G4 (optional). Naye env vars nahi.
+**Kaise test karein:**
+1. Demo → **Client onboarding** → **Add client** ("Sharma Sweets", website khali, apna email) → link copy, WhatsApp button.
+2. Incognito mein link → Business details (GSTIN `27ABCDE1234F1Z5`; `12345` → error) → Goals → Brand kit PNG logo (Creatives mein `brand-kit` tag) → Competitors.
+3. Integrations → **Load sample data** → Access & terms: Meta Business ID `900100200` + sample Meta login → client page par koi number (jaise `1234567890`) → **Send access request** → agency sheet **Check now** → sample account "Connected to this workspace".
+4. Naye workspace mein Site analytics → site (domain `localhost`) → Tracking step ka snippet local HTML page mein → page kholo → **Check install** → done.
+5. Terms likho → client accept → sab done → bell "finished onboarding".
+6. Revoke link → "isn't valid any more"; **New link** chalta hai.
+- Tests: `test/integration/client-onboarding.int.test.ts`, `packages/shared/src/client-onboarding.test.ts`, `packages/connectors/test/unit/onboarding-access.test.ts`, `apps/api/src/lib/onboarding.test.ts` (Meta/Google `fetch` mock).
+**Limits:**
+- Google/Meta access requests **asli account se test nahi** (mocked fetch). **Meta `client_ad_accounts` 8 June 2021 se limited access wala endpoint hai** — app ke paas permission na ho to API error aur client manual steps follow karta hai.
+- Meta: approve ke baad bhi account `/me/adaccounts` mein tabhi jab agency Business mein us login ko account assign ho; tab tak "Access granted" + note, attach agle check par.
+- Meta Page request jaata hai par Page approval track nahi; Page assign ke liye Page token lag sakta hai — fail → `pageStatus: failed`, manual steps.
+- Manual platforms ke menu naam official docs se line-by-line verify nahi; UI badalte rehte hain.
+- Link portal domain par tabhi jab portal on; onboarding link aur portal login (G4) alag — portal ke liye client ko Team se Client invite karna padta hai.
+- Wizard + agency page browser mein chala kar nahi dekhe gaye (sirf typecheck/lint + API tests).
+- Docs se confirm: Google manager link flow + status values + client accept path; Meta `client_ad_accounts`/`client_pages` aur limited access. **Assumed:** Google REST `POST /v25/customers/{manager}/customerClientLinks:mutate`; Meta `GET /{business}/client_ad_accounts` (reference page 404, guide se); Meta client-side Partners UI path. Versions: `GOOGLE_ADS_API_VERSION` (default v25), `META_API_VERSION` (default v26.0).
+
+### J2. Client updates: AI narrative, milestone alerts aur monthly goals
+**Kya hai:** Har client (workspace) ko schedule par chhota update — "kya hua, kyun hua, aage kya karenge" — English, Hindi ya Hinglish mein, email aur/ya WhatsApp par. Numbers app khud nikalti hai; AI sirf shabd likhta hai, aur AI ne data se bahar ka number likha to template text jaata hai. Saath mein **milestone alerts** (campaign live, 80% budget, goal poora, bada sale/lead din) aur workspace ke **monthly goals** (leads, CPL, ROAS, revenue, spend) jo update aur portal dono mein dikhte hain. Email on ho to G2 wala Monday email us workspace mein band (double nahi).
+**Kahan milega:** Settings → **Client updates** (`/w/<id>/settings/client-updates`, `campaigns:edit`): **Waiting for your review**, **Client updates** (contacts, channels, PDF, WhatsApp, schedule, language, review mode, milestone switches), **Monthly goals**, **Preview and test**, **History** (har update/alert/test aur message status). Portal (G4) par **This month's goals** card. Bell "Client update for … is ready for review".
+**Kaise kaam karta hai:**
+- **Fact sheet (code mein):** period (weekly 7 din, fortnightly 14, monthly = pichhla poora calendar month) vs pichhla utna hi period. Spend, conversions, sales value (platform ki; na ho to Won leads ki value), leads (spam/abandoned nahi), qualified, CPL, ROAS — har ek ka previous, % change aur exact `display` text (workspace currency). Best/worst campaigns cost per result se (5% se kam spend wale nahi; worst = bina result ka sabse bada spender ya average se 1.5× mehenga). **Humne kya badla:** Activity log se pause/on, budget X → Y, naya campaign, ad pause (8 tak). **Goals + pacing** (spend goal par budget pacing). Website ho to visitors.
+- **AI narrative:** feature key `client.update` (tokens, plan `ai_assistant`). Model ko sirf fact sheet JSON (koi lead naam/phone/email nahi); 3 hisse happened / why / next. **Check:** har number (Devanagari digits bhi) fact sheet mein (rounded chalega, "12k"/"1.2L" nahi); Hindi = Devanagari zaroori, English/Hinglish mein nahi; koi hissa khali nahi. Fail / AI off / tokens khatam / AI error → **template text** (teeno languages) + reason ("The AI text was not used because …").
+- **Schedule:** frequency + din (weekly/fortnightly: weekday; monthly 1–28) + time (15 min steps), workspace timezone. Worker `client-updates-tick` har 15 min, row "claim" karke `nextRunAt` aage (duplicate nahi). Fortnightly pichhle run se ≥ 13 din.
+- **Review mode:** **Review first** (default) = queue (`pending_review`) + Owner/Admin/Manager ko notification (+ Slack/webhook); subject + text edit, live warning "These numbers aren't in this period's data: …" (rokta nahi), **Send to client** / **Discard**. Naya summary purane pending ko "Replaced by a newer summary". Do log saath approve → ek hi baar (dusre ko 409). **Send automatically** = turant.
+- **Email:** har contact ko alag, agency naam (portal sender/app naam) + logo/colour; headings What happened / Why / What we'll do next, numbers table, goal progress bars, "See the full report". Optional **PDF**: chuna saved report usi period ka (D1).
+- **WhatsApp:** approved **utility template** usi workspace ke number se (C7; "Send from", khali = default). Chat inbox mein bhi, **delivered/read** ticks History mein. 4 body variables (Setup dekhein); `{{3}}` code ki ek line jaise "7–13 Dec 2026: ₹9,800 spent, 14 leads, ₹700.00 per lead, ROAS 4.29×, Leads goal 21% done."
+- **Link:** pehle portal (G4 on + workspace on + verified domain → `https://<domain>/`), warna shared report (`/r/<token>`, PDF wala pehle), warna website share link (`/share/<token>`). Koi nahi → email bina button, WhatsApp fail ("There is no report link to send"). App khud naya public link nahi banati.
+- **Milestone alerts (opt-in per type, usi tick mein):** *Campaign went live* — ACTIVE campaign jiska pehla spend pichhle 3 din mein aur updates on karne ke baad. *80% budget* — MTD spend ≥ 80% spend goal (mahine mein ek baar). *Goal reached* — leads ya revenue goal (har goal mahine mein ek baar). *Big sale / lead spike* — kal ke leads ≥ 2× pichhle 14 din ka average aur ≥ 5, ya kal ki sales ≥ 2×. Har event ek baar (`dedupeKey`), **max 3/din, 2 ghante gap, sirf 9:00–21:00** (raat wale subah). Bina review, code ka text (AI nahi).
+- **Goals:** per workspace per mahina (`workspace_goals`); row na ho to pichhle mahine ke chalte hain. Leads/revenue = target ka % + pace se on track/behind; CPL ≤ goal; ROAS ≥ goal; spend pace se 10% upar tak theek. Helper `workspaceGoalProgress(workspaceId)` (`packages/core/src/workspace-goals.ts`); J1 bhi yahin likhta hai.
+- **Plan/permissions:** schedule/test/approve = `scheduled_reports` (Growth, Agency, Trial; Starter par upgrade card, goals phir bhi). Settings/queue/history `campaigns:edit`; goals padhna `data:view`, badalna `campaigns:edit`. Locked org se kuch nahi jaata. Audit `client_updates.settings_updated`, `client_update.approved`, `client_update.discarded`, `workspace.goals_updated`.
+- **Code:** `packages/core/src/client-updates.ts`, `client-update-text.ts`, `workspace-goals.ts`; number check `packages/shared/src/client-updates.ts` (`unknownNumbers`); API `client-updates.routes.ts`, portal `portal-goals.routes.ts`. Migration `20270108120000_client_updates`.
+**Setup chahiye:**
+- Email (SMTP/Resend; warna log mein "email not sent"). Worker. Link ke liye G4 portal ya shared report / share link. AI narrative ke liye AI key + plan + tokens. Naye env vars nahi.
+- WhatsApp: C7 wala number + WhatsApp Manager mein template approve:
+  - Name `client_update`, Category **Utility**, Language English (`en`), Body:
+    `Hello {{1}}, here is your update from {{2}}: {{3}} See the full report here: {{4}} Reply to this message if you have any questions.`
+  - Optional Hindi (`hi`) usi naam se: `नमस्ते {{1}}, {{2}} की ओर से आपका अपडेट: {{3}} पूरी रिपोर्ट यहाँ देखें: {{4}} कोई सवाल हो तो इसी मैसेज का जवाब दें।`
+  - `{{1}}` contact naam, `{{2}}` agency (brand) naam, `{{3}}` ek line update (max 600 characters, line break nahi), `{{4}}` report link. Meta ko sample values (jaise "Rahul", "Bright Agency", "7–13 Dec 2026: ₹9,800 spent, 14 leads", "https://reports.agency.com/"). Alag naam/language ho to page par "Template name" / "Template language".
+**Kaise test karein:**
+- Demo → Load sample data → Settings → **Client updates** → contact (apna email) → Email tick → **Save** → **Preview** ("Written by AI" ya "Template" + reason) → **Send a test to me** → log mein email → History "Test · Sent".
+- **Write one now for review** → text mein ek number badlo → peeli warning → **Send to client** → History "Sent", "Reviewed by … (edited)".
+- Spend goal ~85% of MTD spend → "80% of the monthly budget spent" on → agle tick (9:00–21:00) par History mein "Alert".
+- Portal (`acme.localhost`, G4) → goals set → client login → "This month's goals".
+- Tests: `test/integration/client-updates.int.test.ts`, `packages/core/src/client-update-text.test.ts`, `apps/web/app/w/[workspaceId]/settings/client-updates/page.test.tsx`.
+**Limits:**
+- Number check sirf "data mein hai ya nahi" dekhta hai, sahi jagah use hua ya nahi nahi; isliye default **Review first**. Edit kiye text par sirf warning.
+- Monthly update hamesha pichhla calendar month (day 1–3 behtar). DST wale din time ek ghanta khisak sakta hai.
+- Har workspace ki ek contact list (max 10) aur ek language; contact-wise language nahi.
+- WhatsApp sirf template + body variables; Meta approve na kare ya Marketing category de to fail/mehnga. Asli WhatsApp par test nahi (fetch stub).
+- Email open/delivery tracking nahi (sirf Sent/Failed).
+- Spike kal ka din dekhta hai; sales spike platform value se. Campaign live = pehla spend (platform "approved" nahi).
+- Revenue: platform sales value; 0 ho to Won leads value (mix nahi).
+
+### J3. Client approvals (creatives, copy, drafts, landing pages, budget)
+**Kya hai:** Agency client ko approve karwane bhejti hai — creatives (library se), ad copy (AI variants ya apna), campaign builder draft (ads live jaise dikhte), landing page, budget change. Client portal mein **Approve** ya **Request changes**, threaded comments (image par pin bhi), har version (v1, v2…) aur "kya badla".
+**Kahan milega:** Agency: sidebar → **Client work → Client approvals** (`/w/<id>/approvals`); builder **Review** step par **Client approval** card (J4). Client: portal → **Approvals** (`https://<agency domain>/approvals`, email link `/approvals/<id>`).
+**Kaise kaam karta hai:**
+- **Bhejna** (`approvals:send` — Owner, Admin, Manager): **Send for approval** → kind (Creatives / Ad copy / Campaign draft / Landing page / Budget change) → title, note, optional "answer by" → Send. Max 10 creatives/copy options. Ek draft ka ek khula approval (dobara → 409, naya version bhejo).
+- **Portal zaroori:** workspace G4 portal mein on (plan `white_label`, portal on, verified domain, workspace enabled), warna 409 `PORTAL_REQUIRED` + "Client portal settings" link.
+- **Snapshot:** har version par item ka snapshot (creatives, copy, draft payload + media, landing content, budget rows); baad ke edit purana version nahi badalte. Landing preview static HTML (koi script nahi, form inert, CSP `sandbox`).
+- **Versions:** **Send new version** — creatives/copy dialog mein; draft/page/budget jaise abhi hain. Field-wise "What changed" (jaise "Ad group 1 › Ad 1 › headline: Old → New", "Media: Added hero-v2.png"); status wapas **Waiting for client**.
+- **Client ka jawab:** sirf **Client role** approve/request changes (Owner/Admin portal preview mein sirf dekh + comment, 403). Purane version par 409. Request changes par comment zaroori. Do clients saath → ek jawab jeetta hai.
+- **Pins:** **Pin on image** → click → comment ke saath pin (x/y 0–1); numbered dots; sirf us version ki image (warna 400).
+- **Changes requested → task:** bhejne wale ko HIGH task "Changes requested: <title>" (J5; approval + draft linked), ek approval ka ek khula task.
+- **Withdraw:** agency wapas le sakti hai.
+- **Budget change:** Automations ke pending budget suggestions (rules, copilot, optimizer; pair ho to dono halves — D4) client ko; campaign, change, daily budget pehle → baad. Client approve se budget **khud nahi badalta**; agency Automations mein approve karke apply karti hai.
+**Setup chahiye:** G4 portal (Agency/Trial, verified domain, workspace on); clients ko **Client** role + workspace. Email (warna link log mein).
+**Kaise test karein:** G4 setup (`acme.localhost`, "Ashniva Retail" on, Client invite + assign) → Creatives mein image → **Client approvals** → **Send for approval** → Creatives → Send → log mein "Approval needed" link → `http://acme.localhost:3300/approvals` → client login → **Pin on image** → "Logo bada karo" → **Request changes** → app mein bell + Tasks mein task → **Send new version** → portal "What changed" → **Approve**. Tests: `test/integration/client-work.int.test.ts`, `packages/shared/src/client-work.test.ts`, `apps/web/components/approvals/approval-view.test.tsx`.
+**Limits:** Pin sirf images par (video nahi). Draft preview mein Page/Profile naam = workspace naam (platform se page list nahi). Approval budget apply nahi karta. Client kai workspaces mein ho to email link sab workspaces mein dhoondhta hai.
+
+### J4. Campaign publish par client approval gate (override ke saath)
+**Kya hai:** Jo draft client ko gaya hai, wo tab tak publish nahi hota jab tak client us **exact** version ko approve na kare. Owner/Admin reason ke saath bina approval publish kar sakte hain (audit mein).
+**Kahan milega:** Builder → **Review** → **Client approval** card ("Send to client for approval", status, "Send new version", "Publish without approval…").
+**Kaise kaam karta hai:**
+- `POST /drafts/:id/launch`: latest (withdrawn nahi) approval PENDING / CHANGES_REQUESTED → 409 `CLIENT_APPROVAL_REQUIRED`. APPROVED par draft baad mein badla (content hash = name + payload ka SHA-256, key order se farak nahi) → bhi 409 ("changed after the client approved").
+- **Override:** `{ override: true, reason }` (3+ characters) + `approvals:override` (sirf Owner, Admin; Manager 403). Approval par `overriddenById/At`, audit `approval.override`; list mein "Published without approval" badge.
+- Approval kabhi na bheja ho to gate kuch nahi karta.
+**Setup chahiye:** J3 jaisa.
+**Kaise test karein:** Sample Meta/Amazon draft → Review → **Send to client for approval** → Publish → "waiting for the client's approval" → Manager ko "Publish without approval" nahi → Owner → reason → publish → Activity `approval.override`. Doosra draft: client approve → publish; approve ke baad budget badlo → phir block, "Send new version".
+**Limits:** Gate sirf builder publish par; platform par seedha bane campaigns par nahi.
+
+### J5. Client requests aur tasks board (My tasks ke saath)
+**Kya hai:** Client portal se request bhejta hai ("Diwali campaign", "offer badlo") files, priority, due date ke saath; har request agency board par **task**. Per-workspace board aur saare workspaces ka **My tasks**.
+**Kahan milega:** Agency: sidebar → **Client work → Tasks** (`/w/<id>/tasks`, tab "My tasks (all clients)"; `?task=<id>`). Client: portal → **Requests** (`/requests`).
+**Kaise kaam karta hai:**
+- **Statuses:** To do / In progress / Waiting on client / Done (portal: "Received", "In progress", "Waiting on you", "Done"). Priority Low/Normal/High/Urgent, due date, assignee (sirf workspace access wali agency team, Client kabhi nahi), linked items (campaign, creative, draft, approval — isi workspace ke, warna 400).
+- **Request:** title, details, priority, "needed by", max 5 files × 10 MB (PNG/JPG/WebP/GIF/PDF/TXT/CSV; bytes check — fake 400, bada 413). Storage `requests/<org>/…`, sirf login ke saath download (agency `/tasks/:id/attachments/:n`, portal usi workspace ke visible task se), `Content-Disposition` + CSP `sandbox` + `nosniff`.
+- **Client kya dekhta hai:** sirf `clientVisible` tasks (requests hamesha) aur status; **internal comments kabhi nahi** — "Visible to the client" tick wale hi. Client reply "Waiting on client" → "In progress".
+- **Delete:** client request sirf Owner/Admin (Manager Done kare). Done tasks board se 30 din baad hatte (portal mein 90).
+- **Permission:** `tasks:manage` — Owner, Admin, Manager, Analyst. Client role main app mein board/approvals par 403.
+**Setup chahiye:** Board sab plans par. Requests ke liye G4 portal.
+**Kaise test karein:** Portal → **Requests** → **New request** ("Diwali campaign", High, date, PNG) → app bell "New request from …" → Tasks → card (Request badge, paperclip) → assign, In progress → ek internal + ek "Visible to the client" comment → portal mein sirf visible → Done → client ko "Done:" email (log). **My tasks** mein doosre workspace ke tasks.
+**Limits:** Drag-and-drop nahi (dropdown/sheet). Agency task par khud file attach nahi (sirf client ki). Board 500 tasks tak.
+
+### J6. Client work notifications aur reminders
+**Kya hai:** Approvals, requests aur tasks ki khabar dono taraf: agency ko bell, push, email; client ko agency ke naam se branded email (portal link).
+**Kahan milega:** Agency: bell; Settings → Notifications → email "Client approvals, requests and tasks" (preference `clientWork`), push "Client approvals and tasks" (D10); Settings → Alerts channel group "Client approvals, requests and tasks" (opt-in, D3). Client: portal → Requests ke neeche **Email me**.
+**Kaise kaam karta hai:**
+- Agency types `client_work.*`: `request`, `changes_requested`, `approved`, `client_comment`, `task_assigned` (sirf assignee, self-assign par nahi), `task_comment`, `task_overdue`. Default Owner/Admin + workspace Managers.
+- Client emails: approval needed, new version, agency comment, reminder, task done (request ho to sirf requester), visible reply. Sirf **Client role** + workspace assigned + portal live; `clientWork` preference respect.
+- **Worker `client-work-tick` (30 min):** due nikla aur Done nahi → assignee (ya team) ko ek baar per due date; PENDING approval due ke baad → client ko din mein max ek reminder. Claim pehle (duplicate nahi). Locked org skip.
+- **Audit:** `approval.sent`, `.version_sent`, `.commented`, `.approved`, `.changes_requested`, `.cancelled`, `.override`, `request.created`, `task.created`, `task.updated` (field-wise), `task.commented`, `task.deleted` — portal entries mein "Client portal: <host>".
+**Setup chahiye:** Email, push ke liye VAPID (D10). Migration `20270109130000_client_approvals_tasks` (`notification_preferences.clientWork` + 5 tables).
+**Kaise test karein:** Approval kal ki due date ke saath → DB mein `dueAt` peeche karo → worker log "client work reminders" → API log "Reminder: …". Portal **Email me** off → email nahi.
+**Limits:** Client ke liye portal mein bell/push nahi (sirf email). Slack/webhook channels par group khud tick karna padta hai.
+
+### J7. Client billing (retainer invoices) aur profit per client
+**Kya hai:** Agency apne **clients ko bill** kare: retainer / ad spend ka % / per qualified lead fee / one-time / ad spend pass-through — GST wala invoice (India), number series, PDF, payments, credit notes, reminders. Saath mein **profit per client**: fees vs team time (hourly cost) aur doosre kharche, monthly margin, sab clients ki table. Ye agency → client billing hai; product ka apna plan/payment (A3, `billing:manage`) alag hai.
+**Kahan milega:** Sidebar → **Client work → Client billing** (`/w/<id>/billing`, Owner/Admin): tabs **Invoices**, **Setup & fees**, **Time & costs**, **Profit**, **All clients**, **Agency details**; tiles Outstanding, Overdue, Received this financial year. Sidebar → **Time log** (`/w/<id>/time`, Owner/Admin/Manager apne ghante; cost nahi dikhta). Client: portal (G4) par **Invoices** card. API `/api/workspaces/:id/billing/*`, `/api/orgs/:orgId/client-billing/{agency,cost-rates,profitability}`, portal `/api/portal/w/:id/invoices` (+ `/:invoiceId/pdf`).
+**Kaise kaam karta hai:**
+- **Permission:** `client_billing:manage` (Owner, Admin). Manager sirf apna time (doosre ka `userId` bheje to bhi khud ka, cost `null`); Analyst/Client 403. Audit `client_billing.*`, `invoice.*`, `time_entry.*`, `client_cost.*`, `cost_rates.updated`, `agency_billing.*`; bank account audit mein sirf `•••• 1234`.
+- **Agency details (poore org ke liye):** legal name, GSTIN (format + state code + check character; state match), PAN, address, state, email/phone, invoice prefix (default `INV`, max 5), credit note prefix (`CN`), SAC (default **998361**), GST rate (18%), rounding, LUT number, notes/terms, reminder schedule. **UPI ID aur bank** agency khud bharti hai (auto-fill kabhi nahi), encrypted (`payToEnc`, AES-256-GCM, `TOKEN_ENCRYPTION_KEY`); API poora number kabhi nahi lautati (`•••• 5678`); Replace/Remove. Logo Branding (A5) se.
+- **Client details (Setup & fees):** legal name, GSTIN (optional), address, state, country, currency, **Tax**: `GST` / `Export under LUT (no GST)` / `No GST`, payment terms, billing emails (max 10), **Draft monthly** + day (1–28, default 2), payment reminders, **Show invoices in the client portal**. J1 ka `ClientBusinessProfile` ho to pehli baar prefill (save sirf Save par).
+- **Place of supply (IGST Act s.12(2), B2B):** registered client → GSTIN state; warna address state; LUT export → 96. Agency state = place of supply → **CGST + SGST** (9% + 9%), alag → **IGST** 18%, LUT → 0, bahar ka client bina LUT → IGST, No GST → bill (tax nahi).
+- **Fees (max 30, combine):** **Monthly retainer**; **% of ad spend** (synced spend `metric_daily`, invoice currency mein ECB rate, optional min/max); **Performance fee** per qualified lead (Qualified/Won) ya per sale (Won), lead ka din period mein, spam/abandoned kabhi nahi, 0 ho to line nahi; **One-time item** ("Bill on" mahine mein ek baar, `billedInvoiceId`; void par phir bill ho sakta); **Ad spend pass-through** (default **GST nahi** — pure agent, CGST Rules r.33). **Start/end + pro-rating** ("Pro-rated: 15 of 30 days", min/max bhi pro-rate; % fee mein sirf active din ka spend).
+- **Invoice flow:** worker `billing-tick` (har ghante) client ke draft day par pichhle mahine ka **draft** (`periodKey` YYYY-MM, ek baar; notification "Invoice draft ready"). **New invoice** → "Draft for <month> from fees" / "Blank invoice". Draft: lines edit, notes, **Rebuild from fees**, **Preview PDF** (DRAFT watermark), **Delete draft**. **Issue invoice** (date, optional email) → number, lock.
+- **Numbering:** `<prefix>/<FY>/<0001>` jaise `INV/26-27/0001` (GST rule 46: max 16 characters, FY **April–March** mein naya serial, gap nahi); atomic `INSERT … ON CONFLICT … RETURNING`, `(orgId, number)` unique. Credit notes `CN/26-27/0001`.
+- **Issue par snapshot:** agency/client details + payment details copy; issue se pehle check (agency details, GST mode mein GSTIN, LUT mode mein LUT) warna `AGENCY_BILLING_INCOMPLETE`.
+- **Totals:** qty × rate (2 decimals), GST paise tak, total nearest rupee (off ho sakta), "Round off" line, **amount in words** (lakh/crore: "Rupees One Lakh Eighteen Thousand Only"; USD/EUR million system).
+- **PDF (pdfkit, Inter fonts):** "Tax invoice" / "Tax invoice (export)" / "Invoice" / "Credit note"; logo, From/Bill to (GSTIN, PAN, state), dates, service period, place of supply, lines + SAC, CGST/SGST ya IGST, round off, received/credit/balance, amount in words, "Tax payable on reverse charge: No", LUT line, payment details, notes, terms, "For <agency> / Authorised signatory". Void par VOID watermark.
+- **Statuses:** Draft → Issued → Partly paid → Paid; due nikla + balance → **Overdue**; **Void** (sirf bina payment/credit note, reason).
+- **Payments:** sirf haath se record — amount, **TDS deducted**, date, mode (UPI, bank transfer, cheque, cash, card, other), reference (UTR); balance se zyada nahi; remove ho sakta. **Hum paisa kabhi move/charge nahi karte.**
+- **Payment link:** Razorpay Payment Links **nahi** (repo ka Razorpay sirf product plans ke liye, A3). Invoice/email/portal par agency ka UPI ID + bank, aur **UPI deep link** (`upi://pay?pa=…&am=…&tn=<invoice no>`, sirf INR).
+- **Credit notes:** reason + line (GST se pehle), usi supply type ka GST, turant issue, apna number; balance ghatta hai; bache se zyada → `CREDIT_TOO_LARGE`.
+- **Email / WhatsApp:** branded email + PDF + pay details (portal live ho to "View invoice"). **Share on WhatsApp** (`wa.me/?text=…`, agency apne WhatsApp se) aur **Copy message** (invoice no., due, due date, UPI, portal link).
+- **Reminders (`billing-tick`):** due date se din (default `-3, 0, 3, 7, 15`), har din ek email (PDF ke saath), claim pehle; worker band raha to sirf 2 din ke andar wala. Band: Paid/Void, client/agency/invoice reminders off, ya billing email nahi.
+- **Portal:** sirf issued invoices + credit notes (draft nahi), status, balance, PDF, due ho to UPI/bank. "Show invoices…" off → card gayab, PDF 404; doosre workspace ke 404.
+- **Profit tab:** har mahine **Fees invoiced** (GST aur pass-through ke bina, credit notes minus), **Collected**, **Team time** (ghante × us waqt ka hourly cost), **Other costs** (tools, freelancer, fees; ek mahina ya "every month"), **Margin**, **Margin %**; agency currency (ECB convert). 3/6/12 mahine. **Team hourly cost** Agency details tab mein (Client role nahi). **All clients:** fees, collected, time, costs, margin, margin %, outstanding — best margin pehle (Owner/Admin + sab workspaces).
+**Setup chahiye:** Migration `20270111100000_client_billing`. `TOKEN_ENCRYPTION_KEY` (pehle se). Email (warna log "email not sent"). Worker (`billing-tick`). Portal invoices ke liye G4. Naye env vars nahi.
+**Kaise test karein:**
+1. Demo (Owner) → **Client billing** → **Agency details**: state Maharashtra, GSTIN `27AAPFU0939F1ZV`, UPI `agency@okhdfc`, test bank (IFSC `HDFC0001234`) → Save → `•••• …`. `27AAPFU0939F1ZW` → "The last character doesn't match".
+2. **Team hourly cost** (jaise 1000) → Save rates.
+3. **Setup & fees** → client state Maharashtra (CGST+SGST) / Karnataka (IGST), billing email → **Add fee**: retainer 30,000 (16 tareekh se, pro-rate), 10% ad spend (min 5,000), ₹500 per qualified lead, one-time 15,000, pass-through.
+4. Load sample data → kuch leads Qualified/Won.
+5. **Invoices** → "Draft for <pichhla mahina>" → lines, Preview PDF (DRAFT) → **Issue invoice** (email on) → `INV/26-27/000x`, log mein email + PDF.
+6. Partial payment (UTR) → Partly paid; baaki + TDS → Paid. Doosre par **Credit note** → `CN/…`. Unpaid → **Void**.
+7. **Share on WhatsApp** / **Copy message**.
+8. **Time & costs** → time + "Reporting tool" every month → **Profit**, **All clients**.
+9. Manager login → sirf **Time log**; `/w/<id>/billing` par "You can't change client billing".
+10. Portal → **Invoices** card, PDF; "Show invoices…" off → gayab.
+- Tests: `packages/shared/src/client-billing.test.ts` (unit), `test/integration/client-billing.int.test.ts`.
+**Limits:**
+- **GST: CA se confirm karein.** Ek GST rate poore invoice par (per-line nahi), sirf B2B services; e-invoicing (IRN/QR, ₹5 cr+ turnover) aur GSTR-1 export nahi. Reverse charge hamesha "No". Pass-through ko pure agent maanna (r.33) aur SAC 998361 — agency apne CA se confirm kare. SAC 998361 GST Council published ruling AAAR/01/2022 (Telangana, 30.05.2022, https://www.gstcouncil.gov.in/hi/node/595; 18% under Notification 11/2017-CT(Rate) Sl. 21(ii)) se liya; CBIC explanatory notes PDF link 404 tha.
+- Payment link nahi; payments haath se; bank feed/UPI auto-match nahi.
+- Monthly drafts sirf calendar month aur arrears; advance, quarterly, mid-month cycle nahi (manual invoice se).
+- Draft day tak spend sync na hua ho to **Rebuild from fees**. Spend sab ad accounts ka (campaign level).
+- Credit note UI ek line ka (API kai lines); credit note par refunds track nahi.
+- Partly paid invoice due ke baad "Overdue" dikhta hai.
+- All clients mein Outstanding client ki invoice currency mein (convert nahi).
+- Reminders sirf email; WhatsApp auto-reminder nahi.
+- PDF mein UPI QR nahi. Devanagari naam/address Noto Sans Devanagari se.
+- Asli SMTP/portal domain par test nahi.
+
+---
+
+## Setup / env vars (naye, phase 6 aur 7)
 Sab optional hain — jo feature chahiye uske hi. Platform/CRM keys Admin → API keys se bhi daal sakte hain (jahan wo option hai). `<web>` = `OAUTH_REDIRECT_BASE`, warna `WEB_URL`.
 
 | Var | Kahan | Kaam |
@@ -991,10 +1225,14 @@ Sab optional hain — jo feature chahiye uske hi. Platform/CRM keys Admin → AP
 | `OTP_SMS_PROVIDER` | API | `msg91` / `twilio` / `log` (I2) |
 | `MSG91_AUTH_KEY`, `MSG91_OTP_TEMPLATE_ID` | API | MSG91 OTP SMS (I2) |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` (ya `TWILIO_API_KEY`, `TWILIO_API_SECRET`), `TWILIO_VERIFY_SERVICE_SID` | API | Twilio Verify OTP (I2) |
+| `AI_TRANSCRIBE_MODEL` (phase 7) | API + worker | Call recordings ka speech-to-text model (C10); Gemini par `AI_MODEL`, OpenAI par default `gpt-transcribe` |
+| `TELEPHONY_WEBHOOK_BASE` (phase 7) | API | Public https base jise Twilio / Exotel call karte hain (Twilio poore URL par sign karta hai) (C10); khaali = `OAUTH_REDIRECT_BASE` ya `WEB_URL` |
 
-OTP ki expiry (10 min) code constant `OTP_TTL_MINUTES` hai, env var nahi. Pinterest (`PINTEREST_APP_ID`/`_SECRET`) aur X (`X_CONSUMER_KEY`/`_SECRET`) pehle se the.
+OTP ki expiry (10 min) code constant `OTP_TTL_MINUTES` hai, env var nahi. Pinterest (`PINTEREST_APP_ID`/`_SECRET`) aur X (`X_CONSUMER_KEY`/`_SECRET`) pehle se the. Phase 7 ke J1–J7 mein naye env vars nahi (J7 bank/UPI encryption pehle wale `TOKEN_ENCRYPTION_KEY` se).
 
 Naye OAuth redirect URLs: `<web>/api/oauth/crm/{hubspot,zoho,salesforce}/callback`, `<web>/api/oauth/reddit/callback`, `<web>/api/oauth/quora/callback`. Webhook addresses: `<web>/api/inbound/crm/hubspot`, `<web>/api/webhooks/shopify`. Migrations: `20261231100000_landing_pages`, `20270103100000_crm_write_back` (aur baaki phase 6 migrations `pnpm db:deploy` se).
+
+**Phase 7 addresses:** call tracking webhooks (provider mein paste, C10) `<TELEPHONY_WEBHOOK_BASE>/api/inbound/telephony/ct_live_…/voice` (Twilio "A call comes in" / Exotel Connect Dynamic URL) aur `<TELEPHONY_WEBHOOK_BASE>/api/inbound/telephony/ct_live_…` (Twilio status callback / Exotel Passthru ya StatusCallback) — dono connect par ek baar dikhte hain. Client onboarding link `<web>/onboard/<token>` ya `https://<portal domain>/onboard/<token>` (J1). Portal ke naye pages `/approvals`, `/requests` (J3, J5). Migrations: `20270107150000_call_tracking`, `20270108120000_client_updates`, `20270109130000_client_approvals_tasks`, `20270110100000_client_onboarding`, `20270111100000_client_billing`. WhatsApp template `client_update` (J2) Meta mein approve karwana.
 
 ---
 
@@ -1011,6 +1249,12 @@ Naye OAuth redirect URLs: `<web>/api/oauth/crm/{hubspot,zoho,salesforce}/callbac
   - Looker Studio connector (Partner gallery nahi) aur Zapier app (publish/review nahi).
   - Web Push asli phone par; portal/landing custom domains ke liye Caddy/nginx TLS asli domain par.
   - AI copilot, variants, AI image generation (Gemini/OpenAI) aur recordings AI summary — local par AI key nahi (tests mein AI stub).
+- **Phase 7 mein bhi koi asli account use nahi hua:**
+  - Exotel / Twilio call tracking (C10) — Exotel Passthru fields, Dynamic URL format aur recording auth assumed; AI transcription/scoring AI stub se.
+  - Client updates WhatsApp template (J2) — fetch stub; template Meta se approve karwana; AI narrative AI stub se.
+  - Onboarding ad account access (J1) — Google MCC link aur Meta `client_ad_accounts` mocked fetch; Meta ka endpoint limited access wala hai (manual fallback).
+  - Client billing (J7) — GST/SAC logic CA se confirm karna; asli SMTP/portal domain par emails/invoices nahi gaye.
+  - Approvals, requests, tasks, reminders (J3–J6) — sirf integration tests; client emails log mein.
 
 ---
 
@@ -1098,3 +1342,18 @@ Naye OAuth redirect URLs: `<web>/api/oauth/crm/{hubspot,zoho,salesforce}/callbac
 | Phone OTP (I2) | Needs real-account setup (MSG91/Twilio/WhatsApp; local par `log`) |
 | Abandoned forms (I3) | Ready |
 | Google Consent Mode v2 (I4) | Ready |
+| **Phase 7** | |
+| Call tracking: calls, DNI, missed-call alerts, recording proxy (C10) | Needs real-account setup (Exotel/Twilio numbers + public HTTPS) |
+| AI call scoring + Qualified → conversions (C10) | Needs real-account setup (Gemini/OpenAI key; Anthropic audio nahi) |
+| Client onboarding wizard + link + reminders (J1) | Ready |
+| Onboarding ad account access (Google MCC, Meta) (J1) | Needs real-account setup (Meta `client_ad_accounts` limited access) |
+| Client updates: email, review, template fallback, goals (J2) | Ready (email setup) |
+| Client updates: AI narrative (J2) | Needs real-account setup (AI key) |
+| Client updates: WhatsApp `client_update` template (J2) | Needs real-account setup (template approval) |
+| Milestone alerts (J2) | Ready |
+| Client approvals + versions + pins (J3) | Ready (G4 portal ke saath) |
+| Publish gate + override (J4) | Ready |
+| Client requests + tasks board + My tasks (J5) | Ready |
+| Client work notifications + reminders (J6) | Ready (email/push setup) |
+| Client billing: invoices, GST, PDF, payments, credit notes, reminders (J7) | Partly verified (logic tests pass; GST/SAC CA se confirm, asli SMTP nahi) |
+| Profit per client + time log (J7) | Ready |

@@ -44,6 +44,11 @@ const { runDueOptimizers, runDueGeoTests } = await import("@ashniva/core");
 const { crmTick, runCrmSync, scoreNewLeads, retrainAllModels } = await import("@ashniva/core");
 const { checkLeadSla } = await import("@ashniva/core");
 const { syncDueShopifyStores, runHooksTick } = await import("@ashniva/core");
+const { processCallAi, sweepCallAi } = await import("@ashniva/core"); // Call tracking
+const { clientUpdatesTick } = await import("@ashniva/core"); // Client updates
+const { checkClientWorkReminders } = await import("@ashniva/core"); // Client approvals and tasks
+const { onboardingTick } = await import("@ashniva/core"); // Client onboarding
+const { runBillingTick } = await import("@ashniva/core"); // Client billing
 
 const log = (msg: string, extra?: unknown) =>
   console.log(`[${new Date().toISOString().slice(11, 19)}] ${msg}`, extra ?? "");
@@ -247,6 +252,41 @@ const automationWorker = new Worker(
         if (run.created || run.failed) log("hooks", run);
         return run;
       }
+      case "client-work-tick": {
+        // Overdue tasks (assignee, once per due date) and approvals waiting on the client past their due date (once a day).
+        const run = await checkClientWorkReminders(now);
+        if (run.tasks || run.approvals) log("client work reminders", run);
+        return run;
+      }
+      case "client-updates-tick": {
+        // Client updates: scheduled summaries (review queue or straight out) and milestone alerts the clients opted into.
+        const run = await clientUpdatesTick(now);
+        if (run.summaries.due || run.milestones.sent) log("client updates", run);
+        return run;
+      }
+      case "call-ai": {
+        // Call tracking: transcribe a call's recording and score it (retried with backoff on passing errors).
+        const finalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+        const result = await processCallAi(job.data.callId, { finalAttempt });
+        if (result !== "done") log(`call ${job.data.callId}: AI ${result}`);
+        return { result };
+      }
+      case "calls-tick": {
+        // Calls whose AI job was lost (Redis down, worker restart) are queued again.
+        return sweepCallAi(now);
+      }
+      case "billing-tick": {
+        // Client billing: last month's invoice drafts on each client's draft day, overdue status, due / overdue reminders.
+        const run = await runBillingTick(now);
+        if (run.drafted || run.reminders || run.failed) log("client billing", run);
+        return run;
+      }
+      case "onboarding-tick": {
+        // Client onboarding: Google / Meta access accepted (then the account is attached), tracking live, reminders, completion.
+        const run = await onboardingTick(now);
+        if (run.reminded || run.completed || run.failed) log("onboarding", run);
+        return run;
+      }
       case "fx-refresh": {
         // ECB reference rates for currency conversion in workspace totals.
         const { stored } = await refreshRates();
@@ -306,6 +346,11 @@ await getAutomationQueue().upsertJobScheduler("shopify-tick", { every: 30 * 60_0
 await getAutomationQueue().upsertJobScheduler("hooks-tick", { every: 60_000 }, { name: "hooks-tick" });
 await getAutomationQueue().upsertJobScheduler("fx-refresh", { every: 6 * 60 * 60_000 }, { name: "fx-refresh" });
 await getAutomationQueue().upsertJobScheduler("optimization-tick", { every: 60 * 60_000 }, { name: "optimization-tick" });
+await getAutomationQueue().upsertJobScheduler("billing-tick", { every: 60 * 60_000 }, { name: "billing-tick" }); // Client billing
+await getAutomationQueue().upsertJobScheduler("onboarding-tick", { every: 15 * 60_000 }, { name: "onboarding-tick" }); // Client onboarding
+await getAutomationQueue().upsertJobScheduler("calls-tick", { every: 10 * 60_000 }, { name: "calls-tick" }); // Call tracking
+await getAutomationQueue().upsertJobScheduler("client-updates-tick", { every: 15 * 60_000 }, { name: "client-updates-tick" });
+await getAutomationQueue().upsertJobScheduler("client-work-tick", { every: 30 * 60_000 }, { name: "client-work-tick" });
 log(`worker ready · re-syncing every ${intervalMin} min (running campaigns every ${activeIntervalMin || "-"} min) · rules & reports checked every 5 min`);
 
 async function shutdown() {

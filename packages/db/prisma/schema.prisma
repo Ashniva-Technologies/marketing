@@ -240,26 +240,29 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  memberships       Membership[]
-  invitations       Invitation[]
-  workspaces        Workspace[]
-  connections       PlatformConnection[]
-  adAccounts        AdAccount[]
-  auditLogs         AuditLog[]
-  creatives         Creative[]
-  drafts            CampaignDraft[]
-  reports           Report[]
-  rules             Rule[]
-  notifications     Notification[]
-  apiKeys           ApiKey[]
-  alertWebhooks     AlertWebhook[]
-  aiLedger          AiTokenLedger[]
-  aiOrders          AiTokenOrder[]
-  hookSubscriptions HookSubscription[]
-  spendBudgets      SpendBudget[]
-  dataConnections   DataConnection[]
-  clientPortal      ClientPortal?
-  portalDomains     PortalDomain[]
+  memberships         Membership[]
+  invitations         Invitation[]
+  workspaces          Workspace[]
+  connections         PlatformConnection[]
+  adAccounts          AdAccount[]
+  auditLogs           AuditLog[]
+  creatives           Creative[]
+  drafts              CampaignDraft[]
+  reports             Report[]
+  rules               Rule[]
+  notifications       Notification[]
+  apiKeys             ApiKey[]
+  alertWebhooks       AlertWebhook[]
+  aiLedger            AiTokenLedger[]
+  aiOrders            AiTokenOrder[]
+  hookSubscriptions   HookSubscription[]
+  spendBudgets        SpendBudget[]
+  dataConnections     DataConnection[]
+  clientPortal        ClientPortal?
+  portalDomains       PortalDomain[]
+  agencyBilling       AgencyBillingProfile? // Client billing: the agency's invoicing details
+  onboardingTemplates OnboardingTemplate[] // Client onboarding
+  onboardingSettings  OnboardingSettings? // Client onboarding
 
   @@map("organizations")
 }
@@ -275,6 +278,7 @@ model Membership {
   user       User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   org        Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
   workspaces MembershipWorkspace[]
+  costRate   MemberCostRate? // Client billing: hourly cost for profit per client
 
   @@unique([userId, orgId])
   @@index([orgId])
@@ -364,6 +368,20 @@ model Workspace {
   budgetOptimizers       BudgetOptimizer[]
   geoTests               GeoTest[]
   liftStudies            LiftStudy[]
+  clientApprovals        ClientApproval[] // Client approvals
+  workTasks              WorkTask[] // Requests and tasks
+  goals                  WorkspaceGoal[] // Client updates: monthly goals
+  clientUpdateSettings   ClientUpdateSettings? // Client updates
+  clientUpdates          ClientUpdate[] // Client updates
+  callProvider           CallProvider? // Call tracking
+  callTrackingNumbers    CallTrackingNumber[] // Call tracking
+  calls                  Call[] // Call tracking
+  clientBilling          ClientBillingProfile? // Client billing
+  invoices               Invoice[] // Client billing
+  timeEntries            TimeEntry[] // Client billing: profit per client
+  clientCosts            ClientCost[] // Client billing: profit per client
+  onboarding             ClientOnboarding? // Client onboarding
+  businessProfile        ClientBusinessProfile? // Client onboarding: business and billing details
 
   @@unique([orgId, slug])
   @@map("workspaces")
@@ -1158,6 +1176,8 @@ model NotificationPreference {
   anomalyAlerts  Boolean  @default(true)
   digests        Boolean  @default(true)
   deliveryAlerts Boolean  @default(true)
+  /// Client approvals, requests and tasks (both the agency's and the client's emails)
+  clientWork     Boolean  @default(true)
   updatedAt      DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -2138,33 +2158,33 @@ model PushPreference {
 
 /// One workspace's lead follow-up settings: routing, SLA alerts, instant replies and spam handling. A missing row means all off.
 model LeadSettings {
-  workspaceId            String   @id
+  workspaceId             String   @id
   /// Assign arriving leads to members by the routing rules
-  routingEnabled         Boolean  @default(false)
+  routingEnabled          Boolean  @default(false)
   /// SLA alerts when a lead isn't contacted within these minutes (ascending): the first goes to the assignee, later ones to managers too
-  slaEnabled             Boolean  @default(false)
-  slaMinutes             Int[]    @default([5, 15, 60])
+  slaEnabled              Boolean  @default(false)
+  slaMinutes              Int[]    @default([5, 15, 60])
   /// Who gets escalations. Empty = the workspace's managers, admins and owner.
-  escalateToUserIds      String[] @default([])
+  escalateToUserIds       String[] @default([])
   /// Instant WhatsApp reply with an approved template, through the workspace's WhatsApp number
-  whatsappAutoReply      Boolean  @default(false)
-  whatsappTemplate       String?
-  whatsappLanguage       String   @default("en")
+  whatsappAutoReply       Boolean  @default(false)
+  whatsappTemplate        String?
+  whatsappLanguage        String   @default("en")
   /// The template's body has one variable, filled with the lead's first name
-  whatsappTemplateName   Boolean  @default(false)
+  whatsappTemplateName    Boolean  @default(false)
   /// Send only to leads whose form has a WhatsApp consent answer that says yes
-  whatsappRequireConsent Boolean  @default(false)
+  whatsappRequireConsent  Boolean  @default(false)
   /// Instant email reply ({{name}} is replaced by the lead's first name)
-  emailAutoReply         Boolean  @default(false)
-  emailSubject           String?
-  emailBody              String?
+  emailAutoReply          Boolean  @default(false)
+  emailSubject            String?
+  emailBody               String?
   /// Spam check: how far back a repeat of the same phone, email or IP counts, and whether spam goes to Meta / Google as a
   /// bad-lead signal (the Lost stage's event) instead of nothing at all
-  duplicateWindowHours   Int      @default(24)
-  spamSignal             Boolean  @default(false)
+  duplicateWindowHours    Int      @default(24)
+  spamSignal              Boolean  @default(false)
   /// Which WhatsApp number instant replies use per campaign: [{ campaignId, accountId }] (else the rule's, else the default number)
-  whatsappCampaignNumbers Json    @default("[]")
-  updatedAt              DateTime @updatedAt
+  whatsappCampaignNumbers Json     @default("[]")
+  updatedAt               DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
@@ -2173,21 +2193,21 @@ model LeadSettings {
 
 /// Which members get leads that match. Rules are tried by position; a rule without conditions takes every lead.
 model LeadRoutingRule {
-  id          String   @id @default(cuid())
-  workspaceId String
-  name        String
-  position    Int      @default(0)
-  enabled     Boolean  @default(true)
+  id                String   @id @default(cuid())
+  workspaceId       String
+  name              String
+  position          Int      @default(0)
+  enabled           Boolean  @default(true)
   /// [{ field: platform | campaign | source | region | form | field, key?, op: equals | contains, value }], all must match
-  conditions  Json     @default("[]")
+  conditions        Json     @default("[]")
   /// Members (user ids) who share these leads, in turn
-  userIds     String[] @default([])
+  userIds           String[] @default([])
   /// Round-robin position, moved on with every assignment
-  cursor      Int      @default(0)
+  cursor            Int      @default(0)
   /// The WhatsApp number instant replies to this rule's leads go from (null = the campaign's or the default number)
   whatsappAccountId String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   workspace       Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   whatsappAccount WhatsAppAccount? @relation(fields: [whatsappAccountId], references: [id], onDelete: SetNull)
@@ -2219,30 +2239,30 @@ model LeadRoutingMember {
 /// A workspace's WhatsApp Business number on Meta's Cloud API: sends replies and instant replies, and receives
 /// messages through a webhook address of its own. Token and app secret are encrypted; the address and verify tokens are hashed.
 model WhatsAppAccount {
-  id               String    @id @default(cuid())
-  orgId            String
-  workspaceId      String
-  phoneNumberId    String    @unique
+  id                 String    @id @default(cuid())
+  orgId              String
+  workspaceId        String
+  phoneNumberId      String    @unique
   /// A name for the number in the inbox ("Sales", "Support")
-  label            String?
+  label              String?
   /// The workspace's default number: instant replies without a rule or campaign number, and new chats from the app
-  isDefault        Boolean   @default(false)
+  isDefault          Boolean   @default(false)
   /// Approved message templates from the WhatsApp Business Management API (name, language, components), and when
-  templates        Json?
+  templates          Json?
   templatesFetchedAt DateTime?
   /// WhatsApp Business Account id (the webhook's entry id); needed to send click-to-WhatsApp conversions
-  wabaId           String?
-  displayPhone     String?
-  tokenEnc         String
-  appSecretEnc     String
+  wabaId             String?
+  displayPhone       String?
+  tokenEnc           String
+  appSecretEnc       String
   /// SHA-256 of the secret in the webhook address, and of the verify token Meta sends when the address is saved
-  webhookTokenHash String    @unique
-  verifyTokenHash  String
-  lastWebhookAt    DateTime?
-  lastError        String?
-  createdById      String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  webhookTokenHash   String    @unique
+  verifyTokenHash    String
+  lastWebhookAt      DateTime?
+  lastError          String?
+  createdById        String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   workspace     Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   conversations WhatsAppConversation[]
@@ -2282,28 +2302,28 @@ model WhatsAppConversation {
 
 /// One message in or out. Out messages move through sent, delivered and read (or failed) as Meta reports.
 model WhatsAppMessage {
-  id             String   @id @default(cuid())
-  conversationId String
+  id               String   @id @default(cuid())
+  conversationId   String
   /// Meta's message id (wamid); repeats of a webhook are stored once
-  waMessageId    String?  @unique
+  waMessageId      String?  @unique
   /// "in" from the person, "out" from the business
-  direction      String
+  direction        String
   /// text, template, image, ... as Meta names it
-  type           String
-  text           String?
-  templateName   String?
+  type             String
+  text             String?
+  templateName     String?
   templateLanguage String?
   /// Media (Meta's media id, mime type, size, file name, caption; never the file), location, shared contacts or an
   /// interactive reply. Files are fetched from Meta on demand through the app, never stored.
-  attachment     Json?
+  attachment       Json?
   /// received, sent, delivered, read or failed
-  status         String
-  error          String?
+  status           String
+  error            String?
   /// The member who sent it; null for instant replies and incoming messages
-  sentById       String?
+  sentById         String?
   /// Sent automatically on arrival (instant reply)
-  auto           Boolean  @default(false)
-  createdAt      DateTime @default(now())
+  auto             Boolean  @default(false)
+  createdAt        DateTime @default(now())
 
   conversation WhatsAppConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
@@ -2771,4 +2791,876 @@ model LiftStudy {
 
   @@index([workspaceId, startDate])
   @@map("lift_studies")
+}
+
+// ───────── Client updates (AI narrative to clients, milestones, monthly goals) ─────────
+
+/// A workspace's monthly goals, per calendar month (YYYY-MM). A month without its own row uses the latest earlier
+/// month's goals. An empty field is no goal. Money is in the workspace currency.
+model WorkspaceGoal {
+  id          String   @id @default(cuid())
+  orgId       String
+  workspaceId String
+  /// YYYY-MM the goals start from
+  month       String
+  leads       Int?
+  /// Highest cost per lead that still meets the goal
+  cpl         Decimal? @db.Decimal(14, 2)
+  /// Lowest return on ad spend that still meets the goal
+  roas        Float?
+  revenue     Decimal? @db.Decimal(14, 2)
+  /// The month's ad budget (pacing and the "80% spent" milestone)
+  spend       Decimal? @db.Decimal(14, 2)
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, month])
+  @@map("workspace_goals")
+}
+
+/// How a workspace's client gets its updates: contacts, channels, schedule (workspace time zone), language, review
+/// mode and the milestone alerts it opted into.
+model ClientUpdateSettings {
+  workspaceId       String    @id
+  orgId             String
+  enabled           Boolean   @default(false)
+  /// weekly, fortnightly or monthly
+  frequency         String    @default("weekly")
+  /// 0 = Sunday … 6 = Saturday (weekly, fortnightly)
+  dayOfWeek         Int       @default(1)
+  /// 1-28 (monthly)
+  dayOfMonth        Int       @default(1)
+  hour              Int       @default(9)
+  minute            Int       @default(0)
+  /// en, hi (Hindi, Devanagari) or hinglish (Hindi in Roman script)
+  language          String    @default("en")
+  /// review: a summary waits in the approval queue; auto: it goes out as soon as it is written
+  reviewMode        String    @default("review")
+  /// email and/or whatsapp
+  channels          String[]  @default(["email"])
+  /// ClientContact[] in @ashniva/shared (name, email, WhatsApp number)
+  contacts          Json      @default("[]")
+  /// The WhatsApp number it goes from (default number when empty) and the approved utility template
+  whatsappAccountId String?
+  whatsappTemplate  String?
+  whatsappLanguage  String?
+  /// A saved report whose PDF (for the same period) is attached to the email
+  attachReportId    String?
+  /// Milestone alerts the client opted into (CLIENT_MILESTONES keys)
+  milestones        String[]  @default([])
+  nextRunAt         DateTime?
+  lastRunAt         DateTime?
+  updatedById       String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([enabled, nextRunAt])
+  @@map("client_update_settings")
+}
+
+/// One update to a client: a scheduled (or manual) summary, a milestone alert or a test. The fact sheet is kept with
+/// the text so what was said can always be checked against the numbers it came from.
+model ClientUpdate {
+  id           String    @id @default(cuid())
+  orgId        String
+  workspaceId  String
+  /// summary, milestone or test
+  kind         String
+  /// Milestones: the event it reports (e.g. "campaign_live:<id>"), so each is sent once
+  dedupeKey    String?
+  periodStart  String
+  periodEnd    String
+  language     String
+  /// ClientUpdateFacts in @ashniva/shared
+  facts        Json
+  /// AI, TEMPLATE or EDITED
+  source       String
+  subject      String
+  text         String
+  /// The one-line version sent on WhatsApp
+  shortText    String
+  link         String?
+  /// pending_review, sending, sent, partial, failed or discarded
+  status       String
+  error        String?
+  createdById  String?
+  reviewedById String?
+  reviewedAt   DateTime?
+  sentAt       DateTime?
+  createdAt    DateTime  @default(now())
+
+  workspace  Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  deliveries ClientUpdateDelivery[]
+
+  @@unique([workspaceId, dedupeKey])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, kind, createdAt])
+  @@map("client_updates")
+}
+
+/// One recipient of a client update on one channel. WhatsApp delivery ticks come from the linked chat message.
+model ClientUpdateDelivery {
+  id                String   @id @default(cuid())
+  updateId          String
+  /// email or whatsapp
+  channel           String
+  /// Email address or WhatsApp number (E.164 digits)
+  recipient         String
+  contactName       String?
+  /// sent or failed (WhatsApp: then delivered / read from the message)
+  status            String
+  error             String?
+  whatsappMessageId String?
+  createdAt         DateTime @default(now())
+
+  update ClientUpdate @relation(fields: [updateId], references: [id], onDelete: Cascade)
+
+  @@index([updateId])
+  @@map("client_update_deliveries")
+}
+
+// ───────────────────────── Client approvals, requests and tasks ─────────────────────────
+
+/// Something the agency sent a workspace's clients to approve in the client portal:
+/// creatives, ad copy, a campaign builder draft, a landing page or a budget change.
+model ClientApproval {
+  id             String    @id @default(cuid())
+  orgId          String
+  workspaceId    String
+  /// CREATIVE, AD_COPY, DRAFT, LANDING_PAGE or BUDGET (see APPROVAL_KINDS in @ashniva/shared)
+  kind           String
+  title          String
+  /// PENDING, CHANGES_REQUESTED, APPROVED or CANCELLED
+  status         String    @default("PENDING")
+  /// The item under review. Plain ids: the approval keeps its snapshots when the item is deleted.
+  draftId        String?
+  landingPageId  String?
+  suggestionId   String?
+  /// Latest version number (the first is 1)
+  version        Int       @default(1)
+  dueAt          DateTime?
+  sentById       String?
+  decidedById    String?
+  decidedAt      DateTime?
+  /// The agency launched the draft without the client's approval (audit-logged)
+  overriddenById String?
+  overriddenAt   DateTime?
+  /// Last reminder to the client about a pending approval past its due date
+  remindedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  workspace Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  versions  ClientApprovalVersion[]
+  comments  ClientApprovalComment[]
+
+  @@index([workspaceId, status, updatedAt])
+  @@index([draftId])
+  @@index([status, dueAt])
+  @@map("client_approvals")
+}
+
+/// One version of an approval as the client saw it (v1, v2, …).
+model ClientApprovalVersion {
+  id          String   @id @default(cuid())
+  approvalId  String
+  version     Int
+  /// What the client reviews (ApprovalSnapshot in @ashniva/shared)
+  snapshot    Json
+  /// SHA-256 of the reviewed content: a draft edited after its approval needs approval again
+  contentHash String
+  /// The agency's note for this version, e.g. "Changed the headline as asked"
+  note        String?
+  /// What changed against the previous version ([{ field, from, to }])
+  changes     Json?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  approval ClientApproval @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+
+  @@unique([approvalId, version])
+  @@map("client_approval_versions")
+}
+
+/// A comment on an approval, by the client or the agency, optionally pinned on an image.
+model ClientApprovalComment {
+  id         String   @id @default(cuid())
+  approvalId String
+  version    Int
+  /// The comment this one replies to (one level of threads)
+  parentId   String?
+  authorId   String?
+  authorName String
+  fromClient Boolean  @default(false)
+  body       String
+  /// APPROVED or CHANGES_REQUESTED when the comment came with the client's decision
+  decision   String?
+  /// Pin on an image of the version, as fractions (0–1) of its width and height
+  pinMediaId String?
+  pinX       Float?
+  pinY       Float?
+  createdAt  DateTime @default(now())
+
+  approval ClientApproval @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+
+  @@index([approvalId, createdAt])
+  @@map("client_approval_comments")
+}
+
+/// A task on the agency's board. Requests a client raises in the portal are tasks too (requestedById set).
+model WorkTask {
+  id                String    @id @default(cuid())
+  orgId             String
+  workspaceId       String
+  title             String
+  description       String?
+  /// TODO, IN_PROGRESS, WAITING_CLIENT or DONE
+  status            String    @default("TODO")
+  /// LOW, NORMAL, HIGH or URGENT
+  priority          String    @default("NORMAL")
+  dueAt             DateTime?
+  assigneeId        String?
+  createdById       String?
+  /// The client who raised it from the portal
+  requestedById     String?
+  /// The workspace's clients see it (and its status) in the portal
+  clientVisible     Boolean   @default(false)
+  /// Uploaded files: [{ key, name, size, contentType }]
+  attachments       Json      @default("[]")
+  /// Linked items (plain ids, shown as long as they exist)
+  campaignId        String?
+  creativeId        String?
+  draftId           String?
+  approvalId        String?
+  completedAt       DateTime?
+  /// The overdue reminder for the current due date was sent
+  overdueNotifiedAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  comments  WorkTaskComment[]
+
+  @@index([workspaceId, status])
+  @@index([orgId, assigneeId, status])
+  @@index([status, dueAt])
+  @@map("work_tasks")
+}
+
+/// A comment on a task. Internal comments are never shown in the client portal.
+model WorkTaskComment {
+  id         String   @id @default(cuid())
+  taskId     String
+  authorId   String?
+  authorName String
+  fromClient Boolean  @default(false)
+  internal   Boolean  @default(true)
+  body       String
+  createdAt  DateTime @default(now())
+
+  task WorkTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, createdAt])
+  @@map("work_task_comments")
+}
+
+// ───────────────────────── Call tracking ─────────────────────────
+
+/// A workspace's telephony account for call tracking (Exotel or Twilio). The secret is encrypted; the webhook address secret is hashed.
+model CallProvider {
+  id               String    @id @default(cuid())
+  orgId            String
+  workspaceId      String    @unique
+  /// "exotel" or "twilio"
+  provider         String
+  /// Exotel account SID, or Twilio Account SID (AC…)
+  accountSid       String
+  /// Exotel API key (Basic auth user); null for Twilio, which uses the Account SID
+  apiKey           String?
+  /// Exotel API token or Twilio auth token (Twilio signs its webhooks with it). Encrypted
+  secretEnc        String
+  /// Exotel API host: "api.exotel.com" (Singapore) or "api.in.exotel.com" (India); null for Twilio
+  apiHost          String?
+  webhookTokenHash String    @unique
+  /// Exotel only: comma-separated IPs or CIDR ranges webhooks must come from (Exotel does not sign them). Empty = any
+  allowedIps       String?
+  /// The business number a call is put through to, when the provider asks us (Twilio voice URL, Exotel Connect dynamic URL)
+  forwardTo        String?
+  /// Record calls that we put through (Twilio <Dial record>)
+  recordCalls      Boolean   @default(true)
+  /// AI: transcribe recordings and score each answered call (charged in AI tokens)
+  aiEnabled        Boolean   @default(false)
+  /// A call the AI scores as qualified moves its lead to Qualified (which sends the stage on as a conversion)
+  qualifyLeads     Boolean   @default(true)
+  /// Alert the team about missed calls
+  missedCallAlert  Boolean   @default(true)
+  lastWebhookAt    DateTime?
+  lastError        String?
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("call_providers")
+}
+
+/// A tracking (virtual) number. "source": every call to it belongs to one platform / campaign / UTM source.
+/// "pool": dynamic number insertion on a tracked website; visitors are shown it per visit and a call goes back to that visit.
+model CallTrackingNumber {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  number       String
+  /// The last 10 digits, to match the number however the provider writes it
+  numberKey    String
+  label        String?
+  kind         String    @default("source")
+  platform     Platform?
+  campaignId   String?
+  utmSource    String?
+  utmCampaign  String?
+  /// Pool numbers: the website, and that site's number row the page script swaps in
+  propertyId   String?
+  siteNumberId String?   @unique
+  createdAt    DateTime  @default(now())
+  archivedAt   DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, numberKey])
+  @@map("call_tracking_numbers")
+}
+
+/// One phone call to a tracking number, from the provider's webhooks, with its source and the AI read-out of the recording
+model Call {
+  id               String    @id @default(cuid())
+  orgId            String
+  workspaceId      String
+  provider         String
+  /// The provider's call id (Twilio CallSid, Exotel CallSid)
+  externalId       String
+  trackingNumberId String?
+  fromNumber       String?
+  toNumber         String?
+  /// "ringing", "answered", "missed", "busy" or "failed"
+  status           String    @default("ringing")
+  answered         Boolean   @default(false)
+  durationSec      Int       @default(0)
+  startedAt        DateTime
+  /// The provider's recording address. Never sent to browsers: played through our authenticated proxy
+  recordingUrl     String?
+  /// Exotel: details were confirmed with Exotel's Call Details API (Exotel webhooks are not signed)
+  verified         Boolean   @default(false)
+  leadId           String?
+  newLead          Boolean   @default(false)
+  platform         Platform?
+  campaignId       String?
+  campaignName     String?
+  /// Where it came from in words: the number's label, the visit's UTM source or channel
+  sourceLabel      String?
+  propertyId       String?
+  sessionId        String?
+  visitorId        String?
+  clickId          String?
+  clickIdType      String?
+  missedAlertAt    DateTime?
+  /// AI: "none", "queued", "done", "skipped" or "failed", tries so far and why it stopped
+  aiStatus         String    @default("none")
+  aiAttempts       Int       @default(0)
+  aiError          String?
+  transcript       String?
+  intent           String?
+  qualified        Boolean?
+  summary          String?
+  sentiment        String?
+  /// "booked", "price_asked", "info", "complaint", "spam", "wrong_number" or "other"
+  outcome          String?
+  nextStep         String?
+  scoredAt         DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, provider, externalId])
+  @@index([workspaceId, startedAt])
+  @@index([leadId])
+  @@index([aiStatus, updatedAt])
+  @@map("calls")
+}
+
+// ───────────────────────── Client onboarding ─────────────────────────
+
+/// Which onboarding steps an agency asks of a new client (keys of ONBOARDING_STEPS in @ashniva/shared). One can be the default.
+model OnboardingTemplate {
+  id            String   @id @default(cuid())
+  orgId         String
+  name          String
+  requiredSteps String[]
+  /// Platforms the client is asked to give access to
+  platforms     String[] @default(["META", "GOOGLE"])
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  org         Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  onboardings ClientOnboarding[]
+
+  @@index([orgId])
+  @@map("onboarding_templates")
+}
+
+/// The agency's own ids used to request access to clients' ad accounts, its terms, and the reminder pace.
+model OnboardingSettings {
+  orgId              String   @id
+  /// Meta Business Manager (business portfolio) id that partner requests come from
+  metaBusinessId     String?
+  /// The agency's Meta login that sends the partner requests
+  metaConnectionId   String?
+  /// Google Ads manager account (MCC) customer id, 10 digits
+  googleManagerId    String?
+  /// The agency's Google login that can open the manager account
+  googleConnectionId String?
+  /// Email clients add as a user on platforms without an access-request API
+  agencyEmail        String?
+  termsText          String?
+  termsUrl           String?
+  reminderDays       Int      @default(3)
+  updatedAt          DateTime @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@map("onboarding_settings")
+}
+
+/// A new client's onboarding checklist (one per workspace) and what the client filled in through the link.
+model ClientOnboarding {
+  id               String    @id @default(cuid())
+  orgId            String
+  workspaceId      String    @unique
+  templateId       String?
+  requiredSteps    String[]
+  platforms        String[]  @default([])
+  /// { [step]: { status, at, by, note } } (OnboardingSteps in @ashniva/shared)
+  steps            Json      @default("{}")
+  contactName      String?
+  contactEmail     String?
+  contactPhone     String?
+  /// The link's token: SHA-256 for lookup, and encrypted so the agency can copy the link again
+  tokenHash        String    @unique
+  tokenEnc         String
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  /// ClientGoals as the client entered them (also saved as the workspace's monthly goals)
+  goals            Json?
+  /// { colors, fonts, guidelines }
+  brandKit         Json?
+  /// [{ name, website, notes }]
+  competitors      Json      @default("[]")
+  /// Per platform: OnboardingAccess in @ashniva/shared
+  access           Json      @default("{}")
+  termsAcceptedAt  DateTime?
+  termsAcceptedBy  String?
+  termsAcceptedIp  String?
+  remindersEnabled Boolean   @default(true)
+  remindersSent    Int       @default(0)
+  lastReminderAt   DateTime?
+  lastClientSeenAt DateTime?
+  lastCheckedAt    DateTime?
+  completedAt      DateTime?
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  workspace Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  template  OnboardingTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  files     OnboardingFile[]
+
+  @@index([orgId])
+  @@index([completedAt])
+  @@map("client_onboardings")
+}
+
+/// A brand kit file a client uploaded. Images also go to the workspace's creatives library (creativeId), which owns their storage then.
+model OnboardingFile {
+  id           String   @id @default(cuid())
+  onboardingId String
+  /// logo | product | guidelines | font
+  kind         String
+  name         String
+  mimeType     String
+  sizeBytes    Int
+  /// Set for files kept here only (guidelines, fonts); images live in the creatives library
+  storageKey   String?  @unique
+  creativeId   String?
+  createdAt    DateTime @default(now())
+
+  onboarding ClientOnboarding @relation(fields: [onboardingId], references: [id], onDelete: Cascade)
+
+  @@index([onboardingId])
+  @@map("onboarding_files")
+}
+
+/// A client's business and billing details, given during onboarding (invoices read these too).
+model ClientBusinessProfile {
+  workspaceId    String   @id
+  orgId          String
+  businessName   String
+  legalName      String?
+  website        String?
+  industry       String?
+  city           String?
+  /// ISO 3166-1 alpha-2, e.g. IN
+  country        String?
+  timezone       String
+  currency       String
+  /// Indian GST number (15 characters), optional
+  gstin          String?
+  billingAddress String?
+  billingEmail   String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@map("client_business_profiles")
+}
+
+// ───────────────────────── Client billing (agency → client invoices, profit per client) ─────────────────────────
+
+enum ClientTaxMode {
+  GST
+  EXPORT_LUT
+  NONE
+}
+
+enum ClientFeeKind {
+  RETAINER
+  SPEND_PERCENT
+  PERFORMANCE
+  ONE_TIME
+  PASS_THROUGH
+}
+
+enum InvoiceKind {
+  INVOICE
+  CREDIT_NOTE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTLY_PAID
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum InvoicePaymentMode {
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  CASH
+  CARD
+  OTHER
+}
+
+/// The agency's own invoicing details, typed in by the agency (never filled in by us).
+model AgencyBillingProfile {
+  orgId            String   @id
+  legalName        String
+  gstin            String?
+  pan              String?
+  addressLine1     String
+  addressLine2     String?
+  city             String
+  postalCode       String?
+  /// GST state code (two digits)
+  stateCode        String
+  country          String   @default("India")
+  email            String?
+  phone            String?
+  /// Currency of team cost rates and the profit view
+  currency         String   @default("INR")
+  invoicePrefix    String   @default("INV")
+  creditNotePrefix String   @default("CN")
+  defaultSac       String   @default("998361")
+  gstRate          Decimal  @default(18) @db.Decimal(5, 2)
+  /// Round the invoice total to the nearest whole unit
+  roundTotal       Boolean  @default(true)
+  /// Letter of Undertaking number for exports without IGST
+  lutNumber        String?
+  notes            String?
+  terms            String?
+  remindersEnabled Boolean  @default(true)
+  /// Days relative to the due date (-3 = three days before)
+  reminderDays     Int[]    @default([-3, 0, 3, 7, 15])
+  /// Bank account and UPI ID as encrypted JSON (crypto.ts), shown on invoices
+  payToEnc         String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  org       Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  sequences InvoiceSequence[]
+
+  @@map("agency_billing_profiles")
+}
+
+/// The last number used per series (INV / CN) and financial year, so numbers run without gaps.
+model InvoiceSequence {
+  orgId  String
+  series String
+  /// Financial year, e.g. 2026-27
+  fy     String
+  last   Int    @default(0)
+
+  agency AgencyBillingProfile @relation(fields: [orgId], references: [orgId], onDelete: Cascade)
+
+  @@id([orgId, series, fy])
+  @@map("invoice_sequences")
+}
+
+/// Who a workspace's invoices go to and how they are worked out.
+model ClientBillingProfile {
+  workspaceId      String        @id
+  orgId            String
+  legalName        String
+  gstin            String?
+  addressLine1     String
+  addressLine2     String?
+  city             String
+  postalCode       String?
+  stateCode        String
+  country          String        @default("India")
+  /// GST place of supply (state code, 96 = outside India); null = from the GSTIN or address
+  placeOfSupply    String?
+  currency         String        @default("INR")
+  taxMode          ClientTaxMode @default(GST)
+  paymentTermsDays Int           @default(15)
+  billingEmails    String[]      @default([])
+  contactName      String?
+  contactPhone     String?
+  /// The worker drafts last month's invoice on this day of the month
+  autoDraft        Boolean       @default(true)
+  draftDay         Int           @default(2)
+  showInPortal     Boolean       @default(true)
+  remindersEnabled Boolean       @default(true)
+  notes            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  fees      ClientFee[]
+
+  @@index([orgId])
+  @@map("client_billing_profiles")
+}
+
+/// One fee in a client's setup; several combine on one invoice.
+model ClientFee {
+  id              String        @id @default(cuid())
+  workspaceId     String
+  kind            ClientFeeKind
+  label           String
+  amount          Decimal?      @db.Decimal(14, 2)
+  percent         Decimal?      @db.Decimal(6, 3)
+  minAmount       Decimal?      @db.Decimal(14, 2)
+  maxAmount       Decimal?      @db.Decimal(14, 2)
+  /// PERFORMANCE: QUALIFIED_LEAD or WON_LEAD
+  unit            String?
+  /// Active from / until (inclusive); ONE_TIME: the day it is billed
+  startDate       DateTime?     @db.Date
+  endDate         DateTime?     @db.Date
+  prorate         Boolean       @default(true)
+  taxable         Boolean       @default(true)
+  sacCode         String?
+  active          Boolean       @default(true)
+  position        Int           @default(0)
+  /// ONE_TIME: the issued invoice it went on
+  billedInvoiceId String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  profile ClientBillingProfile @relation(fields: [workspaceId], references: [workspaceId], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@map("client_fees")
+}
+
+/// An invoice or credit note to a client. Drafts can change; issued ones keep a snapshot of both parties.
+model Invoice {
+  id                String        @id @default(cuid())
+  orgId             String
+  workspaceId       String
+  kind              InvoiceKind   @default(INVOICE)
+  /// Assigned when issued
+  number            String?
+  fy                String?
+  status            InvoiceStatus @default(DRAFT)
+  /// "YYYY-MM" for the worker's monthly draft, so a month is drafted once (even after a void)
+  periodKey         String?
+  periodStart       DateTime?     @db.Date
+  periodEnd         DateTime?     @db.Date
+  issueDate         DateTime?     @db.Date
+  dueDate           DateTime?     @db.Date
+  currency          String
+  taxMode           ClientTaxMode
+  supplyType        String        @default("INTER")
+  placeOfSupply     String?
+  gstRate           Decimal       @db.Decimal(5, 2)
+  roundTotal        Boolean       @default(true)
+  subtotal          Decimal       @default(0) @db.Decimal(14, 2)
+  taxableValue      Decimal       @default(0) @db.Decimal(14, 2)
+  cgst              Decimal       @default(0) @db.Decimal(14, 2)
+  sgst              Decimal       @default(0) @db.Decimal(14, 2)
+  igst              Decimal       @default(0) @db.Decimal(14, 2)
+  roundOff          Decimal       @default(0) @db.Decimal(14, 2)
+  total             Decimal       @default(0) @db.Decimal(14, 2)
+  /// Fees before tax without ad spend passed through (the agency's revenue)
+  feeRevenue        Decimal       @default(0) @db.Decimal(14, 2)
+  /// Payments plus TDS deducted by the client
+  settled           Decimal       @default(0) @db.Decimal(14, 2)
+  /// Credit notes issued against this invoice
+  credited          Decimal       @default(0) @db.Decimal(14, 2)
+  /// Snapshots at issue: { legalName, gstin, address… } of the agency and client; payment details encrypted
+  supplier          Json?
+  buyer             Json?
+  payToEnc          String?
+  notes             String?
+  terms             String?
+  /// Credit note: the invoice it corrects, and why
+  originalInvoiceId String?
+  reason            String?
+  voidReason        String?
+  voidedAt          DateTime?
+  autoGenerated     Boolean       @default(false)
+  remindersPaused   Boolean       @default(false)
+  /// Reminder day offsets already handled (see dueReminder)
+  remindersSent     Int[]         @default([])
+  lastReminderAt    DateTime?
+  sentAt            DateTime?
+  createdById       String?
+  issuedById        String?
+  issuedAt          DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  original    Invoice?         @relation("CreditNotes", fields: [originalInvoiceId], references: [id], onDelete: Restrict)
+  creditNotes Invoice[]        @relation("CreditNotes")
+  lines       InvoiceLine[]
+  payments    InvoicePayment[]
+
+  @@unique([orgId, number])
+  @@unique([workspaceId, periodKey])
+  @@index([orgId, status])
+  @@index([workspaceId, createdAt])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  position    Int
+  /// A ClientFeeKind, or CUSTOM
+  kind        String
+  feeId       String?
+  description String
+  sacCode     String
+  quantity    Decimal @db.Decimal(12, 2)
+  unitPrice   Decimal @db.Decimal(14, 2)
+  amount      Decimal @db.Decimal(14, 2)
+  taxable     Boolean @default(true)
+  note        String?
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("invoice_lines")
+}
+
+/// A payment the agency recorded by hand (we never collect or move money).
+model InvoicePayment {
+  id          String             @id @default(cuid())
+  invoiceId   String
+  orgId       String
+  amount      Decimal            @db.Decimal(14, 2)
+  /// Tax the client deducted at source (TDS); settles the invoice like a payment
+  tdsAmount   Decimal            @default(0) @db.Decimal(14, 2)
+  paidOn      DateTime           @db.Date
+  mode        InvoicePaymentMode
+  reference   String?
+  note        String?
+  createdById String?
+  createdAt   DateTime           @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@index([orgId, paidOn])
+  @@map("invoice_payments")
+}
+
+/// A member's hourly cost to the agency (for profit per client). Admins edit it.
+model MemberCostRate {
+  membershipId String   @id
+  orgId        String
+  hourlyCost   Decimal  @db.Decimal(12, 2)
+  updatedById  String?
+  updatedAt    DateTime @updatedAt
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@map("member_cost_rates")
+}
+
+/// Time a member spent on a client. The cost is fixed when logged, so later rate changes don't rewrite history.
+model TimeEntry {
+  id          String   @id @default(cuid())
+  orgId       String
+  workspaceId String
+  /// Kept (not a foreign key) so a removed member's hours still count
+  userId      String?
+  userName    String
+  date        DateTime @db.Date
+  hours       Decimal  @db.Decimal(6, 2)
+  hourlyCost  Decimal  @default(0) @db.Decimal(12, 2)
+  note        String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, date])
+  @@index([orgId, date])
+  @@map("time_entries")
+}
+
+/// Tools, freelancers, card/forex fees and other costs of serving a client, one month or every month.
+model ClientCost {
+  id          String   @id @default(cuid())
+  orgId       String
+  workspaceId String
+  category    String
+  description String
+  /// In the agency's currency
+  amount      Decimal  @db.Decimal(14, 2)
+  /// YYYY-MM it applies to (the first month when recurring)
+  month       String
+  recurring   Boolean  @default(false)
+  endMonth    String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, month])
+  @@map("client_costs")
 }

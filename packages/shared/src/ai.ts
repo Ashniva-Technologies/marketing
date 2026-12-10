@@ -49,6 +49,9 @@ export const AI_FEATURES: Record<string, { label: string; detail: string; typica
   "creatives.variantImage": { label: "Variant image", detail: "One image drawn from a variant's image idea (only when the platform turned image generation on).", typicalTokens: 10_000 },
   "replay.summary": { label: "Recording summary", detail: "What one visitor did and where they got stuck.", typicalTokens: 1_500 },
   "replay.pageSummary": { label: "Why people leave a page", detail: "Reasons visitors leave one page, across recent recordings.", typicalTokens: 2_000 },
+  "calls.transcribe": { label: "Call transcript", detail: "A recorded phone call turned into text (about 32 tokens a second of audio).", typicalTokens: 6_000 },
+  "calls.score": { label: "Call score", detail: "Intent, qualified or not, summary, outcome and next step for one call.", typicalTokens: 2_000 },
+  "client.update": { label: "Client update", detail: "What happened, why and what's next, written for your client from the period's numbers.", typicalTokens: 2_500 },
 };
 export type AiFeatureKey = keyof typeof AI_FEATURES;
 

@@ -12,6 +12,7 @@ import { metaFetchLeads } from "./leads";
 import { metaAudienceUsers, metaCreateCustomerAudience } from "./audiences";
 import { metaBuilderOptions, metaCreateCampaign, metaSearchTargeting, type MetaApi } from "./builder";
 import { metaExcludeLocations, metaRestoreLocations } from "./locations";
+import { clientAdAccountStatus, requestClientAdAccount, requestClientPage, type PartnerApi } from "./partner-access";
 import type {
   AccountBilling,
   AccountRef,
@@ -498,6 +499,26 @@ export class MetaConnector implements AdPlatformConnector {
 
   createCampaign(auth: ConnectorAuth, account: AccountRef & { currency: string }, draft: BuilderDraft, assets: Map<string, BuilderAsset>): Promise<AccountStructure> {
     return metaCreateCampaign(this.api(auth), account, draft, assets);
+  }
+
+  /** Client onboarding: Business Manager partner requests (see partner-access.ts). */
+  private partnerApi(auth: ConnectorAuth): PartnerApi {
+    return {
+      get: (path, query) => this.call(path, { query: { ...query, access_token: auth.accessToken } }),
+      post: (path, body) => this.call(path, { method: "POST", form: true, body: { ...body, access_token: auth.accessToken } }),
+    };
+  }
+
+  requestClientAdAccount(auth: ConnectorAuth, businessId: string, adAccountId: string) {
+    return requestClientAdAccount(this.partnerApi(auth), businessId, adAccountId);
+  }
+
+  requestClientPage(auth: ConnectorAuth, businessId: string, pageId: string) {
+    return requestClientPage(this.partnerApi(auth), businessId, pageId);
+  }
+
+  clientAdAccountStatus(auth: ConnectorAuth, businessId: string, adAccountId: string) {
+    return clientAdAccountStatus(this.partnerApi(auth), businessId, adAccountId);
   }
 }
 

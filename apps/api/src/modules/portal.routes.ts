@@ -27,6 +27,7 @@ import {
   type PortalWidget,
   type SiteSharedLeadDTO,
 } from "@ashniva/shared";
+import { portalBillingRouter } from "./portal-billing.routes"; // Client billing
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { HttpError, notFound, parse, unauthorized } from "../lib/errors";
@@ -34,6 +35,8 @@ import { logger } from "../lib/logger";
 import { normalizeHost, portalOrigin } from "../lib/portal-host";
 import { ACCESS_COOKIE, clearSessionCookies, endSession, rotateSession, startSession, verifyAccess } from "../lib/session";
 import { leadRoiRouter } from "./lead-roi.routes";
+import { portalWorkRouter } from "./portal-work.routes";
+import { portalGoalsRouter } from "./portal-goals.routes"; // Client updates: monthly goals
 import { siteAnalyticsRouter } from "./site-analytics.routes";
 import { SHARED_REPORTS } from "./site-share.routes";
 
@@ -348,6 +351,9 @@ async function loadPortalWorkspace(req: Request, _res: Response, next: NextFunct
 
 const ws = Router({ mergeParams: true });
 portalRouter.use("/w/:workspaceId", requirePortalAuth, loadPortalWorkspace, ws);
+ws.use(portalBillingRouter); // Client billing: the client's invoices
+ws.use(portalWorkRouter); // Approvals, requests and tasks (portal-work.routes.ts)
+ws.use(portalGoalsRouter); // Monthly goals and progress (portal-goals.routes.ts)
 
 /** Runs a signed-in report handler as a read-only client of this workspace. */
 function asClient(req: Request) {

@@ -10,6 +10,7 @@ import { isOrgLocked } from "./entitlements";
 import { esc, sendMail } from "./mailer";
 import { siteWeeklySummary } from "./site-ai-summary";
 import { deliverToWebhooks } from "./webhooks";
+import { clientUpdateEmailWorkspaces } from "./client-updates";
 
 const pct = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
 const trend = (v: number | null) => (v === null ? "" : v === 0 ? " (same as the week before)" : ` (${v > 0 ? "up" : "down"} ${Math.abs(v)}% on the week before)`);
@@ -18,6 +19,8 @@ export async function sendWeeklySiteEmails(now = new Date()): Promise<{ checked:
   // Sites with clients to email, and sites whose organization has a channel (WhatsApp, Slack, webhook) that ticked the weekly summary.
   const channelOrgs = (await prisma.alertWebhook.findMany({ where: { isActive: true, events: { has: "siteSummary" } }, select: { orgId: true }, distinct: ["orgId"] })).map((h) => h.orgId);
   const sites = await prisma.siteProperty.findMany({ where: { archivedAt: null, OR: [{ weeklyEmailTo: { isEmpty: false } }, { orgId: { in: channelOrgs } }] } });
+  // Workspaces that send client updates by email already tell their client about the week (with these numbers); no second email.
+  const replaced = await clientUpdateEmailWorkspaces([...new Set(sites.map((s) => s.workspaceId))]);
   let checked = 0;
   let sent = 0;
   for (const site of sites) {
@@ -63,7 +66,7 @@ export async function sendWeeklySiteEmails(now = new Date()): Promise<{ checked:
       <ul><li><b>${v1}</b> visitors${trend(pct(v1, v0))}</li><li><b>${l1}</b> leads${trend(pct(l1, l0))}, ${hot} of them marked good</li></ul>
       <p><b>What to fix</b></p><ul>${fixes.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>`;
     try {
-      if (site.weeklyEmailTo.length > 0) {
+      if (site.weeklyEmailTo.length > 0 && !replaced.has(site.workspaceId)) {
         await sendMail({
           to: site.weeklyEmailTo,
           subject: `${site.domain}: ${v1} visitors and ${l1} leads last week`,

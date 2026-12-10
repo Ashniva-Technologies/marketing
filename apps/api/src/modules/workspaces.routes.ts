@@ -51,7 +51,11 @@ import { rulesRouter } from "./rules.routes";
 import { spendRouter } from "./spend.routes";
 import { budgetOptimizerRouter } from "./budget-optimizer.routes";
 import { shopifyLtvRouter } from "./shopify-ltv.routes";
+import { clientUpdatesRouter } from "./client-updates.routes"; // Client updates + monthly goals
+import { clientWorkRouter } from "./client-work.routes";
 import { incrementalityRouter } from "./incrementality.routes";
+import { clientBillingRouter } from "./client-billing.routes"; // Client billing
+import { callTrackingRouter } from "./call-tracking.routes"; // Call tracking
 import { toAuditDTO } from "../lib/serialize";
 import { loadWorkspace, requireActivePlanForWrites, requirePermission } from "../middleware/auth";
 import {
@@ -81,6 +85,10 @@ workspacesRouter.use(leadAutomationRouter, whatsappInboxRouter);
 workspacesRouter.use(siteServerRouter);
 workspacesRouter.use(budgetOptimizerRouter, incrementalityRouter); // Budget optimizer, geo holdout tests and lift studies
 workspacesRouter.use(shopifyLtvRouter); // Shopify orders: LTV and true ROAS
+workspacesRouter.use(clientBillingRouter); // Client billing: invoices, payments, time, costs, profit
+workspacesRouter.use(clientUpdatesRouter); // Client updates (AI summaries, milestones) and monthly goals
+workspacesRouter.use(clientWorkRouter); // Client approvals, requests and tasks
+workspacesRouter.use(callTrackingRouter); // Call tracking (Leads → Calls)
 
 const campaignInclude = { adAccount: { select: { id: true, name: true, currency: true } } } as const;
 

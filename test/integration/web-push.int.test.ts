@@ -79,7 +79,7 @@ describe("devices and preferences", () => {
     const b = browser();
     const sub = await api.post("/api/push/subscriptions").send(b.subscription);
     expect(sub.status).toBe(201);
-    expect(sub.body.types).toEqual(["newLead", "leadAssigned", "slaBreach", "adPaused", "budgetAlert", "anomaly"]);
+    expect(sub.body.types).toEqual(["newLead", "leadAssigned", "slaBreach", "adPaused", "budgetAlert", "anomaly", "clientWork"]);
     expect(sub.body.devices).toHaveLength(1);
     expect(sub.body.devices[0].current).toBe(true);
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { LEAD_QUALITY_LABELS, type LeadDTO, type LeadQuality } from "@ashniva/shared";
-import { ArrowRight, Gauge, MessageCircle, ShieldAlert, ShieldCheck, ShieldQuestion, Timer, UserRound } from "lucide-react";
+import { ArrowRight, Gauge, MessageCircle, Phone, ShieldAlert, ShieldCheck, ShieldQuestion, Timer, UserRound } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -230,6 +230,7 @@ export function LeadToolCards({ workspaceId }: { workspaceId: string }) {
   const cards = [
     { href: `/w/${workspaceId}/leads/whatsapp`, icon: MessageCircle, title: "WhatsApp inbox", text: "Chats from click-to-WhatsApp ads and leads. Reply within 24 hours, or send an approved template." },
     { href: `/w/${workspaceId}/leads/routing`, icon: Gauge, title: "Routing and speed to lead", text: "Who gets each new lead, working hours, instant replies, SLA alerts and spam checks." },
+    { href: `/w/${workspaceId}/leads/calls`, icon: Phone, title: "Calls", text: "Calls to your tracking numbers (Exotel, Twilio): source, recording, AI score and missed-call alerts." },
   ];
   return (
     <section className="space-y-3">

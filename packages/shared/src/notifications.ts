@@ -42,6 +42,11 @@ export const NOTIFICATION_PREFS = [
     label: "Daily and weekly summaries",
     description: "A short morning summary of yesterday's results, and one on Mondays for the week.",
   },
+  {
+    key: "clientWork",
+    label: "Client approvals, requests and tasks",
+    description: "A client approved or asked for changes, raised a request or commented; a task was given to you or is overdue.",
+  },
 ] as const;
 
 export type NotificationPrefKey = (typeof NOTIFICATION_PREFS)[number]["key"];
@@ -56,6 +61,8 @@ export const notificationPrefsSchema = z.object({
   anomalyAlerts: z.boolean(),
   deliveryAlerts: z.boolean(),
   digests: z.boolean(),
+  // Optional so an older settings page that doesn't send it keeps working.
+  clientWork: z.boolean().default(true),
 }) satisfies z.ZodType<NotificationPrefsDTO>;
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefsDTO = {
@@ -67,6 +74,7 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefsDTO = {
   anomalyAlerts: true,
   deliveryAlerts: true,
   digests: true,
+  clientWork: true,
 };
 
 /** What a Slack or webhook channel can be limited to. A notification type's prefix picks its group. */
@@ -84,10 +92,11 @@ export const ALERT_GROUPS = [
   { key: "siteSummary", label: "Weekly website summary", description: "Monday's summary of each website. Only sent to channels that tick it.", prefix: "site_summary." },
   { key: "speedToLead", label: "Speed to lead", description: "A new lead was assigned, or one wasn't contacted within the SLA. Only sent to channels that tick it.", prefix: "lead_sla." },
   { key: "creatives", label: "Tired ads (creative fatigue)", description: "An ad's click rate fell well below its first days while its costs went up.", prefix: "creative." },
+  { key: "clientWork", label: "Client approvals, requests and tasks", description: "A client approved, asked for changes or raised a request; tasks assigned or overdue. Only sent to channels that tick it.", prefix: "client_work." },
 ] as const;
 
 /** Groups a channel only gets when it ticks them, even if it takes "all alerts". */
-export const OPT_IN_ALERT_GROUPS: readonly AlertGroupKey[] = ["siteSummary", "speedToLead"];
+export const OPT_IN_ALERT_GROUPS: readonly AlertGroupKey[] = ["siteSummary", "speedToLead", "clientWork"];
 
 export type AlertGroupKey = (typeof ALERT_GROUPS)[number]["key"];
 export const ALERT_GROUP_KEYS = ALERT_GROUPS.map((g) => g.key) as [AlertGroupKey, ...AlertGroupKey[]];

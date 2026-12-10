@@ -40,3 +40,8 @@ export * from "./budget-optimizer";
 export * from "./incrementality";
 export * from "./shopify-ltv";
 export * from "./integrations-api";
+export * from "./client-updates";
+export * from "./client-work"; // Client approvals, requests and tasks
+export * from "./call-tracking"; // Call tracking
+export * from "./client-billing"; // Agency-to-client invoices, fees, payments, profit per client
+export * from "./client-onboarding";

@@ -19,6 +19,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/app/states";
 import { PortalLeads } from "@/components/portal/portal-leads";
+import { PortalNav, usePortalWorkspaceChoice } from "@/components/portal/portal-nav"; // Approvals and requests
+import { PortalInvoices } from "@/components/portal/portal-invoices"; // Client billing
+import { PortalGoals } from "@/components/portal/portal-goals"; // Client updates: monthly goals
 import { PortalBrand, PortalFooter, usePortalInfo } from "@/components/portal/portal-shell";
 import { ExperienceView } from "@/components/site/behaviour-views";
 import { FormsView } from "@/components/site/forms-replay-views";
@@ -39,7 +42,7 @@ export default function PortalHome() {
   const info = usePortalInfo();
   const router = useRouter();
   const me = useQuery({ queryKey: ["portal-me"], queryFn: () => portalApi<PortalMeDTO>("/me"), retry: false });
-  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+  const [workspaceId, setWorkspaceId] = usePortalWorkspaceChoice(); // Remembered across portal pages
   const [days, setDays] = useState<number>(30);
   const ws = me.data?.workspaces.find((w) => w.id === workspaceId) ?? me.data?.workspaces[0];
 
@@ -88,6 +91,7 @@ export default function PortalHome() {
             </Button>
           </div>
         </div>
+        <PortalNav workspaceId={ws?.id} /> {/* Portal sections (components/portal/portal-nav.tsx) */}
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-6 sm:px-5 sm:py-8">
         {me.isError && (me.error as { status?: number }).status !== 401 ? (
@@ -134,6 +138,7 @@ function Dashboard({ ws, from, to, name }: { ws: PortalMeDTO["workspaces"][numbe
           )}
         </section>
       )}
+      {wantsSummary && <PortalGoals workspaceId={ws.id} />}
       {s?.leadRoi && (
         <SectionCard rise flush title="Lead ROI by campaign" description="What each campaign spent and the leads and revenue it brought.">
           {s.leadRoi.campaigns.length === 0 ? (
@@ -170,6 +175,7 @@ function Dashboard({ ws, from, to, name }: { ws: PortalMeDTO["workspaces"][numbe
       )}
       {(w.has("siteSummary") || w.has("siteReports")) && <SiteReports workspaceId={ws.id} from={from} to={to} />}
       {w.has("leadFeedback") && <PortalLeads workspaceId={ws.id} />}
+      <PortalInvoices workspaceId={ws.id} />
     </div>
   );
 }

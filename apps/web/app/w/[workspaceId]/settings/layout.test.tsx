@@ -15,9 +15,9 @@ beforeEach(() => navigation.reset({ pathname: "/w/ws_1/settings/team" }));
 
 describe("Settings layout navigation", () => {
   it.each<[Role, string[]]>([
-    ["OWNER", ["General", "Workspaces", "Team", "Branding", "Client portal", "Slack & webhooks", "Developer API", "Plan & billing", "AI tokens", "Your profile", "Notifications"]],
-    ["ADMIN", ["General", "Workspaces", "Team", "Branding", "Client portal", "Slack & webhooks", "Developer API", "AI tokens", "Your profile", "Notifications"]],
-    ["MANAGER", ["General", "Workspaces", "Team", "AI tokens", "Your profile", "Notifications"]],
+    ["OWNER", ["General", "Workspaces", "Team", "Branding", "Client portal", "Client updates", "Slack & webhooks", "Developer API", "Plan & billing", "AI tokens", "Your profile", "Notifications"]],
+    ["ADMIN", ["General", "Workspaces", "Team", "Branding", "Client portal", "Client updates", "Slack & webhooks", "Developer API", "AI tokens", "Your profile", "Notifications"]],
+    ["MANAGER", ["General", "Workspaces", "Team", "Client updates", "AI tokens", "Your profile", "Notifications"]],
     ["ANALYST", ["General", "Workspaces", "Team", "AI tokens", "Your profile", "Notifications"]],
     ["CLIENT", ["General", "Workspaces", "Your profile", "Notifications"]],
   ])("%s sees the right sections", (role, expected) => {

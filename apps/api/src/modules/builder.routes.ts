@@ -1,9 +1,11 @@
-import { assertFeature, connectors, DraftInvalidError, getConnectorAuth, inspectDraft, launchDraft } from "@ashniva/core";
+import { assertFeature, audit, connectors, draftApprovalGate, DraftInvalidError, getConnectorAuth, inspectDraft, launchDraft } from "@ashniva/core";
 import { prisma, type CampaignDraft, type Prisma } from "@ashniva/db";
 import {
   COUNTRIES,
   LANGUAGES,
   TARGETING_KINDS,
+  approvalOverrideSchema,
+  can,
   draftSchema,
   isBuilderDraft,
   type BuilderOptions,
@@ -12,9 +14,9 @@ import {
   type TargetingKind,
   type TargetingSearchResult,
 } from "@ashniva/shared";
-import { Router } from "express";
+import { Router, type Request } from "express";
 import { z } from "zod";
-import { badRequest, conflict, notFound, parse } from "../lib/errors";
+import { badRequest, conflict, forbidden, HttpError, notFound, parse } from "../lib/errors";
 import { requirePermission } from "../middleware/auth";
 
 /** Mounted under /api/workspaces/:workspaceId after loadWorkspace. */
@@ -174,6 +176,41 @@ builderRouter.post("/drafts/:draftId/launch", requirePermission("campaigns:edit"
   assertFeature(req.org!, "campaign_builder");
   const d = await findDraft(req.workspace!.id, req.params.draftId as string);
   if (d.status === "LAUNCHING" || d.status === "LAUNCHED") throw conflict("This campaign has already been launched.");
+  await clientApprovalGate(req, d);
   const launched = await launchDraft(d.id, req.userId!);
   res.json(toDraftDTO(launched));
 });
+
+/**
+ * A draft sent to the client for approval can't be published until the client approves the version
+ * that is about to go live. Owners and admins may publish anyway with a reason (audit-logged).
+ */
+async function clientApprovalGate(req: Request, d: CampaignDraft) {
+  const gate = await draftApprovalGate(d);
+  if (!gate.blocked || !gate.approval) return;
+  const override = approvalOverrideSchema.safeParse(req.body ?? {});
+  if (!override.success) {
+    throw new HttpError(
+      409,
+      "CLIENT_APPROVAL_REQUIRED",
+      gate.stale
+        ? "This draft changed after the client approved it. Send the client the new version, or publish without approval."
+        : gate.approval.status === "CHANGES_REQUESTED"
+          ? "The client asked for changes. Send them a new version and wait for their approval."
+          : "This draft is waiting for the client's approval.",
+    );
+  }
+  if (!can(req.membership!.role, "approvals:override")) throw forbidden("Only owners and admins can publish without the client's approval.");
+  await prisma.clientApproval.update({ where: { id: gate.approval.id }, data: { overriddenById: req.userId, overriddenAt: new Date() } });
+  await audit({
+    orgId: req.org!.id,
+    workspaceId: req.workspace!.id,
+    userId: req.userId,
+    action: "approval.override",
+    entityType: "client_approval",
+    entityId: gate.approval.id,
+    entityName: gate.approval.title,
+    changes: { status: { from: gate.approval.status, to: "Published without client approval" }, reason: { from: null, to: override.data.reason }, draft: { from: null, to: d.name } },
+    ip: req.ip,
+  });
+}

@@ -46,6 +46,9 @@ export { RedditAdsConnector } from "./reddit";
 export { QuoraAdsConnector } from "./quora";
 /** Customer Match members per Data Manager request: one request id stands for this many members, in order. */
 export { DATA_MANAGER_MEMBER_BATCH } from "./google/data-manager";
+/** Client onboarding: Google manager link invitations and Meta partner requests. */
+export { googleCustomerId, type ManagerLinkStatus } from "./google/manager-link";
+export { metaAdAccountId } from "./meta/partner-access";
 export * from "./shopify/orders";
 export { generateDemoShopifyOrders, type DemoOrderCampaign } from "./demo/shopify-orders";
 export { DemoConnector, DEMO_ACCOUNTS, DEMO_PLATFORMS, demoEntityStatus, demoExclusions, generateDemoMetrics, generateDemoStructure, setDemoRequestStatus } from "./demo";

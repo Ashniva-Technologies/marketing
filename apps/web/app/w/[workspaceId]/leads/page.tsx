@@ -30,6 +30,7 @@ import { useWorkspace } from "@/components/app/workspace-context";
 import { PlatformIcon } from "@/components/platform-icon";
 import { LeadJourney } from "@/components/site/lead-journey";
 import { LeadRoi } from "./lead-roi";
+import { CallCampaigns, LeadCalls } from "@/components/leads/call-tracking"; // Call tracking
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -496,6 +497,7 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
           )}
 
           <LeadRoi workspaceId={workspace.id} platform={platform} />
+          <CallCampaigns workspaceId={workspace.id} platform={platform} />
 
           <SpeedToLead workspaceId={workspace.id} />
 
@@ -679,6 +681,9 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                 </div>
                 <div className="animate-rise" style={vars({ "--i": 3 })}>
                   <LeadNote key={open.id} lead={open} canManage={canManage} saving={update.isPending} onSave={(note, done) => update.mutate({ id: open.id, note }, { onSuccess: () => { toast.success("Note saved"); done(); }, onError: (err) => toast.error("Couldn't save the note", { description: errorMessage(err) }) })} />
+                </div>
+                <div className="animate-rise" style={vars({ "--i": 3 })}>
+                  <LeadCalls key={open.id} leadId={open.id} />
                 </div>
                 <div className="animate-rise" style={vars({ "--i": 4 })}>
                   <LeadJourney key={open.id} leadId={open.id} />

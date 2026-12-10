@@ -69,3 +69,13 @@ export * from "./budget-optimizer";
 export * from "./incrementality";
 export * from "./shopify-ltv";
 export * from "./integration-hooks";
+export * from "./client-work"; // Client approvals, requests and tasks
+export * from "./ai-audio"; // Call tracking
+export * from "./telephony"; // Call tracking
+export * from "./call-tracking"; // Call tracking
+export * from "./client-onboarding"; // Client onboarding wizard
+export * from "./workspace-goals"; // Client updates: monthly goals
+export * from "./client-update-text"; // Client updates
+export * from "./client-updates"; // Client updates
+export * from "./client-billing"; // Agency-to-client invoices, payments, reminders, profit per client
+export * from "./invoice-pdf";

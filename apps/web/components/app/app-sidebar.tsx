@@ -6,12 +6,14 @@ import {
   Bot,
   Check,
   ChevronsUpDown,
+  ClipboardCheck,
   FileImage,
   FileText,
   History,
   LayoutDashboard,
   LayoutGrid,
   LayoutTemplate,
+  ListTodo,
   LogOut,
   Contact,
   Megaphone,
@@ -27,6 +29,9 @@ import {
   Sun,
   UserRound,
   Wallet,
+  UserPlus,
+  Receipt, // Client billing
+  Timer, // Time log
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -91,6 +96,16 @@ const NAV_GROUPS = [
       { href: "creatives", label: "Creatives", icon: FileImage },
       { href: "spend", label: "Spend & billing", icon: Wallet },
       { href: "automations", label: "Automations", icon: Bot },
+      { href: "onboarding", label: "Client onboarding", icon: UserPlus, permission: "workspaces:manage" }, // Client onboarding
+    ],
+  },
+  {
+    label: "Client work",
+    items: [
+      { href: "tasks", label: "Tasks", icon: ListTodo, permission: "tasks:manage" },
+      { href: "approvals", label: "Client approvals", icon: ClipboardCheck, permission: "tasks:manage" },
+      { href: "billing", label: "Client billing", icon: Receipt, permission: "client_billing:manage" }, // Client billing
+      { href: "time", label: "Time log", icon: Timer, permission: "campaigns:edit" }, // Client billing: hours per client
     ],
   },
 ] as const satisfies readonly { label: string; items: readonly { href: string; label: string; icon: unknown; permission?: Permission }[] }[];

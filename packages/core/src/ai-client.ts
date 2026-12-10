@@ -27,14 +27,14 @@ const DEFAULT_MODELS: Record<AiProvider, string> = {
   OPENAI_COMPATIBLE: "",
 };
 
-interface ProviderConfig {
+export interface ProviderConfig {
   provider: AiProvider;
   apiKey: string;
   model: string;
   baseUrl: string | null;
 }
 
-function providerConfig(): ProviderConfig | null {
+export function providerConfig(): ProviderConfig | null {
   // ANTHROPIC_API_KEY is still honoured for deployments set up before AI_API_KEY existed.
   const legacy = !process.env.AI_API_KEY && process.env.ANTHROPIC_API_KEY;
   const apiKey = process.env.AI_API_KEY || process.env.ANTHROPIC_API_KEY || "";

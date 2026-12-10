@@ -8,6 +8,7 @@ export const PUSH_TYPES = [
   { key: "adPaused", label: "Ads paused", description: "Ads were paused by a rule, the budget limit or because their page broke." },
   { key: "budgetAlert", label: "Budget alerts", description: "An ad account nears or reaches its monthly budget, or has a payment problem." },
   { key: "anomaly", label: "Unusual spend", description: "Spend suddenly jumps, or a campaign spends without recording conversions." },
+  { key: "clientWork", label: "Client approvals and tasks", description: "A client approved, asked for changes or raised a request; a task was given to you or is overdue." },
 ] as const;
 
 export type PushType = (typeof PUSH_TYPES)[number]["key"];
@@ -21,6 +22,7 @@ const PUSH_MATCH: Record<PushType, readonly string[]> = {
   adPaused: ["site.ads_paused", "campaign.paused", "campaigns.paused", "ads.paused", "rule.paused", "spend.paused"],
   budgetAlert: ["spend.budget_alert", "spend.budget_reached", "spend.billing_issue", "budget."],
   anomaly: ["anomaly."],
+  clientWork: ["client_work."],
 };
 
 /** The push types a notification type belongs to (none = never sent as push). */

@@ -22,7 +22,15 @@ export type Permission =
   /** Download leads (names, emails, phones) as CSV. */
   | "leads:export"
   /** Move leads through the follow-up workflow (status) and write notes on them. */
-  | "leads:manage";
+  | "leads:manage"
+  /** See and work the agency's task board and client approvals (never clients). */
+  | "tasks:manage"
+  /** Send items to clients for approval in the client portal. */
+  | "approvals:send"
+  /** Launch a campaign draft without the client's approval (audit-logged). */
+  | "approvals:override"
+  /** Client billing: invoices, fees, payments, team cost rates and profit per client (the agency billing its clients; not "billing:manage"). */
+  | "client_billing:manage";
 
 const PERMISSIONS: Record<Role, readonly Permission[]> = {
   OWNER: [
@@ -37,6 +45,10 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     "audit:view",
     "leads:export",
     "leads:manage",
+    "tasks:manage",
+    "approvals:send",
+    "approvals:override",
+    "client_billing:manage",
   ],
   ADMIN: [
     "org:update",
@@ -48,9 +60,13 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     "audit:view",
     "leads:export",
     "leads:manage",
+    "tasks:manage",
+    "approvals:send",
+    "approvals:override",
+    "client_billing:manage",
   ],
-  MANAGER: ["campaigns:edit", "data:view", "leads:export", "leads:manage"],
-  ANALYST: ["data:view"],
+  MANAGER: ["campaigns:edit", "data:view", "leads:export", "leads:manage", "tasks:manage", "approvals:send"],
+  ANALYST: ["data:view", "tasks:manage"],
   CLIENT: ["data:view"],
 };
 
