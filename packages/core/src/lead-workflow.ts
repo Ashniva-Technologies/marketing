@@ -6,6 +6,7 @@
 import { num, prisma, type Lead, type LeadStatus } from "@ashniva/db";
 import { audit } from "./audit";
 import { queueLeadConversions, queueLeadValueUpdate } from "./conversions";
+import { queueCrmWriteBack, type CrmWriteField } from "./crm-queue";
 import { settlePredictedConversions } from "./predicted-conversions";
 
 export interface LeadChangeInput {
@@ -23,6 +24,8 @@ export interface LeadChangeActor {
   ip?: string | null;
   /** Set for changes that came from a CRM: its name, shown in the audit log */
   via?: string;
+  /** The CRM connection the change came from: it is not written back there (other CRMs still hear of it) */
+  crmConnectionId?: string;
   /** When the change really happened (a CRM's modified time); defaults to now */
   at?: Date;
 }
@@ -67,5 +70,8 @@ export async function changeLead(lead: Lead, input: LeadChangeInput, actor: Lead
   // A value joins the stage's event while it is still queued, or goes once on its own after it was sent (see queueLeadValueUpdate).
   if (changes.value) await queueLeadValueUpdate(saved.id).catch((err) => console.error("[conversions] value not queued", saved.id, err));
   if (changes.status || changes.value) await settlePredictedConversions(saved.id).catch((err) => console.error("[conversions] predicted value not settled", saved.id, err));
+  // Linked CRM records hear of it too (write-back), except the CRM the change came from.
+  const crmFields = (["status", "value", "note"] as const).filter((k) => changes[k] && (k !== "note" || saved.note)) as CrmWriteField[];
+  if (crmFields.length) await queueCrmWriteBack(saved.id, crmFields, { exceptConnectionId: actor.crmConnectionId }).catch((err) => console.error("[crm] write-back not queued", saved.id, err));
   return { lead: saved, changes };
 }

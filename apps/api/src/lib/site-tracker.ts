@@ -319,9 +319,12 @@ function startSwap(){
    list comes inline with a.js?k=<key> (so a first visit knows it too), else from the last visit, else from config.
    Page views of the page under test, and goal events, carry pr.exp = "<test>:<variant>" (comma separated). When the
    page view went out before the script knew the page was under test, an "ab_view" event carries the tag instead.
+   A test's page may have other addresses (x.a, "<host><path>": a landing page on a custom domain); opened there, a
+   split-URL variant uses its address on that domain (v.ra) so the visitor stays on it.
    Variants are applied before consent on sites that ask for it; nothing is sent until the visitor agrees. */
 var xs=null,xTag=null,xCh=[],xAF=null,xGo=null,xPv=null;
 function xNorm(p){p=String(p||"/");return p.length>1?p.replace(/\/+$/,""):p}
+function xAt(x){var p=xNorm(location.pathname),h,i;if(!x)return 0;if(xNorm(x.p)===p)return 1;if(x.a){h=location.hostname.toLowerCase()+p;for(i=0;i<x.a.length;i++)if(x.a[i]===h)return 2}return 0}
 function xHash(t){var h=7;for(var i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))%2147483647;return h%100}
 function xPick(x){var b=xHash(vid+"|"+x.id),acc=0;for(var i=0;i<x.v.length;i++){acc+=x.v[i].w;if(b<acc)return x.v[i]}return x.v[0]}
 function xSeen(){var o=null;try{o=JSON.parse(get("_ash_xa")||"null")}catch(e){}return o&&typeof o==="object"?o:{}}
@@ -341,8 +344,8 @@ function xApply(){
 function xPage(){
  xTag=null;xCh=[];if(!xs||!xs.length)return;
  var path=xNorm(location.pathname),tags=[],seen=xSeen(),go=null;
- for(var i=0;i<xs.length&&tags.length<5;i++){var x=xs[i];if(!x||!x.v||!x.v.length||xNorm(x.p)!==path)continue;var v=xPick(x);tags.push(x.id+":"+v.k);seen[x.id]=v.k;
-  if(v.r){if(!go)try{var u=new URL(v.r,location.href);if(/^https?:$/.test(u.protocol)&&xNorm(u.pathname)!==path){if(!u.search&&location.search)u.search=location.search;go=u.href}}catch(e){}}
+ for(var i=0;i<xs.length&&tags.length<5;i++){var x=xs[i],at=xAt(x);if(!at||!x.v||!x.v.length)continue;var v=xPick(x),r=at===2&&v.ra?v.ra:v.r;tags.push(x.id+":"+v.k);seen[x.id]=v.k;
+  if(r){if(!go)try{var u=new URL(r,location.href);if(/^https?:$/.test(u.protocol)&&xNorm(u.pathname)!==path){if(!u.search&&location.search)u.search=location.search;go=u.href}}catch(e){}}
   else if(v.c)for(var j=0;j<v.c.length;j++)xCh.push(v.c[j])}
  if(!tags.length)return;
  set("_ash_xa",JSON.stringify(seen));xTag=tags.join(",");
@@ -352,7 +355,7 @@ function xStart(){
  var c=null,i;
  if(INL&&INL.k===key&&INL.x){xs=INL.x;set("_ash_x",JSON.stringify({t:Date.now(),x:xs}))}
  else{try{c=JSON.parse(get("_ash_x")||"null")}catch(e){}if(c&&c.x&&Date.now()-c.t<86400000)xs=c.x}
- if(xs)for(i=0;i<xs.length;i++)if(xs[i]&&xNorm(xs[i].p)===xNorm(location.pathname)){xHide();break}
+ if(xs)for(i=0;i<xs.length;i++)if(xAt(xs[i])){xHide();break}
  d.addEventListener("DOMContentLoaded",xApply);w.addEventListener("load",xApply);
  if(!w.fetch)return;
  config().then(function(c2){

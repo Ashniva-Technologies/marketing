@@ -16,12 +16,14 @@ const APP_SECRET = "0123456789abcdef0123456789abcdef";
 const PHONE_ID = "109876543210987";
 const WABA = "102290129340398";
 let fetchMock: ReturnType<typeof vi.fn>;
+/** Distinct wamids for sent messages */
+let sent = 0;
 
 beforeEach(async () => {
   await resetDb();
   vi.spyOn(console, "info").mockImplementation(() => undefined);
   fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
-    if (init?.method === "POST") return new Response(JSON.stringify({ messaging_product: "whatsapp", messages: [{ id: `wamid.out${fetchMock.mock.calls.length}` }] }), { status: 200 });
+    if (init?.method === "POST") return new Response(JSON.stringify({ messaging_product: "whatsapp", messages: [{ id: `wamid.out${++sent}` }] }), { status: 200 });
     return new Response(JSON.stringify({ display_phone_number: "15550783881", verified_name: "Acme Homes" }), { status: 200 });
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -91,7 +93,8 @@ const status = (id: string, value: string, errors?: unknown[]) => ({
 describe("connecting a number", () => {
   it("checks the ID and token with Meta, keeps secrets encrypted and shows the webhook details once", async () => {
     const s = await setup();
-    const account = await prisma.whatsAppAccount.findUniqueOrThrow({ where: { workspaceId: s.workspace.id } });
+    const account = await prisma.whatsAppAccount.findFirstOrThrow({ where: { workspaceId: s.workspace.id } });
+    expect(account.isDefault).toBe(true);
     expect(s.path).toMatch(/^\/api\/inbound\/whatsapp\/wa_live_/);
     expect(JSON.stringify(account)).not.toContain(APP_SECRET);
     expect(JSON.stringify(account)).not.toContain(s.verifyToken);
@@ -285,5 +288,257 @@ describe("click-to-WhatsApp conversions", () => {
     const rows = await prisma.conversionEvent.findMany({ where: { leadId: lead.id }, orderBy: { createdAt: "asc" } });
     expect(rows.map((r) => r.eventName)).toEqual(["LeadSubmitted", "QualifiedLead"]);
     expect(await deliverConversion(row.id)).toBe("SENT");
+  });
+});
+
+const TEMPLATES = {
+  data: [
+    {
+      name: "site_visit_reminder",
+      language: "en",
+      status: "APPROVED",
+      category: "UTILITY",
+      id: "594425479261596",
+      components: [
+        { type: "HEADER", format: "TEXT", text: "Site visit" },
+        { type: "BODY", text: "Hi {{1}}, your visit is on {{2}}.", example: { body_text: [["Asha", "Saturday"]] } },
+        { type: "FOOTER", text: "Acme Homes" },
+        { type: "BUTTONS", buttons: [{ type: "QUICK_REPLY", text: "Reschedule" }] },
+      ],
+    },
+  ],
+  paging: { cursors: { before: "MAZDZD", after: "MjQZD" } },
+};
+
+/** Graph API stub that knows templates, media look-ups, downloads and uploads. */
+function graph(opts: { mediaUrl?: string; mime?: string; size?: number; bytes?: Buffer } = {}) {
+  return async (url: string | URL, init?: RequestInit) => {
+    const u = String(url);
+    if (u.includes("/message_templates")) return new Response(JSON.stringify(TEMPLATES), { status: 200 });
+    if (u.endsWith("/media") && init?.method === "POST") return new Response(JSON.stringify({ id: "4490709327384033" }), { status: 200 });
+    if (init?.method === "POST") return new Response(JSON.stringify({ messaging_product: "whatsapp", messages: [{ id: `wamid.g${++sent}` }] }), { status: 200 });
+    if (u.includes("/1003383421387256?") || u.includes("/2003383421387256?")) {
+      return new Response(JSON.stringify({ messaging_product: "whatsapp", url: opts.mediaUrl ?? "https://lookaside.fbsbx.com/whatsapp_business/attachments/?mid=1003383421387256", mime_type: opts.mime ?? "image/jpeg", sha256: "abc", file_size: opts.size ?? 4, id: "1003383421387256" }), { status: 200 });
+    }
+    if (u.startsWith("https://lookaside.fbsbx.com/")) return new Response(new Uint8Array(opts.bytes ?? Buffer.from([0xff, 0xd8, 0xff, 0xe0])), { status: 200, headers: { "Content-Type": opts.mime ?? "image/jpeg" } });
+    return new Response(JSON.stringify({ display_phone_number: "15550783881", verified_name: "Acme Homes" }), { status: 200 });
+  };
+}
+
+const inboundOf = (message: Record<string, unknown>, phoneId = PHONE_ID) => ({
+  object: "whatsapp_business_account",
+  entry: [
+    {
+      id: WABA,
+      changes: [
+        {
+          field: "messages",
+          value: {
+            messaging_product: "whatsapp",
+            metadata: { display_phone_number: "15550783881", phone_number_id: phoneId },
+            contacts: [{ profile: { name: "Sheena Nelson" }, wa_id: "919876501234" }],
+            messages: [{ from: "919876501234", timestamp: String(Math.floor(Date.now() / 1000)), ...message }],
+          },
+        },
+      ],
+    },
+  ],
+});
+
+describe("template text", () => {
+  it("stores the approved template's full text with the values sent, from a cache", async () => {
+    const s = await setup();
+    fetchMock.mockImplementation(graph());
+    await post(s, inbound({ id: "wamid.t1" })); // the account learns its WhatsApp Business Account id
+    const conv = await prisma.whatsAppConversation.findFirstOrThrow();
+    await prisma.whatsAppConversation.update({ where: { id: conv.id }, data: { lastInboundAt: new Date(Date.now() - 25 * 3600_000) } });
+
+    const res = await s.client.post(`${s.base}/whatsapp/conversations/${conv.id}/messages`).send({ template: "site_visit_reminder", language: "en", params: ["Sheena", "Saturday"] });
+    expect(res.status).toBe(201);
+    const urls = fetchMock.mock.calls.map(([u]) => String(u));
+    // Sent first, then the template looked up; the token goes only to the Graph API.
+    expect(urls[0]).toBe(`https://graph.facebook.com/v27.0/${PHONE_ID}/messages`);
+    expect(urls[1]).toMatch(new RegExp(`^https://graph\\.facebook\\.com/v27\\.0/${WABA}/message_templates\\?.*status=APPROVED`));
+    const thread = await s.client.get(`${s.base}/whatsapp/conversations/${conv.id}/messages`);
+    expect(thread.body.at(-1)).toMatchObject({ templateName: "site_visit_reminder", templateLanguage: "en", text: "*Site visit*\n\nHi Sheena, your visit is on Saturday.\n\n_Acme Homes_" });
+
+    // The next send uses the cache.
+    fetchMock.mockClear();
+    await s.client.post(`${s.base}/whatsapp/conversations/${conv.id}/messages`).send({ template: "site_visit_reminder", params: ["Ravi"] });
+    expect(fetchMock.mock.calls.map(([u]) => String(u)).filter((u) => u.includes("message_templates"))).toEqual([]);
+    const texts = (await prisma.whatsAppMessage.findMany({ where: { templateName: "site_visit_reminder" } })).map((m) => m.text);
+    expect(texts).toContain("*Site visit*\n\nHi Ravi, your visit is on {{2}}.\n\n_Acme Homes_");
+
+    // An unknown template is stored with its values (as before), and the list shows the approved ones.
+    await s.client.post(`${s.base}/whatsapp/conversations/${conv.id}/messages`).send({ template: "not_cached", params: ["A", "B"] });
+    expect((await prisma.whatsAppMessage.findFirstOrThrow({ where: { templateName: "not_cached" } })).text).toBe("A · B");
+    const account = await prisma.whatsAppAccount.findFirstOrThrow();
+    const list = await s.client.get(`${s.base}/whatsapp/accounts/${account.id}/templates`);
+    expect(list.body.templates).toEqual([{ name: "site_visit_reminder", language: "en", category: "UTILITY", header: "Site visit", body: "Hi {{1}}, your visit is on {{2}}.", footer: "Acme Homes", params: 2 }]);
+    expect(JSON.stringify(list.body)).not.toContain("EAAG");
+  });
+});
+
+describe("media", () => {
+  it("stores what media, locations, contacts and replies carry, without the files", async () => {
+    const s = await setup();
+    fetchMock.mockImplementation(graph());
+    await post(s, inboundOf({ id: "wamid.m1", type: "image", image: { caption: "My plot", mime_type: "image/jpeg", sha256: "abc", id: "1003383421387256" } }));
+    await post(s, inboundOf({ id: "wamid.m2", type: "document", document: { filename: "plan.pdf", mime_type: "application/pdf", sha256: "def", id: "2003383421387256" } }));
+    await post(s, inboundOf({ id: "wamid.m3", type: "audio", audio: { mime_type: "audio/ogg; codecs=opus", sha256: "x", id: "3003383421387256", voice: true } }));
+    await post(s, inboundOf({ id: "wamid.m4", type: "location", location: { latitude: 18.52, longitude: 73.85, name: "Site", address: "Baner, Pune", url: "javascript:alert(1)" } }));
+    await post(s, inboundOf({ id: "wamid.m5", type: "contacts", contacts: [{ name: { formatted_name: "Ravi Kumar", first_name: "Ravi" }, phones: [{ phone: "+91 98111 22334", wa_id: "919811122334", type: "MOBILE" }], org: { company: "Acme" } }] }));
+    await post(s, inboundOf({ id: "wamid.m6", type: "interactive", interactive: { type: "list_reply", list_reply: { id: "2bhk", title: "2 BHK", description: "From 60 lakh" } } }));
+    const conv = await prisma.whatsAppConversation.findFirstOrThrow();
+    const thread = (await s.client.get(`${s.base}/whatsapp/conversations/${conv.id}/messages`)).body as { id: string; text: string; attachment: unknown; mediaUrl: string | null }[];
+    expect(thread.map((m) => m.text)).toEqual(["My plot", "plan.pdf", "Voice message", "Site, Baner, Pune", "Contact: Ravi Kumar", "2 BHK"]);
+    expect(thread[0]).toMatchObject({ attachment: { kind: "media", mediaId: "1003383421387256", mimeType: "image/jpeg", caption: "My plot" }, mediaUrl: `/api/workspaces/${s.workspace.id}/whatsapp/messages/${thread[0]!.id}/media` });
+    expect(thread[2]!.attachment).toMatchObject({ kind: "media", voice: true, mimeType: "audio/ogg; codecs=opus" });
+    expect(thread[3]).toMatchObject({ attachment: { kind: "location", latitude: 18.52, longitude: 73.85, url: null }, mediaUrl: null });
+    expect(thread[4]!.attachment).toEqual({ kind: "contacts", contacts: [{ name: "Ravi Kumar", phones: ["+91 98111 22334"], emails: [], org: "Acme" }] });
+    expect(thread[5]!.attachment).toEqual({ kind: "interactive", type: "list_reply", id: "2bhk", title: "2 BHK", description: "From 60 lakh" });
+    // Nothing was downloaded on arrival.
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("fbsbx"))).toBe(false);
+  });
+
+  it("streams a file from Meta to members only, with the token kept on the server and limits on size, type and host", async () => {
+    const s = await setup();
+    fetchMock.mockImplementation(graph());
+    await post(s, inboundOf({ id: "wamid.p1", type: "image", image: { mime_type: "image/jpeg", sha256: "abc", id: "1003383421387256" } }));
+    const msg = await prisma.whatsAppMessage.findFirstOrThrow();
+    const path = `${s.base}/whatsapp/messages/${msg.id}/media`;
+    fetchMock.mockClear();
+
+    const ok = await (await as(s.analyst)).get(path).buffer(true);
+    expect(ok.status).toBe(200);
+    expect(ok.headers["content-type"]).toBe("image/jpeg");
+    expect(ok.headers["content-disposition"]).toMatch(/^inline;/);
+    expect(ok.headers["x-content-type-options"]).toBe("nosniff");
+    expect(ok.headers["cache-control"]).toBe("private, max-age=300");
+    expect(Buffer.from(ok.body as Buffer)).toEqual(Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    const [lookup, download] = fetchMock.mock.calls;
+    expect(String(lookup![0])).toBe(`https://graph.facebook.com/v27.0/1003383421387256?phone_number_id=${PHONE_ID}`);
+    expect(String(download![0])).toMatch(/^https:\/\/lookaside\.fbsbx\.com\//);
+    expect((download![1] as RequestInit).headers).toMatchObject({ Authorization: "Bearer EAAG-test-token-0123456789" });
+    expect(JSON.stringify(ok.headers)).not.toContain("EAAG");
+
+    // Signed-out people, and other workspaces, get nothing.
+    expect((await (await anon()).get(path)).status).toBe(401);
+    const stranger = await createUser();
+    const { workspace: other } = await createOrg(stranger);
+    expect((await (await as(stranger)).get(`/api/workspaces/${other.id}/whatsapp/messages/${msg.id}/media`)).status).toBe(404);
+
+    // Too large, a type a browser could run, or a download address off Meta's hosts: refused, nothing fetched from it.
+    fetchMock.mockImplementation(graph({ size: 40 * 1024 * 1024 }));
+    expect((await s.client.get(path)).status).toBe(413);
+    fetchMock.mockImplementation(graph({ mime: "text/html" }));
+    expect((await s.client.get(path)).status).toBe(415);
+    fetchMock.mockClear();
+    fetchMock.mockImplementation(graph({ mediaUrl: "https://evil.example.com/steal" }));
+    expect((await s.client.get(path)).status).toBe(502);
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("evil"))).toBe(false);
+    // Expired at Meta.
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ error: { message: "Unsupported get request", code: 100 } }), { status: 400 }));
+    const gone = await s.client.get(path);
+    expect(gone.status).toBe(404);
+    expect(gone.body.error.message).toContain("no longer has this file");
+  });
+
+  it("sends an image or a document within 24 hours, uploaded to Meta first", async () => {
+    const s = await setup();
+    fetchMock.mockImplementation(graph());
+    await post(s, inbound({ id: "wamid.s1" }));
+    const conv = await prisma.whatsAppConversation.findFirstOrThrow();
+    fetchMock.mockClear();
+    const manager = await as(s.manager);
+    const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5e2a3c40000000049454e44ae426082", "hex");
+
+    const res = await manager.post(`${s.base}/whatsapp/conversations/${conv.id}/media`).field("caption", "Floor plan").attach("file", PNG, { filename: "plan.png", contentType: "image/png" });
+    expect(res.status).toBe(201);
+    const [upload, send] = fetchMock.mock.calls;
+    expect(String(upload![0])).toBe(`https://graph.facebook.com/v27.0/${PHONE_ID}/media`);
+    const form = (upload![1] as RequestInit).body as FormData;
+    expect(form.get("messaging_product")).toBe("whatsapp");
+    expect(form.get("type")).toBe("image/png");
+    expect(JSON.parse(String((send![1] as RequestInit).body))).toEqual({ messaging_product: "whatsapp", recipient_type: "individual", to: "+919876501234", type: "image", image: { id: "4490709327384033", caption: "Floor plan" } });
+    const stored = await prisma.whatsAppMessage.findFirstOrThrow({ where: { direction: "out" } });
+    expect(stored).toMatchObject({ type: "image", text: "Floor plan", attachment: { kind: "media", mediaId: "4490709327384033", mimeType: "image/png", filename: null } });
+
+    const pdf = await manager.post(`${s.base}/whatsapp/conversations/${conv.id}/media`).attach("file", Buffer.from("%PDF-1.4\n%test"), { filename: "price list.pdf", contentType: "application/pdf" });
+    expect(pdf.status).toBe(201);
+    expect(JSON.parse(String((fetchMock.mock.calls[3]![1] as RequestInit).body))).toMatchObject({ type: "document", document: { id: "4490709327384033", filename: "price list.pdf" } });
+
+    // A fake PDF, a type WhatsApp doesn't send, analysts, and a closed window are refused.
+    expect((await manager.post(`${s.base}/whatsapp/conversations/${conv.id}/media`).attach("file", Buffer.from("<html>"), { filename: "x.pdf", contentType: "application/pdf" })).status).toBe(400);
+    expect((await manager.post(`${s.base}/whatsapp/conversations/${conv.id}/media`).attach("file", Buffer.from("MZ"), { filename: "x.exe", contentType: "application/x-msdownload" })).status).toBe(400);
+    expect((await (await as(s.analyst)).post(`${s.base}/whatsapp/conversations/${conv.id}/media`).attach("file", PNG, { filename: "p.png", contentType: "image/png" })).status).toBe(403);
+    await prisma.whatsAppConversation.update({ where: { id: conv.id }, data: { lastInboundAt: new Date(Date.now() - 25 * 3600_000) } });
+    const late = await manager.post(`${s.base}/whatsapp/conversations/${conv.id}/media`).attach("file", PNG, { filename: "p.png", contentType: "image/png" });
+    expect(late.status).toBe(400);
+    expect(late.body.error.message).toContain("24 hours");
+    expect(fetchMock.mock.calls).toHaveLength(4);
+  });
+});
+
+describe("several numbers", () => {
+  const PHONE_ID2 = "209876543210987";
+
+  it("connects more numbers, keeps chats on the number they came in on, and filters the inbox by number", async () => {
+    const s = await setup();
+    const second = await s.client.post(`${s.base}/whatsapp/accounts`).send({ phoneNumberId: PHONE_ID2, accessToken: "EAAG-second-token-0123456789", appSecret: APP_SECRET, label: "Support" });
+    expect(second.status).toBe(201);
+    expect(second.body).toMatchObject({ isDefault: false, label: "Support", webhookPath: expect.stringMatching(/^\/api\/inbound\/whatsapp\/wa_live_/) });
+    expect((await s.client.post(`${s.base}/whatsapp/accounts`).send({ phoneNumberId: PHONE_ID2, accessToken: "EAAG-second-token-0123456789", appSecret: APP_SECRET })).status).toBe(409);
+    expect((await (await as(s.manager)).post(`${s.base}/whatsapp/accounts`).send({ phoneNumberId: "309876543210987", accessToken: "EAAG-x-token-0123456789", appSecret: APP_SECRET })).status).toBe(403);
+
+    // One Meta app calls one address: the second number's chat arrives at the first's address and is stored on the second.
+    await post(s, inbound({ id: "wamid.n1" }));
+    await post(s, inbound({ id: "wamid.n2", phoneId: PHONE_ID2 }));
+    const all = (await s.client.get(`${s.base}/whatsapp/conversations`)).body as { id: string; accountId: string; accountLabel: string; waId: string }[];
+    expect(all).toHaveLength(2);
+    expect(new Set(all.map((c) => c.waId))).toEqual(new Set(["919876501234"]));
+    expect(all.find((c) => c.accountId === second.body.id)?.accountLabel).toBe("Support");
+    const filtered = await s.client.get(`${s.base}/whatsapp/conversations?accountId=${second.body.id}`);
+    expect(filtered.body.map((c: { accountId: string }) => c.accountId)).toEqual([second.body.id]);
+    expect((await prisma.whatsAppAccount.findUniqueOrThrow({ where: { id: second.body.id } })).lastWebhookAt).not.toBeNull();
+
+    // A reply goes from the chat's own number.
+    fetchMock.mockClear();
+    await s.client.post(`${s.base}/whatsapp/conversations/${filtered.body[0].id}/messages`).send({ text: "Hi from support" });
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(`https://graph.facebook.com/v27.0/${PHONE_ID2}/messages`);
+    expect((fetchMock.mock.calls[0]![1] as RequestInit).headers).toMatchObject({ Authorization: "Bearer EAAG-second-token-0123456789" });
+
+    // Writing to a lead first can pick the number.
+    const lead = await prisma.lead.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, externalId: "crm:x:9", name: "Ravi", phone: "98111 22334", fields: {}, createdTime: new Date() } });
+    fetchMock.mockClear();
+    const first = await s.client.post(`${s.base}/leads/${lead.id}/whatsapp`).send({ template: "lead_follow_up", accountId: second.body.id });
+    expect(first.status).toBe(201);
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(`https://graph.facebook.com/v27.0/${PHONE_ID2}/messages`);
+    const strangerUser = await createUser();
+    const { org: otherOrg, workspace: otherWs } = await createOrg(strangerUser);
+    const mine = await prisma.whatsAppAccount.findFirstOrThrow({ where: { id: second.body.id } });
+    const foreign = await prisma.whatsAppAccount.create({
+      data: { orgId: otherOrg.id, workspaceId: otherWs.id, phoneNumberId: "409876543210987", tokenEnc: mine.tokenEnc, appSecretEnc: mine.appSecretEnc, webhookTokenHash: "h-foreign", verifyTokenHash: "v", isDefault: true },
+    });
+    expect((await s.client.post(`${s.base}/leads/${lead.id}/whatsapp`).send({ template: "lead_follow_up", accountId: foreign.id })).status).toBe(400);
+  });
+
+  it("has one default number, moved on when it is disconnected", async () => {
+    const s = await setup();
+    const first = await prisma.whatsAppAccount.findFirstOrThrow();
+    const second = await s.client.post(`${s.base}/whatsapp/accounts`).send({ phoneNumberId: PHONE_ID2, accessToken: "EAAG-second-token-0123456789", appSecret: APP_SECRET });
+    expect((await s.client.patch(`${s.base}/whatsapp/accounts/${second.body.id}`).send({ isDefault: true, label: "Main" })).body).toMatchObject({ isDefault: true, label: "Main" });
+    expect((await s.client.get(`${s.base}/whatsapp/accounts`)).body.map((a: { id: string; isDefault: boolean }) => [a.id, a.isDefault])).toEqual([
+      [second.body.id, true],
+      [first.id, false],
+    ]);
+    expect((await s.client.get(`${s.base}/whatsapp/account`)).body.id).toBe(second.body.id);
+
+    expect((await s.client.delete(`${s.base}/whatsapp/accounts/${second.body.id}`)).status).toBe(204);
+    expect(await prisma.whatsAppAccount.findUniqueOrThrow({ where: { id: first.id } })).toMatchObject({ isDefault: true });
+    await s.client.put(`${s.base}/lead-settings`).send({ ...DEFAULT_LEAD_SETTINGS, whatsappAutoReply: true, whatsappTemplate: "hello" });
+    expect((await s.client.delete(`${s.base}/whatsapp/account`)).status).toBe(204);
+    expect((await prisma.leadSettings.findUniqueOrThrow({ where: { workspaceId: s.workspace.id } })).whatsappAutoReply).toBe(false);
+    expect((await s.client.get(`${s.base}/whatsapp/account`)).body).toMatchObject({ connected: false, id: null });
   });
 });

@@ -14,7 +14,7 @@ describe("Reddit OAuth", () => {
   it("getAuthUrl asks for a permanent grant with the ads scopes", () => {
     const url = reddit().getAuthUrl({ state: STATE, redirectUri: REDIRECT });
     expect(url.startsWith("https://www.reddit.com/api/v1/authorize?")).toBe(true);
-    expect(queryOf(url)).toEqual({ client_id: "rd-client", response_type: "code", state: STATE, redirect_uri: REDIRECT, duration: "permanent", scope: "adsread adsedit" });
+    expect(queryOf(url)).toEqual({ client_id: "rd-client", response_type: "code", state: STATE, redirect_uri: REDIRECT, duration: "permanent", scope: "adsread,adsedit" });
   });
 
   it("is NOT_CONFIGURED without the client secret", () => {
@@ -74,6 +74,8 @@ describe("Reddit accounts and structure", () => {
     ]);
     const h = await hits({ path: "/me/businesses" });
     expect(h[0]!.headers.get("authorization")).toBe("Bearer tok");
+    expect(h[0]!.url.searchParams.get("page.size")).toBe("700");
+    expect((await hits({ path: "/businesses/biz1/ad_accounts" }))[0]!.url.searchParams.get("page.size")).toBe("1000");
   });
 
   it("refuses a next_url outside the Ads API", async () => {

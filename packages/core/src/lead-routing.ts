@@ -17,7 +17,7 @@ import {
   inWorkingHours,
   leadMatchesRouting,
   messagingConsentOf,
-  metaPhoneDigits,
+  whatsappNumberOf,
   type FirstContactVia,
   type RoutingCondition,
   type WorkingHours,
@@ -26,7 +26,8 @@ import { isOrgLocked } from "./entitlements";
 import { assessLeadQuality } from "./lead-quality";
 import { esc, sendMail } from "./mailer";
 import { notify } from "./notifications";
-import { sendWhatsAppMessage } from "./whatsapp";
+import { sendWhatsAppMessage, whatsappAccountForLead } from "./whatsapp";
+import { queueCrmWriteBack } from "./crm-queue";
 
 /** Leads older than this on arrival (a first sync bringing in last month's leads) get no SLA clock and no instant reply. */
 export const FRESH_LEAD_MS = 24 * 3600_000;
@@ -74,9 +75,10 @@ export async function pickAssignee(lead: Lead, timezone: string, orgId: string, 
   };
   const working = (userId: string) => inWorkingHours((prefs.get(userId)?.workingHours ?? null) as WorkingHours | null, now, timezone);
   const routable = { ...lead, fields: (lead.fields ?? {}) as Record<string, string[]> };
+  const phoneDefaults = callingCodeOfZone(timezone);
 
   for (const rule of rules) {
-    if (!rule.userIds.length || !leadMatchesRouting(routable, rule.conditions as unknown as RoutingCondition[])) continue;
+    if (!rule.userIds.length || !leadMatchesRouting(routable, rule.conditions as unknown as RoutingCondition[], phoneDefaults)) continue;
     const candidates = rule.userIds.filter(free);
     if (!candidates.length) continue;
     const onShift = candidates.filter(working);
@@ -96,6 +98,8 @@ export async function pickAssignee(lead: Lead, timezone: string, orgId: string, 
 /** Gives the lead to a member (or takes it back with null) and tells them. */
 export async function assignLead(lead: Lead, userId: string | null, opts: { ruleId?: string | null; notifyAssignee?: boolean } = {}) {
   const updated = await prisma.lead.update({ where: { id: lead.id }, data: { assignedToId: userId, assignedAt: userId ? new Date() : null, routingRuleId: opts.ruleId ?? null } });
+  // The new owner is set on linked CRM records too (write-back); taking a lead back leaves the CRM owner as it is.
+  if (userId && userId !== lead.assignedToId) await queueCrmWriteBack(lead.id, ["owner"]).catch((err) => console.error("[crm] owner write-back not queued", lead.id, err));
   if (userId && opts.notifyAssignee !== false) {
     const settings = await prisma.leadSettings.findUnique({ where: { workspaceId: lead.workspaceId }, select: { slaEnabled: true, slaMinutes: true } });
     const by = settings?.slaEnabled && settings.slaMinutes.length ? ` Please contact them within ${settings.slaMinutes[0]} minutes.` : "";
@@ -121,12 +125,14 @@ export async function markFirstContact(leadId: string, via: FirstContactVia, at 
 type Settings = Pick<
   LeadSettings,
   "whatsappAutoReply" | "whatsappTemplate" | "whatsappLanguage" | "whatsappTemplateName" | "whatsappRequireConsent" | "emailAutoReply" | "emailSubject" | "emailBody"
->;
+> &
+  Partial<Pick<LeadSettings, "whatsappCampaignNumbers">>;
 
 /** Why the instant WhatsApp reply can't go to this lead, or null when it can (and the number to send to). */
 export function whatsappReplyBlock(lead: Pick<Lead, "phone" | "fields" | "quality">, settings: Settings, timezone: string): { reason: string } | { to: string } {
   if (lead.quality !== "VALID") return { reason: "Not sent: the lead looks suspicious or spam." };
-  const to = metaPhoneDigits(lead.phone, callingCodeOfZone(timezone));
+  // A valid number for its country (libphonenumber), read with the workspace's calling code when typed without one.
+  const to = whatsappNumberOf(lead.phone, callingCodeOfZone(timezone));
   if (!to) return { reason: "Not sent: the lead gave no phone number WhatsApp can reach." };
   const consent = messagingConsentOf((lead.fields ?? {}) as Record<string, string[]>);
   if (consent === false) return { reason: "Not sent: the lead said no to WhatsApp messages." };
@@ -139,7 +145,8 @@ export async function sendAutoReplies(lead: Lead, settings: Settings, workspace:
   const errors: string[] = [];
   if (settings.whatsappAutoReply && settings.whatsappTemplate) {
     const check = whatsappReplyBlock(lead, settings, workspace.timezone);
-    const account = await prisma.whatsAppAccount.findUnique({ where: { workspaceId: lead.workspaceId } });
+    // The routing rule's number, else the campaign's, else the default number.
+    const account = await whatsappAccountForLead(lead, { whatsappCampaignNumbers: settings.whatsappCampaignNumbers ?? [] });
     if ("reason" in check) errors.push(check.reason);
     else if (!account) errors.push("Not sent: connect the workspace's WhatsApp number first.");
     else {

@@ -4,7 +4,7 @@
  * pausing after repeated failures, and webhook checks. No CRM is ever called: fetch is mocked.
  */
 import { createHmac } from "node:crypto";
-import { CRM_PAUSE_AFTER, pullCrmChanges, pushLeadsToCrm, resetLeadSquaredCache, runCrmSync } from "@ashniva/core";
+import { CRM_PAUSE_AFTER, CRM_WRITE_MAX_TRIES, listCrmStages, pullCrmChanges, pushLeadsToCrm, resetLeadSquaredCache, runCrmSync } from "@ashniva/core";
 import { DEFAULT_CONVERSION_MAPPINGS } from "@ashniva/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { anon, as } from "../helpers/api";
@@ -54,13 +54,16 @@ function mockCrm(opts: { existing?: Record<string, string>; modified?: () => { A
       return reply(200, id ? [{ ProspectID: id }] : []);
     }
     if (url.includes("/Lead.CreateOrUpdate")) return reply(200, { Status: "Success", Message: { Id: `lsq-new-${++created}` } });
+    if (url.includes("/Lead.Update")) return reply(200, { Status: "Success", Message: { AffectedRows: 1 } });
+    if (url.includes("/CreateNote")) return reply(200, { Status: "Success", Message: { Id: "note-1" } });
     if (url.includes("/Leads.RecentlyModified")) {
       const leads = opts.modified?.() ?? [];
       return reply(200, { RecordCount: leads.length, Leads: JSON.parse(body).Paging.PageIndex === 1 ? leads.map((l) => ({ LeadPropertyList: l })) : [] });
     }
     // HubSpot
-    if (url === "https://api.hubapi.com/oauth/v1/token") return reply(200, { access_token: "hs-access", refresh_token: "hs-refresh", expires_in: 1800 });
-    if (url.startsWith("https://api.hubapi.com/oauth/v1/access-tokens/")) return reply(200, { hub_id: 4455, hub_domain: "acme.hubspot.com" });
+    if (url === "https://api.hubapi.com/oauth/2026-03/token") return reply(200, { access_token: "hs-access", refresh_token: "hs-refresh", expires_in: 1800 });
+    if (url === "https://api.hubapi.com/oauth/2026-03/token/introspect") return reply(200, { active: true, hub_id: 4455, hub_domain: "acme.hubspot.com", token_use: "access_token" });
+    if (url.includes("/oauth/v1/")) return reply(410, { message: "v1 OAuth is gone" });
     if (url === "https://api.hubapi.com/crm/v3/properties/contacts" && method === "GET") return reply(200, { results: [{ name: "email" }] });
     if (url === "https://api.hubapi.com/crm/v3/properties/contacts" && method === "POST") return reply(201, { name: JSON.parse(body).name });
     if (url === "https://api.hubapi.com/crm/v3/properties/contacts/lifecyclestage") return reply(200, { options: [{ label: "Lead", value: "lead" }, { label: "Customer", value: "customer" }] });
@@ -161,7 +164,22 @@ describe("connecting", () => {
     expect(conn).toMatchObject({ provider: "HUBSPOT", externalAccountId: "4455", status: "ACTIVE" });
     expect(conn.stageMap).toMatchObject({ "lead:lifecyclestage:customer": "WON", "deal:dealstage:closedwon": "WON", "lead:hs_lead_status:UNQUALIFIED": "LOST" });
     expect(calls.filter((c) => c.method === "POST" && c.url.endsWith("/crm/v3/properties/contacts")).map((c) => JSON.parse(c.body).name)).toContain("ashniva_lead_id");
-    expect(new URLSearchParams(calls.find((c) => c.url.endsWith("/oauth/v1/token"))!.body).get("code")).toBe("abc");
+    // The current (dated) token endpoints, form-encoded, never the deprecated v1.
+    const exchange = calls.find((c) => c.url === "https://api.hubapi.com/oauth/2026-03/token")!;
+    expect(exchange.headers["content-type"]).toBe("application/x-www-form-urlencoded");
+    expect(Object.fromEntries(new URLSearchParams(exchange.body))).toEqual({ grant_type: "authorization_code", code: "abc", redirect_uri: "http://localhost:3100/api/oauth/crm/hubspot/callback", client_id: "hs-client", client_secret: "hs-secret" });
+    const introspect = calls.find((c) => c.url.endsWith("/oauth/2026-03/token/introspect"))!;
+    expect(Object.fromEntries(new URLSearchParams(introspect.body))).toMatchObject({ token: "hs-access", token_type_hint: "access_token" });
+    expect(calls.some((c) => c.url.includes("/oauth/v1/"))).toBe(false);
+    expect(conn.externalAccountName).toBe("acme.hubspot.com");
+
+    // An expiring token is refreshed at the same endpoint.
+    await prisma.crmConnection.update({ where: { id: conn.id }, data: { tokenExpiresAt: new Date(Date.now() + 60_000) } });
+    calls.length = 0;
+    await listCrmStages(await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } }));
+    const refresh = calls.find((c) => c.url === "https://api.hubapi.com/oauth/2026-03/token")!;
+    expect(Object.fromEntries(new URLSearchParams(refresh.body))).toEqual({ grant_type: "refresh_token", refresh_token: "hs-refresh", client_id: "hs-client", client_secret: "hs-secret" });
+    expect((await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } })).tokenExpiresAt!.getTime()).toBeGreaterThan(Date.now() + 20 * 60_000);
 
     // A sign-in finished by someone else doesn't connect anything.
     const other = await createUser();
@@ -342,5 +360,201 @@ describe("webhooks", () => {
     expect((await http.post(path).set("Content-Type", "application/json").set("X-Ashniva-Token", "wrong").send("{}")).status).toBe(401);
     expect((await http.post(path).set("Content-Type", "application/json").set("X-Ashniva-Token", res.body.webhookSecret).send("{}")).status).toBe(200);
     expect(await prisma.crmSyncLog.findFirst({ where: { direction: "webhook" } })).toMatchObject({ outcome: "RECEIVED" });
+  });
+});
+
+describe("write-back", () => {
+  /** A connected LeadSquared with one pushed lead (lsq-new-1) and a value field. */
+  async function linked(s: Setup, rows: { current: ReturnType<typeof lsqRow>[] }, fail?: (c: Call) => { status: number; body: unknown } | null) {
+    const calls = mockCrm({ modified: () => rows.current, fail });
+    const { conn } = await connectLsq(s);
+    await prisma.crmConnection.update({ where: { id: conn.id }, data: { valueField: "mx_Deal_Value" } });
+    const lead = await newLead(s, { email: "riya@example.com" });
+    await pushLeadsToCrm(conn);
+    return { calls, conn, lead };
+  }
+  const attrsOf = (c: Call) => Object.fromEntries((JSON.parse(c.body) as { Attribute: string; Value: string }[]).map((a) => [a.Attribute, a.Value]));
+
+  it("writes status (reverse stage map), value, owner and note to the CRM record, then ignores the CRM's echo of it", async () => {
+    const s = await setup();
+    const rows = { current: [] as ReturnType<typeof lsqRow>[] };
+    const { calls, conn, lead } = await linked(s, rows);
+    const client = await as(s.owner);
+    expect((await client.patch(`${s.base}/leads/${lead.id}`).send({ status: "WON", value: 25000, note: "Paid the deposit" })).status).toBe(200);
+    expect((await client.patch(`${s.base}/leads/${lead.id}/assign`).send({ userId: s.owner.id })).status).toBe(200);
+    const queued = await prisma.crmLeadLink.findFirstOrThrow({ where: { leadId: lead.id } });
+    expect(queued.writeQueuedAt).not.toBeNull();
+    expect(new Set(queued.writePending)).toEqual(new Set(["status", "value", "note", "owner"]));
+
+    calls.length = 0;
+    const run = await runCrmSync(conn.id);
+    expect(run).toMatchObject({ ok: true, wrote: { written: 1, failed: 0 } });
+    const update = calls.find((c) => c.url.includes("/Lead.Update"))!;
+    expect(new URL(update.url).searchParams.get("leadId")).toBe("lsq-new-1");
+    expect(attrsOf(update)).toEqual({ ProspectStage: "Customer", mx_Deal_Value: "25000", OwnerIdEmailAddress: s.owner.email.toLowerCase() });
+    expect(JSON.parse(calls.find((c) => c.url.includes("/CreateNote"))!.body)).toEqual({ RelatedProspectId: "lsq-new-1", Note: "Note from Ashniva: Paid the deposit" });
+    // The pull ran first (a newer CRM change would have won).
+    expect(calls.findIndex((c) => c.url.includes("RecentlyModified"))).toBeLessThan(calls.findIndex((c) => c.url.includes("/Lead.Update")));
+    const written = await prisma.crmLeadLink.findFirstOrThrow({ where: { leadId: lead.id } });
+    expect(written).toMatchObject({ writeQueuedAt: null, writePending: [], writeError: null, lastStage: "lead:ProspectStage:Customer" });
+    expect(await prisma.crmSyncLog.findFirst({ where: { direction: "write", outcome: "WRITTEN" } })).toMatchObject({ leadId: lead.id });
+
+    // LeadSquared reports the lead modified by our write: not a CRM change, nothing written back again.
+    rows.current = [lsqRow("lsq-new-1", "Customer", new Date(Date.now() + 1000), { mx_Deal_Value: "25000" })];
+    const pulled = await pullCrmChanges(await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } }));
+    expect(pulled).toMatchObject({ echoes: 1, updated: 0, conflicts: 0 });
+    expect(await prisma.crmSyncLog.findFirst({ where: { outcome: "ECHO" } })).not.toBeNull();
+    expect((await prisma.crmLeadLink.findFirstOrThrow({ where: { leadId: lead.id } })).writeQueuedAt).toBeNull();
+
+    // A real change in the CRM later is applied, and isn't written back to the CRM it came from.
+    rows.current = [lsqRow("lsq-new-1", "Not Interested", new Date(Date.now() + 10 * 60_000))];
+    expect(await pullCrmChanges(await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } }))).toMatchObject({ updated: 1 });
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe("LOST");
+    expect((await prisma.crmLeadLink.findFirstOrThrow({ where: { leadId: lead.id } })).writeQueuedAt).toBeNull();
+  });
+
+  it("keeps a newer CRM change instead of overwriting it (latest change wins)", async () => {
+    const s = await setup();
+    const rows = { current: [] as ReturnType<typeof lsqRow>[] };
+    const { calls, conn, lead } = await linked(s, rows);
+    expect((await (await as(s.owner)).patch(`${s.base}/leads/${lead.id}`).send({ status: "LOST" })).status).toBe(200);
+    // Meanwhile someone moved it on in LeadSquared, after the app's change.
+    rows.current = [lsqRow("lsq-new-1", "Customer", new Date(Date.now() + 60_000))];
+    calls.length = 0;
+    expect(await runCrmSync(conn.id)).toMatchObject({ ok: true, pulled: { updated: 1 }, wrote: { written: 0, conflicts: 1 } });
+    expect(calls.some((c) => c.url.includes("/Lead.Update"))).toBe(false);
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe("WON");
+    expect(await prisma.crmSyncLog.findFirst({ where: { direction: "write", outcome: "CONFLICT" } })).not.toBeNull();
+  });
+
+  it("does nothing with the switch off, and skips a status no CRM stage is mapped to", async () => {
+    const s = await setup();
+    const rows = { current: [] as ReturnType<typeof lsqRow>[] };
+    const { calls, conn, lead } = await linked(s, rows);
+    const client = await as(s.owner);
+    const off = await client.patch(`${s.base}/crm/${conn.id}`).send({ writeBackEnabled: false });
+    expect(off.body).toMatchObject({ writeBackEnabled: false, writeBack: { pending: 0, failed: 0 } });
+    expect((await client.patch(`${s.base}/leads/${lead.id}`).send({ status: "CONTACTED" })).status).toBe(200);
+    expect((await prisma.crmLeadLink.findFirstOrThrow({ where: { leadId: lead.id } })).writeQueuedAt).toBeNull();
+
+    await client.patch(`${s.base}/crm/${conn.id}`).send({ writeBackEnabled: true });
+    expect((await client.patch(`${s.base}/leads/${lead.id}`).send({ status: "NEW" })).status).toBe(200);
+    calls.length = 0;
+    expect(await runCrmSync(conn.id)).toMatchObject({ ok: true, wrote: { skipped: 1 } });
+    expect(calls.some((c) => c.url.includes("/Lead.Update"))).toBe(false);
+    expect((await prisma.crmSyncLog.findFirstOrThrow({ where: { direction: "write", outcome: "SKIPPED" } })).message).toMatch(/no LeadSquared stage is mapped to NEW/);
+  });
+
+  it("retries a rejected write with a wait, gives up after the last try, and fails the run when the CRM is down", async () => {
+    const s = await setup();
+    const rows = { current: [] as ReturnType<typeof lsqRow>[] };
+    let mode: "reject" | "down" | "ok" = "reject";
+    const { conn, lead } = await linked(s, rows, (c) =>
+      c.url.includes("/Lead.Update") ? (mode === "reject" ? { status: 400, body: { Status: "Error", ExceptionMessage: "Invalid stage" } } : mode === "down" ? { status: 503, body: { Status: "Error" } } : null) : null,
+    );
+    expect((await (await as(s.owner)).patch(`${s.base}/leads/${lead.id}`).send({ status: "WON" })).status).toBe(200);
+
+    expect(await runCrmSync(conn.id)).toMatchObject({ ok: true, wrote: { retrying: 1 } });
+    let link = await prisma.crmLeadLink.findFirstOrThrow({ where: { leadId: lead.id } });
+    expect(link).toMatchObject({ writeAttempts: 1, writePending: ["status"] });
+    expect(link.writeError).toMatch(/Invalid stage/);
+    expect(link.writeQueuedAt!.getTime()).toBeGreaterThan(Date.now());
+
+    // Down: the change stays queued and the run counts as a failure (pausing after CRM_PAUSE_AFTER).
+    mode = "down";
+    await prisma.crmLeadLink.update({ where: { id: link.id }, data: { writeQueuedAt: new Date() } });
+    expect(await runCrmSync(conn.id)).toMatchObject({ ok: false });
+    expect((await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } })).failuresInRow).toBe(1);
+    link = await prisma.crmLeadLink.findFirstOrThrow({ where: { leadId: lead.id } });
+    expect(link.writeQueuedAt).not.toBeNull();
+    expect(link.writePending).toContain("status");
+
+    mode = "reject";
+    await prisma.crmLeadLink.update({ where: { id: link.id }, data: { writeQueuedAt: new Date(), writeAttempts: CRM_WRITE_MAX_TRIES - 1 } });
+    expect(await runCrmSync(conn.id)).toMatchObject({ ok: true, wrote: { failed: 1 } });
+    expect(await prisma.crmLeadLink.findFirstOrThrow({ where: { leadId: lead.id } })).toMatchObject({ writeQueuedAt: null, writeAttempts: CRM_WRITE_MAX_TRIES });
+    expect(await prisma.crmSyncLog.findFirst({ where: { direction: "write", outcome: "FAILED" } })).not.toBeNull();
+    expect((await (await as(s.owner)).get(`${s.base}/crm`)).body.connections[0].writeBack).toEqual({ pending: 0, failed: 1 });
+  });
+
+  it("runs one sync at a time per connection", async () => {
+    const s = await setup();
+    mockCrm();
+    const { conn } = await connectLsq(s);
+    await prisma.crmConnection.update({ where: { id: conn.id }, data: { syncLockedUntil: new Date(Date.now() + 60_000) } });
+    expect(await runCrmSync(conn.id)).toMatchObject({ ok: false, busy: true });
+    expect((await (await as(s.owner)).post(`${s.base}/crm/${conn.id}/sync`)).status).toBe(400);
+    await prisma.crmConnection.update({ where: { id: conn.id }, data: { syncLockedUntil: new Date(Date.now() - 1000) } });
+    expect(await runCrmSync(conn.id)).toMatchObject({ ok: true });
+    expect((await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } })).syncLockedUntil).toBeNull();
+  });
+});
+
+describe("send existing leads (backfill)", () => {
+  it("sends leads from before the connection in the chosen days, links ones the CRM has, resumes after a failure and shows progress", async () => {
+    const s = await setup();
+    let down = false;
+    let creates = 0;
+    const calls = mockCrm({ existing: { "known@example.com": "lsq-known" }, fail: (c) => (c.url.includes("Lead.CreateOrUpdate") && down && ++creates > 1 ? { status: 503, body: { Status: "Error" } } : null) });
+    const at = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000);
+    const make = async (email: string, daysAgo: number) => {
+      const l = await newLead(s, { email });
+      return prisma.lead.update({ where: { id: l.id }, data: { createdAt: at(daysAgo) } });
+    };
+    const a = await make("a@example.com", 10);
+    const known = await make("known@example.com", 9);
+    const b = await make("b@example.com", 8);
+    const c = await make("c@example.com", 7);
+    const tooOld = await make("old@example.com", 200);
+    const { conn } = await connectLsq(s);
+    const client = await as(s.owner);
+
+    const bad = await client.post(`${s.base}/crm/${conn.id}/backfill`).send({ from: "2026-12-10", to: "2026-01-01" });
+    expect(bad.status).toBe(422);
+    const today = new Date().toISOString().slice(0, 10);
+    const started = await client.post(`${s.base}/crm/${conn.id}/backfill`).send({ from: at(90).toISOString().slice(0, 10), to: today });
+    expect(started.status).toBe(202);
+    expect(started.body.backfill).toMatchObject({ status: "RUNNING", total: 4, done: 0 });
+    expect((await client.post(`${s.base}/crm/${conn.id}/backfill`).send({ from: today, to: today })).status).toBe(400);
+
+    // LeadSquared goes down after the first new lead: the run fails, the cursor keeps what was done.
+    down = true;
+    await prisma.crmConnection.update({ where: { id: conn.id }, data: { pushEnabled: false } });
+    expect(await runCrmSync(conn.id)).toMatchObject({ ok: false });
+    let now = await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } });
+    expect(now).toMatchObject({ backfillStatus: "RUNNING", backfillDone: 2, backfillCursorId: known.id });
+
+    down = false;
+    const run = await runCrmSync(conn.id);
+    expect(run).toMatchObject({ ok: true, backfill: { created: 2, linked: 0, done: true } });
+    now = await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } });
+    expect(now).toMatchObject({ backfillStatus: "DONE", backfillDone: 4, backfillTotal: 4 });
+    const links = await prisma.crmLeadLink.findMany({ where: { connectionId: conn.id } });
+    expect(new Set(links.map((l) => l.leadId))).toEqual(new Set([a.id, known.id, b.id, c.id]));
+    expect(links.find((l) => l.leadId === known.id)!.externalId).toBe("lsq-known");
+    expect(links.some((l) => l.leadId === tooOld.id)).toBe(false);
+    expect(calls.filter((x) => x.url.includes("Lead.CreateOrUpdate") && x.body.includes("b@example.com")).length).toBe(2);
+
+    const log = (await client.get(`${s.base}/crm/${conn.id}/logs`)).body as { direction: string; outcome: string; message: string | null }[];
+    expect(log.filter((r) => r.direction === "backfill").map((r) => r.outcome)).toEqual(expect.arrayContaining(["STARTED", "CREATED", "LINKED", "DONE"]));
+    expect(log.find((r) => r.outcome === "DONE")!.message).toMatch(/3 created, 1 linked/);
+    // Already sent: a second pass has nothing to do.
+    expect((await client.post(`${s.base}/crm/${conn.id}/backfill`).send({ from: at(90).toISOString().slice(0, 10), to: today })).body.backfill.total).toBe(0);
+  });
+
+  it("can be stopped", async () => {
+    const s = await setup();
+    mockCrm();
+    const l = await newLead(s, { email: "a@example.com" });
+    await prisma.lead.update({ where: { id: l.id }, data: { createdAt: new Date(Date.now() - 86_400_000) } });
+    const { conn } = await connectLsq(s);
+    const client = await as(s.owner);
+    const today = new Date().toISOString().slice(0, 10);
+    await client.post(`${s.base}/crm/${conn.id}/backfill`).send({ from: new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10), to: today });
+    const stopped = await client.delete(`${s.base}/crm/${conn.id}/backfill`);
+    expect(stopped.body.backfill).toMatchObject({ status: "CANCELLED" });
+    expect(await runCrmSync(conn.id)).not.toHaveProperty("backfill");
+    expect(await prisma.crmLeadLink.count()).toBe(0);
+    expect(await prisma.auditLog.findFirst({ where: { action: "crm.backfill_cancelled" } })).not.toBeNull();
   });
 });

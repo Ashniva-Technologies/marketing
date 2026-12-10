@@ -48,7 +48,7 @@ export { QuoraAdsConnector } from "./quora";
 export { DATA_MANAGER_MEMBER_BATCH } from "./google/data-manager";
 export * from "./shopify/orders";
 export { generateDemoShopifyOrders, type DemoOrderCampaign } from "./demo/shopify-orders";
-export { DemoConnector, DEMO_ACCOUNTS, DEMO_PLATFORMS, demoExclusions, generateDemoMetrics, generateDemoStructure, setDemoRequestStatus } from "./demo";
+export { DemoConnector, DEMO_ACCOUNTS, DEMO_PLATFORMS, demoEntityStatus, demoExclusions, generateDemoMetrics, generateDemoStructure, setDemoRequestStatus } from "./demo";
 
 export interface ConnectorsConfig {
   meta: MetaConfig;

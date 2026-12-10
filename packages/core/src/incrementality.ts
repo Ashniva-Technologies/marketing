@@ -116,7 +116,7 @@ export function toGeoTestDTO(t: GeoTest, result: GeoTestResultDTO | null): GeoTe
     endDate: isoDay(t.endDate),
     preDays: t.preDays,
     applyMode: (["exclude", "pause", "manual"].includes(t.applyMode) ? t.applyMode : "manual") as GeoApplyMode,
-    actions: (t.actions as unknown as GeoTestActionDTO[]) ?? [],
+    actions: ((t.actions as unknown as GeoTestActionDTO[]) ?? []).map(({ restore: _restore, ...a }) => a),
     startedAt: t.startedAt?.toISOString() ?? null,
     endedAt: t.endedAt?.toISOString() ?? null,
     createdAt: t.createdAt.toISOString(),
@@ -150,16 +150,19 @@ async function applyHoldout(test: GeoTest, actor: Actor): Promise<GeoTestActionD
         out.push({ ...base, kind: "manual", ok: true, error: "This platform's API can't exclude places, so follow these steps." });
         continue;
       }
-      await connector.setCampaignLocationExclusions(
+      // The connector hands back the original targeting (or what it added) so the end of the test restores exactly that.
+      const restore = await connector.setCampaignLocationExclusions(
         await getConnectorAuth(c.adAccount.connection),
         { externalId: c.adAccount.externalId, currency: c.adAccount.currency, meta: c.adAccount.meta as Record<string, unknown> | null },
         { externalId: c.externalId, raw: c.raw as Record<string, unknown> | null },
         { level, names: test.testRegions },
       );
       await audit({ orgId: actor.orgId, workspaceId: actor.workspaceId, userId: actor.userId, action: "campaign.locations_excluded", entityType: "campaign", entityId: c.id, entityName: c.name, changes: { excluded: { from: null, to: test.testRegions }, via: { from: null, to: `Geo test: ${test.name}` } } });
-      out.push({ ...base, kind: "excluded", ok: true, error: null });
+      out.push({ ...base, kind: "excluded", ok: true, error: null, restore: restore ?? null });
     } catch (err) {
-      out.push({ ...base, kind: "manual", ok: false, error: `${err instanceof Error ? err.message : String(err)} Follow these steps instead.` });
+      // e.g. UNSUPPORTED for an Advantage+ shopping or Smart campaign: the platform's exact reason, then the manual steps.
+      const reason = (err instanceof Error ? err.message : String(err)).trim();
+      out.push({ ...base, kind: "manual", ok: false, error: `${reason}${/[.!?]$/.test(reason) ? "" : "."} Follow these steps instead.` });
     }
   }
   return out;
@@ -188,10 +191,11 @@ async function restoreHoldout(test: GeoTest, actor: Actor): Promise<GeoTestActio
           { externalId: c.adAccount.externalId, currency: c.adAccount.currency, meta: c.adAccount.meta as Record<string, unknown> | null },
           { externalId: c.externalId, raw: c.raw as Record<string, unknown> | null },
           null,
+          a.restore ?? null,
         );
         await audit({ orgId: actor.orgId, workspaceId: actor.workspaceId, userId: actor.userId, action: "campaign.locations_restored", entityType: "campaign", entityId: c.id, entityName: c.name, changes: { excluded: { from: test.testRegions, to: null }, via: { from: null, to: `Geo test ended: ${test.name}` } } });
       }
-      out.push({ ...a, restored: true, error: null });
+      out.push({ ...a, restored: true, error: null, restore: null });
     } catch (err) {
       out.push({ ...a, error: `Couldn't undo: ${err instanceof Error ? err.message : String(err)}. Undo it on the platform.` });
     }

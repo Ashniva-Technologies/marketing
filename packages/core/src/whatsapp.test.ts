@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import type { ConversionPayload } from "@ashniva/connectors";
-import { messageText, verifyWhatsAppSignature } from "./whatsapp";
+import { messageAttachment, messageText, verifyWhatsAppSignature } from "./whatsapp";
 import { applyBusinessMessaging } from "./whatsapp-conversions";
 
 describe("X-Hub-Signature-256", () => {
@@ -30,6 +30,35 @@ describe("message text", () => {
     expect(messageText({ type: "image", image: { caption: "My plot" } })).toBe("My plot");
     expect(messageText({ type: "location", location: { name: "Office", address: "MG Road" } })).toBe("Office, MG Road");
     expect(messageText({ type: "sticker" })).toBe("[sticker]");
+    expect(messageText({ type: "audio", audio: { id: "1", voice: true } })).toBe("Voice message");
+    expect(messageText({ type: "image", image: { id: "1" } })).toBe("Photo");
+    expect(messageText({ type: "contacts", contacts: [{ name: { first_name: "Ravi" } }] })).toBe("Contact: Ravi");
+  });
+});
+
+describe("message attachments", () => {
+  it("keeps media metadata only, and drops what doesn't match the type", () => {
+    expect(messageAttachment({ type: "document", document: { id: "55", mime_type: "application/pdf", filename: "a.pdf", sha256: "x" } })).toEqual({
+      kind: "media",
+      mediaId: "55",
+      mimeType: "application/pdf",
+      size: null,
+      filename: "a.pdf",
+      caption: null,
+    });
+    expect(messageAttachment({ type: "text", image: { id: "55" } })).toBeNull();
+    expect(messageAttachment({ type: "image", image: {} })).toBeNull();
+    expect(messageAttachment({ type: "sticker", sticker: { id: "9", animated: true, mime_type: "image/webp" } })).toMatchObject({ kind: "media", animated: true });
+  });
+
+  it("reads locations, contacts, buttons and list replies", () => {
+    expect(messageAttachment({ type: "location", location: { latitude: 1.5, longitude: 2, url: "https://maps.example/x" } })).toEqual({ kind: "location", latitude: 1.5, longitude: 2, name: null, address: null, url: "https://maps.example/x" });
+    expect(messageAttachment({ type: "button", button: { text: "Yes", payload: "YES" } })).toEqual({ kind: "button", text: "Yes", payload: "YES" });
+    expect(messageAttachment({ type: "interactive", interactive: { button_reply: { id: "b1", title: "Call me" } } })).toEqual({ kind: "interactive", type: "button_reply", id: "b1", title: "Call me", description: null });
+    const many = Array.from({ length: 15 }, (_, i) => ({ name: { formatted_name: `P${i}` }, phones: [{ wa_id: `91${i}` }] }));
+    const c = messageAttachment({ type: "contacts", contacts: many });
+    expect(c?.kind === "contacts" && c.contacts).toHaveLength(10);
+    expect(c?.kind === "contacts" && c.contacts[0]).toEqual({ name: "P0", phones: ["910"], emails: [], org: null });
   });
 });
 

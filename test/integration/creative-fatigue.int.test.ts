@@ -3,7 +3,7 @@
  * per tired stretch, cleared on recovery; variants respect the builder's limits, are metered, and only ever
  * become a builder draft. The model is always a stub.
  */
-import { checkCreativeFatigue, listFatiguedAds, refreshWorkspaceFatigue, setVariantsAi, type AiJsonCall } from "@ashniva/core";
+import { checkCreativeFatigue, listFatiguedAds, refreshWorkspaceFatigue, setVariantImageAi, setVariantsAi, type AiJsonCall } from "@ashniva/core";
 import { prisma, type Ad, type Campaign } from "@ashniva/db";
 import { addDays, alertGroupOf, type BuilderDraft } from "@ashniva/shared";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -65,6 +65,7 @@ beforeAll(async () => {
 
 afterEach(() => {
   setVariantsAi(null);
+  setVariantImageAi(null);
   vi.restoreAllMocks();
 });
 
@@ -229,5 +230,58 @@ describe("AI variants", () => {
     const body = { variants: [{ headline: "h", primaryText: "p", description: "d" }] };
     expect((await (await as(A.analyst)).post(api(`/creatives/fatigue/${A.tired.ad.id}/variants/draft`)).send(body)).status).toBe(403);
     expect((await owner.post(api(`/creatives/fatigue/${B.tired.ad.id}/variants/draft`)).send(body)).status).toBe(404);
+  });
+});
+
+describe("variant images", () => {
+  /** A real 1×1 PNG, so the size is read from its header. */
+  const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+
+  it("without the platform switch, says so and points to copy-the-prompt + upload", async () => {
+    const res = await (await as(A.owner)).post(api(`/creatives/fatigue/${A.tired.ad.id}/variants/image`)).send({ prompt: "A cosy sofa in warm Diwali light" });
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe("AI_IMAGES_OFF");
+    expect(res.body.error.message).toMatch(/upload the image/);
+  });
+
+  it("generates an image into the creative library, charges tokens, and puts it on the variant's ad in the draft", async () => {
+    const gen = vi.fn(async () => ({ mimeType: "image/png", data: PNG, model: "image-stub" }));
+    setVariantImageAi(gen);
+    const before = (await prisma.organization.findUniqueOrThrow({ where: { id: A.orgId } })).aiTokenBalance;
+    const owner = await as(A.owner);
+    const res = await owner.post(api(`/creatives/fatigue/${A.tired.ad.id}/variants/image`)).send({ prompt: "A cosy sofa in warm Diwali light", aspectRatio: "4:5" });
+    expect(res.status).toBe(201);
+    expect(gen).toHaveBeenCalledWith(expect.stringContaining("A cosy sofa in warm Diwali light"), { aspectRatio: "4:5" });
+    const creative = await prisma.creative.findUniqueOrThrow({ where: { id: res.body.creativeId } });
+    expect(creative).toMatchObject({ workspaceId: A.workspaceId, type: "IMAGE", mimeType: "image/png", width: 1, height: 1, tags: ["ai-generated", "variant"] });
+    expect((await prisma.organization.findUniqueOrThrow({ where: { id: A.orgId } })).aiTokenBalance).toBe(before - 10_000);
+    expect(await prisma.aiTokenLedger.count({ where: { orgId: A.orgId, feature: "creatives.variantImage" } })).toBe(1);
+
+    // An uploaded image works the same way: any image of this workspace's library.
+    const uploaded = await prisma.creative.create({ data: { orgId: A.orgId, workspaceId: A.workspaceId, name: "mine.jpg", type: "IMAGE", mimeType: "image/jpeg", sizeBytes: 10, storageKey: `k-${Math.random()}`, url: "https://files.example/mine.jpg" } });
+    const draft = await owner.post(api(`/creatives/fatigue/${A.tired.ad.id}/variants/draft`)).send({
+      variants: [
+        { headline: "Sofas that feel like Diwali", primaryText: "Free delivery.", description: "", angle: "Offer", imageCreativeId: res.body.creativeId },
+        { headline: "Loved by 10,000 homes", primaryText: "See why.", description: "", angle: "Proof", imageCreativeId: uploaded.id },
+        { headline: "No image yet", primaryText: "Add one later.", description: "", angle: "Plain" },
+      ],
+    });
+    expect(draft.status).toBe(201);
+    const ads = ((await prisma.campaignDraft.findUniqueOrThrow({ where: { id: draft.body.draftId } })).payload as unknown as BuilderDraft).adGroups[0]!.ads;
+    const media = (values: Record<string, unknown>) => Object.values(values).filter((v) => Array.isArray(v) && v.some((x) => typeof x === "string" && (x === res.body.creativeId || x === uploaded.id)));
+    expect(media(ads[0]!.values)).toEqual([[res.body.creativeId]]);
+    expect(media(ads[1]!.values)).toEqual([[uploaded.id]]);
+    expect(media(ads[2]!.values)).toEqual([]);
+
+    // Another workspace's image is refused.
+    const foreign = await prisma.creative.create({ data: { orgId: B.orgId, workspaceId: B.workspaceId, name: "theirs.jpg", type: "IMAGE", mimeType: "image/jpeg", sizeBytes: 10, storageKey: `k-${Math.random()}`, url: "https://files.example/theirs.jpg" } });
+    const bad = await owner.post(api(`/creatives/fatigue/${A.tired.ad.id}/variants/draft`)).send({ variants: [{ headline: "h", primaryText: "p", description: "", imageCreativeId: foreign.id }] });
+    expect(bad.status).toBe(422);
+  });
+
+  it("is refused to view-only roles and for another workspace's ad", async () => {
+    setVariantImageAi(async () => ({ mimeType: "image/png", data: PNG, model: "image-stub" }));
+    expect((await (await as(A.analyst)).post(api(`/creatives/fatigue/${A.tired.ad.id}/variants/image`)).send({ prompt: "A sofa" })).status).toBe(403);
+    expect((await (await as(A.owner)).post(api(`/creatives/fatigue/${B.tired.ad.id}/variants/image`)).send({ prompt: "A sofa" })).status).toBe(404);
   });
 });

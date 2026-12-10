@@ -461,6 +461,11 @@ export interface GeoTestActionDTO {
   error: string | null;
   steps: string[];
   restored: boolean;
+  /**
+   * Server only (never sent to the app): what the connector needs to undo the exclusion exactly, e.g. each
+   * Meta ad set's original targeting or the Google criteria the app added.
+   */
+  restore?: Record<string, unknown> | null;
 }
 
 export interface GeoTestResultDTO {

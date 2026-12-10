@@ -205,4 +205,75 @@ describe("predicted value conversions", () => {
     expect(rows[1]!.predicted).toBe(false);
     expect(rows[1]!.payload).toMatchObject({ adjust_order_id: `${l.id}-WON`, custom_data: { value: 5000 } });
   });
+
+  describe("when the lead is then lost", () => {
+    async function googleOn(s: Setup) {
+      const client = await as(s.owner);
+      const conn = await prisma.platformConnection.create({ data: { orgId: s.org.id, platform: "GOOGLE", mode: "DEMO", externalUserId: "sample-google", accessTokenEnc: "x" } });
+      const account = await prisma.adAccount.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, connectionId: conn.id, platform: "GOOGLE", externalId: "1234567890", name: "Google", currency: "INR", status: "ACTIVE" } });
+      expect((await client.put(`${s.base}/conversions/google`).send({ adAccountId: account.id, conversionActionId: "987654321", mappings: DEFAULT_CONVERSION_MAPPINGS, enabled: true, privacyAccepted: true })).status).toBe(200);
+      await sendPredicted(s);
+      return client;
+    }
+    async function predictedSent(s: Setup) {
+      const l = await lead(s, { platform: null, gclid: "Cj0KCQ-gclid" });
+      await scoreLeads(s.workspace.id, [l.id]);
+      const early = await prisma.conversionEvent.findFirstOrThrow({ where: { leadId: l.id, predicted: true } });
+      expect(await deliverConversion(early.id)).toBe("SENT");
+      return { l, early };
+    }
+
+    it("Data Manager (no retractions): restates the predicted conversion's value to 0, recorded in the Conversions log", async () => {
+      const s = await setup();
+      const client = await googleOn(s);
+      const { l, early } = await predictedSent(s);
+      expect((await client.patch(`${s.base}/leads/${l.id}`).send({ status: "LOST" })).status).toBe(200);
+      const back = await prisma.conversionEvent.findUniqueOrThrow({ where: { destinationId_eventId: { destinationId: early.destinationId, eventId: `${l.id}-WON-x` } } });
+      expect(back).toMatchObject({ predicted: true, stage: "WON", status: "QUEUED", eventName: "Converted (predicted) (retraction)" });
+      expect(back.payload).toMatchObject({ adjust_order_id: `${l.id}-WON`, retract: true, gclid: "Cj0KCQ-gclid", custom_data: { value: 0 } });
+      expect(await deliverConversion(back.id)).toBe("SENT");
+      const log = await client.get(`${s.base}/conversions/events`);
+      expect((log.body.events ?? log.body).find((e: { id: string }) => e.id === back.id)).toMatchObject({ predicted: true });
+      // Once only.
+      expect((await client.patch(`${s.base}/leads/${l.id}`).send({ status: "CONTACTED" })).status).toBe(200);
+      expect((await client.patch(`${s.base}/leads/${l.id}`).send({ status: "LOST" })).status).toBe(200);
+      expect(await prisma.conversionEvent.count({ where: { leadId: l.id, eventId: { endsWith: "-x" } } })).toBe(1);
+    });
+
+    it("legacy Google Ads API: a retraction that waits until the conversion is a day old", async () => {
+      const s = await setup();
+      const client = await googleOn(s);
+      await prisma.workspace.update({ where: { id: s.workspace.id }, data: { googleUploadApi: "GOOGLE_ADS" } });
+      const { l, early } = await predictedSent(s);
+      expect((await client.patch(`${s.base}/leads/${l.id}`).send({ status: "LOST" })).status).toBe(200);
+      const back = await prisma.conversionEvent.findFirstOrThrow({ where: { leadId: l.id, eventId: `${l.id}-WON-x` } });
+      expect(await deliverConversion(back.id)).toBe("QUEUED");
+      await prisma.conversionEvent.update({ where: { id: early.id }, data: { sentAt: new Date(Date.now() - 25 * 3600_000) } });
+      expect(await deliverConversion(back.id)).toBe("SENT");
+    });
+
+    it("takes nothing back for a lead that really reached the stage, skips a predicted one still waiting, and logs that Meta can't retract", async () => {
+      const s = await setup();
+      const client = await googleOn(s);
+      const { l: real } = await predictedSent(s);
+      expect((await client.patch(`${s.base}/leads/${real.id}`).send({ status: "WON" })).status).toBe(200);
+      expect((await client.patch(`${s.base}/leads/${real.id}`).send({ status: "LOST" })).status).toBe(200);
+      expect(await prisma.conversionEvent.count({ where: { leadId: real.id, eventId: { endsWith: "-x" } } })).toBe(0);
+
+      const waiting = await lead(s, { platform: null, gclid: "Cj0-other" });
+      await scoreLeads(s.workspace.id, [waiting.id]);
+      expect((await client.patch(`${s.base}/leads/${waiting.id}`).send({ status: "LOST" })).status).toBe(200);
+      expect(await prisma.conversionEvent.findFirstOrThrow({ where: { leadId: waiting.id, eventId: `${waiting.id}-WON` } })).toMatchObject({ status: "SKIPPED" });
+
+      const t = await setup();
+      const meta = await metaOn(t);
+      await sendPredicted(t);
+      const m = await lead(t);
+      await scoreLeads(t.workspace.id, [m.id]);
+      const sent = await prisma.conversionEvent.findFirstOrThrow({ where: { leadId: m.id, predicted: true } });
+      expect(await deliverConversion(sent.id)).toBe("SENT");
+      expect((await meta.patch(`${t.base}/leads/${m.id}`).send({ status: "LOST" })).status).toBe(200);
+      expect(await prisma.conversionEvent.findFirstOrThrow({ where: { leadId: m.id, eventId: `${m.id}-PREDICTED-x` } })).toMatchObject({ status: "SKIPPED", error: expect.stringMatching(/can't take back/) });
+    });
+  });
 });

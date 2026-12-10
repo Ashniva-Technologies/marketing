@@ -32,6 +32,7 @@ export * from "./portal";
 export * from "./push";
 export * from "./landing-pages";
 export * from "./lead-automation";
+export * from "./phone";
 export * from "./crm";
 export * from "./lead-scoring";
 export * from "./data-driven-attribution";

@@ -3,6 +3,7 @@
  * becoming leads (honeypot, time-to-submit, validation), custom domains, A/B tests through the site's experiments,
  * and a jsdom run of a served page with its tracker.
  */
+import { LEAD_SOURCES_MAX } from "@ashniva/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { anon, as } from "../helpers/api";
 import { prisma, resetDb } from "../helpers/db";
@@ -182,6 +183,31 @@ describe("form submits", () => {
     expect(await prisma.lead.count({ where: { workspaceId: s.workspace.id } })).toBe(1);
   });
 
+  it("keeps the internal 'Landing page' source out of the lead sources people manage and their limit", async () => {
+    const s = await landingSetup();
+    const page = await publishedPage(s);
+    const send = async (phone: string) => submit({ pageId: page.id, formId: "form", values: { name: "Asha", phone, consent: true }, ts: await oldToken(page.id) });
+    expect((await send("+91 98765 43210")).status).toBe(201);
+    const internal = await prisma.leadSource.findFirstOrThrow({ where: { workspaceId: s.workspace.id, kind: "LANDING" } });
+
+    // Not listed, and it can't be rotated, removed or inspected from Integrations.
+    expect((await s.a.get(`${s.base}/lead-sources`)).body).toEqual([]);
+    expect((await s.a.delete(`${s.base}/lead-sources/${internal.id}`)).status).toBe(404);
+    expect((await s.a.post(`${s.base}/lead-sources/${internal.id}/rotate`)).status).toBe(404);
+    expect((await s.a.get(`${s.base}/lead-sources/${internal.id}/requests`)).status).toBe(404);
+
+    // All 20 slots stay free for the workspace's own sources.
+    for (let i = 0; i < LEAD_SOURCES_MAX; i++) expect((await s.a.post(`${s.base}/lead-sources`).send({ name: `CRM ${i}` })).status).toBe(201);
+    expect((await s.a.post(`${s.base}/lead-sources`).send({ name: "One more" })).status).toBe(400);
+    expect((await s.a.post(`${s.base}/lead-sources/google`).send({ name: "Google one more" })).status).toBe(400);
+    expect((await s.a.get(`${s.base}/lead-sources`)).body).toHaveLength(LEAD_SOURCES_MAX);
+
+    // Lead intake through the page still works with the workspace full.
+    expect((await send("+91 91234 56789")).status).toBe(201);
+    expect(await prisma.lead.count({ where: { workspaceId: s.workspace.id, leadSourceId: internal.id } })).toBe(2);
+    expect(await prisma.leadSource.count({ where: { workspaceId: s.workspace.id, kind: "LANDING" } })).toBe(1);
+  });
+
   it("stops bots: honeypot, too fast, forged or old tokens, and checks every answer", async () => {
     const s = await landingSetup();
     const page = await publishedPage(s);
@@ -348,6 +374,104 @@ describe("A/B tests on a landing page", () => {
     expect(heading.textContent).toBe("Only today: 20% off <b>");
     expect(heading.querySelector("b")).toBeNull();
     expect(run!.errors).toEqual([]);
+  });
+});
+
+describe("A/B tests on a custom domain", () => {
+  const HOST = "offers.example.org";
+  async function withDomain() {
+    const s = await landingSetup();
+    const page = await publishedPage(s);
+    const variantPage = await publishedPage(s, { slug: "diwali-b" });
+    const { domainChecks } = await import("../../apps/api/src/modules/landing-pages.routes");
+    const d = await s.a.post(`${s.base}/landing/domains`).send({ host: HOST, homePageId: page.id });
+    vi.spyOn(domainChecks, "txt").mockResolvedValue([d.body.txtValue]);
+    expect((await s.a.post(`${s.base}/landing/domains/${d.body.id}/verify`).send({ method: "txt" })).body.verifiedAt).toBeTruthy();
+    const tests = `${s.base}/site/properties/${s.site.id}/experiments`;
+    const config = async () => (await (await anon()).get(`/api/collect/config?k=${s.site.publicKey}`).set("Origin", `https://${HOST}`)).body;
+    return { s, page, variantPage, tests, config };
+  }
+
+  it("assigns variants, tags views and counts results on the domain's paths like on /p/…", async () => {
+    const { s, page, tests, config } = await withDomain();
+    const heroId = page.content.blocks[0].id as string;
+    const x = await s.a.post(`${s.base}/landing/pages/${page.id}/experiment`).send({ name: "Hero copy", weight: 99, changes: [{ blockId: heroId, part: "heading", value: "Only today" }] });
+    expect((await s.a.post(`${tests}/${x.body.id}/start`)).body.status).toBe("running");
+
+    // The script learns the page's addresses on the domain: /diwali, and / since it is the domain's home page.
+    const cfg = await config();
+    expect(cfg.x).toEqual([expect.objectContaining({ id: x.body.id, p: page.path, a: [`${HOST}/diwali`, `${HOST}/`] })]);
+
+    for (const path of ["/diwali", "/"]) {
+      const html = (await render("~", path === "/" ? "~" : "diwali", HOST)).text;
+      let run = null;
+      for (let i = 0; i < 6; i++) {
+        run = await runPage(html, { url: `https://${HOST}${path}?utm_source=google&gclid=g${i}`, stored: { _ash_v: `visitor${i}${path === "/" ? "home" : "slug"}abcd` }, config: () => cfg });
+        await wait(400);
+        if (run.doc.querySelector(`[data-block="${heroId}"] [data-part="heading"]`)!.textContent === "Only today") break;
+      }
+      expect(run!.doc.querySelector(`[data-block="${heroId}"] [data-part="heading"]`)!.textContent).toBe("Only today");
+      expect(run!.errors).toEqual([]);
+      run!.w.dispatchEvent(new run!.w.Event("pagehide"));
+      // What the page sent goes to the collector from the custom domain, as the browser would.
+      const bodies = run!.sent.filter((r) => r.url.endsWith("/api/collect")).map((r) => r.body);
+      const events = bodies.flatMap((b) => JSON.parse(b).e as { t: string; p: string; pr?: { exp?: string } }[]);
+      expect(events.find((e) => e.t === "pageview")).toMatchObject({ p: path, pr: { exp: `${x.body.id}:b` } });
+      for (const b of bodies) {
+        const r = await (await anon()).post("/api/collect").set("User-Agent", AGENT).set("Origin", `https://${HOST}`).set("Content-Type", "text/plain").send(b);
+        expect(r.status).toBeLessThan(300);
+      }
+    }
+    // One of those visitors sends the form.
+    const one = await prisma.siteEvent.findFirstOrThrow({ where: { propertyId: s.site.id, type: "pageview", path: "/diwali" } });
+    await (await anon())
+      .post("/api/collect")
+      .set("User-Agent", AGENT)
+      .set("Origin", `https://${HOST}`)
+      .set("Content-Type", "text/plain")
+      .send(JSON.stringify({ k: s.site.publicKey, e: [{ t: "event", n: "form_submit", v: one.visitorId, s: one.sessionId, p: "/diwali", pr: { form: "form", exp: `${x.body.id}:b` } }] }));
+    const got = (await s.a.get(`${tests}/${x.body.id}`)).body as { results: { key: string; visitors: number; conversions: number }[] };
+    expect(got.results.find((r) => r.key === "b")).toMatchObject({ visitors: 2, conversions: 1 });
+  });
+
+  it("keeps split-URL visitors on the custom domain", async () => {
+    const { s, page, variantPage, tests, config } = await withDomain();
+    const split = await s.a.post(`${s.base}/landing/pages/${page.id}/experiment`).send({ name: "Split", variantPageId: variantPage.id, weight: 99 });
+    await s.a.post(`${tests}/${split.body.id}/start`);
+    const cfg = await config();
+    expect(cfg.x[0].v[1]).toMatchObject({ k: "b", r: variantPage.path, ra: "/diwali-b" });
+
+    // jsdom cannot navigate, so the address the script builds for location.replace is read from URL.
+    const visit = async (html: string, url: string, vid: string) => {
+      const made: URL[] = [];
+      const run = await runPage(html, {
+        url,
+        stored: { _ash_v: vid },
+        config: () => cfg,
+        beforeRun: (w) => {
+          const Real = w.URL;
+          w.URL = class extends Real {
+            constructor(u: string, b?: string) {
+              super(u, b);
+              made.push(this as unknown as URL);
+            }
+          };
+        },
+      });
+      await wait(300);
+      return run.errors.some((m) => /navigation/i.test(m)) ? made.map((u) => u.href).find((h) => h.includes("diwali-b")) : undefined;
+    };
+    const home = (await render("~", "~", HOST)).text;
+    let gone: string | undefined;
+    let vid = "";
+    for (let i = 0; i < 6 && !gone; i++) {
+      vid = `visitor${i}splitabcd`;
+      gone = await visit(home, `https://${HOST}/?utm_campaign=winter`, vid);
+    }
+    expect(gone).toBe(`https://${HOST}/diwali-b?utm_campaign=winter`);
+    // The same visitor on the domain's /diwali, and on our own /p/… address (which keeps the /p/… variant page).
+    expect(await visit((await render("~", "diwali", HOST)).text, `https://${HOST}/diwali`, vid)).toBe(`https://${HOST}/diwali-b`);
+    expect(await visit((await render(page.siteSlug, page.slug)).text, `http://localhost:3100${page.path}`, vid)).toBe(`http://localhost:3100${variantPage.path}`);
   });
 });
 

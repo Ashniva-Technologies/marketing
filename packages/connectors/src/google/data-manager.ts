@@ -105,7 +105,10 @@ const timestamp = (unix: number) => new Date(unix * 1000).toISOString();
 /**
  * Offline click conversions (gclid). A late value (adjust_order_id) goes as the same transactionId again with the new
  * value: Data Manager treats a repeat transactionId in the same conversion action as an adjustment and restates the
- * value; the conversion is still counted once (the upgrade guide: restatements supported, retractions not).
+ * value; the conversion is still counted once (the upgrade guide: restatements supported, retractions not). A
+ * retraction (retract, a predicted value for a lead later lost) is therefore sent as a restatement to value 0:
+ * "Unlike the Google Ads API, the Data Manager API doesn't support conversion retractions"
+ * (https://developers.google.com/data-manager/api/devguides/events/google-ads/offline/upgrade).
  */
 export async function dataManagerConversions(accessToken: string, target: DataManagerTarget, events: ConversionPayload[], consentGranted: boolean): Promise<ConversionResult> {
   const out = events

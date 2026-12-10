@@ -2,9 +2,9 @@
  * Tired ads (creative fatigue) and AI copy variants for them, which a person can put into the campaign
  * builder as a draft. Nothing here publishes anything. Mounted under the workspace router.
  */
-import { AiError, VariantError, audit, createVariantDraft, generateAdVariants, listFatiguedAds, refreshWorkspaceFatigue } from "@ashniva/core";
+import { AiError, VariantError, audit, createVariantDraft, generateAdVariants, generateVariantImage, listFatiguedAds, refreshWorkspaceFatigue } from "@ashniva/core";
 import { prisma } from "@ashniva/db";
-import { variantDraftSchema, variantRequestSchema, type AdVariantsDTO, type FatiguedAdDTO, type VariantDraftResponse } from "@ashniva/shared";
+import { variantDraftSchema, variantImageSchema, variantRequestSchema, type AdVariantsDTO, type FatiguedAdDTO, type VariantDraftResponse, type VariantImageDTO } from "@ashniva/shared";
 import { Router } from "express";
 import { z } from "zod";
 import { HttpError, notFound, parse } from "../lib/errors";
@@ -34,7 +34,7 @@ creativeFatigueRouter.get("/creatives/fatigue", requirePermission("data:view"), 
 });
 
 function mapped(err: unknown) {
-  if (err instanceof VariantError) return new HttpError(err.status, err.status === 404 ? "NOT_FOUND" : err.status === 422 ? "UNSUPPORTED" : "AI_ERROR", err.message);
+  if (err instanceof VariantError) return new HttpError(err.status, err.status === 404 ? "NOT_FOUND" : err.status === 422 ? "UNSUPPORTED" : err.status === 503 ? "AI_IMAGES_OFF" : "AI_ERROR", err.message);
   if (err instanceof AiError) return new HttpError(err.status, err.code, err.message);
   return err;
 }
@@ -49,6 +49,24 @@ creativeFatigueRouter.post(
     try {
       const out: AdVariantsDTO = await generateAdVariants({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId }, String(req.params.adId), input);
       res.json(out);
+    } catch (err) {
+      throw mapped(err);
+    }
+  },
+);
+
+/** One AI image for a variant, saved to the creative library. Only when the platform turned image generation on. */
+creativeFatigueRouter.post(
+  "/creatives/fatigue/:adId/variants/image",
+  aiLimiter,
+  requirePermission("campaigns:edit"),
+  requireFeature("ai_assistant"),
+  async (req, res) => {
+    const input = parse(variantImageSchema, req.body ?? {});
+    try {
+      const out: VariantImageDTO = await generateVariantImage({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId ?? null }, String(req.params.adId), input);
+      await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "creative.ai_image", entityType: "creative", entityId: out.creativeId, entityName: out.name, ip: req.ip });
+      res.status(201).json(out);
     } catch (err) {
       throw mapped(err);
     }

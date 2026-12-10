@@ -26,6 +26,7 @@ import {
 } from "@ashniva/shared";
 import { Router, type Request } from "express";
 import { badRequest, notFound, parse } from "../lib/errors";
+import { landingAddressMap } from "../lib/landing";
 import { requirePermission } from "../middleware/auth";
 
 export const siteExperimentsRouter = Router({ mergeParams: true });
@@ -43,16 +44,27 @@ export async function activeExperiments(propertyId: string): Promise<TrackerExpe
   const hit = served.get(propertyId);
   if (hit && hit.expires > Date.now()) return hit.list;
   const rows = await prisma.siteExperiment.findMany({ where: { propertyId, status: "running" }, orderBy: { createdAt: "asc" }, take: EXPERIMENTS_PER_SITE_MAX });
-  const list: TrackerExperiment[] = rows.map((x) => ({
-    id: x.id,
-    p: x.path,
-    v: variantsOf(x).map((v) => ({
-      k: v.key,
-      w: v.weight,
-      ...(v.redirect ? { r: v.redirect } : {}),
-      ...(v.changes.length ? { c: v.changes.map((c) => ({ s: c.selector, k: c.kind, v: c.value })) } : {}),
-    })),
-  }));
+  // Landing pages: a test of /p/<site>/<page> runs on the workspace's verified custom domains too.
+  const property = rows.length ? await prisma.siteProperty.findUnique({ where: { id: propertyId }, select: { workspaceId: true } }) : null;
+  const addresses = property ? await landingAddressMap(property.workspaceId) : null;
+  const list: TrackerExperiment[] = rows.map((x) => {
+    const aliases = addresses?.aliases(x.path) ?? [];
+    return {
+      id: x.id,
+      p: x.path,
+      ...(aliases.length ? { a: aliases } : {}),
+      v: variantsOf(x).map((v) => {
+        const ra = aliases.length && v.redirect ? addresses!.redirect(v.redirect) : null;
+        return {
+          k: v.key,
+          w: v.weight,
+          ...(v.redirect ? { r: v.redirect } : {}),
+          ...(ra ? { ra } : {}),
+          ...(v.changes.length ? { c: v.changes.map((c) => ({ s: c.selector, k: c.kind, v: c.value })) } : {}),
+        };
+      }),
+    };
+  });
   if (served.size > 2000) served.clear();
   served.set(propertyId, { list, expires: Date.now() + 30_000 });
   return list;

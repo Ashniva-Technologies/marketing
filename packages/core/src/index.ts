@@ -43,6 +43,7 @@ export * from "./site-alerts";
 export * from "./site-weekly";
 export * from "./website-conversions";
 export * from "./ai-client";
+export * from "./ai-images";
 export * from "./site-ai-summary";
 export * from "./ai-metered";
 export * from "./creative-fatigue";

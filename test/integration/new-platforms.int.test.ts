@@ -52,7 +52,7 @@ describe("catalogue", () => {
     expect(url.origin + url.pathname).toBe("https://www.reddit.com/api/v1/authorize");
     expect(url.searchParams.get("client_id")).toBe("rd-id");
     expect(url.searchParams.get("duration")).toBe("permanent");
-    expect(url.searchParams.get("scope")).toBe("adsread adsedit");
+    expect(url.searchParams.get("scope")).toBe("adsread,adsedit");
 
     const q = await (await as(s.owner)).post(`/api/orgs/${s.org.id}/connections/QUORA/authorize`).send({ workspaceId: s.workspace.id });
     expect(q.status).toBe(200);

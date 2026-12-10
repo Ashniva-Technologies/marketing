@@ -9,7 +9,7 @@
  *   PATCH /leads/:leadId/quality            label a lead Valid / Suspicious / Spam by hand, or "auto" to check again
  *   POST /leads/:leadId/contacted           record a first contact made outside the app (a phone call, say)
  */
-import { assessLeadQuality, assignLead, audit, leadMembers, markFirstContact, openLeadCounts, pickAssignee, queueLeadConversions } from "@ashniva/core";
+import { assessLeadQuality, assignLead, audit, leadMembers, markFirstContact, openLeadCounts, pickAssignee, queueLeadConversions, whatsappAccountsOf } from "@ashniva/core";
 import { prisma, Prisma, type Lead } from "@ashniva/db";
 import {
   DEFAULT_LEAD_SETTINGS,
@@ -18,6 +18,7 @@ import {
   median,
   routingMemberSchema,
   routingRuleSchema,
+  whatsappNumberLabel,
   type LeadRoutingResponse,
   type LeadSettingsDTO,
   type LeadSpeedResponse,
@@ -36,31 +37,41 @@ export const leadAutomationRouter = Router({ mergeParams: true });
 
 const MAX_RULES = 30;
 
-const settingsDTO = (s: Partial<LeadSettingsDTO> | null): LeadSettingsDTO => {
+const settingsDTO = (s: { [K in keyof LeadSettingsDTO]?: unknown } | null): LeadSettingsDTO => {
   const out = { ...DEFAULT_LEAD_SETTINGS };
   if (!s) return out;
   for (const k of Object.keys(out) as (keyof LeadSettingsDTO)[]) if (s[k] !== undefined) (out as Record<string, unknown>)[k] = s[k];
+  if (!Array.isArray(out.whatsappCampaignNumbers)) out.whatsappCampaignNumbers = [];
   return out;
 };
 
-const ruleDTO = (r: { id: string; name: string; position: number; enabled: boolean; conditions: Prisma.JsonValue; userIds: string[] }): RoutingRuleDTO => ({
+const ruleDTO = (r: { id: string; name: string; position: number; enabled: boolean; conditions: Prisma.JsonValue; userIds: string[]; whatsappAccountId: string | null }): RoutingRuleDTO => ({
   id: r.id,
   name: r.name,
   position: r.position,
   enabled: r.enabled,
   conditions: r.conditions as unknown as RoutingCondition[],
   userIds: r.userIds,
+  whatsappAccountId: r.whatsappAccountId,
 });
+
+/** A WhatsApp number picked for a rule or campaign must be connected to this workspace. */
+async function checkNumbers(req: Request, accountIds: (string | null | undefined)[]) {
+  const ids = [...new Set(accountIds.filter((id): id is string => !!id))];
+  if (!ids.length) return;
+  const found = await prisma.whatsAppAccount.count({ where: { id: { in: ids }, workspaceId: req.workspace!.id } });
+  if (found !== ids.length) throw badRequest("Pick a WhatsApp number connected to this workspace.");
+}
 
 async function routingState(req: Request): Promise<LeadRoutingResponse> {
   const ws = req.workspace!;
-  const [settings, rules, members, prefs, open, account] = await Promise.all([
+  const [settings, rules, members, prefs, open, accounts] = await Promise.all([
     prisma.leadSettings.findUnique({ where: { workspaceId: ws.id } }),
     prisma.leadRoutingRule.findMany({ where: { workspaceId: ws.id }, orderBy: [{ position: "asc" }, { createdAt: "asc" }] }),
     leadMembers(ws.id, ws.orgId),
     prisma.leadRoutingMember.findMany({ where: { workspaceId: ws.id } }),
     openLeadCounts(ws.id),
-    prisma.whatsAppAccount.findUnique({ where: { workspaceId: ws.id }, select: { id: true } }),
+    whatsappAccountsOf(ws.id),
   ]);
   const prefBy = new Map(prefs.map((p) => [p.userId, p]));
   return {
@@ -77,7 +88,8 @@ async function routingState(req: Request): Promise<LeadRoutingResponse> {
       openLeads: open.get(m.userId) ?? 0,
     })),
     timezone: ws.timezone,
-    whatsappConnected: !!account,
+    whatsappConnected: accounts.length > 0,
+    whatsappNumbers: accounts.map((a) => ({ id: a.id, label: whatsappNumberLabel(a), isDefault: a.isDefault })),
   };
 }
 
@@ -95,11 +107,18 @@ async function checkMembers(req: Request, userIds: string[]) {
 leadAutomationRouter.put("/lead-settings", requirePermission("leads:manage"), async (req, res) => {
   const input = parse(leadSettingsSchema, req.body);
   if (input.escalateToUserIds.length) await checkMembers(req, input.escalateToUserIds);
-  if (input.whatsappAutoReply && !(await prisma.whatsAppAccount.findUnique({ where: { workspaceId: req.workspace!.id }, select: { id: true } }))) {
+  await checkNumbers(req, input.whatsappCampaignNumbers.map((m) => m.accountId));
+  if (input.whatsappCampaignNumbers.length) {
+    const ids = input.whatsappCampaignNumbers.map((m) => m.campaignId);
+    const found = await prisma.campaign.count({ where: { id: { in: ids }, adAccount: { workspaceId: req.workspace!.id } } });
+    if (found !== new Set(ids).size) throw badRequest("Pick campaigns of this workspace.");
+  }
+  if (input.whatsappAutoReply && !(await prisma.whatsAppAccount.findFirst({ where: { workspaceId: req.workspace!.id }, select: { id: true } }))) {
     throw badRequest("Connect the workspace's WhatsApp number first (Leads → WhatsApp inbox → Set up).");
   }
   const before = await prisma.leadSettings.findUnique({ where: { workspaceId: req.workspace!.id } });
-  await prisma.leadSettings.upsert({ where: { workspaceId: req.workspace!.id }, create: { workspaceId: req.workspace!.id, ...input }, update: input });
+  const row = { ...input, whatsappCampaignNumbers: input.whatsappCampaignNumbers as Prisma.InputJsonValue };
+  await prisma.leadSettings.upsert({ where: { workspaceId: req.workspace!.id }, create: { workspaceId: req.workspace!.id, ...row }, update: row });
   const changes: Record<string, { from: unknown; to: unknown }> = {};
   const was = settingsDTO(before);
   for (const k of Object.keys(input) as (keyof LeadSettingsDTO)[]) if (JSON.stringify(was[k]) !== JSON.stringify(input[k])) changes[k] = { from: was[k], to: input[k] };
@@ -112,10 +131,19 @@ leadAutomationRouter.put("/lead-settings", requirePermission("leads:manage"), as
 leadAutomationRouter.post("/lead-routing/rules", requirePermission("leads:manage"), async (req, res) => {
   const input = parse(routingRuleSchema, req.body);
   await checkMembers(req, input.userIds);
+  await checkNumbers(req, [input.whatsappAccountId]);
   const count = await prisma.leadRoutingRule.count({ where: { workspaceId: req.workspace!.id } });
   if (count >= MAX_RULES) throw badRequest(`A workspace can have up to ${MAX_RULES} routing rules.`);
   const rule = await prisma.leadRoutingRule.create({
-    data: { workspaceId: req.workspace!.id, name: input.name, enabled: input.enabled, conditions: input.conditions as Prisma.InputJsonValue, userIds: [...new Set(input.userIds)], position: count },
+    data: {
+      workspaceId: req.workspace!.id,
+      name: input.name,
+      enabled: input.enabled,
+      conditions: input.conditions as Prisma.InputJsonValue,
+      userIds: [...new Set(input.userIds)],
+      whatsappAccountId: input.whatsappAccountId ?? null,
+      position: count,
+    },
   });
   await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "lead_routing.rule_created", entityType: "lead_routing_rule", entityId: rule.id, entityName: rule.name, ip: req.ip });
   res.status(201).json(ruleDTO(rule));
@@ -126,6 +154,7 @@ leadAutomationRouter.patch("/lead-routing/rules/:ruleId", requirePermission("lea
   const rule = await prisma.leadRoutingRule.findFirst({ where: { id: String(req.params.ruleId), workspaceId: req.workspace!.id } });
   if (!rule) throw notFound("Routing rule");
   if (input.userIds) await checkMembers(req, input.userIds);
+  await checkNumbers(req, [input.whatsappAccountId]);
   const updated = await prisma.leadRoutingRule.update({
     where: { id: rule.id },
     data: {
@@ -133,6 +162,7 @@ leadAutomationRouter.patch("/lead-routing/rules/:ruleId", requirePermission("lea
       ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
       ...(input.conditions !== undefined ? { conditions: input.conditions as Prisma.InputJsonValue } : {}),
       ...(input.userIds !== undefined ? { userIds: [...new Set(input.userIds)] } : {}),
+      ...(input.whatsappAccountId !== undefined ? { whatsappAccountId: input.whatsappAccountId } : {}),
     },
   });
   await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "lead_routing.rule_updated", entityType: "lead_routing_rule", entityId: rule.id, entityName: updated.name, ip: req.ip });

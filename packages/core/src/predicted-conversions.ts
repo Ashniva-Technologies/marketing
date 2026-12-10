@@ -11,12 +11,29 @@
  *  - Google: the conversion is uploaded under the order id the chosen stage would use (`<lead>-WON` by default). When
  *    the lead really reaches that stage, that event is already recorded, so nothing new is counted; the real value
  *    then restates the predicted one (Data Manager: same transactionId; legacy API: RESTATEMENT), see conversions.ts.
+ *
+ * When a lead whose predicted conversion already went out is then marked Lost (or spam) without ever reaching that
+ * stage, the guess is taken back where the platform allows it (retractPredictedConversions):
+ *  - Google, legacy Google Ads API: a RETRACTION conversion adjustment of that order id (value and count go to 0).
+ *    Google takes adjustments only for conversions at least 24 hours old (TOO_RECENT_CONVERSION) and at most 54 days
+ *    old (CONVERSION_EXPIRED): https://developers.google.com/google-ads/api/reference/rpc/latest/ConversionAdjustmentUploadErrorEnum.ConversionAdjustmentUploadError
+ *  - Google, Data Manager API: no retractions ("the Data Manager API doesn't support conversion retractions";
+ *    "You can restate the value of a conversion, but the conversion count will remain the same",
+ *    https://developers.google.com/data-manager/api/devguides/events/google-ads/offline/upgrade), so the value is
+ *    restated to 0 (the same transactionId again, https://developers.google.com/data-manager/api/devguides/events/google-ads/conversion-adjustments).
+ *  - Meta: the Conversions API has no way to take back an event it received; the log records that it stays.
+ * Each is a row in the Conversions log (event id `<order id>-x`), "Retracted predicted value" or why it couldn't be.
  */
 import type { ConversionPayload } from "@ashniva/connectors";
 import { num, prisma, Prisma } from "@ashniva/db";
-import { CONVERSION_MAX_AGE_MS, clickOf, dispatch, mappingsOf, matchData, mayUse, metaClickOf, orgSelect } from "./conversions";
+import { CONVERSION_MAX_AGE_MS, VALUE_EVENT_SUFFIX, clickOf, dispatch, mappingsOf, matchData, mayUse, metaClickOf, orgSelect } from "./conversions";
 
 export const PREDICTED_EVENT_SUFFIX = "-PREDICTED";
+/** Event id suffix of the row that takes a predicted conversion back. */
+export const RETRACT_EVENT_SUFFIX = "-x";
+/** Google adjustments: only for conversions at least a day old (legacy API) and at most 54 days old. */
+export const GOOGLE_ADJUST_MIN_AGE_MS = 24 * 3600_000;
+export const GOOGLE_ADJUST_MAX_AGE_MS = 54 * 86_400_000;
 
 /** Statuses a lead can still be in for a predicted value to make sense. */
 const OPEN = ["NEW", "CONTACTED"] as const;
@@ -136,4 +153,72 @@ export async function settlePredictedConversions(leadId: string) {
     data: { status: "SKIPPED", error: "The lead's real outcome arrived before the predicted value went out." },
   });
   return count;
+}
+
+/** The lead really reached this stage at some point (a status change to it), so its conversion is no longer a guess. */
+async function reachedStage(leadId: string, stage: string, destinationId: string, eventId: string) {
+  if (await prisma.conversionEvent.findUnique({ where: { destinationId_eventId: { destinationId, eventId: `${eventId}${VALUE_EVENT_SUFFIX}` } }, select: { id: true } })) return true;
+  const changed = await prisma.auditLog.findFirst({ where: { entityId: leadId, action: "lead.status_changed", changes: { path: ["status", "to"], equals: stage } }, select: { id: true } });
+  return Boolean(changed);
+}
+
+/**
+ * The lead was marked Lost (or spam): its predicted conversions that went out are taken back where the platform allows
+ * it (see the top of this file), and those still waiting are skipped. Returns how many retractions were queued.
+ */
+export async function retractPredictedConversions(leadId: string) {
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { status: true, quality: true } });
+  if (!lead || (lead.status !== "LOST" && lead.quality !== "SPAM")) return 0;
+  const why = lead.quality === "SPAM" ? "marked as spam" : "marked Lost";
+  const rows = await prisma.conversionEvent.findMany({
+    where: { leadId, predicted: true, NOT: { eventId: { endsWith: RETRACT_EVENT_SUFFIX } } },
+    include: { destination: { include: { workspace: { select: { currency: true, org: { select: orgSelect } } } } } },
+  });
+  let queued = 0;
+  for (const row of rows) {
+    const { destination } = row;
+    if (row.status === "QUEUED") {
+      await prisma.conversionEvent.updateMany({ where: { id: row.id, status: "QUEUED" }, data: { status: "SKIPPED", error: `The lead was ${why} before its predicted value went out.` } });
+      continue;
+    }
+    if (row.status !== "SENT" && row.status !== "SENDING") continue;
+    const google = destination.platform === "GOOGLE";
+    if (google && (await reachedStage(leadId, row.stage, destination.id, row.eventId))) continue;
+    const before = row.payload as unknown as ConversionPayload | null;
+    if (!before) continue;
+    const eventId = `${row.eventId}${RETRACT_EVENT_SUFFIX}`;
+    const base = { destinationId: destination.id, workspaceId: row.workspaceId, leadId, stage: row.stage, eventId, eventTime: row.eventTime, matchKeys: row.matchKeys, simulated: row.simulated, predicted: true };
+    let data: Prisma.ConversionEventUncheckedCreateInput;
+    if (!google) {
+      data = {
+        ...base,
+        eventName: `${row.eventName} (retraction)`,
+        status: "SKIPPED",
+        error: `The lead was ${why}, but Meta's Conversions API can't take back an event it already received: the predicted event stays counted.`,
+      };
+    } else if (Date.now() - row.eventTime.getTime() > GOOGLE_ADJUST_MAX_AGE_MS || !destination.enabled || !mayUse(destination.workspace.org)) {
+      data = { ...base, eventName: `${row.eventName} (retraction)`, status: "SKIPPED", error: !destination.enabled || !mayUse(destination.workspace.org) ? "Sending is off, so the predicted conversion couldn't be taken back." : "Google takes changes only to conversions up to 54 days old." };
+    } else {
+      const payload: ConversionPayload = {
+        ...before,
+        event_id: eventId,
+        adjust_order_id: row.eventId,
+        retract: true,
+        custom_data: { ...before.custom_data, value: 0, currency: before.custom_data?.currency ?? destination.workspace.currency },
+      };
+      data = { ...base, eventName: `${row.eventName} (retraction)`, status: "QUEUED", payload: payload as unknown as Prisma.InputJsonValue };
+    }
+    try {
+      const created = await prisma.conversionEvent.create({ data });
+      if (created.status === "QUEUED") {
+        dispatch(created.id);
+        queued++;
+      }
+    } catch (err) {
+      // Already taken back once.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") continue;
+      throw err;
+    }
+  }
+  return queued;
 }

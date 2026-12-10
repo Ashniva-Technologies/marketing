@@ -50,13 +50,14 @@ export interface CopilotChartSpec {
 
 // ───────── Suggested actions ─────────
 
-export const COPILOT_ACTION_TYPES = ["pause_campaign", "shift_budget", "create_alert"] as const;
+export const COPILOT_ACTION_TYPES = ["pause_campaign", "pause_ad", "shift_budget", "create_alert"] as const;
 export type CopilotActionType = (typeof COPILOT_ACTION_TYPES)[number];
 
 /** What the model may propose; the server checks every id against the workspace before showing it. */
 export const copilotActionProposalSchema = z.object({
   type: z.enum(COPILOT_ACTION_TYPES),
   campaignId: z.string().describe("Campaign id from a tool result (pause_campaign, shift_budget source, or create_alert scope). Empty string if none."),
+  adId: z.string().default("").describe("pause_ad only: the ad id from a tool result (e.g. a tired ad from creative_fatigue). Empty string otherwise."),
   toCampaignId: z.string().describe("shift_budget only: campaign id that gets the budget. Empty string otherwise."),
   percent: z.number().describe("shift_budget only: percent of daily budget to move, 5 to 50. 0 otherwise."),
   metric: z.string().describe(`create_alert only: one of ${RULE_METRICS.join(", ")}. Empty string otherwise.`),
@@ -68,6 +69,7 @@ export type CopilotActionProposal = z.infer<typeof copilotActionProposalSchema>;
 
 export type CopilotAction =
   | { type: "pause_campaign"; campaignId: string; campaignName: string; platform: Platform }
+  | { type: "pause_ad"; campaignId: string; campaignName: string; adId: string; adName: string; platform: Platform }
   | { type: "shift_budget"; campaignId: string; campaignName: string; toCampaignId: string; toCampaignName: string; platform: Platform; percent: number }
   | { type: "create_alert"; campaignId: string | null; campaignName: string | null; metric: RuleMetric; operator: RuleOperator; value: number };
 

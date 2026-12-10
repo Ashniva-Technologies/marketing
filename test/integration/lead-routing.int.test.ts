@@ -301,6 +301,66 @@ describe("instant replies", () => {
     expect(await prisma.lead.findUniqueOrThrow({ where: { id: spam.id } })).toMatchObject({ quality: "SPAM", whatsappAutoReplyAt: null, emailAutoReplyAt: null, slaStartAt: null });
   });
 
+  it("sends from the routing rule's number, else the campaign's, else the default number", async () => {
+    const s = await setup();
+    await withWhatsApp(s);
+    const second = await s.client.post(`${s.base}/whatsapp/accounts`).send({ phoneNumberId: "209876543210987", accessToken: "EAAG-other-token-0123456789", appSecret: "fedcba9876543210fedcba9876543210", label: "Diwali desk" });
+    expect(second.status).toBe(201);
+    expect(second.body).toMatchObject({ isDefault: false, label: "Diwali desk" });
+    fetchMock.mockClear();
+
+    // A number from another workspace can't be picked.
+    const other = await setup();
+    expect((await rule(other, { name: "x", conditions: [], userIds: [other.owner.id], whatsappAccountId: second.body.id })).status).toBe(400);
+
+    await settings(s, { routingEnabled: true, whatsappAutoReply: true, whatsappTemplate: "lead_welcome" });
+    const diwali = await rule(s, { name: "Diwali", conditions: [{ field: "campaign", op: "contains", value: "diwali" }], userIds: [s.m1.id], whatsappAccountId: second.body.id });
+    expect(diwali.body.whatsappAccountId).toBe(second.body.id);
+    await rule(s, { name: "Rest", conditions: [], userIds: [s.m2.id] });
+    const routing = await s.client.get(`${s.base}/lead-routing`);
+    expect(routing.body.whatsappNumbers).toEqual([
+      { id: expect.any(String), label: "+91 80000 00000", isDefault: true },
+      { id: second.body.id, label: "Diwali desk", isDefault: false },
+    ]);
+
+    await sendLead(s, person({ campaign: "Diwali Pune" }));
+    await sendLead(s, person({ campaign: "Summer" }));
+    expect(sentTemplates().map((x) => x.url)).toEqual([
+      "https://graph.facebook.com/v27.0/209876543210987/messages",
+      "https://graph.facebook.com/v27.0/109876543210987/messages",
+    ]);
+    // Each chat is bound to the number it went from.
+    const chats = await prisma.whatsAppConversation.findMany({ include: { account: { select: { phoneNumberId: true } } }, orderBy: { createdAt: "asc" } });
+    expect(chats.map((c) => c.account.phoneNumberId)).toEqual(["209876543210987", "109876543210987"]);
+
+    // A campaign can have its own number (used when the rule names none).
+    const { adAccount } = await createConnection(s.org.id, { workspaceId: s.workspace.id });
+    const campaign = await prisma.campaign.create({ data: { adAccountId: adAccount.id, platform: "META", externalId: "c-wa", name: "Leads", status: "ACTIVE" } });
+    const saved = await settings(s, { routingEnabled: true, whatsappAutoReply: true, whatsappTemplate: "lead_welcome", whatsappCampaignNumbers: [{ campaignId: campaign.id, accountId: second.body.id }] });
+    expect(saved.status).toBe(200);
+    expect(saved.body.settings.whatsappCampaignNumbers).toEqual([{ campaignId: campaign.id, accountId: second.body.id }]);
+    const { whatsappAccountForLead } = await import("@ashniva/core");
+    const ls = await prisma.leadSettings.findUniqueOrThrow({ where: { workspaceId: s.workspace.id } });
+    expect((await whatsappAccountForLead({ workspaceId: s.workspace.id, campaignId: campaign.id, routingRuleId: null }, ls))?.id).toBe(second.body.id);
+    expect((await whatsappAccountForLead({ workspaceId: s.workspace.id, campaignId: null, routingRuleId: null }, ls))?.phoneNumberId).toBe("109876543210987");
+    expect((await settings(s, { whatsappCampaignNumbers: [{ campaignId: "nope", accountId: second.body.id }] })).status).toBe(400);
+
+    // Disconnecting the number drops it from the campaign list; the rule falls back to the default.
+    expect((await s.client.delete(`${s.base}/whatsapp/accounts/${second.body.id}`)).status).toBe(204);
+    expect((await prisma.leadSettings.findUniqueOrThrow({ where: { workspaceId: s.workspace.id } })).whatsappCampaignNumbers).toEqual([]);
+    expect((await prisma.leadRoutingRule.findUniqueOrThrow({ where: { id: diwali.body.id } })).whatsappAccountId).toBeNull();
+  });
+
+  it("routes by the phone's country for a region rule", async () => {
+    const s = await setup();
+    await settings(s, { routingEnabled: true });
+    await rule(s, { name: "UAE", conditions: [{ field: "region", op: "equals", value: "united arab emirates" }], userIds: [s.m1.id] });
+    await rule(s, { name: "Rest", conditions: [], userIds: [s.m2.id] });
+    const uae = await sendLead(s, person({ phone: "+971 50 123 4567" }));
+    const india = await sendLead(s, person());
+    expect([uae.assignedToId, india.assignedToId]).toEqual([s.m1.id, s.m2.id]);
+  });
+
   it("needs a consent answer when the workspace asks for one, and keeps WhatsApp's error", async () => {
     const s = await setup();
     await withWhatsApp(s);

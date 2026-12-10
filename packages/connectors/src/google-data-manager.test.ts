@@ -96,6 +96,24 @@ describe("Data Manager offline conversions", () => {
     expect(await google.sendConversions(auth, "1:2", [event({ gclid: undefined })])).toEqual({ received: 0, response: { skipped: "no click id" } });
     expect(calls).toHaveLength(0);
   });
+
+  it("takes back a predicted conversion: a restatement to 0 on Data Manager (no retractions there), a RETRACTION on the legacy API", async () => {
+    const retraction = event({ event_id: "lead1-WON-x", adjust_order_id: "lead1-WON", retract: true, custom_data: { event_source: "crm", value: 0, currency: "INR" } });
+    await google.sendConversions(auth, "1234567890:987", [retraction]);
+    expect(calls[0]!.url.pathname).toBe("/v1/events:ingest");
+    expect(json(calls[0]!).events[0]).toMatchObject({ transactionId: "lead1-WON", conversionValue: 0, currency: "INR" });
+
+    calls = [];
+    replies.push({ status: 200, body: { results: [{}] } });
+    const r = await google.sendConversions(auth, "1234567890:987", [retraction], null, { api: "GOOGLE_ADS" });
+    expect(r.received).toBe(1);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url.pathname).toMatch(/\/customers\/1234567890:uploadConversionAdjustments$/);
+    const adj = json(calls[0]!).conversionAdjustments[0];
+    expect(adj).toMatchObject({ adjustmentType: "RETRACTION", orderId: "lead1-WON", conversionAction: "customers/1234567890/conversionActions/987" });
+    expect(adj).not.toHaveProperty("restatementValue");
+    expect(adj.adjustmentDateTime).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/);
+  });
 });
 
 describe("Data Manager Customer Match", () => {

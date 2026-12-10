@@ -6,8 +6,10 @@ import {
   expectedResults,
   fitResponseCurve,
   marginalReturn,
+  pairBudgetMoves,
   planReallocation,
   recencyWeight,
+  splitAmount,
   type DayPoint,
   type PlanCampaignInput,
 } from "./budget-optimizer";
@@ -169,5 +171,43 @@ describe("before and after", () => {
     const roas = compareWindows("roas", { spend: 1000, results: 3000 }, { spend: 1000, results: 2000 });
     expect(roas.better).toBe(false);
     expect(compareWindows("won", { spend: 100, results: 0 }, { spend: 100, results: 1 }).better).toBeNull();
+  });
+});
+
+describe("balanced pairs", () => {
+  const total = (ts: { fromId: string | null; toId: string | null; amount: number }[], id: string) =>
+    Math.round(ts.reduce((s, t) => s + (t.toId === id ? t.amount : 0) - (t.fromId === id ? t.amount : 0), 0) * 100) / 100;
+
+  it("links each increase to the cuts that fund it, biggest first, and every pair nets to zero", () => {
+    const ts = pairBudgetMoves([
+      { id: "a", delta: -300 },
+      { id: "b", delta: -100 },
+      { id: "c", delta: 250 },
+      { id: "d", delta: 150 },
+    ]);
+    expect(ts).toEqual([
+      { fromId: "a", toId: "c", amount: 250 },
+      { fromId: "a", toId: "d", amount: 50 },
+      { fromId: "b", toId: "d", amount: 100 },
+    ]);
+    // Each campaign's own change is the sum of its sides.
+    expect(["a", "b", "c", "d"].map((id) => total(ts, id))).toEqual([-300, -100, 250, 150]);
+  });
+
+  it("keeps a leftover cut, or an increase the cap allows, as a one-sided move", () => {
+    expect(pairBudgetMoves([{ id: "a", delta: -200 }, { id: "b", delta: 150.5 }])).toEqual([
+      { fromId: "a", toId: "b", amount: 150.5 },
+      { fromId: "a", toId: null, amount: 49.5 },
+    ]);
+    expect(pairBudgetMoves([{ id: "a", delta: 80 }, { id: "z", delta: 0 }])).toEqual([{ fromId: null, toId: "a", amount: 80 }]);
+  });
+
+  it("splits a campaign's change over its pairs to the cent, adding up exactly", () => {
+    const parts = splitAmount(100, [1, 1, 1]);
+    expect(parts).toEqual([33.33, 33.33, 33.34]);
+    expect(parts.reduce((a, b) => a + b, 0)).toBeCloseTo(100, 10);
+    // A different account currency: same proportions as the workspace-currency transfers.
+    expect(splitAmount(3.6, [250, 50])).toEqual([3, 0.6]);
+    expect(splitAmount(10, [0, 0])).toEqual([0, 0]);
   });
 });

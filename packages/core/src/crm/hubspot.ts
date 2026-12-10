@@ -2,10 +2,23 @@
  * HubSpot: contacts in, lifecycle stage / lead status and deal stage + amount back. Plain fetch.
  *
  * Docs (read 10 Dec 2026):
- *  - OAuth tokens (v1, deprecated 16 Feb 2027 per HubSpot; migration guide linked there):
- *    https://developers.hubspot.com/docs/api/oauth/tokens
- *    POST https://api.hubapi.com/oauth/v1/token (form: grant_type, code | refresh_token, redirect_uri, client_id,
- *    client_secret) → access_token, refresh_token, expires_in. GET /oauth/v1/access-tokens/{token} → hub_id, hub_domain, user.
+ *  - OAuth tokens: v1 (/oauth/v1/token, /oauth/v1/access-tokens/{token}) is deprecated ("On February 16, 2027,
+ *    HubSpot will deprecate v1 of the OAuth API", https://developers.hubspot.com/docs/api/oauth/tokens). Current
+ *    endpoints, per the migration guide (read 10 Dec 2026):
+ *    https://developers.hubspot.com/docs/api-reference/legacy/authentication/oauth-tokens/v1/migration-guide
+ *    POST https://api.hubapi.com/oauth/2026-03/token, form-encoded body only (grant_type=authorization_code: code,
+ *    redirect_uri, client_id, client_secret; grant_type=refresh_token: refresh_token, client_id, client_secret), "an
+ *    identical response" to v1 (access_token, refresh_token, expires_in). The portal comes from
+ *    POST https://api.hubapi.com/oauth/2026-03/token/introspect (form: client_id, client_secret, token,
+ *    token_type_hint=access_token) → active, hub_id, hub_domain, user (fields as in
+ *    https://developers.hubspot.com/docs/api-reference/auth-oauth-v3/guide); a hub_id in the token response is used as is.
+ *  - Write-back (read 10 Dec 2026): PATCH /crm/v3/objects/contacts/{id} and /crm/v3/objects/deals/{id} {properties}
+ *    (https://developers.hubspot.com/docs/api-reference/crm-contacts-v3/guide, …/crm-deals-v3/guide; lifecycle stage only
+ *    moves forward, so hs_lead_status is preferred); owners GET /crm/v3/owners?email= → results[].id, set as
+ *    hubspot_owner_id (https://developers.hubspot.com/docs/api-reference/latest/crm/owners/get-owners.md); notes
+ *    POST /crm/v3/objects/notes {hs_timestamp, hs_note_body} associated with type 202 (note → contact) / 214 (note → deal)
+ *    (https://developers.hubspot.com/docs/api-reference/crm-notes-v3/guide,
+ *    https://developers.hubspot.com/docs/guides/api/crm/associations/associations-v4).
  *  - Contacts: https://developers.hubspot.com/docs/api/crm/contacts (POST /crm/v3/objects/contacts {properties})
  *  - Search: https://developers.hubspot.com/docs/api/crm/search (filterGroups ORed, filters ANDed, limit ≤ 200,
  *    10,000 results per query, 5 requests/second; contacts use `lastmodifieddate`, deals `hs_lastmodifieddate`)
@@ -22,8 +35,15 @@ import type { CrmAdapter, CrmChanges, CrmContext, CrmLeadPayload, CrmRecord, Crm
 const API = "https://api.hubapi.com";
 const AUTHORIZE = "https://app.hubspot.com/oauth/authorize";
 const LABEL = "HubSpot";
-/** Contacts read/write to push leads and read stages, deals read for stage and amount, contact schemas for our custom properties. */
-export const HUBSPOT_SCOPES = ["crm.objects.contacts.read", "crm.objects.contacts.write", "crm.objects.deals.read", "crm.schemas.contacts.read", "crm.schemas.contacts.write"];
+/**
+ * Contacts read/write to push leads, read stages and write changes back; deals read/write for stage and amount; owners
+ * read to set the contact owner; contact schemas for our custom properties. Connections made before write-back lack
+ * deals.write and owners.read: those writes fail with a "reconnect" message until someone signs in again.
+ */
+export const HUBSPOT_SCOPES = ["crm.objects.contacts.read", "crm.objects.contacts.write", "crm.objects.deals.read", "crm.objects.deals.write", "crm.objects.owners.read", "crm.schemas.contacts.read", "crm.schemas.contacts.write"];
+/** OAuth token endpoints (the dated replacement of the deprecated v1). */
+export const HUBSPOT_TOKEN_URL = `${API}/oauth/2026-03/token`;
+export const HUBSPOT_INTROSPECT_URL = `${API}/oauth/2026-03/token/introspect`;
 const PAGE = 100;
 const MAX_PAGES = 10;
 
@@ -52,19 +72,29 @@ export function hubspotAuthorizeUrl(redirectUri: string, state: string) {
   return url.toString();
 }
 
-type TokenResponse = { access_token: string; refresh_token?: string; expires_in?: number };
+type TokenResponse = { access_token: string; refresh_token?: string; expires_in?: number; hub_id?: number };
 const tokens = (t: TokenResponse): CrmTokens => ({ accessToken: t.access_token, refreshToken: t.refresh_token ?? null, expiresAt: t.expires_in ? new Date(Date.now() + t.expires_in * 1000) : null });
 
 export async function hubspotExchangeCode(code: string, redirectUri: string) {
-  const t = await crmFetch<TokenResponse>(`${API}/oauth/v1/token`, {
+  const t = await crmFetch<TokenResponse>(HUBSPOT_TOKEN_URL, {
     label: LABEL,
     method: "POST",
-    form: { grant_type: "authorization_code", client_id: hubspotClientId(), client_secret: clientSecret(), redirect_uri: redirectUri, code },
+    form: { grant_type: "authorization_code", code, redirect_uri: redirectUri, client_id: hubspotClientId(), client_secret: clientSecret() },
   });
   if (!t?.access_token) throw new CrmError("AUTH", "HubSpot didn't return an access token.");
-  const info = await crmFetch<{ hub_id: number; hub_domain?: string; user?: string }>(`${API}/oauth/v1/access-tokens/${encodeURIComponent(t.access_token)}`, { label: LABEL });
-  if (!info?.hub_id) throw new CrmError("INVALID", "HubSpot didn't say which account this is.");
-  return { ...tokens(t), accountId: String(info.hub_id), accountName: info.hub_domain ?? info.user ?? `HubSpot ${info.hub_id}` };
+  // Introspection names the portal (hub_id) and its domain, for the account label.
+  const info = await crmFetch<{ active?: boolean; hub_id?: number; hub_domain?: string; user?: string }>(HUBSPOT_INTROSPECT_URL, {
+    label: LABEL,
+    method: "POST",
+    form: { client_id: hubspotClientId(), client_secret: clientSecret(), token: t.access_token, token_type_hint: "access_token" },
+  }).catch((err: unknown) => {
+    if (t.hub_id) return null;
+    throw err;
+  });
+  if (info && info.active === false) throw new CrmError("AUTH", "HubSpot says the new access token isn't active.");
+  const hubId = info?.hub_id ?? t.hub_id;
+  if (!hubId) throw new CrmError("INVALID", "HubSpot didn't say which account this is.");
+  return { ...tokens(t), accountId: String(hubId), accountName: info?.hub_domain ?? info?.user ?? `HubSpot ${hubId}` };
 }
 
 /**
@@ -250,11 +280,48 @@ export const hubspot: CrmAdapter = {
     return { records, cursor };
   },
 
-  async refresh(refreshToken) {
-    const t = await crmFetch<TokenResponse>(`${API}/oauth/v1/token`, {
+  writeTargets(link) {
+    const contact = { object: "lead" as const, id: link.externalId };
+    const deal = link.dealId ? { object: "deal" as const, id: link.dealId } : null;
+    // Deal stages belong to one pipeline each, so a status goes to the contact (lead status, else lifecycle stage).
+    return { status: { ...contact, fields: ["hs_lead_status", "lifecyclestage"] }, value: deal, owner: contact, note: contact };
+  },
+
+  async updateRecord(ctx, target, update) {
+    const properties: Record<string, string> = {};
+    if (update.stageKey) {
+      const [, field, ...rest] = update.stageKey.split(":");
+      properties[field!] = rest.join(":");
+    }
+    if (update.value !== undefined) properties[ctx.valueField || "amount"] = update.value == null ? "" : String(update.value);
+    if (update.ownerId) properties.hubspot_owner_id = update.ownerId;
+    if (!Object.keys(properties).length) return;
+    await crmFetch(`${API}/crm/v3/objects/${target.object === "deal" ? "deals" : "contacts"}/${encodeURIComponent(target.id)}`, { label: LABEL, method: "PATCH", headers: auth(ctx), json: { properties } });
+  },
+
+  async ownerIdFor(ctx, email) {
+    const r = await crmFetch<{ results?: { id: string; email?: string }[] }>(`${API}/crm/v3/owners?${new URLSearchParams({ email: email.trim().toLowerCase(), limit: "1" })}`, { label: LABEL, headers: auth(ctx) });
+    // The owner's `id` (not `userId`) is what hubspot_owner_id takes.
+    return r?.results?.[0]?.id ? String(r.results[0].id) : null;
+  },
+
+  async addNote(ctx, target, text) {
+    await crmFetch(`${API}/crm/v3/objects/notes`, {
       label: LABEL,
       method: "POST",
-      form: { grant_type: "refresh_token", client_id: hubspotClientId(), client_secret: clientSecret(), refresh_token: refreshToken },
+      headers: auth(ctx),
+      json: {
+        properties: { hs_timestamp: new Date().toISOString(), hs_note_body: text.slice(0, 65_000) },
+        associations: [{ to: { id: target.id }, types: [{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: target.object === "deal" ? 214 : 202 }] }],
+      },
+    });
+  },
+
+  async refresh(refreshToken) {
+    const t = await crmFetch<TokenResponse>(HUBSPOT_TOKEN_URL, {
+      label: LABEL,
+      method: "POST",
+      form: { grant_type: "refresh_token", refresh_token: refreshToken, client_id: hubspotClientId(), client_secret: clientSecret() },
     });
     if (!t?.access_token) throw new CrmError("AUTH", "HubSpot didn't return an access token.");
     return tokens(t);

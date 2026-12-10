@@ -16,9 +16,10 @@ import type {
   WhatsAppConversationDTO,
   WhatsAppMessageDTO,
   WhatsAppReplyInput,
+  WhatsAppTemplateDTO,
 } from "@ashniva/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, apiUpload } from "./api";
 import { useDateRange } from "./date-range";
 
 const ws = (id: string) => `/workspaces/${id}`;
@@ -89,16 +90,39 @@ export function useWhatsAppAccount(workspaceId: string) {
   return useQuery({ queryKey: ["whatsapp-account", workspaceId], queryFn: () => api<WhatsAppAccountDTO>(`${ws(workspaceId)}/whatsapp/account`) });
 }
 
+/** Every connected number, the default first. */
+export function useWhatsAppAccounts(workspaceId: string) {
+  return useQuery({ queryKey: ["whatsapp-accounts", workspaceId], queryFn: () => api<WhatsAppAccountDTO[]>(`${ws(workspaceId)}/whatsapp/accounts`) });
+}
+
 export function useWhatsAppAccountMutations(workspaceId: string) {
   const qc = useQueryClient();
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["whatsapp-account", workspaceId] }), qc.invalidateQueries({ queryKey: ["lead-routing", workspaceId] })]);
+  const refresh = () => Promise.all(["whatsapp-account", "whatsapp-accounts", "lead-routing", "whatsapp-conversations"].map((k) => qc.invalidateQueries({ queryKey: [k, workspaceId] })));
   return {
     save: useMutation({ mutationFn: (body: WhatsAppAccountInput) => api<WhatsAppAccountDTO>(`${ws(workspaceId)}/whatsapp/account`, { method: "PUT", body }), onSuccess: refresh }),
     remove: useMutation({ mutationFn: () => api(`${ws(workspaceId)}/whatsapp/account`, { method: "DELETE" }), onSuccess: refresh }),
+    add: useMutation({ mutationFn: (body: WhatsAppAccountInput) => api<WhatsAppAccountDTO>(`${ws(workspaceId)}/whatsapp/accounts`, { method: "POST", body }), onSuccess: refresh }),
+    update: useMutation({
+      mutationFn: ({ id, ...body }: WhatsAppAccountInput & { id: string }) => api<WhatsAppAccountDTO>(`${ws(workspaceId)}/whatsapp/accounts/${id}`, { method: "PATCH", body }),
+      onSuccess: refresh,
+    }),
+    disconnect: useMutation({ mutationFn: (id: string) => api(`${ws(workspaceId)}/whatsapp/accounts/${id}`, { method: "DELETE" }), onSuccess: refresh }),
   };
 }
 
-export function useWhatsAppConversations(workspaceId: string, filters: { search?: string; leadId?: string } = {}, enabled = true) {
+/** A number's approved templates (cached by the API); `refresh` asks Meta again. */
+export function useWhatsAppTemplates(workspaceId: string, accountId: string | null) {
+  const qc = useQueryClient();
+  const key = ["whatsapp-templates", workspaceId, accountId];
+  const url = `${ws(workspaceId)}/whatsapp/accounts/${accountId}/templates`;
+  type Res = { templates: WhatsAppTemplateDTO[]; fetchedAt: string | null; error: string | null };
+  return {
+    query: useQuery({ queryKey: key, queryFn: () => api<Res>(url), enabled: !!accountId, staleTime: 5 * 60_000 }),
+    refresh: useMutation({ mutationFn: () => api<Res>(url, { query: { refresh: 1 } }), onSuccess: (data) => qc.setQueryData(key, data) }),
+  };
+}
+
+export function useWhatsAppConversations(workspaceId: string, filters: { search?: string; leadId?: string; accountId?: string } = {}, enabled = true) {
   return useQuery({
     queryKey: ["whatsapp-conversations", workspaceId, filters],
     queryFn: () => api<WhatsAppConversationDTO[]>(`${ws(workspaceId)}/whatsapp/conversations`, { query: { ...filters } }),
@@ -129,6 +153,16 @@ export function useWhatsAppSend(workspaceId: string) {
   return {
     reply: useMutation({
       mutationFn: ({ conversationId, ...body }: WhatsAppReplyInput & { conversationId: string }) => api<{ id: string }>(`${ws(workspaceId)}/whatsapp/conversations/${conversationId}/messages`, { method: "POST", body }),
+      onSuccess: refresh,
+    }),
+    /** An image or document, sent as multipart (the JSON client can't carry a file). */
+    media: useMutation({
+      mutationFn: async ({ conversationId, file, caption }: { conversationId: string; file: File; caption?: string }) => {
+        const form = new FormData();
+        form.append("file", file);
+        if (caption?.trim()) form.append("caption", caption.trim());
+        return apiUpload<{ id: string }>(`${ws(workspaceId)}/whatsapp/conversations/${conversationId}/media`, form);
+      },
       onSuccess: refresh,
     }),
     toLead: useMutation({

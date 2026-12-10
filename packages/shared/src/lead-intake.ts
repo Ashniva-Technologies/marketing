@@ -10,8 +10,13 @@ export type LeadPlatform = Platform | typeof CRM_LEADS;
 export const LEAD_INTAKE_PATH = "/api/inbound/leads";
 /** Most leads one request may carry. */
 export const LEAD_INTAKE_MAX_BATCH = 100;
-/** Most active sources one workspace may have. */
+/** Most active sources one workspace may have (sources the app makes for itself do not count). */
 export const LEAD_SOURCES_MAX = 20;
+/**
+ * Lead sources the app makes and uses itself (LANDING: the "Landing page" source its hosted forms feed; API: the Zapier / Make Developer API source). They take no
+ * slot of LEAD_SOURCES_MAX and are not shown or managed under Integrations → Lead sources; their leads show as usual.
+ */
+export const INTERNAL_LEAD_SOURCE_KINDS = ["LANDING", "API"] as const;
 
 export const createLeadSourceSchema = z.object({
   name: z.string().trim().min(2, "Give it a name, e.g. the CRM it comes from.").max(60, "Keep the name under 60 characters."),

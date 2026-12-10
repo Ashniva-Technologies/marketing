@@ -214,7 +214,8 @@ const automationWorker = new Worker(
       }
       case "crm-sync": {
         const run = await runCrmSync(job.data.connectionId, { forcePull: Boolean(job.data.forcePull) });
-        if (!run.ok || run.pushed?.created || run.pulled?.updated) log(`crm ${job.data.connectionId}`, run);
+        // Write-back and "Send existing leads" run inside it too; a busy connection (another run holds it) is left to that run.
+        if ((!run.ok && !run.busy) || run.pushed?.created || run.pulled?.updated || run.wrote?.written || run.backfill?.created) log(`crm ${job.data.connectionId}`, run);
         return run;
       }
       case "lead-scoring-tick": {

@@ -95,6 +95,55 @@ export async function landingOriginAllowed(origin: string | undefined, property:
   return (await landingHosts(property)).has(host);
 }
 
+// ───────── A/B tests on custom domains ─────────
+
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
+
+/**
+ * How a site's landing page addresses map onto the workspace's verified custom domains, for A/B tests: a test of
+ * /p/<site>/<slug> also runs at <domain>/<slug> (and at <domain>/ when that page is the domain's home page), and a
+ * split-URL variant /p/<site>/<other> sends custom-domain visitors to /<other> on the same domain. Null when the
+ * workspace has no pages address or no verified domain.
+ */
+export async function landingAddressMap(workspaceId: string) {
+  const [site, domains] = await Promise.all([
+    prisma.landingSite.findUnique({ where: { workspaceId }, select: { slug: true } }),
+    prisma.landingDomain.findMany({ where: { workspaceId, verifiedAt: { not: null } }, select: { host: true, homePageId: true }, orderBy: { host: "asc" } }),
+  ]);
+  if (!site || !domains.length) return null;
+  const homeIds = domains.map((d) => d.homePageId).filter((id): id is string => !!id);
+  const homes = homeIds.length ? await prisma.landingPage.findMany({ where: { id: { in: homeIds }, workspaceId }, select: { id: true, slug: true } }) : [];
+  const slugOf = new Map(homes.map((h) => [h.id, h.slug]));
+  const prefix = pagePath(site.slug, "");
+  const hosts = domains.map((d) => ({ host: d.host, home: d.homePageId ? (slugOf.get(d.homePageId) ?? null) : null }));
+
+  /** The page slug of one of our /p/<site>/<slug> addresses (a path, or a full address on the app's host), else null. */
+  const slugIn = (address: string): { slug: string; search: string } | null => {
+    let url: URL;
+    try {
+      url = new URL(address, config().WEB_URL);
+    } catch {
+      return null;
+    }
+    if (url.hostname.toLowerCase() !== appHost() || !url.pathname.startsWith(prefix)) return null;
+    const slug = url.pathname.slice(prefix.length).replace(/\/+$/, "");
+    return SLUG_RE.test(slug) ? { slug, search: url.search } : null;
+  };
+  return {
+    /** "<host><path>" addresses of the page at `path` on the custom domains (empty when it is not one of our pages) */
+    aliases(path: string): string[] {
+      const hit = slugIn(path);
+      if (!hit) return [];
+      return hosts.flatMap((d) => [`${d.host}/${hit.slug}`, ...(d.home === hit.slug ? [`${d.host}/`] : [])]);
+    },
+    /** A variant's redirect to another of our pages, as a path on whichever custom domain the visitor is on */
+    redirect(address: string): string | null {
+      const hit = slugIn(address);
+      return hit ? `/${hit.slug}${hit.search}` : null;
+    },
+  };
+}
+
 // ───────── Leads ─────────
 
 /** The workspace's "Landing page" lead source (its key is never shown; leads come in through the page's own form). */

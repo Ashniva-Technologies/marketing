@@ -10,7 +10,7 @@ import type { FxInfo } from "./format";
 import type { MetricSet, MetricTotals } from "./metrics";
 import type { PlanId } from "./plans";
 import type { ReportConfig } from "./reports";
-import type { RuleAction, RuleCondition, RuleScope } from "./rules";
+import type { RuleAction, RuleCondition, RuleScope, SuggestionAction } from "./rules";
 import type { Platform } from "./platforms";
 import type { Role } from "./roles";
 import type { EntityStatus } from "./schemas";
@@ -375,9 +375,14 @@ export interface RuleSuggestionDTO {
   campaignId: string;
   campaignName: string;
   platform: Platform;
-  actions: RuleAction[];
+  /** Campaign actions, or an ad / ad group status change (entityId, entityName) from the AI copilot. */
+  actions: SuggestionAction[];
   /** The metric values that matched, as in a rule run. */
   values: Record<string, number | null>;
+  /** Set on balanced budget moves: suggestions with the same key are approved or dismissed together. */
+  pairKey?: string | null;
+  /** The campaign's ad account currency (exact budget amounts are in it). */
+  currency?: string | null;
   createdAt: string;
 }
 

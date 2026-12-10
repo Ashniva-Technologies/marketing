@@ -17,16 +17,22 @@ import {
   type BuilderDraft,
   type FieldContext,
   type LevelSpec,
+  type MediaField,
   type PlatformBuilderSpec,
   type TextField,
   type TextListField,
   type Values,
   type VariantDraftInput,
   type VariantFieldLimit,
+  type VariantImageDTO,
+  type VariantImageInput,
   type VariantRequest,
 } from "@ashniva/shared";
 import { z } from "zod";
+import { aiGenerateImage, aiImageConfig, aiImagesAvailable, type AiImageCall } from "./ai-images";
 import { meteredAiCall, clip, type AiCaller, type AiJsonCall } from "./ai-metered";
+import { assertAiTokens, chargeAiUsage } from "./ai-tokens";
+import { makeKey, putFile } from "./storage";
 import { fetchPageText } from "./page-text";
 
 export class VariantError extends Error {
@@ -42,6 +48,12 @@ let aiOverride: AiJsonCall | null = null;
 /** Swaps the model call (tests). */
 export function setVariantsAi(fn: AiJsonCall | null) {
   aiOverride = fn;
+}
+
+let imageOverride: AiImageCall | null = null;
+/** Swaps the image generator (tests). */
+export function setVariantImageAi(fn: AiImageCall | null) {
+  imageOverride = fn;
 }
 
 // ───────── Builder spec: setup and text limits ─────────
@@ -232,7 +244,62 @@ export async function generateAdVariants(caller: AiCaller, adId: string, req: Va
     variants.push(out);
   }
   if (variants.length === 0) throw new VariantError(502, "The AI didn't return usable variants. Please try again.");
-  return { adId: ad.id, platform: spec.platform, limits, variants: variants.slice(0, VARIANT_COUNT_MAX), landingTitle: title };
+  return { adId: ad.id, platform: spec.platform, limits, variants: variants.slice(0, VARIANT_COUNT_MAX), landingTitle: title, imageGeneration: Boolean(imageOverride) || aiImagesAvailable() };
+}
+
+// ───────── Variant images (optional, platform switch) ─────────
+
+/** Width and height of a PNG or JPEG, read from its header; null when unknown. */
+export function imageSize(data: Buffer): { width: number; height: number } | null {
+  if (data.length > 24 && data.readUInt32BE(0) === 0x89504e47) return { width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+  if (data.length > 4 && data[0] === 0xff && data[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < data.length) {
+      if (data[i] !== 0xff) return null;
+      const marker = data[i + 1]!;
+      const len = data.readUInt16BE(i + 2);
+      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return { height: data.readUInt16BE(i + 5), width: data.readUInt16BE(i + 7) };
+      i += 2 + len;
+    }
+  }
+  return null;
+}
+
+/**
+ * Draws one image from a variant's image idea with the platform's image model and saves it in the creative
+ * library, so it can go on the variant's ad in the builder draft. Charged in AI tokens; refused (503) when
+ * the platform hasn't turned image generation on.
+ */
+export async function generateVariantImage(caller: AiCaller & { userId: string | null }, adId: string, input: VariantImageInput): Promise<VariantImageDTO> {
+  const ad = await loadAd(caller.workspaceId, adId);
+  const call = imageOverride ?? (aiImagesAvailable() ? aiGenerateImage : null);
+  if (!call) throw new VariantError(503, "Image generation isn't turned on for this deployment. Copy the prompt into your image tool and upload the image instead.");
+  await assertAiTokens(caller.orgId);
+  const prompt = `${clip(input.prompt, 1000)}\nAn advertising image. No text longer than five words, no logos of other brands, no real people's likeness.`;
+  const image = await call(prompt, { aspectRatio: input.aspectRatio });
+  if (!/^image\/(png|jpeg|webp)$/.test(image.mimeType) || image.data.length === 0) throw new VariantError(502, "The image generator returned an unusable file. Please try again.");
+  const ext = image.mimeType === "image/jpeg" ? "jpg" : image.mimeType.slice(6);
+  const name = clip(`AI image – ${ad.name}`, 150) + `.${ext}`;
+  const stored = await putFile(makeKey(`creatives/${caller.orgId}`, name), image.data, image.mimeType);
+  const size = imageSize(image.data);
+  const creative = await prisma.creative.create({
+    data: {
+      orgId: caller.orgId,
+      workspaceId: caller.workspaceId,
+      name,
+      type: "IMAGE",
+      mimeType: image.mimeType,
+      sizeBytes: image.data.length,
+      width: size?.width ?? null,
+      height: size?.height ?? null,
+      storageKey: stored.key,
+      url: stored.url,
+      tags: ["ai-generated", "variant"],
+      uploadedById: caller.userId,
+    },
+  });
+  await chargeAiUsage({ orgId: caller.orgId, feature: "creatives.variantImage", model: image.model, inputTokens: 0, outputTokens: aiImageConfig()?.tokens ?? 10_000, userId: caller.userId, workspaceId: caller.workspaceId });
+  return { creativeId: creative.id, url: creative.url, name: creative.name, width: creative.width, height: creative.height };
 }
 
 // ───────── Into the builder, as a draft ─────────
@@ -265,12 +332,20 @@ export async function createVariantDraft(caller: AiCaller & { userId: string }, 
   const headline = byRole("headline");
   const mixesItself = headline?.type === "textList" && headline.min >= 2;
 
+  // Images picked for the variants (generated or uploaded): only this workspace's own library images.
+  const wanted = [...new Set(variants.map((v) => v.imageCreativeId).filter((x): x is string => Boolean(x)))];
+  const images = wanted.length ? await prisma.creative.findMany({ where: { id: { in: wanted }, workspaceId: caller.workspaceId, type: "IMAGE" }, select: { id: true } }) : [];
+  if (images.length !== wanted.length) throw new VariantError(422, "One of the chosen images isn't in this workspace's creative library.");
+  const imageField = adSpec.sections.flatMap((s) => s.fields).find((f): f is MediaField => f.type === "media" && f.accept.includes("IMAGE") && isVisible(f, ctxFor(group.ads[0]?.values ?? {})));
+
   const fill = (values: Values, list: typeof variants) => {
     for (const role of ["headline", "primaryText", "description"] as const) {
       const f = byRole(role);
       if (f) setCopy(values, f, list.map((v) => v[role]).filter(Boolean));
     }
     if (urlField && ad.finalUrl && !values[urlField.key]) values[urlField.key] = ad.finalUrl;
+    const ids = list.map((v) => v.imageCreativeId).filter((x): x is string => Boolean(x));
+    if (imageField && ids.length) values[imageField.key] = [...new Set(ids)].slice(0, imageField.max);
   };
 
   group.ads = [];

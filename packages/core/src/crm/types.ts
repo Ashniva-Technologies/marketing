@@ -68,6 +68,36 @@ export interface CrmChanges {
   cursor: Date;
 }
 
+/** Which CRM record a write goes to: the contact / lead record, or the deal / opportunity it became. */
+export interface CrmWriteTarget {
+  object: "lead" | "deal";
+  id: string;
+}
+
+/** Where each kind of write-back goes for one linked record (null: this CRM has nowhere sensible for it yet). */
+export interface CrmWriteTargets {
+  /** The record whose stage is set, and the stage fields (in order of preference) a status may be written to */
+  status: (CrmWriteTarget & { fields: string[] }) | null;
+  value: CrmWriteTarget | null;
+  owner: CrmWriteTarget | null;
+  note: CrmWriteTarget | null;
+}
+
+/** One update of one record. Undefined leaves a field alone; a null value clears it. */
+export interface CrmRecordUpdate {
+  /** A stage key ("lead:Lead_Status:Contacted") */
+  stageKey?: string;
+  value?: number | null;
+  /** The CRM's own user id (LeadSquared: the user's email) */
+  ownerId?: string;
+}
+
+export interface CrmLinkRef {
+  externalId: string;
+  dealId: string | null;
+  contactId: string | null;
+}
+
 export interface CrmAdapter {
   provider: CrmProvider;
   /** Our id, then email, then phone. The CRM's own record id, or null. */
@@ -77,6 +107,14 @@ export interface CrmAdapter {
   listStages(ctx: CrmContext): Promise<CrmStageOption[]>;
   /** Records changed since `since` (lead records and deals), oldest first, at most a few pages per call. */
   changesSince(ctx: CrmContext, since: Date): Promise<CrmChanges>;
+  /** Write-back: where status, value, owner and notes go for a linked record. */
+  writeTargets(link: CrmLinkRef, ctx: Pick<CrmContext, "valueField">): CrmWriteTargets;
+  /** Write-back: sets stage, value and / or owner on one record. */
+  updateRecord(ctx: CrmContext, target: CrmWriteTarget, update: CrmRecordUpdate): Promise<void>;
+  /** Write-back: the CRM user with this email (the owner to set), or null when there is none. */
+  ownerIdFor(ctx: CrmContext, email: string): Promise<string | null>;
+  /** Write-back: adds a note (activity) to the record. */
+  addNote(ctx: CrmContext, target: CrmWriteTarget, text: string): Promise<void>;
   /** OAuth CRMs: a fresh access token. */
   refresh?(refreshToken: string, authBase: string | null): Promise<CrmTokens>;
 }

@@ -1,23 +1,28 @@
 /**
- * Quora Ads API (v0), read-only.
+ * Quora Ads API (v0, "Quora Ads Reporting API"), read-only.
  *
- * What exists: Quora opens a reporting API to approved partners only (OAuth 2.0 authorization code, scope ads_read):
- *   https://api.quora.com/ads/v0  — /me, /accounts, /accounts/{id} with reporting parameters
- * Third-party references for the same routes: https://dlthub.com/context/source/quora-ads ,
- *   https://docs.adriel.com/data-sources/o-z/quora/data-reference (daily grain only, spend in the account currency).
- * Quora's current public OpenAPI contract covers only the Conversion API (POST /ads/v0/conversion[s]); there is no
- * public endpoint to create, pause or budget campaigns, so setCampaignStatus / setCampaignDailyBudget refuse with
- * UNSUPPORTED and the catalog entry says so. Partner field names should be checked against the docs Quora sends
- * with API access (https://www.quora.com/ads/api_docs) before going live.
- *
- * Structure and stats come from one report per level: GET /accounts/{id}?level=AD&granularity=DAY&fields=… returns
- * one row per ad and day with the campaign and ad set ids and names, so the tree is built from the rows.
+ * Checked against Quora's own OpenAPI contract (served to the Redoc page Quora links for API partners):
+ *   https://www.quora.com/openapi1684b8ed77ea8ef481af8c65e191b49a2522f5dfcbd0fa18f7df8826.yaml
+ *   (Redoc: https://www.quora.com/ads/api9169a6d6e9b42452d500a61717d87d15d5fa49ec5b53030741178130). It is marked beta.
+ * - OAuth 2.0 authorization code: https://www.quora.com/_/oauth/authorize and /_/oauth/token, client id and secret in
+ *   the form body, scope ads_read (the only scope). Access tokens last an hour; refresh tokens are not rotated.
+ *   OAuth clients are registered by hand by Quora (ads-api-help@quora.com).
+ * - Every path is a GET: there is no API to pause campaigns or change budgets, so those refuse with UNSUPPORTED.
+ * - GET /me -> data.{id, publicName}; GET /accounts/ (trailing slash) -> data[].{accountId, accountName}.
+ * - Reports: GET /accounts/{id}, /campaigns/{id}, /ad-sets/{id}, /ads/{id} with fields, level (ACCOUNT | CAMPAIGN |
+ *   AD_SET | AD), granularity (TOTAL default | DAY), startDate / endDate (YYYY-MM-DD, inclusive). DAY is allowed
+ *   only at the endpoint's own level, so per campaign / ad set / ad days are read one day at a time (TOTAL).
+ * - Money (spend, dailyBudget, lifetimeBudget, cpc, bidAmount) is in ten-thousandths of the account currency
+ *   (24500 USD = $2.45). Days are in the account time zone, which Quora says is always Pacific time for now.
+ * - conversions is an object per conversion type, e.g. {"Generic": 508}; there is no conversion value field.
+ * - status is RUNNING, PAUSED or DELETED. Pages hold up to 25 rows, with paging.next (a full URL).
+ * - Rate limit: 2000 requests an hour per OAuth client and ad account.
  */
 import { addDays } from "@ashniva/shared";
 import { ConnectorError, expiredGrant } from "../errors";
 import { requestJson, MAX_PAGES, type RequestOptions } from "../http";
 import { apiError, formToken, mapStatus } from "../oauth-flow";
-import type { AccountRef, AccountStructure, AdPlatformConnector, ConnectorAuth, ExternalAdAccount, ExternalMetricRow, MetricLevel, OAuthTokens } from "../types";
+import type { AccountRef, AccountStructure, AdPlatformConnector, ConnectorAuth, EntityStatus, ExternalAdAccount, ExternalMetricRow, MetricLevel, OAuthTokens } from "../types";
 
 export interface QuoraConfig {
   clientId?: string;
@@ -28,17 +33,31 @@ export const QUORA_API = "https://api.quora.com/ads/v0";
 const AUTHORIZE = "https://www.quora.com/_/oauth/authorize";
 const TOKEN = "https://www.quora.com/_/oauth/token";
 const SCOPES = ["ads_read"];
-/** Long windows are split so one report stays small. */
-const REPORT_CHUNK_DAYS = 30;
-/** Structure is read from this many recent days of delivery (Quora has no plain entity list in the partner API). */
-const STRUCTURE_DAYS = 90;
+/** Quora reports dates in Pacific time for every account. */
+export const QUORA_TIMEZONE = "America/Los_Angeles";
+/** Money comes in ten-thousandths of the account currency. */
+const MONEY_UNIT = 10_000;
 
 type Row = Record<string, any>;
+type Level = "CAMPAIGN" | "AD_SET" | "AD";
 
-const ENTITY_FIELDS = ["campaignId", "campaignName", "campaignStatus", "adSetId", "adSetName", "adSetStatus", "adId", "adName", "adStatus"];
 const METRIC_FIELDS = ["spend", "impressions", "clicks", "conversions"];
 
 const UNSUPPORTED = "Quora's Ads API is read-only: pause, resume and budgets are changed in Quora Ads Manager.";
+
+const money = (v: unknown) => (v == null || v === "" ? null : Number(v) / MONEY_UNIT);
+/** conversions is { "<type>": count }; a plain number is taken as is. */
+export function quoraConversions(v: unknown): number {
+  if (typeof v === "number") return v;
+  if (v && typeof v === "object") return Object.values(v as Record<string, unknown>).reduce<number>((a, n) => a + (Number(n) || 0), 0);
+  return Number(v ?? 0) || 0;
+}
+export function mapQuoraStatus(v: unknown): EntityStatus {
+  const s = String(v ?? "").toUpperCase();
+  if (s === "RUNNING") return "ACTIVE";
+  if (s === "DELETED") return "REMOVED";
+  return mapStatus(s);
+}
 
 export class QuoraAdsConnector implements AdPlatformConnector {
   readonly platform = "QUORA" as const;
@@ -97,77 +116,81 @@ export class QuoraAdsConnector implements AdPlatformConnector {
   async getUser(auth: ConnectorAuth) {
     const res = await this.call<{ data?: Row } & Row>("/me", auth);
     const me = res.data ?? res;
-    return { id: String(me.id ?? me.userId ?? "quora"), name: String(me.name ?? me.email ?? "Quora Ads user") };
+    return { id: String(me.id ?? "quora"), name: String(me.publicName ?? me.name ?? "Quora Ads user") };
   }
 
   async listAdAccounts(auth: ConnectorAuth): Promise<ExternalAdAccount[]> {
-    const accounts = await this.rows("/accounts", auth, {});
-    return accounts.map((a) => ({
-      externalId: String(a.accountId ?? a.id),
-      name: String(a.accountName ?? a.name ?? a.accountId ?? a.id),
-      currency: String(a.currency ?? "USD"),
-      timezone: typeof a.timezone === "string" ? a.timezone : null,
-      status: String(a.accountStatus ?? a.status ?? "ACTIVE").toUpperCase(),
-    }));
+    const accounts = await this.rows("/accounts/", auth, {});
+    const out: ExternalAdAccount[] = [];
+    for (const a of accounts) {
+      const id = String(a.accountId ?? a.id);
+      // The list carries only id and name; the currency is a report field of the account.
+      const [info] = await this.rows(`/accounts/${encodeURIComponent(id)}`, auth, { fields: "accountCurrency", presetTimeRange: "LAST_7_DAYS" });
+      out.push({ externalId: id, name: String(a.accountName ?? id), currency: String(info?.accountCurrency ?? "USD"), timezone: QUORA_TIMEZONE, status: "ACTIVE" });
+    }
+    return out;
   }
 
-  private report(auth: ConnectorAuth, account: AccountRef, level: "CAMPAIGN" | "AD_SET" | "AD", fields: string[], from: string, to: string) {
+  /** One report of the account at `level` (granularity TOTAL) for the days from-to, inclusive, or all time. */
+  private report(auth: ConnectorAuth, account: AccountRef, level: Level, fields: string[], range: { from: string; to: string } | "ALL_TIME") {
     return this.rows(`/accounts/${encodeURIComponent(account.externalId)}`, auth, {
       level,
-      granularity: "DAY",
       fields: fields.join(","),
-      startTime: `${from}T00:00:00Z`,
-      endTime: `${addDays(to, 1)}T00:00:00Z`,
+      ...(range === "ALL_TIME" ? { presetTimeRange: "ALL_TIME" } : { startDate: range.from, endDate: range.to }),
     });
   }
 
+  /** Campaigns, ad sets and ads from one all-time report per level (the partner API has no plain entity list). */
   async fetchStructure(auth: ConnectorAuth, account: AccountRef): Promise<AccountStructure> {
-    const to = new Date().toISOString().slice(0, 10);
-    const rows = await this.report(auth, account, "AD", ENTITY_FIELDS, addDays(to, -STRUCTURE_DAYS), to);
+    const [campaigns, sets, ads] = await Promise.all([
+      this.report(auth, account, "CAMPAIGN", ["campaignId", "campaignName", "status", "dailyBudget", "lifetimeBudget"], "ALL_TIME"),
+      this.report(auth, account, "AD_SET", ["campaignId", "adSetId", "adSetName", "status", "dailyBudget"], "ALL_TIME"),
+      this.report(auth, account, "AD", ["campaignId", "adSetId", "adId", "adName", "status", "landingURL"], "ALL_TIME"),
+    ]);
     const structure: AccountStructure = { campaigns: [], adGroups: [], ads: [] };
     const seen = new Set<string>();
-    for (const r of rows) {
-      const c = r.campaignId != null ? String(r.campaignId) : null;
-      const g = r.adSetId != null ? String(r.adSetId) : null;
-      const a = r.adId != null ? String(r.adId) : null;
-      if (c && !seen.has(`c${c}`)) {
-        seen.add(`c${c}`);
-        structure.campaigns.push({ externalId: c, name: String(r.campaignName ?? c), status: mapStatus(r.campaignStatus), deliveryStatus: r.campaignStatus ?? null, objective: null, dailyBudget: null, lifetimeBudget: null, startDate: null, endDate: null, updatedAt: null, raw: {} });
-      }
-      if (c && g && !seen.has(`g${g}`)) {
-        seen.add(`g${g}`);
-        structure.adGroups.push({ externalId: g, campaignExternalId: c, name: String(r.adSetName ?? g), status: mapStatus(r.adSetStatus), dailyBudget: null, bidStrategy: null, targeting: null, raw: {} });
-      }
-      if (c && g && a && !seen.has(`a${a}`)) {
-        seen.add(`a${a}`);
-        structure.ads.push({ externalId: a, adGroupExternalId: g, campaignExternalId: c, name: String(r.adName ?? a), status: mapStatus(r.adStatus), headline: null, body: null, thumbnailUrl: null, finalUrl: null, raw: {} });
-      }
+    const once = (key: string) => (seen.has(key) ? false : (seen.add(key), true));
+    for (const r of campaigns) {
+      if (r.campaignId == null || !once(`c${r.campaignId}`)) continue;
+      const c = String(r.campaignId);
+      structure.campaigns.push({ externalId: c, name: String(r.campaignName ?? c), status: mapQuoraStatus(r.status), deliveryStatus: r.status ?? null, objective: null, dailyBudget: money(r.dailyBudget), lifetimeBudget: money(r.lifetimeBudget), startDate: null, endDate: null, updatedAt: null, raw: {} });
+    }
+    for (const r of sets) {
+      if (r.adSetId == null || r.campaignId == null || !once(`g${r.adSetId}`)) continue;
+      structure.adGroups.push({ externalId: String(r.adSetId), campaignExternalId: String(r.campaignId), name: String(r.adSetName ?? r.adSetId), status: mapQuoraStatus(r.status), dailyBudget: money(r.dailyBudget), bidStrategy: null, targeting: null, raw: {} });
+    }
+    for (const r of ads) {
+      if (r.adId == null || r.adSetId == null || r.campaignId == null || !once(`a${r.adId}`)) continue;
+      structure.ads.push({ externalId: String(r.adId), adGroupExternalId: String(r.adSetId), campaignExternalId: String(r.campaignId), name: String(r.adName ?? r.adId), status: mapQuoraStatus(r.status), headline: null, body: null, thumbnailUrl: null, finalUrl: typeof r.landingURL === "string" ? r.landingURL : null, raw: {} });
     }
     return structure;
   }
 
+  /**
+   * Daily rows per campaign, ad set and ad. Quora gives DAY granularity only at an endpoint's own level, so each day
+   * is one TOTAL report per level (dates are Pacific time, the account's reporting day).
+   */
   async fetchMetrics(auth: ConnectorAuth, account: AccountRef, range: { from: string; to: string }): Promise<ExternalMetricRow[]> {
-    const levels: [MetricLevel, "CAMPAIGN" | "AD_SET" | "AD", string][] = [
+    const levels: [MetricLevel, Level, string][] = [
       ["CAMPAIGN", "CAMPAIGN", "campaignId"],
       ["AD_GROUP", "AD_SET", "adSetId"],
       ["AD", "AD", "adId"],
     ];
     const out: ExternalMetricRow[] = [];
-    for (const [level, quoraLevel, idKey] of levels) {
-      for (let start = range.from; start <= range.to; start = addDays(start, REPORT_CHUNK_DAYS)) {
-        const end = addDays(start, REPORT_CHUNK_DAYS - 1) < range.to ? addDays(start, REPORT_CHUNK_DAYS - 1) : range.to;
-        for (const r of await this.report(auth, account, quoraLevel, [idKey, "startDate", ...METRIC_FIELDS], start, end)) {
+    for (let date = range.from; date <= range.to; date = addDays(date, 1)) {
+      for (const [level, quoraLevel, idKey] of levels) {
+        for (const r of await this.report(auth, account, quoraLevel, [idKey, ...METRIC_FIELDS], { from: date, to: date })) {
           const id = r[idKey];
-          const date = String(r.startDate ?? r.date ?? "").slice(0, 10);
-          if (id == null || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+          if (id == null) continue;
           out.push({
             date,
             level,
             externalId: String(id),
             impressions: Number(r.impressions ?? 0),
             clicks: Number(r.clicks ?? 0),
-            spend: Number(r.spend ?? 0),
-            conversions: Number(r.conversions ?? 0),
+            spend: money(r.spend) ?? 0,
+            conversions: quoraConversions(r.conversions),
+            // Quora reports no conversion value or video views.
             conversionValue: 0,
             videoViews: 0,
           });

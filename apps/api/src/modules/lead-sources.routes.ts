@@ -1,7 +1,7 @@
 /** Managing the addresses a workspace receives CRM leads on. Mounted under the workspace router. */
 import { assertFeature, audit, randomToken, sha256 } from "@ashniva/core";
 import { prisma, type LeadSource } from "@ashniva/db";
-import { createLeadSourceSchema, LEAD_SOURCES_MAX, type CreatedGoogleLeadSourceDTO, type CreatedLeadSourceDTO, type LeadSourceDTO, type LeadSourceRequestDTO } from "@ashniva/shared";
+import { createLeadSourceSchema, INTERNAL_LEAD_SOURCE_KINDS, LEAD_SOURCES_MAX, type CreatedGoogleLeadSourceDTO, type CreatedLeadSourceDTO, type LeadSourceDTO, type LeadSourceRequestDTO } from "@ashniva/shared";
 import { Router, type Request } from "express";
 import { badRequest, notFound, parse } from "../lib/errors";
 import { requirePermission } from "../middleware/auth";
@@ -19,21 +19,24 @@ const toDTO = (s: LeadSource & { _count: { leads: number } }): LeadSourceDTO => 
 });
 const withCount = { _count: { select: { leads: true } } } as const;
 
+/** The workspace's active sources that people manage here; the app's own (the "Landing page" source) are left out. */
+const managed = (req: Request) => ({ workspaceId: req.workspace!.id, revokedAt: null, kind: { notIn: [...INTERNAL_LEAD_SOURCE_KINDS] } });
+
 async function sourceOf(req: Request) {
-  const source = await prisma.leadSource.findFirst({ where: { id: String(req.params.sourceId), workspaceId: req.workspace!.id, revokedAt: null } });
+  const source = await prisma.leadSource.findFirst({ where: { id: String(req.params.sourceId), ...managed(req) } });
   if (!source) throw notFound("Lead source");
   return source;
 }
 
 leadSourcesRouter.get("/lead-sources", requirePermission("integrations:manage"), async (req, res) => {
-  const sources = await prisma.leadSource.findMany({ where: { workspaceId: req.workspace!.id, revokedAt: null }, orderBy: { createdAt: "asc" }, include: withCount });
+  const sources = await prisma.leadSource.findMany({ where: managed(req), orderBy: { createdAt: "asc" }, include: withCount });
   res.json(sources.map(toDTO));
 });
 
 leadSourcesRouter.post("/lead-sources", requirePermission("integrations:manage"), async (req, res) => {
   assertFeature(req.org!, "public_api");
   const { name } = parse(createLeadSourceSchema, req.body);
-  const active = await prisma.leadSource.count({ where: { workspaceId: req.workspace!.id, revokedAt: null } });
+  const active = await prisma.leadSource.count({ where: managed(req) });
   if (active >= LEAD_SOURCES_MAX) throw badRequest(`A workspace can have ${LEAD_SOURCES_MAX} lead sources. Remove one you no longer use.`);
   const key = `lk_live_${randomToken(30)}`;
   const source = await prisma.leadSource.create({
@@ -54,7 +57,7 @@ const googleSecrets = () => {
 leadSourcesRouter.post("/lead-sources/google", requirePermission("integrations:manage"), async (req, res) => {
   assertFeature(req.org!, "public_api");
   const { name } = parse(createLeadSourceSchema, req.body);
-  const active = await prisma.leadSource.count({ where: { workspaceId: req.workspace!.id, revokedAt: null } });
+  const active = await prisma.leadSource.count({ where: managed(req) });
   if (active >= LEAD_SOURCES_MAX) throw badRequest(`A workspace can have ${LEAD_SOURCES_MAX} lead sources. Remove one you no longer use.`);
   const { token, googleKey, data } = googleSecrets();
   const source = await prisma.leadSource.create({

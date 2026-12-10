@@ -129,7 +129,13 @@ export interface SiteExperimentDTO {
 export interface TrackerExperiment {
   id: string;
   p: string;
-  v: { k: ExperimentVariantKey; w: number; r?: string; c?: { s: string; k: ExperimentChange["kind"]; v: string }[] }[];
+  /**
+   * Other addresses of the same page, as "<host><path>" (e.g. "offers.brand.com/diwali", "offers.brand.com/"):
+   * a landing page under test is also served on the workspace's verified custom domains.
+   */
+  a?: string[];
+  /** r: where the variant sends visitors; ra: the same page's address on a custom domain (used when opened at one of `a`) */
+  v: { k: ExperimentVariantKey; w: number; r?: string; ra?: string; c?: { s: string; k: ExperimentChange["kind"]; v: string }[] }[];
 }
 
 // ───────── Statistics ─────────

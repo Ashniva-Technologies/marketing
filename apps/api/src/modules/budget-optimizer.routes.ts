@@ -158,12 +158,18 @@ async function findProposal(req: Request) {
 budgetOptimizerRouter.post("/budget-proposals/:proposalId/approve-all", requirePermission("campaigns:edit"), async (req, res) => {
   const p = await findProposal(req);
   const [dto] = await proposalDTOs([p]);
-  const waiting = dto!.moves.filter((m) => m.status === "pending" && m.suggestionId).sort((a, b) => a.changePct - b.changePct);
+  // Balanced pairs are approved one pair at a time (cut-only ones first); older proposals move by move, cuts first.
+  const pairs = dto!.pairs.filter((x) => x.status === "pending");
+  const waiting: { suggestionId: string; campaignName: string }[] = pairs.length
+    ? [...pairs]
+        .sort((a, b) => Number(!a.from) - Number(!b.from) || Number(Boolean(a.to)) - Number(Boolean(b.to)))
+        .map((x) => ({ suggestionId: (x.from ?? x.to)!.suggestionId, campaignName: [x.from?.campaignName, x.to?.campaignName].filter(Boolean).join(" → ") }))
+    : dto!.moves.filter((m) => m.status === "pending" && m.suggestionId).sort((a, b) => a.changePct - b.changePct).map((m) => ({ suggestionId: m.suggestionId!, campaignName: m.campaignName }));
   if (!waiting.length) throw badRequest("Nothing in this proposal is waiting for approval.");
   const errors: { campaignName: string; error: string }[] = [];
   for (const m of waiting) {
     try {
-      await approveSuggestion(req.workspace!.id, m.suggestionId!, req.userId!);
+      await approveSuggestion(req.workspace!.id, m.suggestionId, req.userId!);
     } catch (err) {
       errors.push({ campaignName: m.campaignName, error: err instanceof SuggestionError || err instanceof Error ? err.message : String(err) });
     }

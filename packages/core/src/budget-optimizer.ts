@@ -12,12 +12,15 @@ import {
   budgetOptimizerSettingsSchema,
   compareWindows,
   money,
+  pairBudgetMoves,
   planHasFeature,
   planReallocation,
+  splitAmount,
   type BudgetGoal,
   type BudgetMoveDTO,
   type BudgetOptimizerDTO,
   type BudgetOptimizerSettings,
+  type BudgetPairDTO,
   type BudgetProposalDTO,
   type BudgetProposalStatus,
   type BudgetReportDTO,
@@ -218,20 +221,44 @@ export async function runBudgetOptimizer(optimizerId: string, opts: { userId?: s
   const actionOf = (m: (typeof moves)[number]): RuleAction => ({ type: m.changePct > 0 ? "INCREASE_BUDGET" : "DECREASE_BUDGET", percent: Math.abs(m.changePct) });
   const link = `/w/${ws.id}/automations/budget-optimizer`;
   if (mode === "ask") {
+    // Balanced pairs: each increase is linked to the cuts that fund it, and a pair is approved as one, so
+    // approving only some moves never changes the total daily budget.
+    const rowOf = (id: string) => plan.campaigns.find((r) => r.id === id)!;
+    const transfers = pairBudgetMoves(moves.map((m) => ({ id: m.campaignId, delta: (rowOf(m.campaignId).proposed ?? 0) - (rowOf(m.campaignId).budget ?? 0) })));
+    // Each campaign's change in its own account currency, split over its transfers to the cent.
+    const legAmount = new Map<string, number>();
     for (const m of moves) {
-      const row = plan.campaigns.find((r) => r.id === m.campaignId)!;
-      await prisma.ruleSuggestion.create({
-        data: {
-          proposalId: proposal.id,
-          orgId: opt.orgId,
-          workspaceId: ws.id,
-          campaignId: m.campaignId,
-          campaignName: m.campaignName,
-          platform: m.platform,
-          actions: [actionOf(m)] as unknown as Prisma.InputJsonValue,
-          values: { budget: m.from, proposed: m.to, efficiency: row.efficiency, marginalNow: row.marginalNow, marginalAfter: row.marginalAfter } as Prisma.InputJsonValue,
-        },
-      });
+      const mine = transfers.map((t, i) => ({ t, i })).filter(({ t }) => t.fromId === m.campaignId || t.toId === m.campaignId);
+      const parts = splitAmount(Math.abs(round2(m.to - m.from)), mine.map(({ t }) => t.amount));
+      mine.forEach(({ i }, k) => legAmount.set(`${i}|${m.campaignId}`, parts[k]!));
+    }
+    for (const [i, t] of transfers.entries()) {
+      const pairKey = `${proposal.id}:${i}`;
+      const legs = [t.fromId ? { id: t.fromId, type: "DECREASE_BUDGET" as const } : null, t.toId ? { id: t.toId, type: "INCREASE_BUDGET" as const } : null].filter((x) => x != null);
+      for (const leg of legs) {
+        const m = moves.find((x) => x.campaignId === leg.id)!;
+        const row = rowOf(leg.id);
+        let amount = legAmount.get(`${i}|${leg.id}`) ?? 0;
+        // Same currency on both sides: the increase never exceeds the cut that funds it (rounding).
+        if (leg.type === "INCREASE_BUDGET" && t.fromId) {
+          const from = moves.find((x) => x.campaignId === t.fromId)!;
+          if (from.currency === m.currency) amount = Math.min(amount, legAmount.get(`${i}|${t.fromId}`) ?? amount);
+        }
+        if (amount < 0.01) continue;
+        await prisma.ruleSuggestion.create({
+          data: {
+            proposalId: proposal.id,
+            pairKey: legs.length > 1 ? pairKey : null,
+            orgId: opt.orgId,
+            workspaceId: ws.id,
+            campaignId: m.campaignId,
+            campaignName: m.campaignName,
+            platform: m.platform,
+            actions: [{ type: leg.type, amount }] as unknown as Prisma.InputJsonValue,
+            values: { budget: m.from, proposed: m.to, amount, transfer: t.amount, efficiency: row.efficiency, marginalNow: row.marginalNow, marginalAfter: row.marginalAfter } as Prisma.InputJsonValue,
+          },
+        });
+      }
     }
     await notify({
       orgId: opt.orgId,
@@ -283,20 +310,68 @@ export async function runBudgetOptimizer(optimizerId: string, opts: { userId?: s
 
 type StoredMove = Omit<BudgetMoveDTO, "status" | "suggestionId" | "error"> & { result: { ok: boolean; error: string | null } | null };
 
-/** A proposal as the app shows it; for "ask" proposals each move's state comes from its suggestion. */
-export function toProposalDTO(p: BudgetProposal, suggestions: Pick<RuleSuggestion, "id" | "campaignId" | "status" | "error" | "createdAt">[], now = new Date()): BudgetProposalDTO {
+type SuggestionRow = Pick<RuleSuggestion, "id" | "campaignId" | "campaignName" | "platform" | "status" | "error" | "createdAt" | "pairKey" | "actions" | "values">;
+
+const legStatus = (s: Pick<RuleSuggestion, "status" | "createdAt">, now: Date): BudgetPairDTO["status"] =>
+  s.status === "EXPIRED" || (s.status === "PENDING" && s.createdAt.getTime() < now.getTime() - SUGGESTION_TTL_MS)
+    ? "expired"
+    : s.status === "APPLIED"
+      ? "applied"
+      : s.status === "DISMISSED"
+        ? "dismissed"
+        : s.status === "FAILED"
+          ? "failed"
+          : "pending";
+
+/** The balanced pairs of an "ask first" proposal, from its suggestions (one per side). */
+function pairsOf(stored: StoredMove[], suggestions: SuggestionRow[], now: Date): BudgetPairDTO[] {
+  const groups = new Map<string, SuggestionRow[]>();
+  for (const s of suggestions) {
+    const amount = (s.values as Record<string, unknown> | null)?.amount;
+    if (typeof amount !== "number") continue; // older proposals: one percent move per campaign
+    const key = s.pairKey ?? `single:${s.id}`;
+    groups.set(key, [...(groups.get(key) ?? []), s]);
+  }
+  return [...groups.entries()].map(([key, legs]) => {
+    const side = (type: "DECREASE_BUDGET" | "INCREASE_BUDGET") => {
+      const s = legs.find((l) => (l.actions as { type?: string }[] | null)?.[0]?.type === type);
+      if (!s) return null;
+      const m = stored.find((x) => x.campaignId === s.campaignId);
+      return { campaignId: s.campaignId, campaignName: s.campaignName, platform: s.platform, amount: Number((s.values as Record<string, unknown>).amount), currency: m?.currency ?? "", suggestionId: s.id };
+    };
+    const statuses = legs.map((l) => legStatus(l, now));
+    const status = statuses.includes("pending") ? "pending" : statuses.includes("failed") ? "failed" : statuses[0]!;
+    const transfer = (legs[0]!.values as Record<string, unknown>).transfer;
+    return { key, amount: typeof transfer === "number" ? transfer : 0, from: side("DECREASE_BUDGET"), to: side("INCREASE_BUDGET"), status, error: legs.find((l) => l.error)?.error ?? null };
+  });
+}
+
+/** A proposal as the app shows it; for "ask" proposals each move's state comes from its suggestions (one per balanced pair it is in). */
+export function toProposalDTO(p: BudgetProposal, suggestions: SuggestionRow[], now = new Date()): BudgetProposalDTO {
   const stored = (p.moves as unknown as StoredMove[]) ?? [];
   const moves: BudgetMoveDTO[] = stored.map(({ result, ...m }) => {
     if (p.mode === "auto") return { ...m, suggestionId: null, status: result?.ok ? "applied" : "failed", error: result?.error ?? null };
-    const s = suggestions.find((x) => x.campaignId === m.campaignId);
-    const expired = s?.status === "EXPIRED" || (s?.status === "PENDING" && s.createdAt.getTime() < now.getTime() - SUGGESTION_TTL_MS);
-    const status: BudgetMoveDTO["status"] = !s ? "expired" : expired ? "expired" : s.status === "APPLIED" ? "applied" : s.status === "DISMISSED" ? "dismissed" : s.status === "FAILED" ? "failed" : "pending";
-    return { ...m, suggestionId: s?.id ?? null, status, error: s?.error ?? null };
+    const mine = suggestions.filter((x) => x.campaignId === m.campaignId);
+    const statuses = mine.map((x) => legStatus(x, now));
+    const status: BudgetMoveDTO["status"] = !mine.length
+      ? "expired"
+      : statuses.includes("pending")
+        ? "pending"
+        : statuses.every((x) => x === "applied")
+          ? "applied"
+          : statuses.includes("applied")
+            ? "partial"
+            : statuses.includes("failed")
+              ? "failed"
+              : statuses[0]!;
+    const open = mine.find((x) => legStatus(x, now) === "pending") ?? mine[0];
+    return { ...m, suggestionId: open?.id ?? null, status, error: mine.find((x) => x.error)?.error ?? null };
   });
   let status = p.status as BudgetProposalStatus;
   if (p.mode === "ask" && moves.length && status !== "EXPIRED") {
     const n = (k: BudgetMoveDTO["status"]) => moves.filter((m) => m.status === k).length;
-    status = n("pending") ? (n("applied") ? "PARTIAL" : "PENDING") : n("applied") === moves.length ? "APPLIED" : n("applied") ? "PARTIAL" : n("failed") ? "FAILED" : n("expired") ? "EXPIRED" : "DISMISSED";
+    const some = n("applied") + n("partial");
+    status = n("pending") ? (some ? "PARTIAL" : "PENDING") : n("applied") === moves.length ? "APPLIED" : some ? "PARTIAL" : n("failed") ? "FAILED" : n("expired") ? "EXPIRED" : "DISMISSED";
   }
   return {
     id: p.id,
@@ -311,6 +386,7 @@ export function toProposalDTO(p: BudgetProposal, suggestions: Pick<RuleSuggestio
     expectedBefore: p.expectedBefore,
     expectedAfter: p.expectedAfter,
     moves,
+    pairs: p.mode === "ask" ? pairsOf(stored, suggestions, now) : [],
     campaigns: (p.campaigns as unknown as Omit<PlanCampaign, "curve">[]) ?? [],
     createdAt: p.createdAt.toISOString(),
     appliedAt: p.appliedAt?.toISOString() ?? null,
@@ -321,7 +397,11 @@ export function toProposalDTO(p: BudgetProposal, suggestions: Pick<RuleSuggestio
 
 export async function proposalDTOs(proposals: BudgetProposal[]): Promise<BudgetProposalDTO[]> {
   if (!proposals.length) return [];
-  const suggestions = await prisma.ruleSuggestion.findMany({ where: { proposalId: { in: proposals.map((p) => p.id) } }, select: { id: true, proposalId: true, campaignId: true, status: true, error: true, createdAt: true } });
+  const suggestions = await prisma.ruleSuggestion.findMany({
+    where: { proposalId: { in: proposals.map((p) => p.id) } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, proposalId: true, campaignId: true, campaignName: true, platform: true, status: true, error: true, createdAt: true, pairKey: true, actions: true, values: true },
+  });
   return proposals.map((p) => toProposalDTO(p, suggestions.filter((s) => s.proposalId === p.id)));
 }
 
@@ -349,7 +429,7 @@ export async function writeProposalReport(proposalId: string): Promise<BudgetRep
   if (!p.appliedAt) return null;
   const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: p.workspaceId }, select: { id: true, currency: true, timezone: true } });
   const [dto] = await proposalDTOs([p]);
-  const movedIds = dto!.moves.filter((m) => m.status === "applied").map((m) => m.campaignId);
+  const movedIds = dto!.moves.filter((m) => m.status === "applied" || m.status === "partial").map((m) => m.campaignId);
   const goal = p.goal as BudgetGoal;
   const appliedDay = localDayOf(ws.timezone, p.appliedAt);
   const before = { from: addDays(appliedDay, -PROPOSAL_REPORT_DAYS), to: addDays(appliedDay, -1) };

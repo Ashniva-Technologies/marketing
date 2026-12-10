@@ -60,6 +60,10 @@ describe("SMS codes (MSG91)", () => {
     expect(url.origin + url.pathname).toBe("https://control.msg91.com/api/v5/otp");
     expect(url.searchParams.get("template_id")).toBe("tmpl-123");
     expect(url.searchParams.get("mobile")).toBe("919876543210");
+    // Per MSG91's SendOTP spec: our own 6-digit code needs otp_length (default 4); otp_expiry is in minutes.
+    expect(url.searchParams.get("otp_length")).toBe("6");
+    expect(url.searchParams.get("otp_expiry")).toBe("10");
+    expect(call.init.method).toBe("POST");
     expect(call.init.headers).toMatchObject({ authkey: "msg91-test-key" });
     const code = msg91Code();
     expect(code).toMatch(/^\d{6}$/);
@@ -139,6 +143,13 @@ describe("SMS codes (MSG91)", () => {
     const failed = await sendCode(page.id);
     expect(failed.status).toBe(502);
     expect(failed.body.error.code).toBe("OTP_NOT_SENT");
+    expect(await prisma.formOtp.count()).toBe(0);
+
+    // MSG91 also refuses with HTTP 200 (e.g. a wrong template id): its "type" decides, not the status.
+    reply = () => ({ status: 200, body: { type: "error", message: "The provided flow ID or template ID is invalid." } });
+    const refused = await sendCode(page.id, "+91 98765 22222");
+    expect(refused.status).toBe(502);
+    expect(refused.body.error.code).toBe("OTP_NOT_SENT");
     expect(await prisma.formOtp.count()).toBe(0);
   });
 });

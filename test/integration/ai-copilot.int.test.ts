@@ -14,6 +14,7 @@ import {
 } from "@ashniva/core";
 import { prisma, type Ad, type Campaign } from "@ashniva/db";
 import { COPILOT_QUESTIONS_PER_DAY, COPILOT_TOOLS, PLANS, type CopilotToolName } from "@ashniva/shared";
+import { demoEntityStatus } from "@ashniva/connectors";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { z } from "zod";
 import { as } from "../helpers/api";
@@ -387,9 +388,17 @@ describe("suggested actions go through ask-first approval", () => {
     const pending = await prisma.ruleSuggestion.findMany({ where: { workspaceId: w.a.workspaceId, status: "PENDING", campaignId: { in: [w.a.c1.id, w.a.c2.id] } } });
     const down = pending.find((p) => p.campaignId === w.a.c1.id)!;
     const up = pending.find((p) => p.campaignId === w.a.c2.id)!;
-    expect(down.actions).toEqual([{ type: "DECREASE_BUDGET", percent: 20 }]);
-    // 20% of 1000 = 200 moves into a 500 budget: +40%, capped at 700.
-    expect(up.actions).toEqual([{ type: "INCREASE_BUDGET", percent: 40, maxBudget: 700 }]);
+    // 20% of 1000 = 200 moves into the 500 budget: one balanced pair, approved together.
+    expect(down.actions).toEqual([{ type: "DECREASE_BUDGET", amount: 200 }]);
+    expect(up.actions).toEqual([{ type: "INCREASE_BUDGET", amount: 200 }]);
+    expect(down.pairKey).toBeTruthy();
+    expect(up.pairKey).toBe(down.pairKey);
+    expect((await owner.post(api(`/rule-suggestions/${up.id}/approve`))).status).toBe(200);
+    expect(Number((await prisma.campaign.findUniqueOrThrow({ where: { id: w.a.c1.id } })).dailyBudget)).toBe(800);
+    expect(Number((await prisma.campaign.findUniqueOrThrow({ where: { id: w.a.c2.id } })).dailyBudget)).toBe(700);
+    expect(await prisma.ruleSuggestion.count({ where: { pairKey: down.pairKey, status: "APPLIED" } })).toBe(2);
+    await prisma.campaign.update({ where: { id: w.a.c1.id }, data: { dailyBudget: 1000 } });
+    await prisma.campaign.update({ where: { id: w.a.c2.id }, data: { dailyBudget: 500 } });
 
     const alert = await owner.post(api("/copilot/actions")).send({ messageId: answer.id, actionId: answer.actions[1]!.id });
     expect(alert.body).toMatchObject({ status: "created" });
@@ -397,6 +406,29 @@ describe("suggested actions go through ask-first approval", () => {
     expect(rule).toMatchObject({ isActive: true, requireApproval: false, actions: [{ type: "NOTIFY", email: true }], conditions: [{ metric: "cpa", operator: "gt", value: 1500 }], scope: { campaignIds: [w.a.c1.id] } });
     const logs = await prisma.auditLog.findMany({ where: { workspaceId: w.a.workspaceId, action: { startsWith: "copilot." } } });
     expect(logs.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("pause_ad queues an ask-first suggestion for that one ad; approving pauses only the ad", async () => {
+    const answer = await answerWith(w.a.owner, [
+      { type: "pause_ad", campaignId: w.a.c1.id, adId: w.a.ad1.id, toCampaignId: "", percent: 0, metric: "", operator: "", value: 0, reason: "CTR fell 50% since launch" },
+      { type: "pause_ad", campaignId: w.b.campaign.id, adId: w.b.adId, toCampaignId: "", percent: 0, metric: "", operator: "", value: 0, reason: "foreign" },
+    ]);
+    expect(answer.actions).toEqual([expect.objectContaining({ type: "pause_ad", adId: w.a.ad1.id, campaignId: w.a.c1.id, label: `Pause ad “${w.a.ad1.name}”` })]);
+    const owner = await as(w.a.owner);
+    const run = await owner.post(api("/copilot/actions")).send({ messageId: answer.id, actionId: answer.actions[0]!.id });
+    expect(run.body).toMatchObject({ status: "queued" });
+    expect((await prisma.ad.findUniqueOrThrow({ where: { id: w.a.ad1.id } })).status).toBe("ACTIVE");
+
+    const list = await owner.get(api("/rule-suggestions"));
+    const s = list.body.find((x: { actions: { type: string }[] }) => x.actions[0]?.type === "PAUSE_AD");
+    expect(s).toMatchObject({ campaignId: w.a.c1.id, ruleName: COPILOT_RULE_NAME, actions: [{ type: "PAUSE_AD", entityId: w.a.ad1.id, entityName: w.a.ad1.name }] });
+    expect((await owner.post(api(`/rule-suggestions/${s.id}/approve`))).status).toBe(200);
+    expect((await prisma.ad.findUniqueOrThrow({ where: { id: w.a.ad1.id } })).status).toBe("PAUSED");
+    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: w.a.c1.id } })).status).toBe("ACTIVE");
+    expect(demoEntityStatus.get(w.a.ad1.externalId)).toBe("PAUSED");
+    const log = await prisma.auditLog.findFirstOrThrow({ where: { action: "ad.paused", entityId: w.a.ad1.id } });
+    expect(log.changes).toMatchObject({ status: { from: "ACTIVE", to: "PAUSED" }, via: { to: `Rule: ${COPILOT_RULE_NAME} (approved)` } });
+    await prisma.ad.update({ where: { id: w.a.ad1.id }, data: { status: "ACTIVE" } });
   });
 
   it("only the person who asked can act, and only with campaigns:edit", async () => {

@@ -9,31 +9,40 @@
  *    audit log, conversions and late values to Meta / Google behave the same.
  *  - Conflicts: the latest change wins. A change someone made in the app after the CRM's change is kept, and the
  *    skipped CRM change is written to the audit log ("lead.crm_conflict").
+ *  - Write-back: a change made in the app (status, value, owner, note) is written to the linked CRM record (status via
+ *    the reverse of the stage map, value to the value field, owner by the member's email, the note as a CRM note).
+ *    Changes are marked on the link (crm-queue.ts) and written by the worker, after a pull, so a newer CRM change wins
+ *    (latest change wins, both ways). What was written is kept on the link: the CRM's own "modified" echo of it is
+ *    ignored by the next pull instead of being taken for a CRM change.
+ *  - Send existing leads (backfill): leads that arrived in a chosen range before the connection, in batches, resumable
+ *    (a cursor on the connection), linked or created as new leads are.
  *  - Failures: a sync that fails CRM_PAUSE_AFTER times in a row (or at once on lost access) pauses and alerts the admins.
+ *    One run at a time per connection (a lock on the connection).
  */
 import { randomBytes } from "node:crypto";
-import { prisma, Prisma, num, type CrmConnection, type Lead } from "@ashniva/db";
-import { CRM_INFO, PLATFORM_INFO, phoneKey, planHasFeature, statusFromStages, type CrmProvider, type CrmStageMap, type CrmStageOption, type PlanId } from "@ashniva/shared";
+import { prisma, Prisma, num, type CrmConnection, type CrmLeadLink, type Lead } from "@ashniva/db";
+import { CRM_INFO, PLATFORM_INFO, parseStageKey, phoneKey, planHasFeature, stageForStatus, statusFromStages, type CrmProvider, type CrmStageMap, type CrmStageOption, type PlanId } from "@ashniva/shared";
 import { audit } from "./audit";
 import { clickOf } from "./conversions";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { isOrgLocked } from "./entitlements";
 import { changeLead } from "./lead-workflow";
 import { notify } from "./notifications";
-import { getAutomationQueue } from "./queue";
+import { enqueueCrmSync, type CrmWriteField } from "./crm-queue";
 import { CrmError, isCrmError } from "./crm/http";
 import { hubspot, hubspotConfigured } from "./crm/hubspot";
 import { leadsquared } from "./crm/leadsquared";
 import { salesforce, salesforceConfigured } from "./crm/salesforce";
-import type { CrmAdapter, CrmContext, CrmLeadPayload, CrmRecord } from "./crm/types";
+import type { CrmAdapter, CrmContext, CrmLeadPayload, CrmRecord, CrmRecordUpdate, CrmWriteTarget } from "./crm/types";
 import { zoho, zohoConfigured, zohoWatch } from "./crm/zoho";
 
 export { CrmError, isCrmError } from "./crm/http";
+export * from "./crm-queue";
 export * from "./crm/hubspot";
 export * from "./crm/zoho";
 export * from "./crm/salesforce";
 export * from "./crm/leadsquared";
-export type { CrmAdapter, CrmContext, CrmLeadPayload, CrmRecord } from "./crm/types";
+export type { CrmAdapter, CrmContext, CrmLeadPayload, CrmRecord, CrmRecordUpdate, CrmWriteTarget, CrmWriteTargets } from "./crm/types";
 
 export const CRM_ADAPTERS: Record<CrmProvider, CrmAdapter> = { HUBSPOT: hubspot, ZOHO: zoho, SALESFORCE: salesforce, LEADSQUARED: leadsquared };
 /** Failed runs in a row before the sync pauses. */
@@ -47,6 +56,17 @@ const OVERLAP_MS = 2 * 60_000;
 const REFRESH_MARGIN_MS = 5 * 60_000;
 /** Zoho notification channels last at most a week; renewed when less than a day is left. */
 const ZOHO_WATCH_DAYS = 6;
+/** Write-back: links written per run, tries before giving up on one, and the wait before each retry. */
+const WRITE_BATCH = 50;
+export const CRM_WRITE_MAX_TRIES = 5;
+const WRITE_BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000];
+/** A CRM record modified this close to our write, matching what we wrote, is our own echo. */
+const ECHO_WINDOW_MS = 2 * 60_000;
+/** Backfill: leads per batch, and how long one run keeps sending before it lets the next run carry on. */
+const BACKFILL_BATCH = 25;
+const BACKFILL_RUN_MS = 45_000;
+/** A run holds the connection this long at most (a crashed worker's lock runs out). */
+const LOCK_MS = 10 * 60_000;
 /** The CRM sync is a Conversions feature: it feeds the stage events sent to Meta and Google. */
 export const CRM_FEATURE = "conversions_api" as const;
 
@@ -165,15 +185,55 @@ export async function crmLeadPayload(lead: Lead): Promise<CrmLeadPayload> {
   };
 }
 
-async function log(connectionId: string, entry: { direction: "push" | "pull" | "webhook"; outcome: string; leadId?: string | null; externalId?: string | null; message?: string | null }) {
+async function log(connectionId: string, entry: { direction: "push" | "pull" | "webhook" | "write" | "backfill"; outcome: string; leadId?: string | null; externalId?: string | null; message?: string | null }) {
   await prisma.crmSyncLog.create({ data: { connectionId, ...entry, message: entry.message?.slice(0, 500) ?? null } }).catch((err) => console.error("[crm] log failed", err));
 }
 
+/** Leads that failed PUSH_MAX_TRIES times, or whose CRM record already belongs to another lead: not sent again. */
+async function pushGiveUps(conn: CrmConnection) {
+  const failed = await prisma.crmSyncLog.groupBy({ by: ["leadId"], where: { connectionId: conn.id, direction: { in: ["push", "backfill"] }, outcome: "FAILED", leadId: { not: null } }, _count: { _all: true } });
+  const duplicates = await prisma.crmSyncLog.findMany({ where: { connectionId: conn.id, direction: { in: ["push", "backfill"] }, outcome: "DUPLICATE", leadId: { not: null } }, select: { leadId: true } });
+  return [...failed.filter((f) => f._count._all >= PUSH_MAX_TRIES).map((f) => f.leadId!), ...duplicates.map((d) => d.leadId!)];
+}
+
+/**
+ * Sends one lead: links the CRM record that already has it (our id, email, phone), else creates one. Lost access or a
+ * rate limit is thrown (it stops the run); anything else is logged as this lead's failure.
+ */
+async function pushOne(conn: CrmConnection, lead: Lead, direction: "push" | "backfill"): Promise<"CREATED" | "LINKED" | "DUPLICATE" | "FAILED"> {
+  try {
+    const payload = await crmLeadPayload(lead);
+    const { id, linked } = await withCrm(conn, async (ctx, adapter) => {
+      const existing = await adapter.findExisting(ctx, payload);
+      return existing ? { id: existing, linked: true } : adapter.createLead(ctx, payload);
+    });
+    // Another lead of ours may already be linked to that record (same person twice): keep the first link.
+    const taken = await prisma.crmLeadLink.findUnique({ where: { connectionId_externalId: { connectionId: conn.id, externalId: id } }, select: { leadId: true } });
+    if (taken && taken.leadId !== lead.id) {
+      // Not pushed again: the CRM already has this person under the first lead.
+      await log(conn.id, { direction, outcome: "DUPLICATE", leadId: lead.id, externalId: id, message: "The CRM record is already linked to another lead (same email or phone)." });
+      return "DUPLICATE";
+    }
+    await prisma.crmLeadLink.upsert({
+      where: { connectionId_leadId: { connectionId: conn.id, leadId: lead.id } },
+      create: { connectionId: conn.id, leadId: lead.id, externalId: id, pushedAt: new Date() },
+      update: { externalId: id, pushedAt: new Date() },
+    });
+    await log(conn.id, { direction, outcome: linked ? "LINKED" : "CREATED", leadId: lead.id, externalId: id });
+    return linked ? "LINKED" : "CREATED";
+  } catch (err) {
+    if (stopsRun(err)) throw err;
+    await log(conn.id, { direction, outcome: "FAILED", leadId: lead.id, message: err instanceof Error ? err.message : String(err) });
+    return "FAILED";
+  }
+}
+
+/** Lost access, a rate limit or an outage stops the whole run (and counts as its failure); anything else is one record's problem. */
+const stopsRun = (err: unknown) => isCrmError(err) && (err.stopsSync || err.kind === "RATE_LIMITED" || err.kind === "UNAVAILABLE");
+
 /** Pushes leads that arrived since the CRM was connected and aren't in it yet. */
 export async function pushLeadsToCrm(conn: CrmConnection) {
-  const failed = await prisma.crmSyncLog.groupBy({ by: ["leadId"], where: { connectionId: conn.id, direction: "push", outcome: "FAILED", leadId: { not: null } }, _count: { _all: true } });
-  const duplicates = await prisma.crmSyncLog.findMany({ where: { connectionId: conn.id, direction: "push", outcome: "DUPLICATE", leadId: { not: null } }, select: { leadId: true } });
-  const giveUp = [...failed.filter((f) => f._count._all >= PUSH_MAX_TRIES).map((f) => f.leadId!), ...duplicates.map((d) => d.leadId!)];
+  const giveUp = await pushGiveUps(conn);
   const leads = await prisma.lead.findMany({
     where: { workspaceId: conn.workspaceId, createdAt: { gte: conn.pushSince }, crmLinks: { none: { connectionId: conn.id } }, ...(giveUp.length ? { id: { notIn: giveUp } } : {}) },
     orderBy: { createdAt: "asc" },
@@ -181,37 +241,290 @@ export async function pushLeadsToCrm(conn: CrmConnection) {
   });
   const out = { created: 0, linked: 0, failed: 0 };
   for (const lead of leads) {
-    try {
-      const payload = await crmLeadPayload(lead);
-      const { id, linked } = await withCrm(conn, async (ctx, adapter) => {
-        const existing = await adapter.findExisting(ctx, payload);
-        return existing ? { id: existing, linked: true } : adapter.createLead(ctx, payload);
-      });
-      // Another lead of ours may already be linked to that record (same person twice): keep the first link.
-      const taken = await prisma.crmLeadLink.findUnique({ where: { connectionId_externalId: { connectionId: conn.id, externalId: id } }, select: { leadId: true } });
-      if (taken && taken.leadId !== lead.id) {
-        // Not pushed again: the CRM already has this person under the first lead.
-        await log(conn.id, { direction: "push", outcome: "DUPLICATE", leadId: lead.id, externalId: id, message: "The CRM record is already linked to another lead (same email or phone)." });
-        continue;
-      }
-      await prisma.crmLeadLink.upsert({
-        where: { connectionId_leadId: { connectionId: conn.id, leadId: lead.id } },
-        create: { connectionId: conn.id, leadId: lead.id, externalId: id, pushedAt: new Date() },
-        update: { externalId: id, pushedAt: new Date() },
-      });
-      if (linked) out.linked++;
-      else out.created++;
-      await log(conn.id, { direction: "push", outcome: linked ? "LINKED" : "CREATED", leadId: lead.id, externalId: id });
-    } catch (err) {
-      // Lost access or a rate limit stops the whole run; anything else is this lead's problem only.
-      if (isCrmError(err) && (err.stopsSync || err.kind === "RATE_LIMITED" || err.kind === "UNAVAILABLE")) throw err;
-      out.failed++;
-      await log(conn.id, { direction: "push", outcome: "FAILED", leadId: lead.id, message: err instanceof Error ? err.message : String(err) });
-    }
+    const outcome = await pushOne(conn, lead, "push");
+    if (outcome === "CREATED") out.created++;
+    else if (outcome === "LINKED") out.linked++;
+    else if (outcome === "FAILED") out.failed++;
   }
   if (out.created || out.linked) await prisma.crmConnection.update({ where: { id: conn.id }, data: { lastPushedAt: new Date() } });
   if (out.failed && !out.created && !out.linked) throw new CrmError("INVALID", `${CRM_INFO[conn.provider].name} rejected ${out.failed} lead(s). See the sync log.`);
   return out;
+}
+
+// ───────── Send existing leads (backfill) ─────────
+
+/** Midnight of a calendar day in a time zone. */
+export function dayStartIn(day: string, timeZone: string) {
+  const guess = new Date(`${day}T00:00:00Z`);
+  const offset = (at: Date) => {
+    const p = Object.fromEntries(
+      new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+        .formatToParts(at)
+        .map((x) => [x.type, x.value]),
+    );
+    return Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute), Number(p.second)) - at.getTime();
+  };
+  const first = new Date(guess.getTime() - offset(guess));
+  // Across a DST change the offset at the result can differ from the guess's.
+  return new Date(guess.getTime() - offset(first));
+}
+
+const backfillWhere = (conn: Pick<CrmConnection, "id" | "workspaceId">, from: Date, to: Date): Prisma.LeadWhereInput => ({
+  workspaceId: conn.workspaceId,
+  createdAt: { gte: from, lt: to },
+  // Abandoned-form leads (landing pages) aren't leads yet.
+  isPartial: false,
+});
+
+/** Starts (or restarts) "Send existing leads" for the leads that arrived in [from, to). Returns how many it will look at. */
+export async function startCrmBackfill(conn: CrmConnection, range: { from: Date; to: Date }) {
+  const total = await prisma.lead.count({ where: { ...backfillWhere(conn, range.from, range.to), crmLinks: { none: { connectionId: conn.id } } } });
+  await prisma.crmConnection.update({
+    where: { id: conn.id },
+    data: { backfillStatus: "RUNNING", backfillFrom: range.from, backfillTo: range.to, backfillCursorAt: null, backfillCursorId: null, backfillTotal: total, backfillDone: 0, backfillStartedAt: new Date(), backfillFinishedAt: null },
+  });
+  await log(conn.id, { direction: "backfill", outcome: "STARTED", message: `Sending ${total} existing lead(s) that arrived ${range.from.toISOString().slice(0, 10)} to ${new Date(range.to.getTime() - 1).toISOString().slice(0, 10)}.` });
+  await enqueueCrmSync(conn.id).catch((err) => console.error("[crm] backfill not queued", conn.id, err));
+  return total;
+}
+
+export async function cancelCrmBackfill(conn: CrmConnection) {
+  const { count } = await prisma.crmConnection.updateMany({ where: { id: conn.id, backfillStatus: "RUNNING" }, data: { backfillStatus: "CANCELLED", backfillFinishedAt: new Date() } });
+  if (count) await log(conn.id, { direction: "backfill", outcome: "CANCELLED", message: `Stopped after ${conn.backfillDone} of ${conn.backfillTotal}.` });
+  return count > 0;
+}
+
+/**
+ * Sends the next existing leads, batch by batch, until the range is done or this run's time is up; the cursor
+ * (arrival time, id) is saved after every lead, so a failed or stopped run carries on where it left off.
+ */
+export async function runCrmBackfill(conn: CrmConnection, budgetMs = BACKFILL_RUN_MS) {
+  const out = { created: 0, linked: 0, failed: 0, skipped: 0, done: false };
+  if (conn.backfillStatus !== "RUNNING" || !conn.backfillFrom || !conn.backfillTo) return out;
+  const started = Date.now();
+  const giveUp = new Set(await pushGiveUps(conn));
+  let cursor = conn.backfillCursorAt && conn.backfillCursorId ? { at: conn.backfillCursorAt, id: conn.backfillCursorId } : null;
+  while (Date.now() - started < budgetMs) {
+    const leads = await prisma.lead.findMany({
+      where: { ...backfillWhere(conn, conn.backfillFrom, conn.backfillTo), ...(cursor ? { OR: [{ createdAt: { gt: cursor.at } }, { createdAt: cursor.at, id: { gt: cursor.id } }] } : {}) },
+      include: { crmLinks: { where: { connectionId: conn.id }, select: { id: true } } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: BACKFILL_BATCH,
+    });
+    if (!leads.length) {
+      out.done = true;
+      break;
+    }
+    for (const { crmLinks, ...lead } of leads) {
+      // Someone may have cancelled it meanwhile.
+      if (out.created + out.linked + out.failed + out.skipped > 0 && (out.created + out.linked + out.failed + out.skipped) % BACKFILL_BATCH === 0) {
+        const now = await prisma.crmConnection.findUnique({ where: { id: conn.id }, select: { backfillStatus: true } });
+        if (now?.backfillStatus !== "RUNNING") return out;
+      }
+      let counted = true;
+      if (crmLinks.length || giveUp.has(lead.id)) {
+        // Already in the CRM (pushed or matched since), or given up on earlier: nothing to send.
+        out.skipped++;
+        counted = !crmLinks.length;
+      } else {
+        const outcome = await pushOne(conn, lead, "backfill");
+        if (outcome === "CREATED") out.created++;
+        else if (outcome === "LINKED") out.linked++;
+        else if (outcome === "FAILED") out.failed++;
+        else out.skipped++;
+      }
+      cursor = { at: lead.createdAt, id: lead.id };
+      await prisma.crmConnection.update({ where: { id: conn.id }, data: { backfillCursorAt: cursor.at, backfillCursorId: cursor.id, ...(counted ? { backfillDone: { increment: 1 } } : {}) } });
+    }
+    if (leads.length < BACKFILL_BATCH) {
+      out.done = true;
+      break;
+    }
+  }
+  if (out.done) {
+    const finished = await prisma.crmConnection.updateMany({ where: { id: conn.id, backfillStatus: "RUNNING" }, data: { backfillStatus: "DONE", backfillFinishedAt: new Date() } });
+    if (finished.count) {
+      const since = conn.backfillStartedAt ?? new Date(0);
+      const counts = await prisma.crmSyncLog.groupBy({ by: ["outcome"], where: { connectionId: conn.id, direction: "backfill", createdAt: { gte: since }, leadId: { not: null } }, _count: { _all: true } });
+      const n = (o: string) => counts.find((c) => c.outcome === o)?._count._all ?? 0;
+      await log(conn.id, { direction: "backfill", outcome: "DONE", message: `Existing leads sent: ${n("CREATED")} created, ${n("LINKED")} linked, ${n("DUPLICATE")} duplicate, ${n("FAILED")} failed.` });
+    }
+  }
+  if (out.created || out.linked) await prisma.crmConnection.update({ where: { id: conn.id }, data: { lastPushedAt: new Date() } });
+  return out;
+}
+
+// ───────── Write-back ─────────
+
+/** What one write set on one record, kept on the link to spot the CRM's echo of it. */
+interface WrittenState {
+  object: "lead" | "deal";
+  id: string;
+  stageKey?: string;
+  value?: number | null;
+}
+interface Written {
+  startedAt: string;
+  records: WrittenState[];
+}
+
+const retryAt = (attempt: number) => new Date(Date.now() + WRITE_BACKOFF_MS[Math.min(attempt - 1, WRITE_BACKOFF_MS.length - 1)]!);
+
+/**
+ * Writes the app's changes to the linked CRM records that are due. Runs after a pull, so a CRM change newer than the
+ * app's has already been applied (or recorded as a conflict) and is never overwritten.
+ */
+export async function writeBackToCrm(conn: CrmConnection) {
+  const out = { written: 0, skipped: 0, conflicts: 0, failed: 0, retrying: 0 };
+  if (!conn.writeBackEnabled) return out;
+  const due = await prisma.crmLeadLink.findMany({
+    where: { connectionId: conn.id, writeQueuedAt: { lte: new Date() } },
+    include: { lead: true },
+    orderBy: { writeQueuedAt: "asc" },
+    take: WRITE_BATCH,
+  });
+  for (const link of due) {
+    // Claim it: a change made from here on queues the link again (a newer writeQueuedAt) and is written next run.
+    const claimed = await prisma.crmLeadLink.updateMany({ where: { id: link.id, writeQueuedAt: link.writeQueuedAt }, data: { writeQueuedAt: null, writePending: [] } });
+    if (!claimed.count) continue;
+    const fields = [...new Set(link.writePending)] as CrmWriteField[];
+    try {
+      const outcome = await writeLink(conn, link, link.lead, fields);
+      out[outcome === "WRITTEN" ? "written" : outcome === "CONFLICT" ? "conflicts" : "skipped"]++;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const attempts = link.writeAttempts + 1;
+      if (stopsRun(err) && !(isCrmError(err) && err.kind === "PERMISSION")) {
+        // Lost access or an outage: put it back as it was and fail the run (it pauses after repeated failures).
+        await prisma.crmLeadLink.updateMany({ where: { id: link.id, writeQueuedAt: null }, data: { writeQueuedAt: retryAt(attempts), writePending: { push: fields }, writeError: message.slice(0, 500) } });
+        throw err;
+      }
+      // A missing write permission (a connection made before write-back) won't fix itself: no retries.
+      const final = attempts >= CRM_WRITE_MAX_TRIES || (isCrmError(err) && (err.kind === "PERMISSION" || err.kind === "NOT_FOUND"));
+      const text = isCrmError(err) && err.kind === "PERMISSION" ? `${message} Reconnect ${CRM_INFO[conn.provider].name} so Ashniva may write changes back.` : message;
+      await prisma.crmLeadLink.updateMany({
+        where: { id: link.id, writeQueuedAt: null },
+        data: final ? { writeAttempts: attempts, writeError: text.slice(0, 500) } : { writeAttempts: attempts, writeError: text.slice(0, 500), writeQueuedAt: retryAt(attempts), writePending: { push: fields } },
+      });
+      if (final) {
+        out.failed++;
+        await log(conn.id, { direction: "write", outcome: "FAILED", leadId: link.leadId, externalId: link.externalId, message: text });
+      } else out.retrying++;
+    }
+  }
+  return out;
+}
+
+type LinkWithLead = Prisma.CrmLeadLinkGetPayload<{ include: { lead: true } }>;
+
+async function writeLink(conn: CrmConnection, link: LinkWithLead, lead: Lead, fields: CrmWriteField[]): Promise<"WRITTEN" | "SKIPPED" | "CONFLICT"> {
+  const name = CRM_INFO[conn.provider].name;
+  const adapter = CRM_ADAPTERS[conn.provider];
+  const targets = adapter.writeTargets({ externalId: link.externalId, dealId: link.dealId, contactId: link.contactId }, { valueField: conn.valueField });
+  const want = new Set(fields);
+  const notes: string[] = [];
+  // Latest change wins: the CRM changed this record after the app's change (already pulled, or recorded as a conflict).
+  if ((want.has("status") || want.has("value")) && link.crmModifiedAt && lead.statusUpdatedAt && link.crmModifiedAt >= lead.statusUpdatedAt && !isOurEcho(link)) {
+    want.delete("status");
+    want.delete("value");
+    await log(conn.id, { direction: "write", outcome: "CONFLICT", leadId: lead.id, externalId: link.externalId, message: `${name} changed this record at ${link.crmModifiedAt.toISOString()}, after the change made in Ashniva at ${lead.statusUpdatedAt.toISOString()}; kept ${name}'s.` });
+    if (![...want].length) return "CONFLICT";
+  }
+
+  const updates = new Map<string, { target: CrmWriteTarget; update: CrmRecordUpdate }>();
+  const add = (target: CrmWriteTarget, update: CrmRecordUpdate) => {
+    const key = `${target.object}:${target.id}`;
+    const u = updates.get(key) ?? { target, update: {} };
+    Object.assign(u.update, update);
+    updates.set(key, u);
+  };
+  if (want.has("status")) {
+    const t = targets.status;
+    const stageKey = t ? stageForStatus(lead.status, (conn.stageMap ?? {}) as CrmStageMap, { object: t.object, preferFields: t.fields, current: link.lastStage }) : null;
+    if (t && stageKey) add(t, { stageKey });
+    else notes.push(t ? `no ${name} stage is mapped to ${lead.status}` : `${name} has no stage to set for this record`);
+  }
+  if (want.has("value")) {
+    if (targets.value) add(targets.value, { value: lead.value == null ? null : num(lead.value) });
+    else notes.push(`the value has nowhere to go in ${name} until there is a deal`);
+  }
+  let ownerEmail: string | null = null;
+  if (want.has("owner")) {
+    const user = lead.assignedToId ? await prisma.user.findUnique({ where: { id: lead.assignedToId }, select: { email: true } }) : null;
+    ownerEmail = user?.email ?? null;
+    if (!targets.owner || !ownerEmail) notes.push("no owner to set");
+  }
+  const noteText = want.has("note") && lead.note?.trim() ? `Note from Ashniva: ${lead.note.trim()}` : null;
+  if (want.has("note") && noteText && !targets.note) notes.push("no record to add the note to");
+
+  const startedAt = new Date();
+  const written: string[] = [];
+  await withCrm(conn, async (ctx, a) => {
+    if (want.has("owner") && targets.owner && ownerEmail) {
+      const ownerId = await a.ownerIdFor(ctx, ownerEmail);
+      if (ownerId) add(targets.owner, { ownerId });
+      else notes.push(`${ownerEmail} isn't a ${name} user`);
+    }
+    for (const { target, update } of updates.values()) {
+      await a.updateRecord(ctx, target, update);
+      if (update.stageKey) written.push(`Status → ${lead.status} (${parseStageKey(update.stageKey).value})`);
+      if (update.value !== undefined) written.push(`Value → ${update.value ?? "cleared"}`);
+      if (update.ownerId) written.push(`Owner → ${ownerEmail}`);
+    }
+    if (noteText && targets.note) {
+      await a.addNote(ctx, targets.note, noteText);
+      written.push("Note added");
+    }
+  });
+  if (!written.length) {
+    await prisma.crmLeadLink.update({ where: { id: link.id }, data: { writeAttempts: 0, writeError: null } });
+    await log(conn.id, { direction: "write", outcome: "SKIPPED", leadId: lead.id, externalId: link.externalId, message: `Nothing written: ${notes.join("; ") || "nothing to change"}.` });
+    return "SKIPPED";
+  }
+  const records: WrittenState[] = [...updates.values()]
+    .filter((u) => u.update.stageKey || u.update.value !== undefined)
+    .map((u) => ({ object: u.target.object, id: u.target.id, ...(u.update.stageKey ? { stageKey: u.update.stageKey } : {}), ...(u.update.value !== undefined ? { value: u.update.value } : {}) }));
+  const leadStage = [...updates.values()].find((u) => u.update.stageKey)?.update.stageKey;
+  await prisma.crmLeadLink.update({
+    where: { id: link.id },
+    data: {
+      writtenAt: new Date(),
+      writtenState: { startedAt: startedAt.toISOString(), records } satisfies Written as unknown as Prisma.InputJsonValue,
+      writeAttempts: 0,
+      writeError: null,
+      // The stage now set is the record's stage: a later lead-only pull doesn't bring back an older deal stage.
+      ...(leadStage ? { lastStage: leadStage } : {}),
+    },
+  });
+  await log(conn.id, { direction: "write", outcome: "WRITTEN", leadId: lead.id, externalId: link.externalId, message: [...written, ...notes.map((n) => `skipped: ${n}`)].join(", ") });
+  return "WRITTEN";
+}
+
+/** The link's last CRM change is the echo of our own last write (so it isn't a newer CRM change). */
+const isOurEcho = (link: Pick<CrmLeadLink, "crmModifiedAt" | "writtenAt" | "writtenState">) => {
+  if (!link.crmModifiedAt || !link.writtenAt) return false;
+  const w = link.writtenState as Written | null;
+  const from = w?.startedAt ? new Date(w.startedAt).getTime() - ECHO_WINDOW_MS : link.writtenAt.getTime() - ECHO_WINDOW_MS;
+  return link.crmModifiedAt.getTime() >= from && link.crmModifiedAt.getTime() <= link.writtenAt.getTime() + ECHO_WINDOW_MS;
+};
+
+/**
+ * A changed record is the CRM's echo of our own write: modified around the write, with the stage and value we set
+ * still in place (anything else changed with it would show in those). Such a record is not a CRM change.
+ */
+function isEcho(link: Pick<CrmLeadLink, "writtenAt" | "writtenState">, r: CrmRecord) {
+  if (!link.writtenAt || !link.writtenState) return false;
+  const w = link.writtenState as unknown as Written;
+  const startedAt = w.startedAt ? new Date(w.startedAt).getTime() : link.writtenAt.getTime();
+  const at = r.modifiedAt.getTime();
+  if (at < startedAt - ECHO_WINDOW_MS || at > link.writtenAt.getTime() + ECHO_WINDOW_MS) return false;
+  const id = r.object === "deal" ? r.dealId : r.externalId;
+  const mine = (w.records ?? []).find((x) => x.object === r.object && x.id === id);
+  // Only an owner or a note was written: a record modified then (with no stage of ours to compare) is the echo.
+  if (!mine) return !(w.records ?? []).some((x) => x.object === r.object);
+  if (mine.stageKey && !r.stageKeys.includes(mine.stageKey)) return false;
+  if (mine.value !== undefined && r.value != null && Math.round(r.value * 100) !== Math.round((mine.value ?? 0) * 100)) return false;
+  return true;
 }
 
 // ───────── Pull ─────────
@@ -302,7 +615,7 @@ async function applyRecord(conn: CrmConnection, g: Grouped, linkId: string) {
     await log(conn.id, { direction: "pull", outcome: "CONFLICT", leadId: lead.id, externalId: link.externalId, message: `Kept the change made in Ashniva at ${lead.statusUpdatedAt.toISOString()}; ${name} changed it at ${g.modifiedAt.toISOString()}.` });
     return "CONFLICT" as const;
   }
-  await changeLead(lead, input, { orgId: conn.orgId, via: name, at: g.modifiedAt });
+  await changeLead(lead, input, { orgId: conn.orgId, via: name, at: g.modifiedAt, crmConnectionId: conn.id });
   await prisma.crmLeadLink.update({ where: { id: link.id }, data: linkUpdate });
   await log(conn.id, {
     direction: "pull",
@@ -318,7 +631,8 @@ async function applyRecord(conn: CrmConnection, g: Grouped, linkId: string) {
 export async function pullCrmChanges(conn: CrmConnection) {
   const since = new Date((conn.pullCursor ?? conn.pushSince).getTime() - OVERLAP_MS);
   const { records, cursor } = await withCrm(conn, (ctx, adapter) => adapter.changesSince(ctx, since));
-  const out = { updated: 0, unchanged: 0, conflicts: 0, skipped: 0 };
+  const out = { updated: 0, unchanged: 0, conflicts: 0, skipped: 0, echoes: 0 };
+  const echoed = new Set<string>();
 
   // One entry per linked lead: its lead record and deals changed in this window, newest values.
   const byLink = new Map<string, Grouped>();
@@ -326,6 +640,15 @@ export async function pullCrmChanges(conn: CrmConnection) {
     const link = await linkFor(conn, r);
     if (!link) {
       out.skipped++;
+      continue;
+    }
+    // Our own write coming back as a "modified" record: not a CRM change.
+    if (isEcho(link, r)) {
+      out.echoes++;
+      if (!echoed.has(link.id)) {
+        echoed.add(link.id);
+        await log(conn.id, { direction: "pull", outcome: "ECHO", leadId: link.leadId, externalId: link.externalId, message: "The change Ashniva wrote came back; ignored." });
+      }
       continue;
     }
     const g = byLink.get(link.id) ?? { externalId: link.externalId, contactId: null, dealId: null, dealKeys: [], leadKeys: [], value: null, valueAt: null, modifiedAt: r.modifiedAt, email: null, phone: null, ourLeadId: null };
@@ -362,24 +685,43 @@ export interface CrmRunResult {
   ok: boolean;
   pushed?: Awaited<ReturnType<typeof pushLeadsToCrm>>;
   pulled?: Awaited<ReturnType<typeof pullCrmChanges>>;
+  wrote?: Awaited<ReturnType<typeof writeBackToCrm>>;
+  backfill?: Awaited<ReturnType<typeof runCrmBackfill>>;
+  /** Another run holds the connection; this one did nothing */
+  busy?: boolean;
   error?: string;
 }
 
-/** One sync: push, then pull when due (or forced). Records success, or counts the failure and pauses when it must. */
+/**
+ * One sync: push, pull when due (always before writing back, so a newer CRM change wins), write back, then a slice
+ * of "Send existing leads". Records success, or counts the failure and pauses when it must. One run at a time.
+ */
 export async function runCrmSync(connectionId: string, opts: { forcePull?: boolean } = {}): Promise<CrmRunResult> {
+  const now = new Date();
+  const lockedUntil = new Date(now.getTime() + LOCK_MS);
+  const locked = await prisma.crmConnection.updateMany({
+    where: { id: connectionId, status: "ACTIVE", pausedAt: null, OR: [{ syncLockedUntil: null }, { syncLockedUntil: { lt: now } }] },
+    data: { syncLockedUntil: lockedUntil },
+  });
   const conn = await prisma.crmConnection.findUnique({ where: { id: connectionId } });
   if (!conn || conn.pausedAt || conn.status !== "ACTIVE") return { ok: false, error: "Not active." };
+  if (!locked.count) return { ok: false, busy: true, error: "A sync is already running." };
   const result: CrmRunResult = { ok: true };
   try {
     if (conn.pushEnabled) result.pushed = await pushLeadsToCrm(conn);
+    const writesDue = conn.writeBackEnabled && (await prisma.crmLeadLink.count({ where: { connectionId: conn.id, writeQueuedAt: { lte: new Date() } } })) > 0;
     const due = !conn.lastPulledAt || Date.now() - conn.lastPulledAt.getTime() >= CRM_PULL_EVERY_MS - 60_000 || (conn.pullRequestedAt && conn.pullRequestedAt > conn.lastPulledAt);
-    if (conn.pullEnabled && (due || opts.forcePull)) result.pulled = await pullCrmChanges(conn);
+    if (conn.pullEnabled && (due || opts.forcePull || writesDue)) result.pulled = await pullCrmChanges(conn);
+    if (writesDue) result.wrote = await writeBackToCrm(conn);
+    if (conn.backfillStatus === "RUNNING") result.backfill = await runCrmBackfill(conn);
     await prisma.crmConnection.update({ where: { id: conn.id }, data: { failuresInRow: 0, lastError: null } });
     return result;
   } catch (err) {
     const message = (err instanceof Error ? err.message : String(err)).slice(0, 500);
     await recordCrmFailure(conn, message, isCrmError(err) ? err : null);
     return { ...result, ok: false, error: message };
+  } finally {
+    await prisma.crmConnection.updateMany({ where: { id: conn.id, syncLockedUntil: lockedUntil }, data: { syncLockedUntil: null } }).catch(() => undefined);
   }
 }
 
@@ -403,19 +745,6 @@ export async function recordCrmFailure(conn: CrmConnection, message: string, err
     email: true,
     emailPref: "syncFailures",
   }).catch((e) => console.error("[crm] alert failed", e));
-}
-
-/** Queues one sync of a connection. A sync already waiting or running for it is not queued twice. */
-export async function enqueueCrmSync(connectionId: string, forcePull = false) {
-  const queue = getAutomationQueue();
-  const jobId = `crm-sync-${connectionId}`;
-  const existing = await queue.getJob(jobId);
-  if (existing) {
-    const state = await existing.getState();
-    if (state === "active" || state === "waiting" || state === "delayed") return;
-    await existing.remove().catch(() => undefined);
-  }
-  await queue.add("crm-sync", { connectionId, forcePull }, { jobId });
 }
 
 /** A CRM webhook said something changed: pull soon. */

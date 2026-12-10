@@ -11,6 +11,7 @@ import { metaFetchAdMedia } from "./media";
 import { metaFetchLeads } from "./leads";
 import { metaAudienceUsers, metaCreateCustomerAudience } from "./audiences";
 import { metaBuilderOptions, metaCreateCampaign, metaSearchTargeting, type MetaApi } from "./builder";
+import { metaExcludeLocations, metaRestoreLocations } from "./locations";
 import type {
   AccountBilling,
   AccountRef,
@@ -26,6 +27,8 @@ import type {
   ExternalAdGroup,
   ExternalCampaign,
   ExternalMetricRow,
+  LocationExclusions,
+  LocationRestoreState,
   MetricLevel,
   OAuthTokens,
 } from "../types";
@@ -379,6 +382,20 @@ export class MetaConnector implements AdPlatformConnector {
       form: true,
       body: { status, access_token: auth.accessToken },
     });
+  }
+
+  /** Ads and ad sets take the same status update as campaigns (POST /{id} status=ACTIVE|PAUSED). */
+  async setAdStatus(auth: ConnectorAuth, _account: unknown, ad: { externalId: string }, status: "ACTIVE" | "PAUSED") {
+    await this.call(`/${ad.externalId}`, { method: "POST", form: true, body: { status, access_token: auth.accessToken } });
+  }
+
+  async setAdGroupStatus(auth: ConnectorAuth, _account: unknown, adSet: { externalId: string }, status: "ACTIVE" | "PAUSED") {
+    await this.call(`/${adSet.externalId}`, { method: "POST", form: true, body: { status, access_token: auth.accessToken } });
+  }
+
+  /** Geo holdouts: excluded_geo_locations on each ad set, original targeting restored at the end (see locations.ts). */
+  setCampaignLocationExclusions(auth: ConnectorAuth, _account: AccountRef, campaign: { externalId: string }, exclusions: LocationExclusions | null, restore?: LocationRestoreState | null) {
+    return exclusions ? metaExcludeLocations(this.api(auth), campaign.externalId, exclusions) : metaRestoreLocations(this.api(auth), restore);
   }
 
   async setCampaignDailyBudget(

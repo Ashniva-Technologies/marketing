@@ -13,6 +13,11 @@
  *  - Field metadata: https://www.zoho.com/crm/developer/docs/api/v8/field-meta.html (pick_list_values)
  *  - Notifications (watch): https://www.zoho.com/crm/developer/docs/api/v8/notifications/enable.html — the `token` we set
  *    (≤ 50 chars) comes back in every callback; Zoho signs nothing else. Channels last at most a week.
+ *  - Write-back (read 10 Dec 2026): update records PUT /crm/v8/{module}/{id} {data:[{…}]}
+ *    (https://www.zoho.com/crm/developer/docs/api/v8/update-records.html); Owner is a lookup ({id}); users
+ *    GET /crm/v8/users?type=ActiveUsers (no email filter, so paged and matched here;
+ *    https://www.zoho.com/crm/developer/docs/api/v8/get-users.html); notes POST /crm/v8/{module}/{id}/Notes
+ *    {data:[{Note_Title, Note_Content}]} (https://www.zoho.com/crm/developer/docs/api/v8/create-notes.html).
  * Header: Authorization: Zoho-oauthtoken <token>.
  */
 import { stageKey, type CrmStageOption } from "@ashniva/shared";
@@ -25,6 +30,9 @@ const V = "crm/v8";
 export const ZOHO_SCOPES = [
   "ZohoCRM.modules.leads.ALL",
   "ZohoCRM.modules.deals.READ",
+  "ZohoCRM.modules.deals.UPDATE",
+  "ZohoCRM.modules.notes.CREATE",
+  "ZohoCRM.users.READ",
   "ZohoCRM.settings.fields.READ",
   "ZohoCRM.notifications.ALL",
   "ZohoCRM.org.READ",
@@ -135,6 +143,21 @@ async function getPages(ctx: CrmContext, module: "Leads" | "Deals", fieldList: s
   return { rows, complete };
 }
 
+type WriteResult = { data?: { code: string; status?: string; message?: string }[] };
+/** Zoho answers a per-record failure with 200 / 202 / 207 and the reason inside data[0]. */
+function checkWrite(r: WriteResult | null, what: string) {
+  const result = r?.data?.[0];
+  if (result && result.code !== "SUCCESS") throw new CrmError(result.code === "INVALID_DATA" || result.code === "MANDATORY_NOT_FOUND" ? "INVALID" : result.code === "NO_PERMISSION" ? "PERMISSION" : "INVALID", `Zoho CRM ${what}: ${result.message ?? result.code}`);
+}
+const zohoWriteBody = (err: unknown) => {
+  if (err instanceof CrmError && err.body && typeof err.body === "object" && "data" in err.body) return err.body as WriteResult;
+  throw err;
+};
+
+/** Per process: Zoho user id by email (an hour). */
+const usersCache = new Map<string, { at: number; byEmail: Map<string, string> }>();
+export const resetZohoUsersCache = () => usersCache.clear();
+
 export const zoho: CrmAdapter = {
   provider: "ZOHO",
 
@@ -233,6 +256,53 @@ export const zoho: CrmAdapter = {
     return { records, cursor };
   },
 
+  writeTargets(link) {
+    // A converted lead lives on as its deal: stage, value, owner and notes go there.
+    const target = link.dealId ? { object: "deal" as const, id: link.dealId } : { object: "lead" as const, id: link.externalId };
+    return { status: { ...target, fields: [target.object === "deal" ? "Stage" : "Lead_Status"] }, value: link.dealId ? target : null, owner: target, note: target };
+  },
+
+  async updateRecord(ctx, target, update) {
+    const row: Record<string, unknown> = { id: target.id };
+    if (update.stageKey) {
+      const [, field, ...rest] = update.stageKey.split(":");
+      row[field!] = rest.join(":");
+    }
+    if (update.value !== undefined && target.object === "deal") row[ctx.valueField || "Amount"] = update.value;
+    if (update.ownerId) row.Owner = { id: update.ownerId };
+    if (Object.keys(row).length === 1) return;
+    const module = target.object === "deal" ? "Deals" : "Leads";
+    const r = await crmFetch<WriteResult>(`${base(ctx)}/${module}/${encodeURIComponent(target.id)}`, { label: LABEL, method: "PUT", headers: auth(ctx), json: { data: [row], trigger: ["workflow"] } }).catch(zohoWriteBody);
+    checkWrite(r, "update");
+  },
+
+  async ownerIdFor(ctx, email) {
+    const key = ctx.apiBase ?? "";
+    let hit = usersCache.get(key);
+    if (!hit || Date.now() - hit.at > 3600_000) {
+      const byEmail = new Map<string, string>();
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const r = await crmFetch<{ users?: { id: string | number; email?: string }[]; info?: { more_records?: boolean } }>(`${base(ctx)}/users?type=ActiveUsers&per_page=200&page=${page}`, { label: LABEL, headers: auth(ctx) });
+        for (const u of r?.users ?? []) if (u.email) byEmail.set(u.email.trim().toLowerCase(), String(u.id));
+        if (!r?.info?.more_records) break;
+      }
+      hit = { at: Date.now(), byEmail };
+      usersCache.set(key, hit);
+    }
+    return hit.byEmail.get(email.trim().toLowerCase()) ?? null;
+  },
+
+  async addNote(ctx, target, text) {
+    const module = target.object === "deal" ? "Deals" : "Leads";
+    const r = await crmFetch<WriteResult>(`${base(ctx)}/${module}/${encodeURIComponent(target.id)}/Notes`, {
+      label: LABEL,
+      method: "POST",
+      headers: auth(ctx),
+      json: { data: [{ Note_Title: "Note from Ashniva", Note_Content: text.slice(0, 30_000) }] },
+    }).catch(zohoWriteBody);
+    checkWrite(r, "note");
+  },
+
   async refresh(refreshToken, authBase) {
     if (!isZohoAccountsServer(authBase)) throw new CrmError("AUTH", "Reconnect Zoho CRM: its sign-in server is unknown.");
     return tokens(
@@ -244,6 +314,7 @@ export const zoho: CrmAdapter = {
     );
   },
 };
+
 
 /** Turns on (or renews) Zoho's change notifications for Leads and Deals; they last at most a week. */
 export async function zohoWatch(ctx: CrmContext, input: { channelId: string; token: string; notifyUrl: string; expiresAt: Date; renew: boolean }) {

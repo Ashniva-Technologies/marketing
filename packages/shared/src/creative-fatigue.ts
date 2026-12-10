@@ -101,6 +101,23 @@ export interface AdVariantsDTO {
   limits: VariantFieldLimit[];
   variants: AdCopyVariant[];
   landingTitle: string | null;
+  /** The platform turned AI image generation on (AI_IMAGE_MODEL with a Gemini or OpenAI key); otherwise copy the prompt and upload an image. */
+  imageGeneration?: boolean;
+}
+
+export const variantImageSchema = z.object({
+  prompt: z.string().trim().min(5, "Describe the image").max(1000),
+  aspectRatio: z.enum(["1:1", "4:5", "16:9"]).default("1:1"),
+});
+export type VariantImageInput = z.infer<typeof variantImageSchema>;
+
+/** A variant's image, saved in the creative library (generated or uploaded) and put on the variant's ad in the draft. */
+export interface VariantImageDTO {
+  creativeId: string;
+  url: string;
+  name: string;
+  width: number | null;
+  height: number | null;
 }
 
 export const variantDraftSchema = z.object({
@@ -112,6 +129,8 @@ export const variantDraftSchema = z.object({
         description: z.string().max(2000),
         imagePrompt: z.string().max(2000).default(""),
         angle: z.string().max(200).default(""),
+        /** An image from the creative library (generated or uploaded) for this variant's ad. */
+        imageCreativeId: z.string().max(60).nullable().optional(),
       }),
     )
     .min(1)

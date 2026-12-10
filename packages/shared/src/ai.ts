@@ -46,6 +46,7 @@ export const AI_FEATURES: Record<string, { label: string; detail: string; typica
   "site.summary": { label: "Weekly website summary", detail: "What happened on a website last week, why, and the one thing to fix.", typicalTokens: 1_500 },
   "copilot.chat": { label: "AI copilot question", detail: "An answer about your workspace's numbers, with a chart and suggested next steps.", typicalTokens: 6_000 },
   "creatives.variants": { label: "New ad copy variants", detail: "3-5 fresh headlines, texts and image ideas for a tired ad, in the platform's limits.", typicalTokens: 2_500 },
+  "creatives.variantImage": { label: "Variant image", detail: "One image drawn from a variant's image idea (only when the platform turned image generation on).", typicalTokens: 10_000 },
   "replay.summary": { label: "Recording summary", detail: "What one visitor did and where they got stuck.", typicalTokens: 1_500 },
   "replay.pageSummary": { label: "Why people leave a page", detail: "Reasons visitors leave one page, across recent recordings.", typicalTokens: 2_000 },
 };

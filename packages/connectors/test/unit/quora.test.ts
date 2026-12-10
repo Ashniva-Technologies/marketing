@@ -25,49 +25,72 @@ describe("Quora OAuth", () => {
 });
 
 describe("Quora reporting", () => {
-  it("lists accounts across pages", async () => {
+  it("lists accounts (GET /accounts/) across pages, with each account's currency and Pacific time", async () => {
     server.use(
-      http.get(`${QUORA_API}/accounts`, ({ request }) =>
+      http.get(`${QUORA_API}/accounts/`, ({ request }) =>
         new URL(request.url).searchParams.get("after")
-          ? HttpResponse.json({ data: [{ accountId: 2, accountName: "Two", currency: "INR" }] })
-          : HttpResponse.json({ data: [{ accountId: 1, accountName: "One", currency: "USD" }], paging: { next: `${QUORA_API}/accounts?after=1` } }),
+          ? HttpResponse.json({ data: [{ accountId: 2, accountName: "Two" }] })
+          : HttpResponse.json({ data: [{ accountId: 1, accountName: "One" }], paging: { next: `${QUORA_API}/accounts/?after=1`, totalResults: 2 } }),
       ),
+      http.get(`${QUORA_API}/accounts/:id`, ({ params }) => HttpResponse.json({ data: [{ accountCurrency: params.id === "2" ? "INR" : "USD" }] })),
     );
     const list = await quora().listAdAccounts(auth());
-    expect(list.map((a) => [a.externalId, a.name, a.currency])).toEqual([["1", "One", "USD"], ["2", "Two", "INR"]]);
+    expect(list.map((a) => [a.externalId, a.name, a.currency, a.timezone])).toEqual([
+      ["1", "One", "USD", "America/Los_Angeles"],
+      ["2", "Two", "INR", "America/Los_Angeles"],
+    ]);
+    expect(queryOf((await hits({ path: "/accounts/1" }))[0]!.url.toString())).toMatchObject({ fields: "accountCurrency" });
   });
 
-  it("builds the structure from an ad-level report", async () => {
-    server.use(
-      http.get(`${QUORA_API}/accounts/777`, () =>
-        HttpResponse.json({
-          data: [
-            { campaignId: 10, campaignName: "C", campaignStatus: "ACTIVE", adSetId: 20, adSetName: "S", adSetStatus: "PAUSED", adId: 30, adName: "A", adStatus: "ACTIVE" },
-            { campaignId: 10, campaignName: "C", campaignStatus: "ACTIVE", adSetId: 20, adSetName: "S", adSetStatus: "PAUSED", adId: 31, adName: "B", adStatus: "ACTIVE" },
-          ],
-        }),
-      ),
-    );
-    const s = await quora().fetchStructure(auth(), acct);
-    expect(s.campaigns).toHaveLength(1);
-    expect(s.adGroups[0]).toMatchObject({ externalId: "20", campaignExternalId: "10", status: "PAUSED" });
-    expect(s.ads.map((a) => a.externalId)).toEqual(["30", "31"]);
-    expect(queryOf((await onlyHit({ path: "/accounts/777" })).url.toString())).toMatchObject({ level: "AD", granularity: "DAY" });
-  });
-
-  it("reads daily metrics per level", async () => {
+  it("builds the structure from all-time reports per level, money in ten-thousandths", async () => {
     server.use(
       http.get(`${QUORA_API}/accounts/777`, ({ request }) => {
         const level = new URL(request.url).searchParams.get("level");
-        const key = level === "CAMPAIGN" ? "campaignId" : level === "AD_SET" ? "adSetId" : "adId";
-        return HttpResponse.json({ data: [{ [key]: 5, startDate: "2026-10-01", spend: 12.5, impressions: 900, clicks: 9, conversions: 2 }] });
+        if (level === "CAMPAIGN") return HttpResponse.json({ data: [{ campaignId: 10, campaignName: "C", status: "RUNNING", dailyBudget: 500000, lifetimeBudget: null }] });
+        if (level === "AD_SET") return HttpResponse.json({ data: [{ campaignId: 10, adSetId: 20, adSetName: "S", status: "PAUSED", dailyBudget: 24500 }] });
+        return HttpResponse.json({
+          data: [
+            { campaignId: 10, adSetId: 20, adId: 30, adName: "A", status: "RUNNING", landingURL: "https://shop.example/a" },
+            { campaignId: 10, adSetId: 20, adId: 31, adName: "B", status: "DELETED" },
+          ],
+        });
       }),
     );
-    const rows = await quora().fetchMetrics(auth(), acct, { from: "2026-10-01", to: "2026-10-01" });
-    expect(rows.map((r) => r.level)).toEqual(["CAMPAIGN", "AD_GROUP", "AD"]);
-    expect(rows[0]).toMatchObject({ date: "2026-10-01", externalId: "5", spend: 12.5, impressions: 900, clicks: 9, conversions: 2 });
-    const q = queryOf((await hits({ path: "/accounts/777" }))[0]!.url.toString());
-    expect(q).toMatchObject({ startTime: "2026-10-01T00:00:00Z", endTime: "2026-10-02T00:00:00Z" });
+    const s = await quora().fetchStructure(auth(), acct);
+    expect(s.campaigns).toEqual([expect.objectContaining({ externalId: "10", status: "ACTIVE", dailyBudget: 50, lifetimeBudget: null })]);
+    expect(s.adGroups[0]).toMatchObject({ externalId: "20", campaignExternalId: "10", status: "PAUSED", dailyBudget: 2.45 });
+    expect(s.ads.map((a) => [a.externalId, a.status, a.finalUrl])).toEqual([["30", "ACTIVE", "https://shop.example/a"], ["31", "REMOVED", null]]);
+    const q = (await hits({ path: "/accounts/777" })).map((h) => queryOf(h.url.toString()));
+    expect(q.map((x) => x.level).sort()).toEqual(["AD", "AD_SET", "CAMPAIGN"]);
+    for (const x of q) {
+      expect(x).toMatchObject({ presetTimeRange: "ALL_TIME" });
+      expect(x).not.toHaveProperty("granularity");
+      expect(x.fields).toContain("status");
+    }
+  });
+
+  it("reads each day as a TOTAL report per level: spend ÷ 10,000, conversions summed over types", async () => {
+    server.use(
+      http.get(`${QUORA_API}/accounts/777`, ({ request }) => {
+        const sp = new URL(request.url).searchParams;
+        const level = sp.get("level");
+        const key = level === "CAMPAIGN" ? "campaignId" : level === "AD_SET" ? "adSetId" : "adId";
+        return HttpResponse.json({ data: [{ [key]: 5, spend: 125000, impressions: 900, clicks: 9, conversions: { Generic: 2, Purchase: 1 } }], startDate: sp.get("startDate"), endDate: sp.get("endDate") });
+      }),
+    );
+    const rows = await quora().fetchMetrics(auth(), acct, { from: "2026-10-01", to: "2026-10-02" });
+    expect(rows.map((r) => [r.date, r.level])).toEqual([
+      ["2026-10-01", "CAMPAIGN"],
+      ["2026-10-01", "AD_GROUP"],
+      ["2026-10-01", "AD"],
+      ["2026-10-02", "CAMPAIGN"],
+      ["2026-10-02", "AD_GROUP"],
+      ["2026-10-02", "AD"],
+    ]);
+    expect(rows[0]).toMatchObject({ externalId: "5", spend: 12.5, impressions: 900, clicks: 9, conversions: 3, conversionValue: 0 });
+    const q = (await hits({ path: "/accounts/777" })).map((h) => queryOf(h.url.toString()));
+    expect(q[0]).toMatchObject({ level: "CAMPAIGN", startDate: "2026-10-01", endDate: "2026-10-01", fields: "campaignId,spend,impressions,clicks,conversions" });
+    for (const x of q) expect(x).not.toHaveProperty("granularity");
   });
 
   it("is read-only: pause and budget are UNSUPPORTED and send nothing", async () => {
@@ -77,7 +100,7 @@ describe("Quora reporting", () => {
   });
 
   it.each(STATUS_CODES)("HTTP %i → %s", async (status, code) => {
-    server.use(http.get(`${QUORA_API}/accounts`, () => fail(status)));
+    server.use(http.get(`${QUORA_API}/accounts/`, () => fail(status)));
     const err = await quora().listAdAccounts(auth()).catch((e) => e);
     expect(err).toBeInstanceOf(ConnectorError);
     expect(err.code).toBe(code);

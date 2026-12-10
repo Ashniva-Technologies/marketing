@@ -1,11 +1,12 @@
 "use client";
 
-import { VARIANT_COUNT_MAX, VARIANT_COUNT_MIN, type AdCopyVariant, type AdVariantsDTO, type FatiguedAdDTO, type VariantDraftResponse } from "@ashniva/shared";
+import { VARIANT_COUNT_MAX, VARIANT_COUNT_MIN, type AdCopyVariant, type AdVariantsDTO, type CreativeDTO, type FatiguedAdDTO, type VariantDraftResponse, type VariantImageDTO } from "@ashniva/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BatteryLow, Check, Copy, ExternalLink, Sparkles } from "lucide-react";
+import { BatteryLow, Check, Copy, ExternalLink, ImagePlus, Sparkles, Upload, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { PlatformIcon } from "@/components/platform-icon";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sparkline } from "@/components/ui/sparkline";
-import { api } from "@/lib/api";
+import { api, apiUpload } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 import { toastError } from "@/lib/forms";
 import { qk2, useAiStatus } from "@/lib/queries";
@@ -101,10 +102,13 @@ function VariantsDialog({ ad, onClose }: { ad: FatiguedAdDTO | null; onClose: ()
   const [result, setResult] = useState<AdVariantsDTO | null>(null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState<"write" | "draft" | null>(null);
+  /** The image picked for each variant (generated or uploaded), by variant index. */
+  const [images, setImages] = useState<Record<number, VariantImageDTO>>({});
 
   function close() {
     setResult(null);
     setPicked(new Set());
+    setImages({});
     setAngle("");
     onClose();
   }
@@ -115,6 +119,7 @@ function VariantsDialog({ ad, onClose }: { ad: FatiguedAdDTO | null; onClose: ()
     try {
       const r = await api<AdVariantsDTO>(`/workspaces/${workspace.id}/creatives/fatigue/${ad.adId}/variants`, { method: "POST", body: { count, language, angle: angle.trim() || undefined } });
       setResult(r);
+      setImages({});
       setPicked(new Set(r.variants.map((_, i) => i)));
     } catch (err) {
       toastError(err);
@@ -128,7 +133,7 @@ function VariantsDialog({ ad, onClose }: { ad: FatiguedAdDTO | null; onClose: ()
     if (!ad || !result) return;
     setBusy("draft");
     try {
-      const variants = result.variants.filter((_, i) => picked.has(i));
+      const variants = result.variants.map((v, i) => ({ ...v, imageCreativeId: images[i]?.creativeId ?? null })).filter((_, i) => picked.has(i));
       const r = await api<VariantDraftResponse>(`/workspaces/${workspace.id}/creatives/fatigue/${ad.adId}/variants/draft`, { method: "POST", body: { variants } });
       router.push(r.href);
     } catch (err) {
@@ -191,6 +196,18 @@ function VariantsDialog({ ad, onClose }: { ad: FatiguedAdDTO | null; onClose: ()
                   })
                 }
                 limits={{ headline: limit("headline")?.maxLength, primaryText: limit("primaryText")?.maxLength, description: limit("description")?.maxLength }}
+                adId={ad!.adId}
+                canGenerate={Boolean(result.imageGeneration) && can("campaigns:edit")}
+                canUpload={can("campaigns:edit")}
+                image={images[i] ?? null}
+                onImage={(img) =>
+                  setImages((m) => {
+                    const n = { ...m };
+                    if (img) n[i] = img;
+                    else delete n[i];
+                    return n;
+                  })
+                }
               />
             ))}
           </div>
@@ -219,10 +236,63 @@ function VariantsDialog({ ad, onClose }: { ad: FatiguedAdDTO | null; onClose: ()
   );
 }
 
-function VariantCard({ v, checked, onToggle, limits }: { v: AdCopyVariant; checked: boolean; onToggle: () => void; limits: Record<"headline" | "primaryText" | "description", number | undefined> }) {
+function VariantCard({
+  v,
+  checked,
+  onToggle,
+  limits,
+  adId,
+  canGenerate,
+  canUpload,
+  image,
+  onImage,
+}: {
+  v: AdCopyVariant;
+  checked: boolean;
+  onToggle: () => void;
+  limits: Record<"headline" | "primaryText" | "description", number | undefined>;
+  adId: string;
+  canGenerate: boolean;
+  canUpload: boolean;
+  image: VariantImageDTO | null;
+  onImage: (img: VariantImageDTO | null) => void;
+}) {
+  const { workspace } = useWorkspace();
+  const queryClient = useQueryClient();
   const [copied, setCopied] = useState(false);
+  const [working, setWorking] = useState<"generate" | "upload" | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const rows = (["headline", "primaryText", "description"] as const).filter((k) => v[k] && limits[k]);
   const label = { headline: "Headline", primaryText: "Primary text", description: "Description" } as const;
+
+  async function generate() {
+    setWorking("generate");
+    try {
+      onImage(await api<VariantImageDTO>(`/workspaces/${workspace.id}/creatives/fatigue/${adId}/variants/image`, { method: "POST", body: { prompt: v.imagePrompt } }));
+      toast.success("Image ready", { description: "Saved to your creative library and added to this variant." });
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setWorking(null);
+      void queryClient.invalidateQueries({ queryKey: qk2.aiStatus(workspace.id) });
+    }
+  }
+
+  async function upload(file: File) {
+    setWorking("upload");
+    try {
+      const form = new FormData();
+      form.append("files", file);
+      const [c] = await apiUpload<CreativeDTO[]>(`/workspaces/${workspace.id}/creatives`, form);
+      if (c) onImage({ creativeId: c.id, url: c.url, name: c.name, width: c.width, height: c.height });
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setWorking(null);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
   return (
     <div className={cn("rounded-xl border p-3.5 transition-colors", checked ? "border-primary/50 bg-primary-soft/30" : "opacity-70")}>
       <label className="mb-2 flex cursor-pointer items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
@@ -243,22 +313,59 @@ function VariantCard({ v, checked, onToggle, limits }: { v: AdCopyVariant; check
         ))}
       </dl>
       {v.imagePrompt && (
-        <div className="mt-2.5 flex items-start gap-2 rounded-lg bg-muted/60 px-2.5 py-2 text-xs text-muted-foreground">
-          <span className="flex-1">
+        <div className="mt-2.5 rounded-lg bg-muted/60 px-2.5 py-2 text-xs text-muted-foreground">
+          <p>
             <span className="font-semibold text-foreground">Image idea: </span>
             {v.imagePrompt}
-          </span>
-          <button
-            type="button"
-            aria-label="Copy image prompt"
-            className="shrink-0 hover:text-foreground"
-            onClick={() => {
-              void navigator.clipboard.writeText(v.imagePrompt);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }}
-          >
-            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs"
+              onClick={() => {
+                void navigator.clipboard.writeText(v.imagePrompt);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+            >
+              {copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy prompt"}
+            </Button>
+            {canGenerate && (
+              <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={generate} loading={working === "generate"} disabled={!!working}>
+                {working !== "generate" && <ImagePlus />} Generate image
+              </Button>
+            )}
+            {canUpload && (
+              <>
+                <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => fileRef.current?.click()} loading={working === "upload"} disabled={!!working}>
+                  {working !== "upload" && <Upload />} Upload your image
+                </Button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="sr-only"
+                  aria-label="Upload an image for this variant"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void upload(f);
+                  }}
+                />
+              </>
+            )}
+          </div>
+          {!canGenerate && canUpload && <p className="mt-1.5">Paste the prompt into your image tool (or brief a designer), then upload the image here; it goes into the draft with this variant.</p>}
+        </div>
+      )}
+      {image && (
+        <div className="mt-2.5 flex items-center gap-2.5 rounded-lg border bg-background px-2.5 py-2">
+          {/* eslint-disable-next-line @next/next/no-img-element -- creative library URL, any host */}
+          <img src={image.url} alt="" className="size-12 rounded object-cover" />
+          <span className="min-w-0 flex-1 truncate text-xs">{image.name}</span>
+          <button type="button" aria-label="Remove image from this variant" className="text-muted-foreground hover:text-foreground" onClick={() => onImage(null)}>
+            <X className="size-3.5" />
           </button>
         </div>
       )}

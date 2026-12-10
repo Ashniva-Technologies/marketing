@@ -15,6 +15,7 @@ import { dataManagerRequestIds, firstRequestCheck, googleUploadOptions } from ".
 import { getConnectorAuth } from "./tokens";
 import { withoutClientIp } from "./website-conversions";
 import { applyBusinessMessaging, ctwaConversion } from "./whatsapp-conversions";
+import { GOOGLE_ADJUST_MAX_AGE_MS, GOOGLE_ADJUST_MIN_AGE_MS, RETRACT_EVENT_SUFFIX, retractPredictedConversions } from "./predicted-conversions";
 
 /** Meta rejects events older than this. */
 export const CONVERSION_MAX_AGE_MS = 7 * 86_400_000;
@@ -226,6 +227,10 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
     }
   }
   for (const id of restate) queued += await queueLeadValueUpdate(id);
+  // Lost or spam: a predicted conversion that already went out is taken back where the platform allows it.
+  for (const lead of leads) {
+    if (lead.status === "LOST" || lead.quality === "SPAM") queued += await retractPredictedConversions(lead.id).catch((err) => (console.error("[conversions] predicted value not retracted", lead.id, err), 0));
+  }
   return queued;
 }
 
@@ -370,7 +375,10 @@ export async function deliverConversion(eventRowId: string, opts: { finalAttempt
   };
   if (!destination.enabled) return skip("Sending was turned off.");
   if (destination.workspace.archivedAt || !mayUse(destination.workspace.org)) return skip("Sending isn't available on the current plan.");
-  if (Date.now() - row.eventTime.getTime() > CONVERSION_MAX_AGE_MS) return skip(`Too old to send: ${destination.platform === "GOOGLE" ? "Google" : "Meta"} accepts events up to 7 days old.`);
+  const retraction = row.eventId.endsWith(RETRACT_EVENT_SUFFIX);
+  // A retraction changes a conversion Google already has: up to 54 days after it, not the 7 days of a new one.
+  if (retraction && Date.now() - row.eventTime.getTime() > GOOGLE_ADJUST_MAX_AGE_MS) return skip("Google takes changes only to conversions up to 54 days old.");
+  if (!retraction && Date.now() - row.eventTime.getTime() > CONVERSION_MAX_AGE_MS) return skip(`Too old to send: ${destination.platform === "GOOGLE" ? "Google" : "Meta"} accepts events up to 7 days old.`);
   // Paused events wait; resuming queues them again.
   if (destination.pausedAt) return "QUEUED";
   // An automatic website event waits out its hold; the sweep sends it afterwards.
@@ -384,6 +392,17 @@ export async function deliverConversion(eventRowId: string, opts: { finalAttempt
     });
     if (stage?.status === "QUEUED" || stage?.status === "SENDING") return "QUEUED";
     if (stage?.status !== "SENT") return skip("The stage's own event was not sent, so there is nothing to add the value to.");
+  }
+
+  // A retraction goes after the conversion it takes back (and any late value of it) went out; the legacy Google Ads
+  // API also takes adjustments only for conversions at least 24 hours old, so it waits for that (the sweep sends it).
+  if (retraction) {
+    const orderId = row.eventId.slice(0, -RETRACT_EVENT_SUFFIX.length);
+    const related = await prisma.conversionEvent.findMany({ where: { destinationId: destination.id, eventId: { in: [orderId, `${orderId}${VALUE_EVENT_SUFFIX}`] } }, select: { eventId: true, status: true, sentAt: true } });
+    const original = related.find((r) => r.eventId === orderId);
+    if (related.some((r) => r.status === "QUEUED" || r.status === "SENDING")) return "QUEUED";
+    if (original?.status !== "SENT") return skip("The predicted conversion was not sent, so there is nothing to take back.");
+    if (destination.workspace.googleUploadApi === "GOOGLE_ADS" && original.sentAt && Date.now() - original.sentAt.getTime() < GOOGLE_ADJUST_MIN_AGE_MS) return "QUEUED";
   }
 
   // Claim the row: from here its payload is fixed (a value entered now takes the late path instead).

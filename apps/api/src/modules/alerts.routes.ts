@@ -18,7 +18,7 @@ import {
   can,
   digestSettingsSchema,
   hasAllWorkspaceAccess,
-  ruleActionSchema,
+  suggestionActionSchema,
   type AlertActionInfoDTO,
   type AnomalySettingsDTO,
   type RuleSuggestionDTO,
@@ -40,6 +40,9 @@ alertsRouter.get("/rule-suggestions", async (req, res) => {
     take: 100,
     include: { rule: { select: { name: true } }, proposal: { select: { optimizer: { select: { name: true } } } } },
   });
+  const currencies = new Map(
+    (await prisma.campaign.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.campaignId))] } }, select: { id: true, adAccount: { select: { currency: true } } } })).map((c) => [c.id, c.adAccount.currency]),
+  );
   res.json(
     rows.map(
       (s): RuleSuggestionDTO => ({
@@ -50,8 +53,10 @@ alertsRouter.get("/rule-suggestions", async (req, res) => {
         campaignId: s.campaignId,
         campaignName: s.campaignName,
         platform: s.platform,
-        actions: z.array(ruleActionSchema).catch([]).parse(s.actions),
+        actions: z.array(suggestionActionSchema).catch([]).parse(s.actions),
         values: (s.values as Record<string, number | null>) ?? {},
+        pairKey: s.pairKey,
+        currency: currencies.get(s.campaignId) ?? null,
         createdAt: s.createdAt.toISOString(),
       }),
     ),

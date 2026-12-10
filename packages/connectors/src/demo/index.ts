@@ -196,6 +196,8 @@ const DEMO_LIMIT_PLATFORMS = new Set<Platform>(["META", "GOOGLE"]);
 const demoLimits = new Map<string, number | null>();
 /** Places excluded from sample campaigns by geo holdout tests, by campaign external id. */
 export const demoExclusions = new Map<string, string[]>();
+/** Ad / ad group statuses set through the demo connector, by external id (tests read it). */
+export const demoEntityStatus = new Map<string, "ACTIVE" | "PAUSED">();
 /** Test hook: forgets sample limits set with setSpendLimit. */
 export const resetDemoBilling = () => demoLimits.clear();
 
@@ -335,10 +337,29 @@ export class DemoConnector implements AdPlatformConnector {
   async setCampaignDailyBudget() {
     if (READ_ONLY_PLATFORMS.has(this.platform)) throw new ConnectorError("UNSUPPORTED", `${this.platform === "QUORA" ? "Quora" : this.platform}'s Ads API is read-only: change budgets in its own ads manager.`);
   }
-  /** Geo holdouts on sample campaigns: the excluded places are remembered here only (nothing leaves the app). */
-  async setCampaignLocationExclusions(_auth: unknown, _account: AccountRef, campaign: { externalId: string }, exclusions: { level: string; names: string[] } | null) {
+  /** Sample ads and ad groups: the status is mirrored in the app only (nothing leaves the app). */
+  async setAdStatus(_auth: unknown, _account: AccountRef, ad: { externalId: string }, status: "ACTIVE" | "PAUSED") {
+    if (READ_ONLY_PLATFORMS.has(this.platform)) throw new ConnectorError("UNSUPPORTED", `${this.platform === "QUORA" ? "Quora" : this.platform}'s Ads API is read-only: pause and resume ads in its own ads manager.`);
+    demoEntityStatus.set(ad.externalId, status);
+  }
+  async setAdGroupStatus(_auth: unknown, _account: AccountRef, adGroup: { externalId: string }, status: "ACTIVE" | "PAUSED") {
+    if (READ_ONLY_PLATFORMS.has(this.platform)) throw new ConnectorError("UNSUPPORTED", `${this.platform === "QUORA" ? "Quora" : this.platform}'s Ads API is read-only: pause and resume ad groups in its own ads manager.`);
+    demoEntityStatus.set(adGroup.externalId, status);
+  }
+
+  /**
+   * Geo holdouts on sample campaigns: the excluded places are remembered here only (nothing leaves the app).
+   * Like the real connectors it hands back what it had before, and restores exactly that.
+   */
+  async setCampaignLocationExclusions(_auth: unknown, _account: AccountRef, campaign: { externalId: string }, exclusions: { level: string; names: string[] } | null, restore?: Record<string, unknown> | null) {
     if (READ_ONLY_PLATFORMS.has(this.platform)) throw new ConnectorError("UNSUPPORTED", "This platform's Ads API is read-only: change locations in its own ads manager.");
-    if (exclusions) demoExclusions.set(campaign.externalId, exclusions.names);
+    if (exclusions) {
+      const before = demoExclusions.get(campaign.externalId) ?? null;
+      demoExclusions.set(campaign.externalId, [...(before ?? []), ...exclusions.names.filter((n) => !before?.includes(n))]);
+      return { kind: "demo", before };
+    }
+    const before = Array.isArray(restore?.before) ? (restore.before as string[]) : null;
+    if (before) demoExclusions.set(campaign.externalId, before);
     else demoExclusions.delete(campaign.externalId);
   }
 

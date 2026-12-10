@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crmSettingsSchema, leadSquaredConnectSchema, stageKey, statusFromStages, suggestStageMap, suggestStatus, type CrmStageOption } from "./crm";
+import { crmBackfillSchema, crmSettingsSchema, leadSquaredConnectSchema, stageForStatus, stageKey, statusFromStages, suggestStageMap, suggestStatus, type CrmStageOption } from "./crm";
 
 describe("suggestStatus", () => {
   it.each([
@@ -49,5 +49,34 @@ describe("schemas", () => {
     expect(crmSettingsSchema.safeParse({ stageMap: { "deal:x:y": "WON" }, valueField: "Amount" }).success).toBe(true);
     expect(crmSettingsSchema.safeParse({ stageMap: { "deal:x:y": "DONE" } }).success).toBe(false);
     expect(crmSettingsSchema.safeParse({ valueField: "Amount FROM Lead--" }).success).toBe(false);
+  });
+});
+
+describe("stageForStatus (write-back: the reverse of the stage map)", () => {
+  const map = {
+    "lead:lifecyclestage:customer": "WON",
+    "lead:hs_lead_status:CONNECTED": "CONTACTED",
+    "lead:hs_lead_status:ATTEMPTED": "CONTACTED",
+    "lead:hs_lead_status:UNQUALIFIED": "LOST",
+    "deal:dealstage:closedwon": "WON",
+  } as const;
+  it("picks a stage of the record's object, by field preference, keeping the one the record is already in", () => {
+    expect(stageForStatus("WON", map, { object: "lead", preferFields: ["hs_lead_status", "lifecyclestage"] })).toBe("lead:lifecyclestage:customer");
+    expect(stageForStatus("WON", map, { object: "deal" })).toBe("deal:dealstage:closedwon");
+    expect(stageForStatus("CONTACTED", map, { object: "lead", preferFields: ["hs_lead_status"] })).toBe("lead:hs_lead_status:CONNECTED");
+    expect(stageForStatus("CONTACTED", map, { object: "lead", preferFields: ["hs_lead_status"], current: "lead:hs_lead_status:ATTEMPTED" })).toBe("lead:hs_lead_status:ATTEMPTED");
+  });
+  it("gives null when nothing maps to the status (that change isn't written)", () => {
+    expect(stageForStatus("QUALIFIED", map, { object: "lead" })).toBeNull();
+    expect(stageForStatus("LOST", map, { object: "lead", preferFields: ["Lead_Status"] })).toBeNull();
+  });
+});
+
+describe("crmBackfillSchema", () => {
+  it("takes a day range in order and at most two years", () => {
+    expect(crmBackfillSchema.safeParse({ from: "2026-09-11", to: "2026-12-10" }).success).toBe(true);
+    expect(crmBackfillSchema.safeParse({ from: "2026-12-11", to: "2026-12-10" }).success).toBe(false);
+    expect(crmBackfillSchema.safeParse({ from: "2020-01-01", to: "2026-12-10" }).success).toBe(false);
+    expect(crmBackfillSchema.safeParse({ from: "yesterday", to: "2026-12-10" }).success).toBe(false);
   });
 });

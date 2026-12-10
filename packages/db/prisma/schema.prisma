@@ -356,7 +356,7 @@ model Workspace {
   leadSettings           LeadSettings?
   leadRoutingRules       LeadRoutingRule[]
   leadRoutingMembers     LeadRoutingMember[]
-  whatsappAccount        WhatsAppAccount?
+  whatsappAccounts       WhatsAppAccount[]
   portalConfig           PortalWorkspace?
   landingSite            LandingSite?
   landingPages           LandingPage[]
@@ -1356,6 +1356,9 @@ model RuleSuggestion {
   ruleId       String?
   /// The budget optimizer proposal this move belongs to
   proposalId   String?
+  /// Suggestions sharing a key are one balanced budget move (a cut and the increase it funds):
+  /// approved or dismissed together, so a partial approval never changes the total budget.
+  pairKey      String?
   orgId        String
   workspaceId  String
   /// Plain ids: a suggestion outlives a campaign that later vanishes from a sync.
@@ -1378,6 +1381,7 @@ model RuleSuggestion {
   @@index([workspaceId, status, createdAt])
   @@index([ruleId, campaignId, status])
   @@index([proposalId])
+  @@index([pairKey])
   @@map("rule_suggestions")
 }
 
@@ -2158,6 +2162,8 @@ model LeadSettings {
   /// bad-lead signal (the Lost stage's event) instead of nothing at all
   duplicateWindowHours   Int      @default(24)
   spamSignal             Boolean  @default(false)
+  /// Which WhatsApp number instant replies use per campaign: [{ campaignId, accountId }] (else the rule's, else the default number)
+  whatsappCampaignNumbers Json    @default("[]")
   updatedAt              DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -2178,10 +2184,13 @@ model LeadRoutingRule {
   userIds     String[] @default([])
   /// Round-robin position, moved on with every assignment
   cursor      Int      @default(0)
+  /// The WhatsApp number instant replies to this rule's leads go from (null = the campaign's or the default number)
+  whatsappAccountId String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspace       Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  whatsappAccount WhatsAppAccount? @relation(fields: [whatsappAccountId], references: [id], onDelete: SetNull)
 
   @@index([workspaceId, position])
   @@map("lead_routing_rules")
@@ -2212,8 +2221,15 @@ model LeadRoutingMember {
 model WhatsAppAccount {
   id               String    @id @default(cuid())
   orgId            String
-  workspaceId      String    @unique
+  workspaceId      String
   phoneNumberId    String    @unique
+  /// A name for the number in the inbox ("Sales", "Support")
+  label            String?
+  /// The workspace's default number: instant replies without a rule or campaign number, and new chats from the app
+  isDefault        Boolean   @default(false)
+  /// Approved message templates from the WhatsApp Business Management API (name, language, components), and when
+  templates        Json?
+  templatesFetchedAt DateTime?
   /// WhatsApp Business Account id (the webhook's entry id); needed to send click-to-WhatsApp conversions
   wabaId           String?
   displayPhone     String?
@@ -2230,7 +2246,9 @@ model WhatsAppAccount {
 
   workspace     Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   conversations WhatsAppConversation[]
+  routingRules  LeadRoutingRule[]
 
+  @@index([workspaceId])
   @@map("whatsapp_accounts")
 }
 
@@ -2274,6 +2292,10 @@ model WhatsAppMessage {
   type           String
   text           String?
   templateName   String?
+  templateLanguage String?
+  /// Media (Meta's media id, mime type, size, file name, caption; never the file), location, shared contacts or an
+  /// interactive reply. Files are fetched from Meta on demand through the app, never stored.
+  attachment     Json?
   /// received, sent, delivered, read or failed
   status         String
   error          String?
@@ -2321,6 +2343,8 @@ model CrmConnection {
   status              ConnectionStatus @default(ACTIVE)
   pushEnabled         Boolean          @default(true)
   pullEnabled         Boolean          @default(true)
+  /// Changes made in the app (status, value, owner, note) are written back to the linked CRM record
+  writeBackEnabled    Boolean          @default(true)
   /// CRM stage key → NEW / CONTACTED / QUALIFIED / WON / LOST (unmapped stages change nothing)
   stageMap            Json             @default("{}")
   /// The CRM field read as the lead's value (deal amount by default)
@@ -2343,6 +2367,18 @@ model CrmConnection {
   failuresInRow       Int              @default(0)
   pausedAt            DateTime?
   pauseReason         String?
+  /// One sync at a time per connection (worker job, "Sync now"): held until here
+  syncLockedUntil     DateTime?
+  /// "Send existing leads": RUNNING, DONE or CANCELLED; leads that arrived in [from, to], resumed after (cursorAt, cursorId)
+  backfillStatus      String?
+  backfillFrom        DateTime?
+  backfillTo          DateTime?
+  backfillCursorAt    DateTime?
+  backfillCursorId    String?
+  backfillTotal       Int              @default(0)
+  backfillDone        Int              @default(0)
+  backfillStartedAt   DateTime?
+  backfillFinishedAt  DateTime?
   createdById         String?
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
@@ -2370,6 +2406,14 @@ model CrmLeadLink {
   lastStage     String?
   pushedAt      DateTime?
   pulledAt      DateTime?
+  /// Write-back: due from writeQueuedAt, for these fields (status, value, owner, note); tries so far and the last error
+  writeQueuedAt DateTime?
+  writePending  String[]  @default([])
+  writeAttempts Int       @default(0)
+  writeError    String?
+  /// What was last written and when, so the CRM's own "modified" echo of it is not taken for a CRM change
+  writtenAt     DateTime?
+  writtenState  Json?
   createdAt     DateTime  @default(now())
 
   connection CrmConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
@@ -2379,6 +2423,7 @@ model CrmLeadLink {
   @@unique([connectionId, externalId])
   @@index([connectionId, dealId])
   @@index([connectionId, contactId])
+  @@index([connectionId, writeQueuedAt])
   @@map("crm_lead_links")
 }
 
@@ -2387,9 +2432,9 @@ model CrmSyncLog {
   id           String   @id @default(cuid())
   connectionId String
   createdAt    DateTime @default(now())
-  /// push, pull or webhook
+  /// push, pull, webhook, write (write-back) or backfill (send existing leads)
   direction    String
-  /// CREATED, LINKED, UPDATED, UNCHANGED, CONFLICT, SKIPPED, FAILED, RECEIVED
+  /// CREATED, LINKED, DUPLICATE, UPDATED, UNCHANGED, CONFLICT, SKIPPED, FAILED, RECEIVED, WRITTEN, ECHO, STARTED, DONE, CANCELLED
   outcome      String
   leadId       String?
   externalId   String?

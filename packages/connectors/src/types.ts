@@ -118,6 +118,21 @@ export interface CampaignRef {
   raw?: Record<string, unknown> | null;
 }
 
+/** An ad or ad group on the platform (Google ads: "adGroupId~adId"). */
+export interface EntityRef {
+  externalId: string;
+  raw?: Record<string, unknown> | null;
+}
+
+export interface LocationExclusions {
+  level: "country" | "state" | "city";
+  /** Place names as the leads give them, e.g. "Maharashtra", "Pune", "India" */
+  names: string[];
+}
+
+/** JSON the connector needs to undo a location exclusion exactly; stored with the geo test. */
+export type LocationRestoreState = Record<string, unknown>;
+
 /** One playable/downloadable file of an ad creative (a single image or video, or one carousel card). */
 export interface AdMediaItem {
   type: "IMAGE" | "VIDEO";
@@ -184,6 +199,12 @@ export interface ConversionPayload {
    * a RESTATEMENT conversion adjustment.
    */
   adjust_order_id?: string;
+  /**
+   * Google only, with adjust_order_id: take the conversion back (a predicted value for a lead that was then lost).
+   * Legacy Google Ads API: a RETRACTION adjustment (value and count go to 0). The Data Manager API has no retractions,
+   * so there it is a restatement of the value to 0 (custom_data.value = 0); the conversion still counts once.
+   */
+  retract?: boolean;
   user_data: {
     lead_id?: string;
     em?: string[];
@@ -320,15 +341,26 @@ export interface AdPlatformConnector {
     amount: number,
   ): Promise<void>;
   /**
-   * Geo holdout tests: keeps a campaign from serving in these places (countries, states or cities by name),
-   * or, with null, removes the places this app excluded earlier. Optional: platforms without it get manual steps.
+   * Pauses or resumes one ad / one ad group (ad set). Optional: when a platform lacks it,
+   * the caller tells the person to do it in the platform's own ads manager.
+   */
+  setAdStatus?(auth: ConnectorAuth, account: AccountRef, ad: EntityRef, status: "ACTIVE" | "PAUSED"): Promise<void>;
+  setAdGroupStatus?(auth: ConnectorAuth, account: AccountRef, adGroup: EntityRef, status: "ACTIVE" | "PAUSED"): Promise<void>;
+
+  /**
+   * Geo holdout tests: keeps a campaign from serving in these places (countries, states or cities by name)
+   * and returns what is needed to undo it exactly (the original targeting, the criteria it added), which the
+   * caller stores. With null, undoes it using that saved `restore` state. Throws UNSUPPORTED, with the reason,
+   * for campaigns whose type can't exclude places; the caller then falls back to manual steps.
+   * Optional: platforms without it get manual steps.
    */
   setCampaignLocationExclusions?(
     auth: ConnectorAuth,
     account: AccountRef,
     campaign: CampaignRef,
-    exclusions: { level: "country" | "state" | "city"; names: string[] } | null,
-  ): Promise<void>;
+    exclusions: LocationExclusions | null,
+    restore?: LocationRestoreState | null,
+  ): Promise<LocationRestoreState | void>;
 
   /** Fresh creative media for one ad (image/video files, carousel cards), for in-app viewing and download. */
   fetchAdMedia?(auth: ConnectorAuth, account: AccountRef, ad: { externalId: string }): Promise<AdMedia>;

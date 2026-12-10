@@ -1,11 +1,19 @@
 /**
  * Reddit Ads API v3.
- * Reference (OpenAPI): https://ads-api.reddit.com/docs/v3/
- * OAuth: https://github.com/reddit-archive/reddit/wiki/OAuth2 (authorize, access_token, duration=permanent)
- * Scopes: adsread (read), adsedit (pause, resume, budgets); https://ads-api.reddit.com/docs/v3/#section/Authentication
+ * Checked against Reddit's official OpenAPI contract https://ads-api.reddit.com/api/v3/openapi.json (linked from
+ * https://ads-api.reddit.com/docs/v3/api/reddit-advertising-api) and the guides under
+ * https://ads-api.reddit.com/docs/v3/guides/ (quick-start/authenticate, rate-limiting, versioning,
+ * programs/reporting/metric-reference). v3 is supported until the end of Q3 2027 (then 410 Gone); v4 is in preview.
+ * OAuth: https://www.reddit.com/api/v1/authorize (duration=permanent), /api/v1/access_token (Basic auth), revoke per
+ * https://github.com/reddit-archive/reddit/wiki/OAuth2. Scopes accepted by the Ads API: adsread, adsconversions,
+ * adsedit, adsdatadeletion (comma separated); we ask for adsread (read) and adsedit (pause, resume, budgets).
  *
- * - Every list and the report are paged: `page.size` / `page.token`, with `pagination.next_url` on each page.
- * - Money is in microcurrency (1 unit = 1,000,000), except conversion values, which the report gives in cents.
+ * - Every list and the report are paged: `page.size` (1000 at most; 700 for /me/businesses) / `page.token`, with
+ *   `pagination.next_url` on each page, followed as given.
+ * - Money is in microcurrency (1 unit = 1,000,000): budgets, spend_cap, bids and the report's SPEND. The report's
+ *   CONVERSION_*_TOTAL_VALUE fields are in cents ("Divide by 100", per the reports endpoint description).
+ * - starts_at / ends_at must be whole UTC hours (YYYY-MM-DDTHH:00:00Z); delivery data goes back 24 months.
+ * - /me of a system user has no reddit_username.
  * - Writes wrap the body in `data`: PATCH /campaigns/{id} { data: { configured_status | goal_value } }.
  * - A campaign's daily budget lives on the campaign only with campaign budget optimization (CBO, goal_type
  *   DAILY_SPEND); otherwise each ad group carries its own budget, and a campaign-level change is refused.
@@ -38,6 +46,8 @@ const AUTHORIZE = "https://www.reddit.com/api/v1/authorize";
 const TOKEN = "https://www.reddit.com/api/v1/access_token";
 const REVOKE = "https://www.reddit.com/api/v1/revoke_token";
 export const REDDIT_SCOPES = ["adsread", "adsedit"];
+/** Largest page /me/businesses takes (other lists and reports take 1000). */
+const BUSINESSES_PAGE = 700;
 const USER_AGENT = "web:ashniva-ads:v1.0 (by /u/ashniva_ads)";
 const MICRO = 1_000_000;
 /** Reddit reports reach back about 12 months and take ranges a month at a time comfortably. */
@@ -97,7 +107,8 @@ export class RedditAdsConnector implements AdPlatformConnector {
     u.searchParams.set("redirect_uri", redirectUri);
     // permanent = a refresh token comes back, so the connection outlives the one-hour access token.
     u.searchParams.set("duration", "permanent");
-    u.searchParams.set("scope", REDDIT_SCOPES.join(" "));
+    // The Ads API docs list scopes comma separated.
+    u.searchParams.set("scope", REDDIT_SCOPES.join(","));
     return u.toString();
   }
 
@@ -145,7 +156,7 @@ export class RedditAdsConnector implements AdPlatformConnector {
 
   /** Ad accounts of every business this login belongs to. */
   async listAdAccounts(auth: ConnectorAuth): Promise<ExternalAdAccount[]> {
-    const businesses = await this.list("/me/businesses", auth);
+    const businesses = await this.list("/me/businesses", auth, { "page.size": BUSINESSES_PAGE });
     const out = new Map<string, ExternalAdAccount>();
     for (const b of businesses) {
       for (const a of await this.list(`/businesses/${encodeURIComponent(String(b.id))}/ad_accounts`, auth)) {
@@ -249,7 +260,7 @@ export class RedditAdsConnector implements AdPlatformConnector {
               clicks: Number(r.clicks ?? 0),
               spend: Number(r.spend ?? 0) / MICRO,
               conversions: Number(r.key_conversion_total_count ?? 0),
-              // Reddit reports conversion values in cents of the account currency.
+              // Reddit reports conversion values in cents of the account currency (spend in micros).
               conversionValue: Number(r.conversion_purchase_total_value ?? 0) / 100,
               videoViews: Number(r.video_started ?? 0),
             });

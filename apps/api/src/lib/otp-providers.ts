@@ -2,17 +2,28 @@
  * Phone verification codes for landing page forms: who sends the code.
  *
  *  - WhatsApp: the organization's WhatsApp alert channel (Meta's Cloud API number and token) sends an approved
- *    authentication template (copy code button). The code goes in the body and in the button's URL parameter.
+ *    authentication template (copy code button). The code (15 characters at most) goes in the body parameter and,
+ *    again, as the button's parameter: a copy-code button is sent as sub_type "url", index "0".
  *    https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/authentication-templates/copy-code-button-authentication-templates
- *  - MSG91 (India): OTP API v5 with our own code. Env: MSG91_AUTH_KEY, MSG91_OTP_TEMPLATE_ID.
- *    https://docs.msg91.com/otp
- *  - Twilio Verify: Twilio makes and checks the code. Env: TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN (or
- *    TWILIO_API_KEY + TWILIO_API_SECRET) and TWILIO_VERIFY_SERVICE_SID. https://www.twilio.com/docs/verify/api
+ *  - MSG91 (India): SendOTP v5 with our own code, per the official spec https://docs.msg91.com/otp/sendotp.openapi.yml
+ *    (verify: https://docs.msg91.com/otp/verify-otp.openapi.yml). POST https://control.msg91.com/api/v5/otp with
+ *    template_id, mobile (country code + number, digits only), otp, otp_length and otp_expiry (minutes) in the query
+ *    string and the authkey header. MSG91 answers {"type":"success","request_id":…} or {"type":"error","message":…},
+ *    errors sometimes with HTTP 200, so the type decides. Env: MSG91_AUTH_KEY, MSG91_OTP_TEMPLATE_ID.
+ *    India (TRAI DLT): the OTP template's text must contain ##OTP## and be the exact text registered on DLT; its DLT
+ *    template id and DLT-approved sender id are set on the template in the MSG91 panel (or updateOtpTemplate's
+ *    dltTemplateId / senderId), not per request. The DLT principal entity is registered with the MSG91 account.
+ *  - Twilio Verify v2: Twilio makes and checks the code (POST …/Services/{sid}/Verifications with To + Channel=sms,
+ *    then …/VerificationCheck with To + Code; "approved" means right; 404 once it expired, was used or hit max
+ *    attempts). Env: TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN (or TWILIO_API_KEY + TWILIO_API_SECRET) and
+ *    TWILIO_VERIFY_SERVICE_SID. https://www.twilio.com/docs/verify/api/verification ,
+ *    https://www.twilio.com/docs/verify/api/verification-check
  *  - log: development only, the code is written to the API log.
  * OTP_SMS_PROVIDER (msg91 | twilio | log) picks the SMS provider; without it the first one configured is used.
  * Tests replace fetch; nothing here is called without a request from a form.
  */
 import { decryptSecret, type WhatsAppConfig } from "@ashniva/core";
+import { OTP_TTL_MINUTES } from "@ashniva/shared";
 import { logger } from "./logger";
 
 const TIMEOUT_MS = 10_000;
@@ -91,9 +102,15 @@ function msg91Sender(): OtpSender {
       url.searchParams.set("template_id", template);
       url.searchParams.set("mobile", to);
       url.searchParams.set("otp", code);
-      url.searchParams.set("otp_expiry", "10");
-      const body = (await call(url.toString(), { method: "POST", headers: { authkey: key, "Content-Type": "application/json" }, body: "{}" }, "MSG91")) as { type?: string } | null;
-      if (body && body.type === "error") throw new OtpSendError("MSG91 could not send the code. Check the number and try again.");
+      // otp_length defaults to 4 digits; ours is longer, so it is said.
+      url.searchParams.set("otp_length", String(code.length));
+      url.searchParams.set("otp_expiry", String(OTP_TTL_MINUTES));
+      // The body only carries the template's other variables (none here).
+      const body = (await call(url.toString(), { method: "POST", headers: { authkey: key, "Content-Type": "application/json" }, body: "{}" }, "MSG91")) as { type?: string; message?: string } | null;
+      if (body?.type !== "success") {
+        logger.warn({ provider: "MSG91", message: typeof body?.message === "string" ? body.message.slice(0, 200) : null }, "[otp] provider refused");
+        throw new OtpSendError("MSG91 could not send the code. Check the number and try again.");
+      }
     },
   };
 }

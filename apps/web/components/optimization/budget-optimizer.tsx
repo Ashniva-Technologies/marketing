@@ -10,6 +10,7 @@ import {
   type BudgetMoveDTO,
   type BudgetOptimizerDTO,
   type BudgetOptimizerSettings,
+  type BudgetPairDTO,
   type BudgetProposalDTO,
   type CampaignVerdict,
   type Platform,
@@ -54,6 +55,7 @@ const VERDICT: Record<CampaignVerdict, { label: string; tone: "success" | "secon
 const MOVE_STATUS: Record<BudgetMoveDTO["status"], { label: string; tone: "success" | "secondary" | "warning" | "destructive" | "default" }> = {
   pending: { label: "Waiting", tone: "warning" },
   applied: { label: "Applied", tone: "success" },
+  partial: { label: "Partly applied", tone: "warning" },
   dismissed: { label: "Dismissed", tone: "secondary" },
   failed: { label: "Failed", tone: "destructive" },
   expired: { label: "Expired", tone: "secondary" },
@@ -202,6 +204,7 @@ function ProposalCard({ proposal: p, onChanged }: { proposal: BudgetProposalDTO;
   const [busy, setBusy] = useState<string | null>(null);
   const canEdit = can("campaigns:edit");
   const waiting = p.moves.filter((m) => m.status === "pending");
+  const paired = p.pairs.length > 0;
   const unit = p.goal === "roas" ? "won value / day" : `${BUDGET_GOAL_INFO[p.goal].result} / day`;
   const expected = (v: number) => (p.goal === "roas" ? money(v, p.currency, { decimals: 0 }) : num1(v));
 
@@ -243,7 +246,7 @@ function ProposalCard({ proposal: p, onChanged }: { proposal: BudgetProposalDTO;
           ["Daily budget", `${money(p.totalBefore, p.currency, { decimals: 0 })} → ${money(p.totalAfter, p.currency, { decimals: 0 })}`],
           ["Expected", `${expected(p.expectedBefore)} → ${expected(p.expectedAfter)} ${unit}`],
           ["Moves", String(p.moves.length)],
-          ["Mode", p.mode === "auto" ? "Applied automatically" : "Each move needs a yes"],
+          ["Mode", p.mode === "auto" ? "Applied automatically" : paired ? "Each balanced pair needs a yes" : "Each move needs a yes"],
         ] as const).map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="text-xs font-semibold text-muted-foreground">{label}</dt>
@@ -260,7 +263,7 @@ function ProposalCard({ proposal: p, onChanged }: { proposal: BudgetProposalDTO;
               <TableHead className="text-right">Change</TableHead>
               <TableHead>Why</TableHead>
               <TableHead>Status</TableHead>
-              {canEdit && waiting.length > 0 && <TableHead className="sr-only">Actions</TableHead>}
+              {canEdit && waiting.length > 0 && !paired && <TableHead className="sr-only">Actions</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -278,7 +281,7 @@ function ProposalCard({ proposal: p, onChanged }: { proposal: BudgetProposalDTO;
                 <TableCell className={cn("text-right tabular font-semibold", m.changePct > 0 ? "text-success" : "text-destructive")}>{pct(m.changePct)}</TableCell>
                 <TableCell className="max-w-[28rem] text-[0.8125rem] text-muted-foreground [overflow-wrap:anywhere]">{m.why}{m.error ? <span className="block text-destructive">{m.error}</span> : null}</TableCell>
                 <TableCell><Badge variant={MOVE_STATUS[m.status].tone}>{MOVE_STATUS[m.status].label}</Badge></TableCell>
-                {canEdit && waiting.length > 0 && (
+                {canEdit && waiting.length > 0 && !paired && (
                   <TableCell className="text-right whitespace-nowrap">
                     {m.status === "pending" && m.suggestionId && (
                       <span className="inline-flex gap-1.5">
@@ -297,9 +300,74 @@ function ProposalCard({ proposal: p, onChanged }: { proposal: BudgetProposalDTO;
           </TableBody>
         </Table>
       )}
+      {paired && <PairsBlock proposal={p} canEdit={canEdit} busy={busy} act={act} />}
       {p.report && <ReportBlock proposal={p} />}
       {!p.report && p.reportDueAt && <p className="px-5 py-3 text-xs text-muted-foreground">Before/after report on {longDate(p.reportDueAt)}.</p>}
     </SectionCard>
+  );
+}
+
+const PAIR_STATUS: Record<BudgetPairDTO["status"], { label: string; tone: "success" | "secondary" | "warning" | "destructive" }> = {
+  pending: { label: "Waiting", tone: "warning" },
+  applied: { label: "Applied", tone: "success" },
+  dismissed: { label: "Dismissed", tone: "secondary" },
+  failed: { label: "Failed", tone: "destructive" },
+  expired: { label: "Expired", tone: "secondary" },
+};
+
+/**
+ * The moves as balanced pairs: each increase with the cut that funds it. A pair is approved or dismissed as
+ * one, so approving only some of them never changes the total daily budget.
+ */
+function PairsBlock({ proposal: p, canEdit, busy, act }: { proposal: BudgetProposalDTO; canEdit: boolean; busy: string | null; act: (path: string, key: string, success: string) => Promise<void> }) {
+  const { workspace } = useWorkspace();
+  const side = (x: BudgetPairDTO["from"]) => (x ? <span className="font-medium">{x.campaignName}</span> : null);
+  return (
+    <div className="border-t px-5 py-4">
+      <h3 className="text-sm font-semibold">Balanced pairs</h3>
+      <p className="mb-3 text-xs text-muted-foreground">Each increase is linked to the cut that pays for it. Approving a pair changes both at once (the cut first), so approving only some pairs keeps the total daily budget the same.</p>
+      <ul className="divide-y rounded-lg border">
+        {p.pairs.map((x) => {
+          const key = (x.from ?? x.to)!.suggestionId;
+          const name = [x.from?.campaignName, x.to?.campaignName].filter(Boolean).join(" → ");
+          return (
+            <li key={x.key} className="flex flex-col gap-2 px-3.5 py-2.5 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex-1 text-[0.8125rem]">
+                <p className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-semibold tabular">{money(x.amount, p.currency, { decimals: 0 })}/day</span>
+                  {x.from && x.to ? (
+                    <>
+                      from {side(x.from)} <ArrowRight className="size-3 text-muted-foreground" aria-label="to" /> {side(x.to)}
+                    </>
+                  ) : x.from ? (
+                    <>less on {side(x.from)} (nothing needs it, so the total goes down)</>
+                  ) : (
+                    <>more on {side(x.to)} (within your total cap)</>
+                  )}
+                </p>
+                {x.from && x.to && x.from.currency !== x.to.currency && (
+                  <p className="text-xs text-muted-foreground">
+                    −{money(x.from.amount, x.from.currency)} / +{money(x.to.amount, x.to.currency)} in each account&apos;s currency
+                  </p>
+                )}
+                {x.error && <p className="text-xs text-destructive">{x.error}</p>}
+              </div>
+              <Badge variant={PAIR_STATUS[x.status].tone}>{PAIR_STATUS[x.status].label}</Badge>
+              {canEdit && x.status === "pending" && (
+                <span className="inline-flex gap-1.5">
+                  <Button size="sm" variant="outline" aria-label={`Approve ${name}`} disabled={!!busy} loading={busy === key} onClick={() => act(`/workspaces/${workspace.id}/rule-suggestions/${key}/approve`, key, `Applied: ${name}`)}>
+                    {busy !== key && <Check />} Approve pair
+                  </Button>
+                  <Button size="sm" variant="ghost" aria-label={`Dismiss ${name}`} disabled={!!busy} onClick={() => act(`/workspaces/${workspace.id}/rule-suggestions/${key}/dismiss`, `d-${key}`, "Dismissed")}>
+                    <X />
+                  </Button>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

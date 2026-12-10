@@ -10,6 +10,7 @@
 import { GOOGLE_DATA_MANAGER_SCOPE, type BuilderDraft, type BuilderOptions, type EntityStatus, type TargetingKind, type TargetingSearchResult } from "@ashniva/shared";
 import { googleBuilderOptions, googleCreateCampaign, googleSearchTargeting, type GoogleApi } from "./builder";
 import { googleCreateUserList, googleUserListMembers } from "./audiences";
+import { googleExcludeLocations, googleRestoreLocations, type GoogleLocationApi } from "./locations";
 import { dataManagerAudienceMembers, dataManagerConversions, dataManagerRequestStatus } from "./data-manager";
 import { ConnectorError, expiredGrant } from "../errors";
 import { allPages, codeFromStatus, requestJson, type RequestOptions } from "../http";
@@ -25,6 +26,8 @@ import type {
   ConnectorAuth,
   ExternalAdAccount,
   ExternalMetricRow,
+  LocationExclusions,
+  LocationRestoreState,
   MetricLevel,
   OAuthFeature,
   OAuthTokens,
@@ -110,6 +113,9 @@ export class GoogleAdsConnector implements AdPlatformConnector {
    * An event with `adjust_order_id` is a value entered after that conversion went out without one: on the legacy API
    * it goes as a RESTATEMENT adjustment of the earlier upload (matched on its orderId), never as a second conversion.
    * https://developers.google.com/google-ads/api/reference/rpc/v25/ConversionAdjustment
+   * With `retract` it is a RETRACTION instead ("Negates a conversion so that its total value and count are both zero",
+   * https://developers.google.com/google-ads/api/reference/rpc/latest/ConversionAdjustmentTypeEnum.ConversionAdjustmentType),
+   * sent without a restatement value, which the reference says "Should not be supplied for retractions".
    */
   async sendConversions(auth: ConnectorAuth, datasetId: string, events: ConversionPayload[], _testEventCode?: string | null, options: UploadOptions = {}): Promise<ConversionResult> {
     const [customerId, actionId, loginCustomerId] = datasetId.split(":");
@@ -122,12 +128,12 @@ export class GoogleAdsConnector implements AdPlatformConnector {
     const withClick = events.filter((e) => e.gclid);
     const adjustments = withClick.filter((e) => e.adjust_order_id && e.custom_data.value != null).map((e) => ({
       conversionAction,
-      adjustmentType: "RESTATEMENT",
+      adjustmentType: e.retract ? "RETRACTION" : "RESTATEMENT",
       // The upload carried this orderId, so Google requires it as the identifier; gclidDateTimePair is only for
       // conversions reported without one (ConversionAdjustment reference), so it is not sent alongside.
       orderId: e.adjust_order_id,
       adjustmentDateTime: googleDateTime(Math.floor(Date.now() / 1000)),
-      restatementValue: { adjustedValue: e.custom_data.value, currencyCode: e.custom_data.currency },
+      ...(e.retract ? {} : { restatementValue: { adjustedValue: e.custom_data.value, currencyCode: e.custom_data.currency } }),
     }));
     const conversions = withClick.filter((e) => !e.adjust_order_id).map((e) => ({
       gclid: e.gclid,
@@ -470,6 +476,36 @@ export class GoogleAdsConnector implements AdPlatformConnector {
         ],
       },
     });
+  }
+
+  /** One ad: ad_group_ad resource "customers/{cid}/adGroupAds/{adGroupId}~{adId}" (our externalId is "adGroupId~adId"). */
+  async setAdStatus(auth: ConnectorAuth, account: AccountRef, ad: { externalId: string }, status: "ACTIVE" | "PAUSED") {
+    if (!/^\d+~\d+$/.test(ad.externalId)) throw new ConnectorError("INVALID_REQUEST", "This Google ad's id isn't in the adGroupId~adId form; sync the account and try again.");
+    await this.statusMutate(auth, account, "adGroupAds", ad.externalId, status);
+  }
+
+  async setAdGroupStatus(auth: ConnectorAuth, account: AccountRef, adGroup: { externalId: string }, status: "ACTIVE" | "PAUSED") {
+    await this.statusMutate(auth, account, "adGroups", adGroup.externalId, status);
+  }
+
+  private async statusMutate(auth: ConnectorAuth, account: AccountRef, resource: "adGroupAds" | "adGroups", id: string, status: "ACTIVE" | "PAUSED") {
+    await this.ads(`/customers/${account.externalId}/${resource}:mutate`, auth, {
+      method: "POST",
+      loginCustomerId: account.meta?.loginCustomerId as string | undefined,
+      body: { operations: [{ update: { resourceName: `customers/${account.externalId}/${resource}/${id}`, status: status === "ACTIVE" ? "ENABLED" : "PAUSED" }, updateMask: "status" }] },
+    });
+  }
+
+  /** Geo holdouts: negative LOCATION campaign criteria, removed again at the end (see locations.ts). */
+  setCampaignLocationExclusions(auth: ConnectorAuth, account: AccountRef, campaign: { externalId: string }, exclusions: LocationExclusions | null, restore?: LocationRestoreState | null) {
+    const loginCustomerId = account.meta?.loginCustomerId as string | undefined;
+    const api: GoogleLocationApi = {
+      search: (query) => this.search(auth, account, query),
+      suggestGeo: async (names) =>
+        (await this.ads<{ geoTargetConstantSuggestions?: Row[] }>("/geoTargetConstants:suggest", auth, { method: "POST", loginCustomerId, body: { locale: "en", locationNames: { names } } })).geoTargetConstantSuggestions ?? [],
+      mutateCriteria: (operations) => this.ads(`/customers/${account.externalId}/campaignCriteria:mutate`, auth, { method: "POST", loginCustomerId, body: { operations } }),
+    };
+    return exclusions ? googleExcludeLocations(api, account.externalId, campaign.externalId, exclusions) : googleRestoreLocations(api, restore);
   }
 
   async setCampaignDailyBudget(

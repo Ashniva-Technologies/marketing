@@ -429,7 +429,7 @@ export const CREDENTIAL_GROUPS: CredentialGroup[] = [
     consoleUrl: "https://www.quora.com/ads",
     consoleLabel: "Quora Ads Manager",
     steps: [
-      "Quora opens its Ads API to approved partners only: ask your Quora account team for API access and an OAuth client.",
+      "Quora opens its Ads Reporting API to approved partners only: ask your Quora account team (or ads-api-help@quora.com) for API access and an OAuth client with the ads_read scope.",
       "Give Quora the redirect URL below for that OAuth client.",
       "Paste the client id and client secret here. Quora's API is read-only: pausing and budgets stay in Quora Ads Manager.",
     ],
@@ -467,6 +467,14 @@ export const CREDENTIAL_GROUPS: CredentialGroup[] = [
       { key: "AI_API_KEY", label: "API key", secret: true },
       { key: "AI_MODEL", label: "Model", optional: true, placeholder: "Recommended model", help: "Defaults: gemini-3.8-flash · gpt-6.1-sol · claude-sonnet-5-5." },
       { key: "AI_BASE_URL", label: "Base URL", placeholder: "https://openrouter.ai/api/v1", help: "Where the OpenAI-compatible service answers.", showWhen: { key: "AI_PROVIDER", values: ["OPENAI_COMPATIBLE"] } },
+      {
+        key: "AI_IMAGE_MODEL",
+        label: "Image model (optional)",
+        optional: true,
+        placeholder: "Off",
+        help: "Turns on AI images for ad variants with the same key, e.g. gemini-3.1-flash-image or gpt-image-2.5-flare. Each image costs 10,000 AI tokens. Leave empty to keep it off: people copy the prompt and upload their own image.",
+        showWhen: { key: "AI_PROVIDER", values: ["GEMINI", "OPENAI"] },
+      },
     ],
   },
   {

@@ -205,3 +205,38 @@ describe("conversion lift studies", () => {
     expect((await s.api.post(`${s.base}/lift-studies/import`).send({ csv: "nothing here" })).status).toBe(400);
   });
 });
+
+describe("geo holdout exclusions: exact restore and fallbacks", () => {
+  it("stores what the connector hands back and restores exactly that at the end (never shown to the app)", async () => {
+    const s = await setup();
+    // The advertiser already excluded Goa before the test.
+    demoExclusions.set("c-geo", ["Goa"]);
+    const created = (await s.api.post(`${s.base}/geo-tests`).send(testBody(s))).body;
+    const started = await s.api.post(`${s.base}/geo-tests/${created.id}/start`);
+    expect(started.body.actions[0]).toMatchObject({ kind: "excluded", ok: true });
+    expect(started.body.actions[0]).not.toHaveProperty("restore");
+    expect(demoExclusions.get("c-geo")).toEqual(["Goa", "Pune"]);
+    const stored = await prisma.geoTest.findUniqueOrThrow({ where: { id: created.id } });
+    expect((stored.actions as { restore: unknown }[])[0]!.restore).toEqual({ kind: "demo", before: ["Goa"] });
+
+    const ended = await s.api.post(`${s.base}/geo-tests/${created.id}/end`).send({ reason: "cancelled" });
+    expect(ended.body.actions[0]).toMatchObject({ restored: true, error: null });
+    expect(demoExclusions.get("c-geo")).toEqual(["Goa"]);
+  });
+
+  it("falls back to manual steps with the platform's exact reason when the campaign type can't exclude places", async () => {
+    const s = await setup();
+    const { ConnectorError, DemoConnector } = await import("@ashniva/connectors");
+    vi.spyOn(DemoConnector.prototype, "setCampaignLocationExclusions").mockRejectedValue(
+      new ConnectorError("UNSUPPORTED", "This is an Advantage+ shopping campaign: Meta only accepts the countries or regions to target on its ad sets, not places to exclude."),
+    );
+    const created = (await s.api.post(`${s.base}/geo-tests`).send(testBody(s))).body;
+    const started = await s.api.post(`${s.base}/geo-tests/${created.id}/start`);
+    expect(started.body.actions[0]).toMatchObject({ kind: "manual", ok: false });
+    expect(started.body.actions[0].error).toBe("This is an Advantage+ shopping campaign: Meta only accepts the countries or regions to target on its ad sets, not places to exclude. Follow these steps instead.");
+    expect(started.body.actions[0].steps.join(" ")).toMatch(/Exclude/);
+    // Nothing to undo at the end.
+    const ended = await s.api.post(`${s.base}/geo-tests/${created.id}/end`).send({ reason: "cancelled" });
+    expect(ended.body.actions[0]).toMatchObject({ kind: "manual", restored: false });
+  });
+});

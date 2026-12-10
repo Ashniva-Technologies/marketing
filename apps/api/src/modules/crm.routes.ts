@@ -9,8 +9,10 @@ import {
   CrmError,
   assertNotLocked,
   audit,
+  cancelCrmBackfill,
   crmConfigured,
   crmWebhookUrl,
+  dayStartIn,
   decryptSecret,
   encryptSecret,
   ensureHubspotProperties,
@@ -29,6 +31,7 @@ import {
   salesforceExchangeCode,
   salesforcePkce,
   sha256,
+  startCrmBackfill,
   verifyHubspotSignature,
   withCrm,
   zohoAuthorizeUrl,
@@ -39,6 +42,7 @@ import {
   CRM_INFO,
   CRM_PROVIDERS,
   can,
+  crmBackfillSchema,
   crmSettingsSchema,
   leadSquaredConnectSchema,
   planHasFeature,
@@ -64,7 +68,20 @@ const redirectUri = (provider: CrmProvider) => oauthRedirectUri(`crm/${provider}
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 const providerParam = z.enum(CRM_PROVIDERS.map((p) => p.toLowerCase()) as [string, ...string[]]).transform((p) => p.toUpperCase() as CrmProvider);
 
-function connectionDTO(c: CrmConnection & { _count?: { links: number } }): CrmConnectionDTO {
+type WithCounts = CrmConnection & { _count?: { links: number }; writeBack?: { pending: number; failed: number } };
+const withCounts = { _count: { select: { links: true } } } as const;
+
+/** Write-back waiting and given up, per connection. */
+async function writeBackCounts(ids: string[]) {
+  const [pending, failed] = await Promise.all([
+    prisma.crmLeadLink.groupBy({ by: ["connectionId"], where: { connectionId: { in: ids }, writeQueuedAt: { not: null } }, _count: { _all: true } }),
+    prisma.crmLeadLink.groupBy({ by: ["connectionId"], where: { connectionId: { in: ids }, writeQueuedAt: null, writeError: { not: null } }, _count: { _all: true } }),
+  ]);
+  return (id: string) => ({ pending: pending.find((p) => p.connectionId === id)?._count._all ?? 0, failed: failed.find((p) => p.connectionId === id)?._count._all ?? 0 });
+}
+const dto = async (c: CrmConnection & { _count?: { links: number } }) => connectionDTO({ ...c, writeBack: (await writeBackCounts([c.id]))(c.id) });
+
+function connectionDTO(c: WithCounts): CrmConnectionDTO {
   return {
     id: c.id,
     provider: c.provider,
@@ -72,6 +89,7 @@ function connectionDTO(c: CrmConnection & { _count?: { links: number } }): CrmCo
     status: c.status,
     pushEnabled: c.pushEnabled,
     pullEnabled: c.pullEnabled,
+    writeBackEnabled: c.writeBackEnabled,
     stageMap: (c.stageMap ?? {}) as CrmStageMap,
     valueField: c.valueField,
     webhook: CRM_INFO[c.provider].webhooks === "none" ? null : { url: crmWebhookUrl(c), secretSet: Boolean(c.webhookSecretEnc), expiresAt: iso(c.webhookExpiresAt) },
@@ -81,6 +99,19 @@ function connectionDTO(c: CrmConnection & { _count?: { links: number } }): CrmCo
     pausedAt: iso(c.pausedAt),
     pauseReason: c.pauseReason,
     linkedLeads: c._count?.links ?? 0,
+    writeBack: c.writeBack ?? { pending: 0, failed: 0 },
+    backfill:
+      c.backfillStatus && c.backfillFrom && c.backfillTo
+        ? {
+            status: c.backfillStatus as "RUNNING" | "DONE" | "CANCELLED",
+            from: c.backfillFrom.toISOString(),
+            to: c.backfillTo.toISOString(),
+            total: c.backfillTotal,
+            done: c.backfillDone,
+            startedAt: iso(c.backfillStartedAt),
+            finishedAt: iso(c.backfillFinishedAt),
+          }
+        : null,
     createdAt: c.createdAt.toISOString(),
   };
 }
@@ -176,8 +207,9 @@ const findConn = async (workspaceId: string, id: string) => {
 };
 
 crmRouter.get("/crm", ...guard, async (req, res) => {
-  const connections = await prisma.crmConnection.findMany({ where: { workspaceId: req.workspace!.id }, include: { _count: { select: { links: true } } }, orderBy: { createdAt: "asc" } });
-  const body: CrmOverviewDTO = { configured: crmConfigured(), connections: connections.map(connectionDTO) };
+  const connections = await prisma.crmConnection.findMany({ where: { workspaceId: req.workspace!.id }, include: withCounts, orderBy: { createdAt: "asc" } });
+  const counts = await writeBackCounts(connections.map((c) => c.id));
+  const body: CrmOverviewDTO = { configured: crmConfigured(), connections: connections.map((c) => connectionDTO({ ...c, writeBack: counts(c.id) })) };
   res.json(body);
 });
 
@@ -241,17 +273,20 @@ crmRouter.patch("/crm/:id", ...guard, async (req, res) => {
     data: {
       ...(input.pushEnabled !== undefined ? { pushEnabled: input.pushEnabled } : {}),
       ...(input.pullEnabled !== undefined ? { pullEnabled: input.pullEnabled } : {}),
+      ...(input.writeBackEnabled !== undefined ? { writeBackEnabled: input.writeBackEnabled } : {}),
       ...(input.stageMap !== undefined ? { stageMap: input.stageMap } : {}),
       ...(input.valueField !== undefined ? { valueField: input.valueField || null } : {}),
     },
-    include: { _count: { select: { links: true } } },
+    include: withCounts,
   });
+  // Turned off: what was waiting to be written back is dropped (turning it on again writes only later changes).
+  if (input.writeBackEnabled === false && conn.writeBackEnabled) await prisma.crmLeadLink.updateMany({ where: { connectionId: conn.id, writeQueuedAt: { not: null } }, data: { writeQueuedAt: null, writePending: [] } });
   const changes: Record<string, { from: unknown; to: unknown }> = {};
-  for (const k of ["pushEnabled", "pullEnabled", "valueField", "stageMap"] as const) {
+  for (const k of ["pushEnabled", "pullEnabled", "writeBackEnabled", "valueField", "stageMap"] as const) {
     if (input[k] !== undefined && JSON.stringify(conn[k]) !== JSON.stringify(updated[k])) changes[k] = { from: conn[k], to: updated[k] };
   }
   if (Object.keys(changes).length) await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "crm.settings_changed", entityType: "crm_connection", entityId: conn.id, entityName: CRM_INFO[conn.provider].name, changes, ip: req.ip });
-  res.json(connectionDTO(updated));
+  res.json(await dto(updated));
 });
 
 /** Push new leads and pull changes now. */
@@ -261,15 +296,42 @@ crmRouter.post("/crm/:id/sync", ...guard, async (req, res) => {
   if (conn.pausedAt) throw badRequest("Sync is paused. Resume it first.");
   if (conn.status !== "ACTIVE") throw badRequest(`Reconnect ${CRM_INFO[conn.provider].name} first.`);
   const result = await runCrmSync(conn.id, { forcePull: true });
+  if (result.busy) throw badRequest("A sync is running right now. Try again in a minute.");
   res.json(result);
+});
+
+/** "Send existing leads": leads that arrived in the chosen days (workspace time zone), sent in batches by the worker. */
+crmRouter.post("/crm/:id/backfill", ...guard, async (req, res) => {
+  assertNotLocked(req.org!);
+  const conn = await findConn(req.workspace!.id, String(req.params.id));
+  const input = parse(crmBackfillSchema, req.body);
+  if (conn.status !== "ACTIVE") throw badRequest(`Reconnect ${CRM_INFO[conn.provider].name} first.`);
+  if (conn.backfillStatus === "RUNNING") throw badRequest("Existing leads are already being sent. Stop that first to pick other days.");
+  const tz = req.workspace!.timezone;
+  const from = dayStartIn(input.from, tz);
+  const next = new Date(Date.parse(`${input.to}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const to = dayStartIn(next, tz);
+  const total = await startCrmBackfill(conn, { from, to: new Date(Math.min(to.getTime(), Date.now())) });
+  await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "crm.backfill_started", entityType: "crm_connection", entityId: conn.id, entityName: CRM_INFO[conn.provider].name, changes: { range: { from: null, to: `${input.from} – ${input.to}` }, leads: { from: null, to: total } }, ip: req.ip });
+  const updated = await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id }, include: withCounts });
+  res.status(202).json(await dto(updated));
+});
+
+crmRouter.delete("/crm/:id/backfill", ...guard, async (req, res) => {
+  const conn = await findConn(req.workspace!.id, String(req.params.id));
+  if (await cancelCrmBackfill(conn)) {
+    await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "crm.backfill_cancelled", entityType: "crm_connection", entityId: conn.id, entityName: CRM_INFO[conn.provider].name, ip: req.ip });
+  }
+  const updated = await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id }, include: withCounts });
+  res.json(await dto(updated));
 });
 
 crmRouter.post("/crm/:id/resume", ...guard, async (req, res) => {
   const conn = await findConn(req.workspace!.id, String(req.params.id));
   if (conn.status === "EXPIRED") throw badRequest(`Access to ${CRM_INFO[conn.provider].name} expired. Reconnect it.`);
-  const updated = await prisma.crmConnection.update({ where: { id: conn.id }, data: { pausedAt: null, pauseReason: null, failuresInRow: 0 }, include: { _count: { select: { links: true } } } });
+  const updated = await prisma.crmConnection.update({ where: { id: conn.id }, data: { pausedAt: null, pauseReason: null, failuresInRow: 0 }, include: withCounts });
   await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "crm.resumed", entityType: "crm_connection", entityId: conn.id, entityName: CRM_INFO[conn.provider].name, ip: req.ip });
-  res.json(connectionDTO(updated));
+  res.json(await dto(updated));
 });
 
 /** LeadSquared: a new webhook header value (shown once). The old one stops working. */

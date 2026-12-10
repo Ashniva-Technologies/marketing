@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  CRM_BACKFILL_DEFAULT_DAYS,
   CRM_INFO,
   CRM_PROVIDERS,
   LEADSQUARED_HOSTS,
@@ -16,7 +17,7 @@ import {
   type LeadStatus,
 } from "@ashniva/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, ChevronDown, Copy, History, KeyRound, ListChecks, LogIn, Play, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, Copy, History, KeyRound, ListChecks, LogIn, Play, RefreshCw, Send, Square, Trash2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -28,6 +29,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import { SectionCard } from "@/components/ui/section-card";
 import { Switch } from "@/components/ui/switch";
 import { api } from "@/lib/api";
@@ -237,6 +239,65 @@ function MappingDialog({ conn, open, onOpenChange }: { conn: CrmConnectionDTO; o
   );
 }
 
+/** A calendar day (YYYY-MM-DD) in the workspace's time zone. */
+const dayIn = (d: Date, timeZone: string) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+
+/** "Send existing leads": pick the days (default the last 90); the worker sends them in batches. */
+function BackfillDialog({ conn, open, onOpenChange }: { conn: CrmConnectionDTO; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { workspace } = useWorkspace();
+  const queryClient = useQueryClient();
+  const info = CRM_INFO[conn.provider];
+  const today = dayIn(new Date(), workspace.timezone);
+  const [from, setFrom] = useState(() => dayIn(new Date(Date.now() - CRM_BACKFILL_DEFAULT_DAYS * 86_400_000), workspace.timezone));
+  const [to, setTo] = useState(today);
+  const [busy, setBusy] = useState(false);
+
+  async function start(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const r = await api<CrmConnectionDTO>(`/workspaces/${workspace.id}/crm/${conn.id}/backfill`, { method: "POST", body: { from, to } });
+      toast.success(`Sending existing leads to ${info.name}`, { description: `${r.backfill?.total ?? 0} lead(s) not in ${info.name} yet. Progress shows on the card and in the log.` });
+      await queryClient.invalidateQueries({ queryKey: key(workspace.id) });
+      onOpenChange(false);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <form onSubmit={start} className="contents">
+          <DialogHeader>
+            <DialogTitle>Send existing leads to {info.name}</DialogTitle>
+            <DialogDescription>
+              Leads that arrived on these days and aren&apos;t in {info.name} yet go in batches, the same way as new ones: a record {info.name} already has (same email, phone or Ashniva id) is linked, not copied.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-3">
+            <FormField id="crm-backfill-from" label="From">
+              <Input id="crm-backfill-from" type="date" required value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+            </FormField>
+            <FormField id="crm-backfill-to" label="To">
+              <Input id="crm-backfill-to" type="date" required value={to} min={from} max={today} onChange={(e) => setTo(e.target.value)} />
+            </FormField>
+          </div>
+          <p className="text-xs text-muted-foreground">Days are in the workspace time zone ({workspace.timezone}). You can stop it any time; it carries on where it left off if {info.name} is briefly unreachable.</p>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" loading={busy}><Send /> Send leads</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const DIRECTION_LABEL: Record<string, string> = { push: "sent", pull: "from CRM", webhook: "webhook", write: "written back", backfill: "existing leads" };
+
 function SyncLog({ connectionId }: { connectionId: string }) {
   const { workspace } = useWorkspace();
   const log = useQuery({ queryKey: [...key(workspace.id), connectionId, "logs"], queryFn: () => api<CrmSyncLogDTO[]>(`/workspaces/${workspace.id}/crm/${connectionId}/logs`) });
@@ -247,8 +308,8 @@ function SyncLog({ connectionId }: { connectionId: string }) {
     <ul className="max-h-72 divide-y overflow-y-auto rounded-lg border bg-card">
       {log.data.map((r) => (
         <li key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[0.8125rem]">
-          <Badge variant={r.outcome === "FAILED" ? "destructive" : r.outcome === "CONFLICT" ? "warning" : r.outcome === "UPDATED" || r.outcome === "CREATED" ? "success" : "secondary"}>{r.outcome.toLowerCase()}</Badge>
-          <span className="text-muted-foreground">{r.direction}</span>
+          <Badge variant={r.outcome === "FAILED" ? "destructive" : r.outcome === "CONFLICT" ? "warning" : r.outcome === "UPDATED" || r.outcome === "CREATED" || r.outcome === "WRITTEN" || r.outcome === "DONE" ? "success" : "secondary"}>{r.outcome.toLowerCase()}</Badge>
+          <span className="text-muted-foreground">{DIRECTION_LABEL[r.direction] ?? r.direction}</span>
           <span className="text-muted-foreground" title={dateTime(r.createdAt)}>{timeAgo(r.createdAt)}</span>
           {r.message && <span className="basis-full text-muted-foreground [overflow-wrap:anywhere]">{r.message}</span>}
         </li>
@@ -265,6 +326,7 @@ function ProviderCard({ provider, conn, configured }: { provider: CrmProvider; c
   const [lsq, setLsq] = useState(false);
   const [mapping, setMapping] = useState(false);
   const [showLog, setShowLog] = useState(false);
+  const [backfill, setBackfill] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [secret, setSecret] = useState<{ value: string; url: string } | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: key(workspace.id) });
@@ -287,7 +349,7 @@ function ProviderCard({ provider, conn, configured }: { provider: CrmProvider; c
       if (r.ok) toast.success(`${info.name} synced`, { description: `${(r.pushed?.created ?? 0) + (r.pushed?.linked ?? 0)} lead(s) sent · ${r.pulled?.updated ?? 0} updated from ${info.name}${r.pulled?.conflicts ? ` · ${r.pulled.conflicts} kept your newer change` : ""}` });
       else toast.error(`${info.name} sync failed`, { description: r.error });
     });
-  const toggle = (field: "pushEnabled" | "pullEnabled", v: boolean) => act(field, () => api(`/workspaces/${workspace.id}/crm/${conn!.id}`, { method: "PATCH", body: { [field]: v } }));
+  const toggle = (field: "pushEnabled" | "pullEnabled" | "writeBackEnabled", v: boolean) => act(field, () => api(`/workspaces/${workspace.id}/crm/${conn!.id}`, { method: "PATCH", body: { [field]: v } }));
 
   const status = !conn ? null : conn.status === "EXPIRED" ? (
     <Badge variant="destructive" dot>Reconnect needed</Badge>
@@ -325,10 +387,41 @@ function ProviderCard({ provider, conn, configured }: { provider: CrmProvider; c
               <span>Bring back stages</span>
               <Switch checked={conn.pullEnabled} disabled={busy === "pullEnabled"} onCheckedChange={(v) => toggle("pullEnabled", v)} aria-label={`Bring stages back from ${info.name}`} />
             </label>
+            <label className="col-span-2 flex items-center justify-between gap-2 rounded-lg bg-sunken px-2.5 py-2">
+              <span>
+                Write changes back to {info.name}
+                <span className="block text-xs text-muted-foreground">Status, value, owner and notes you change here</span>
+              </span>
+              <Switch checked={conn.writeBackEnabled} disabled={busy === "writeBackEnabled"} onCheckedChange={(v) => toggle("writeBackEnabled", v)} aria-label={`Write changes back to ${info.name}`} />
+            </label>
           </div>
           <p className="text-xs text-muted-foreground">
             {conn.linkedLeads} linked lead(s) · {Object.keys(conn.stageMap).length} stage(s) mapped · last pull {conn.lastPulledAt ? timeAgo(conn.lastPulledAt) : "not yet"} · last push {conn.lastPushedAt ? timeAgo(conn.lastPushedAt) : "not yet"}
           </p>
+          {conn.writeBackEnabled && (conn.writeBack.pending > 0 || conn.writeBack.failed > 0) && (
+            <p className="text-xs text-muted-foreground">
+              {conn.writeBack.pending > 0 && `${conn.writeBack.pending} change(s) waiting to be written back`}
+              {conn.writeBack.pending > 0 && conn.writeBack.failed > 0 && " · "}
+              {conn.writeBack.failed > 0 && <span className="text-destructive">{conn.writeBack.failed} couldn&apos;t be written (see the log)</span>}
+            </p>
+          )}
+          {conn.backfill && (
+            <div className="space-y-1.5 rounded-lg border px-3 py-2.5 text-xs" role="status">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium">
+                  {conn.backfill.status === "RUNNING" ? "Sending existing leads" : conn.backfill.status === "DONE" ? "Existing leads sent" : "Sending existing leads stopped"}
+                </span>
+                <span className="text-muted-foreground">
+                  {conn.backfill.done} of {conn.backfill.total}
+                  {conn.backfill.finishedAt && ` · ${timeAgo(conn.backfill.finishedAt)}`} · {dayIn(new Date(conn.backfill.from), workspace.timezone)} to {dayIn(new Date(Date.parse(conn.backfill.to) - 1), workspace.timezone)}
+                </span>
+                {conn.backfill.status === "RUNNING" && (
+                  <Button size="sm" variant="ghost" className="ml-auto h-7" loading={busy === "stop"} onClick={() => act("stop", () => api(`/workspaces/${workspace.id}/crm/${conn.id}/backfill`, { method: "DELETE" }))}><Square /> Stop</Button>
+                )}
+              </div>
+              <Progress value={conn.backfill.total ? Math.min(100, (conn.backfill.done / conn.backfill.total) * 100) : 100} aria-label="Existing leads sent" />
+            </div>
+          )}
           {conn.pausedAt && <p className="rounded-md bg-warning-soft px-2.5 py-2 text-xs text-warning [overflow-wrap:anywhere]">Paused: {conn.pauseReason}</p>}
           {!conn.pausedAt && conn.lastError && <p className="text-xs text-destructive [overflow-wrap:anywhere]">{conn.lastError}</p>}
           {conn.webhook && provider === "HUBSPOT" && (
@@ -346,6 +439,9 @@ function ProviderCard({ provider, conn, configured }: { provider: CrmProvider; c
               <Button size="sm" variant="outline" loading={busy === "sync"} onClick={syncNow}><ArrowLeftRight /> Sync now</Button>
             )}
             <Button size="sm" variant="ghost" onClick={() => setMapping(true)}><ListChecks /> Stage mapping</Button>
+            {conn.status === "ACTIVE" && conn.backfill?.status !== "RUNNING" && (
+              <Button size="sm" variant="ghost" onClick={() => setBackfill(true)}><Send /> Send existing leads</Button>
+            )}
             {provider === "LEADSQUARED" && (
               <Button size="sm" variant="ghost" loading={busy === "secret"} onClick={() => act("secret", async () => { const r = await api<{ webhookSecret: string; url: string }>(`/workspaces/${workspace.id}/crm/${conn.id}/webhook-secret`, { method: "POST" }); setSecret({ value: r.webhookSecret, url: r.url }); })}><KeyRound /> Webhook</Button>
             )}
@@ -362,6 +458,7 @@ function ProviderCard({ provider, conn, configured }: { provider: CrmProvider; c
             </div>
           )}
           {mapping && <MappingDialog conn={conn} open={mapping} onOpenChange={setMapping} />}
+          {backfill && <BackfillDialog conn={conn} open={backfill} onOpenChange={setBackfill} />}
         </>
       )}
       {lsq && <LeadSquaredDialog open={lsq} onOpenChange={setLsq} />}
@@ -375,7 +472,13 @@ export function CrmSyncSection() {
   useCatalog();
   const included = planHasFeature(org.plan, "conversions_api");
   const allowed = can("integrations:manage");
-  const overview = useQuery({ queryKey: key(workspace.id), queryFn: () => api<CrmOverviewDTO>(`/workspaces/${workspace.id}/crm`), enabled: allowed && included });
+  const overview = useQuery({
+    queryKey: key(workspace.id),
+    queryFn: () => api<CrmOverviewDTO>(`/workspaces/${workspace.id}/crm`),
+    enabled: allowed && included,
+    // While existing leads are being sent, the progress bar follows along.
+    refetchInterval: (q) => (q.state.data?.connections.some((c) => c.backfill?.status === "RUNNING") ? 10_000 : false),
+  });
   if (!allowed) return null;
   if (!included) return <UpgradeCard feature="conversions_api" workspaceId={workspace.id} description="Send new leads to HubSpot, Zoho CRM, Salesforce or LeadSquared, and bring their stages and deal values back." />;
   const data = overview.data;
@@ -393,7 +496,7 @@ export function CrmSyncSection() {
               {CRM_PROVIDERS.map((p) => <ProviderCard key={p} provider={p} conn={data.connections.find((c) => c.provider === p)} configured={data.configured[p]} />)}
             </div>
             <p className="text-xs text-muted-foreground">
-              The latest change wins: if someone changes a lead here after the CRM did, the CRM&apos;s older change is skipped and noted in the Activity log. Only leads that arrive after you connect are sent.
+              The latest change wins, both ways: a change made here after the CRM&apos;s is kept (the CRM&apos;s older one is noted in the Activity log), and a newer CRM change is never overwritten by write-back. New leads are sent from the moment you connect; use Send existing leads for older ones.
             </p>
           </div>
         )}

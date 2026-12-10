@@ -17,7 +17,13 @@ export interface CtwaMatch {
 /** The click id and WhatsApp Business Account to send a click-to-WhatsApp lead with; null when either is missing. */
 export async function ctwaConversion(lead: Pick<Lead, "workspaceId" | "ctwaClid">): Promise<CtwaMatch | null> {
   if (!lead.ctwaClid) return null;
-  const account = await prisma.whatsAppAccount.findUnique({ where: { workspaceId: lead.workspaceId }, select: { wabaId: true } });
+  // The number the ad's chat came in on; with several numbers, each can belong to a different WhatsApp Business Account.
+  const chat = await prisma.whatsAppConversation.findFirst({
+    where: { workspaceId: lead.workspaceId, ctwaClid: lead.ctwaClid },
+    orderBy: { createdAt: "asc" },
+    select: { account: { select: { wabaId: true } } },
+  });
+  const account = chat?.account.wabaId ? chat.account : await prisma.whatsAppAccount.findFirst({ where: { workspaceId: lead.workspaceId, wabaId: { not: null } }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }], select: { wabaId: true } });
   return account?.wabaId ? { ctwaClid: lead.ctwaClid, wabaId: account.wabaId } : null;
 }
 

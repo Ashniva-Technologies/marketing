@@ -10,6 +10,7 @@ import {
   type RoutingMemberDTO,
   type RoutingRuleDTO,
   type WhatsAppAccountDTO,
+  type WhatsAppNumberDTO,
 } from "@ashniva/shared";
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
@@ -26,8 +27,8 @@ import { SectionCard } from "@/components/ui/section-card";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api";
-import { useLeadRouting, useLeadRoutingMutations, useWhatsAppAccount, useWhatsAppAccountMutations } from "@/lib/lead-automation-queries";
-import { useAlertWebhooks } from "@/lib/queries";
+import { useLeadRouting, useLeadRoutingMutations, useWhatsAppAccountMutations, useWhatsAppAccounts } from "@/lib/lead-automation-queries";
+import { useAlertWebhooks, useCampaigns } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -64,8 +65,8 @@ export default function LeadRoutingPage() {
         <Card><LoadingState variant="table" rows={5} /></Card>
       ) : (
         <>
-          <Settings key={JSON.stringify(routing.data.settings)} settings={routing.data.settings} members={routing.data.members} whatsappConnected={routing.data.whatsappConnected} canManage={canManage} />
-          <Rules rules={routing.data.rules} members={routing.data.members} canManage={canManage} enabled={routing.data.settings.routingEnabled} />
+          <Settings key={JSON.stringify(routing.data.settings)} settings={routing.data.settings} members={routing.data.members} whatsappConnected={routing.data.whatsappConnected} numbers={routing.data.whatsappNumbers ?? []} canManage={canManage} />
+          <Rules rules={routing.data.rules} members={routing.data.members} numbers={routing.data.whatsappNumbers ?? []} canManage={canManage} enabled={routing.data.settings.routingEnabled} />
           <Members members={routing.data.members} timezone={routing.data.timezone} canManage={canManage} />
           <WhatsAppSetup />
         </>
@@ -74,7 +75,7 @@ export default function LeadRoutingPage() {
   );
 }
 
-function Settings({ settings, members, whatsappConnected, canManage }: { settings: LeadSettingsDTO; members: RoutingMemberDTO[]; whatsappConnected: boolean; canManage: boolean }) {
+function Settings({ settings, members, whatsappConnected, numbers, canManage }: { settings: LeadSettingsDTO; members: RoutingMemberDTO[]; whatsappConnected: boolean; numbers: WhatsAppNumberDTO[]; canManage: boolean }) {
   const { workspace } = useWorkspace();
   const m = useLeadRoutingMutations(workspace.id);
   const [s, setS] = useState<LeadSettingsDTO>({ ...DEFAULT_LEAD_SETTINGS, ...settings });
@@ -132,6 +133,7 @@ function Settings({ settings, members, whatsappConnected, canManage }: { setting
               </div>
               <Toggle label="Fill {{1}} with the first name" checked={s.whatsappTemplateName} onChange={(v) => set({ whatsappTemplateName: v })} disabled={!canManage} />
               <Toggle label="Only with a yes on the form" hint="Send only when the form has a WhatsApp consent question answered yes." checked={s.whatsappRequireConsent} onChange={(v) => set({ whatsappRequireConsent: v })} disabled={!canManage} />
+              {numbers.length > 1 && <CampaignNumbers value={s.whatsappCampaignNumbers} numbers={numbers} onChange={(v) => set({ whatsappCampaignNumbers: v })} disabled={!canManage} />}
             </div>
           )}
           <Toggle label="Email" hint="From your workspace name; {{name}} becomes the first name." checked={s.emailAutoReply} onChange={(v) => set({ emailAutoReply: v })} disabled={!canManage} />
@@ -152,12 +154,42 @@ function Settings({ settings, members, whatsappConnected, canManage }: { setting
   );
 }
 
+/** Which number instant replies use for a campaign's leads (a routing rule's number wins; else the default). */
+function CampaignNumbers({ value, numbers, onChange, disabled }: { value: LeadSettingsDTO["whatsappCampaignNumbers"]; numbers: WhatsAppNumberDTO[]; onChange: (v: LeadSettingsDTO["whatsappCampaignNumbers"]) => void; disabled: boolean }) {
+  const { workspace } = useWorkspace();
+  const campaigns = useCampaigns(workspace.id, {});
+  const all = campaigns.data?.campaigns ?? [];
+  const free = all.filter((c) => !value.some((v) => v.campaignId === c.id));
+  const name = (id: string) => all.find((c) => c.id === id)?.name ?? "Campaign";
+  return (
+    <div className="grid gap-1.5 py-2.5">
+      <span className="text-sm font-semibold">Number per campaign</span>
+      <span className="text-[0.8125rem] text-muted-foreground">A routing rule&apos;s number comes first; leads of other campaigns get the default number.</span>
+      {value.map((v, i) => (
+        <div key={v.campaignId} className="flex flex-wrap items-center gap-2 text-[0.8125rem]">
+          <span className="min-w-0 flex-1 truncate">{name(v.campaignId)}</span>
+          <select aria-label={`Number for ${name(v.campaignId)}`} className={fieldCls} value={v.accountId} disabled={disabled} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, accountId: e.target.value } : x)))}>
+            {numbers.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+          </select>
+          <Button size="icon-sm" variant="ghost" aria-label={`Remove ${name(v.campaignId)}`} disabled={disabled} onClick={() => onChange(value.filter((_, j) => j !== i))}><X /></Button>
+        </div>
+      ))}
+      {!disabled && free.length > 0 && (
+        <select aria-label="Add a campaign" className={fieldCls} value="" onChange={(e) => e.target.value && onChange([...value, { campaignId: e.target.value, accountId: numbers.find((n) => !n.isDefault)?.id ?? numbers[0]!.id }])}>
+          <option value="">Add a campaign…</option>
+          {free.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      )}
+    </div>
+  );
+}
+
 function describe(c: RoutingCondition) {
   const field = c.field === "field" ? `"${c.key}"` : ROUTING_FIELD_LABELS[c.field].split(" (")[0]!.toLowerCase();
   return `${field} ${c.op === "equals" ? "is" : "contains"} "${c.value}"`;
 }
 
-function Rules({ rules, members, canManage, enabled }: { rules: RoutingRuleDTO[]; members: RoutingMemberDTO[]; canManage: boolean; enabled: boolean }) {
+function Rules({ rules, members, numbers, canManage, enabled }: { rules: RoutingRuleDTO[]; members: RoutingMemberDTO[]; numbers: WhatsAppNumberDTO[]; canManage: boolean; enabled: boolean }) {
   const { workspace } = useWorkspace();
   const m = useLeadRoutingMutations(workspace.id);
   const [adding, setAdding] = useState(false);
@@ -176,7 +208,7 @@ function Rules({ rules, members, canManage, enabled }: { rules: RoutingRuleDTO[]
       description={enabled ? "The first rule that matches a lead picks its owner, in turn among its members. A rule with no conditions catches everything." : "Turn on automatic assignment above for these to run."}
       action={canManage && !adding && <Button size="sm" onClick={() => setAdding(true)}><Plus /> Add rule</Button>}
     >
-      {adding && <RuleForm members={members} onDone={() => setAdding(false)} />}
+      {adding && <RuleForm members={members} numbers={numbers} onDone={() => setAdding(false)} />}
       {rules.length === 0 && !adding ? (
         <p className="px-5 pb-5 text-sm text-muted-foreground">No rules yet. Add one rule with every member and no conditions for simple round-robin.</p>
       ) : (
@@ -189,6 +221,16 @@ function Rules({ rules, members, canManage, enabled }: { rules: RoutingRuleDTO[]
                 <div className="text-[0.8125rem] text-muted-foreground">
                   {r.conditions.length ? r.conditions.map(describe).join(" and ") : "Every lead"} → {r.userIds.map(name).join(", ")}
                 </div>
+                {numbers.length > 1 && (
+                  <label className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                    Instant reply from
+                    <select aria-label={`WhatsApp number for ${r.name}`} className={cn(fieldCls, "h-7 text-xs")} value={r.whatsappAccountId ?? ""} disabled={!canManage}
+                      onChange={(e) => m.updateRule.mutate({ id: r.id, whatsappAccountId: e.target.value || null }, { onError: fail("change the rule") })}>
+                      <option value="">Campaign&apos;s or default number</option>
+                      {numbers.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+                    </select>
+                  </label>
+                )}
               </div>
               {canManage && (
                 <div className="flex items-center gap-1">
@@ -206,15 +248,16 @@ function Rules({ rules, members, canManage, enabled }: { rules: RoutingRuleDTO[]
   );
 }
 
-function RuleForm({ members, onDone }: { members: RoutingMemberDTO[]; onDone: () => void }) {
+function RuleForm({ members, numbers, onDone }: { members: RoutingMemberDTO[]; numbers: WhatsAppNumberDTO[]; onDone: () => void }) {
   const { workspace } = useWorkspace();
   const m = useLeadRoutingMutations(workspace.id);
   const [name, setName] = useState("");
   const [conditions, setConditions] = useState<RoutingCondition[]>([]);
   const [userIds, setUserIds] = useState<string[]>([]);
+  const [number, setNumber] = useState("");
   const patch = (i: number, p: Partial<RoutingCondition>) => setConditions((cs) => cs.map((c, j) => (j === i ? { ...c, ...p } : c)));
   const submit = () =>
-    m.addRule.mutate({ name, conditions, userIds }, { onSuccess: () => { toast.success("Rule added"); onDone(); }, onError: fail("add the rule") });
+    m.addRule.mutate({ name, conditions, userIds, whatsappAccountId: number || null }, { onSuccess: () => { toast.success("Rule added"); onDone(); }, onError: fail("add the rule") });
 
   return (
     <div className="mx-5 mb-4 space-y-3 rounded-xl border bg-sunken/50 p-4">
@@ -250,6 +293,15 @@ function RuleForm({ members, onDone }: { members: RoutingMemberDTO[]; onDone: ()
           })}
         </div>
       </div>
+      {numbers.length > 1 && (
+        <label className="flex flex-wrap items-center gap-2 text-[0.8125rem] font-semibold text-muted-foreground">
+          Instant WhatsApp reply from
+          <select aria-label="WhatsApp number" className={fieldCls} value={number} onChange={(e) => setNumber(e.target.value)}>
+            <option value="">Campaign&apos;s or default number</option>
+            {numbers.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+          </select>
+        </label>
+      )}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onDone}>Cancel</Button>
         <Button onClick={submit} disabled={!name.trim() || !userIds.length || m.addRule.isPending}>Add rule</Button>
@@ -323,90 +375,136 @@ function MemberRow({ member, canManage }: { member: RoutingMemberDTO; canManage:
 
 function WhatsAppSetup() {
   const { workspace, org, can } = useWorkspace();
-  const account = useWhatsAppAccount(workspace.id);
+  const accounts = useWhatsAppAccounts(workspace.id);
   const m = useWhatsAppAccountMutations(workspace.id);
   const canConnect = can("integrations:manage");
   const channels = useAlertWebhooks(org.id, canConnect);
   const waChannels = (channels.data ?? []).filter((c) => c.kind === "WHATSAPP");
-  const [form, setForm] = useState({ phoneNumberId: "", accessToken: "", appSecret: "", fromChannelId: "" });
+  const empty = { phoneNumberId: "", accessToken: "", appSecret: "", fromChannelId: "", label: "" };
+  const [form, setForm] = useState(empty);
+  const [adding, setAdding] = useState(false);
   const [shown, setShown] = useState<WhatsAppAccountDTO | null>(null);
-  const a = account.data;
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
-  const copy = (v: string) => void navigator.clipboard.writeText(v).then(() => toast.success("Copied"));
-
-  const submit = (body: Parameters<typeof m.save.mutate>[0]) =>
-    m.save.mutate(body, {
-      onSuccess: (r) => {
-        if (r.webhookPath) setShown(r);
-        setForm({ phoneNumberId: "", accessToken: "", appSecret: "", fromChannelId: "" });
-        toast.success("WhatsApp saved");
-      },
-      onError: fail("save WhatsApp"),
-    });
+  const list = accounts.data;
   const clean = <T extends Record<string, string>>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v.trim())) as Partial<T>;
+
+  const connect = () =>
+    m.add.mutate(clean(form), {
+      onSuccess: (r) => {
+        setShown(r);
+        setForm(empty);
+        setAdding(false);
+        toast.success("WhatsApp number connected");
+      },
+      onError: fail("connect WhatsApp"),
+    });
+  const showForm = !!list && (list.length === 0 || adding);
 
   return (
     <SectionCard
       rise
-      title="WhatsApp Business number"
-      description="For the inbox, instant replies and click-to-WhatsApp ad leads. Uses Meta's WhatsApp Cloud API."
-      action={a?.connected && <Badge variant={a.lastError ? "warning" : "success"} dot>{a.displayPhone ?? a.phoneNumberId}</Badge>}
+      title="WhatsApp Business numbers"
+      description="For the inbox, instant replies and click-to-WhatsApp ad leads (Meta's WhatsApp Cloud API). Chats stay on the number they came in on; the default number sends instant replies unless a rule or campaign picks another."
+      action={canConnect && !!list?.length && !adding && <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus /> Add a number</Button>}
     >
-      {!a ? (
+      {!list ? (
         <LoadingState variant="table" rows={2} />
       ) : (
         <div className="space-y-4 text-sm">
-          {a.connected && (
-            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[0.8125rem]">
-              <dt className="text-muted-foreground">Phone number ID</dt><dd>{a.phoneNumberId}</dd>
-              <dt className="text-muted-foreground">Business account</dt><dd>{a.wabaId ?? "Learned from the first webhook"}</dd>
-              <dt className="text-muted-foreground">Last webhook</dt><dd>{a.lastWebhookAt ? new Date(a.lastWebhookAt).toLocaleString("en-IN") : "None yet"}</dd>
-              {a.lastError && (<><dt className="text-muted-foreground">Last error</dt><dd className="text-warning">{a.lastError}</dd></>)}
-            </dl>
-          )}
-          {shown?.webhookPath && (
-            <div className="space-y-2 rounded-xl border border-warning/30 bg-warning-soft p-4">
-              <div className="font-semibold">Paste these in your Meta app → WhatsApp → Configuration → Webhook. They are shown only once.</div>
-              {[["Callback URL", `${origin}${shown.webhookPath}`], ["Verify token", shown.verifyToken ?? ""]].map(([label, v]) => (
-                <div key={label} className="flex items-center gap-2">
-                  <span className="w-28 shrink-0 text-[0.8125rem] text-muted-foreground">{label}</span>
-                  <code className="min-w-0 flex-1 truncate rounded bg-card px-2 py-1 text-xs">{v}</code>
-                  <Button size="icon-sm" variant="ghost" aria-label={`Copy ${label}`} onClick={() => copy(v!)}><Copy /></Button>
-                </div>
-              ))}
-              <div className="text-[0.8125rem] text-muted-foreground">Then subscribe the app to the &quot;messages&quot; field.</div>
-            </div>
-          )}
-          {canConnect ? (
-            <div className="space-y-2.5">
-              {waChannels.length > 0 && !a.connected && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <select aria-label="Use a WhatsApp alert channel" className={fieldCls} value={form.fromChannelId} onChange={(e) => setForm({ ...form, fromChannelId: e.target.value })}>
-                    <option value="">Enter the number by hand</option>
-                    {waChannels.map((c) => <option key={c.id} value={c.id}>Use the alert channel “{c.name}”</option>)}
-                  </select>
-                </div>
+          {list.map((a) => <NumberRow key={a.id} account={a} canConnect={canConnect} several={list.length > 1} onWebhook={setShown} />)}
+          {shown?.webhookPath && <WebhookDetails account={shown} />}
+          {showForm && (canConnect ? (
+            <div className="space-y-2.5 rounded-xl border bg-sunken/50 p-4">
+              <div className="font-semibold">{list.length ? "Connect another number" : "Connect a number"}</div>
+              {waChannels.length > 0 && (
+                <select aria-label="Use a WhatsApp alert channel" className={fieldCls} value={form.fromChannelId} onChange={(e) => setForm({ ...form, fromChannelId: e.target.value })}>
+                  <option value="">Enter the number by hand</option>
+                  {waChannels.map((c) => <option key={c.id} value={c.id}>Use the alert channel “{c.name}”</option>)}
+                </select>
               )}
-              {!form.fromChannelId && (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <Input aria-label="Phone number ID" placeholder={a.connected ? "Phone number ID (keep current)" : "Phone number ID"} value={form.phoneNumberId} onChange={(e) => setForm({ ...form, phoneNumberId: e.target.value })} />
-                  <Input aria-label="Access token" type="password" autoComplete="off" placeholder={a.connected ? "Access token (keep current)" : "Permanent access token"} value={form.accessToken} onChange={(e) => setForm({ ...form, accessToken: e.target.value })} />
-                </div>
-              )}
-              <Input aria-label="App secret" type="password" autoComplete="off" placeholder={a.connected ? "App secret (keep current)" : "Meta app secret (checks webhook signatures)"} value={form.appSecret} onChange={(e) => setForm({ ...form, appSecret: e.target.value })} />
-              <div className="flex flex-wrap justify-end gap-2">
-                {a.connected && <Button variant="ghost" onClick={() => m.remove.mutate(undefined, { onSuccess: () => { setShown(null); toast.success("WhatsApp disconnected"); }, onError: fail("disconnect") })}>Disconnect</Button>}
-                {a.connected && <Button variant="outline" disabled={m.save.isPending} onClick={() => submit({ rotateWebhook: true })}>New webhook address</Button>}
-                <Button disabled={m.save.isPending || (!a.connected && (!form.appSecret || (!form.fromChannelId && (!form.phoneNumberId || !form.accessToken)))) || (a.connected && !Object.keys(clean(form)).length)} onClick={() => submit(clean(form))}>
-                  {a.connected ? "Update" : "Connect WhatsApp"}
-                </Button>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <Input aria-label="Name for the number" placeholder="Name, e.g. Sales (optional)" maxLength={40} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} />
+                {!form.fromChannelId && <Input aria-label="Phone number ID" placeholder="Phone number ID" value={form.phoneNumberId} onChange={(e) => setForm({ ...form, phoneNumberId: e.target.value })} />}
+                {!form.fromChannelId && <Input aria-label="Access token" type="password" autoComplete="off" placeholder="Permanent access token" value={form.accessToken} onChange={(e) => setForm({ ...form, accessToken: e.target.value })} />}
+                <Input aria-label="App secret" type="password" autoComplete="off" placeholder="Meta app secret (checks webhook signatures)" value={form.appSecret} onChange={(e) => setForm({ ...form, appSecret: e.target.value })} />
+              </div>
+              <p className="text-[0.8125rem] text-muted-foreground">To show template text in chats, the token also needs whatsapp_business_management.</p>
+              <div className="flex justify-end gap-2">
+                {list.length > 0 && <Button variant="ghost" onClick={() => { setAdding(false); setForm(empty); }}>Cancel</Button>}
+                <Button disabled={m.add.isPending || !form.appSecret || (!form.fromChannelId && (!form.phoneNumberId || !form.accessToken))} onClick={connect}>Connect WhatsApp</Button>
               </div>
             </div>
           ) : (
-            !a.connected && <p className="text-muted-foreground">An owner or admin connects the number.</p>
-          )}
+            <p className="text-muted-foreground">An owner or admin connects numbers.</p>
+          ))}
         </div>
       )}
     </SectionCard>
+  );
+}
+
+/** The callback URL and verify token, shown once after a number is connected or its webhook address renewed. */
+function WebhookDetails({ account }: { account: WhatsAppAccountDTO }) {
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const copy = (v: string) => void navigator.clipboard.writeText(v).then(() => toast.success("Copied"));
+  return (
+    <div className="space-y-2 rounded-xl border border-warning/30 bg-warning-soft p-4">
+      <div className="font-semibold">Paste these in your Meta app → WhatsApp → Configuration → Webhook. They are shown only once.</div>
+      {[["Callback URL", `${origin}${account.webhookPath}`], ["Verify token", account.verifyToken ?? ""]].map(([label, v]) => (
+        <div key={label} className="flex items-center gap-2">
+          <span className="w-28 shrink-0 text-[0.8125rem] text-muted-foreground">{label}</span>
+          <code className="min-w-0 flex-1 truncate rounded bg-card px-2 py-1 text-xs">{v}</code>
+          <Button size="icon-sm" variant="ghost" aria-label={`Copy ${label}`} onClick={() => copy(v!)}><Copy /></Button>
+        </div>
+      ))}
+      <div className="text-[0.8125rem] text-muted-foreground">Then subscribe the app to the &quot;messages&quot; field. One Meta app has one callback: numbers of the same app can share any of this workspace&apos;s addresses.</div>
+    </div>
+  );
+}
+
+function NumberRow({ account: a, canConnect, several, onWebhook }: { account: WhatsAppAccountDTO; canConnect: boolean; several: boolean; onWebhook: (a: WhatsAppAccountDTO) => void }) {
+  const { workspace } = useWorkspace();
+  const m = useWhatsAppAccountMutations(workspace.id);
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState({ label: a.label ?? "", phoneNumberId: "", accessToken: "", appSecret: "" });
+  const id = a.id!;
+  const title = a.label || a.displayPhone || a.phoneNumberId;
+  const changes = Object.fromEntries(Object.entries(form).filter(([k, v]) => (k === "label" ? v.trim() !== (a.label ?? "") : v.trim())));
+
+  return (
+    <div className="space-y-2 rounded-xl border p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold">{title}</span>
+        {a.label && a.displayPhone && <span className="text-[0.8125rem] text-muted-foreground">{a.displayPhone}</span>}
+        {several && a.isDefault && <Badge variant="secondary">Default</Badge>}
+        <Badge variant={a.lastError ? "warning" : "success"} dot>{a.lastError ? "Needs attention" : "Connected"}</Badge>
+      </div>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[0.8125rem]">
+        <dt className="text-muted-foreground">Phone number ID</dt><dd>{a.phoneNumberId}</dd>
+        <dt className="text-muted-foreground">Business account</dt><dd>{a.wabaId ?? "Learned from the first webhook"}</dd>
+        <dt className="text-muted-foreground">Last webhook</dt><dd>{a.lastWebhookAt ? new Date(a.lastWebhookAt).toLocaleString("en-IN") : "None yet"}</dd>
+        {a.lastError && (<><dt className="text-muted-foreground">Last error</dt><dd className="text-warning">{a.lastError}</dd></>)}
+      </dl>
+      {canConnect && editing && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Input aria-label="Name for the number" placeholder="Name, e.g. Sales" maxLength={40} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} />
+          <Input aria-label="Phone number ID" placeholder="Phone number ID (keep current)" value={form.phoneNumberId} onChange={(e) => setForm({ ...form, phoneNumberId: e.target.value })} />
+          <Input aria-label="Access token" type="password" autoComplete="off" placeholder="Access token (keep current)" value={form.accessToken} onChange={(e) => setForm({ ...form, accessToken: e.target.value })} />
+          <Input aria-label="App secret" type="password" autoComplete="off" placeholder="App secret (keep current)" value={form.appSecret} onChange={(e) => setForm({ ...form, appSecret: e.target.value })} />
+        </div>
+      )}
+      {canConnect && (
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" size="sm" onClick={() => m.disconnect.mutate(id, { onSuccess: () => toast.success("WhatsApp number disconnected"), onError: fail("disconnect") })}>Disconnect</Button>
+          {several && !a.isDefault && <Button variant="outline" size="sm" disabled={m.update.isPending} onClick={() => m.update.mutate({ id, isDefault: true }, { onSuccess: () => toast.success("Default number changed"), onError: fail("change the default") })}>Make default</Button>}
+          <Button variant="outline" size="sm" disabled={m.update.isPending} onClick={() => m.update.mutate({ id, rotateWebhook: true }, { onSuccess: onWebhook, onError: fail("renew the webhook address") })}>New webhook address</Button>
+          {editing ? (
+            <Button size="sm" disabled={m.update.isPending || !Object.keys(changes).length}
+              onClick={() => m.update.mutate({ id, ...changes, ...(changes.label !== undefined ? { label: form.label.trim() || null } : {}) }, { onSuccess: () => { setEditing(false); toast.success("WhatsApp saved"); }, onError: fail("save WhatsApp") })}>Save</Button>
+          ) : (
+            <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit</Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

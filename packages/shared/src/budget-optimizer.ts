@@ -401,6 +401,53 @@ function marginalOrNull(goal: BudgetGoal, curve: ResponseCurve, spend: number) {
   return m == null || !Number.isFinite(m) ? null : round2(m);
 }
 
+// ───────── Balanced pairs ─────────
+
+/** Money moved from one campaign to another (workspace currency per day). A null side: an unfunded increase or an unspent cut. */
+export interface BudgetTransfer {
+  fromId: string | null;
+  toId: string | null;
+  amount: number;
+}
+
+/**
+ * Splits a plan's budget changes into transfers: each increase is linked to the cuts that fund it, biggest
+ * first. Approving a transfer applies its cut and its increase together, so approving only some of them never
+ * changes the total. With a fixed total every increase is fully funded; a cut left over (or, in "capped" mode,
+ * an increase the cap allows without a cut) becomes a one-sided transfer that only lowers (or stays within) the total.
+ * `delta` is in one currency (the workspace's); changes under one cent are ignored.
+ */
+export function pairBudgetMoves(changes: readonly { id: string; delta: number }[]): BudgetTransfer[] {
+  const cuts = changes.filter((c) => c.delta <= -0.01).map((c) => ({ id: c.id, left: round2(-c.delta) })).sort((a, b) => b.left - a.left || a.id.localeCompare(b.id));
+  const ups = changes.filter((c) => c.delta >= 0.01).map((c) => ({ id: c.id, left: round2(c.delta) })).sort((a, b) => b.left - a.left || a.id.localeCompare(b.id));
+  const out: BudgetTransfer[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < cuts.length && j < ups.length) {
+    const amount = round2(Math.min(cuts[i]!.left, ups[j]!.left));
+    if (amount >= 0.01) out.push({ fromId: cuts[i]!.id, toId: ups[j]!.id, amount });
+    cuts[i]!.left = round2(cuts[i]!.left - amount);
+    ups[j]!.left = round2(ups[j]!.left - amount);
+    if (cuts[i]!.left < 0.01) i++;
+    if (ups[j]!.left < 0.01) j++;
+  }
+  for (; i < cuts.length; i++) if (cuts[i]!.left >= 0.01) out.push({ fromId: cuts[i]!.id, toId: null, amount: cuts[i]!.left });
+  for (; j < ups.length; j++) if (ups[j]!.left >= 0.01) out.push({ fromId: null, toId: ups[j]!.id, amount: ups[j]!.left });
+  return out;
+}
+
+/**
+ * Splits one campaign's change (`total`, in its own account currency) over its transfers in proportion to
+ * their workspace-currency amounts, to the cent, so the parts add up exactly to the change.
+ */
+export function splitAmount(total: number, shares: readonly number[]): number[] {
+  const sum = shares.reduce((a, b) => a + b, 0);
+  if (sum <= 0) return shares.map(() => 0);
+  const parts = shares.map((x) => round2((total * x) / sum));
+  if (parts.length) parts[parts.length - 1] = round2(total - parts.slice(0, -1).reduce((a, b) => a + b, 0));
+  return parts;
+}
+
 // ───────── Before / after ─────────
 
 export interface WindowTotals {
@@ -432,6 +479,30 @@ export interface BudgetMoveDTO {
   changePct: number;
   why: string;
   suggestionId: string | null;
+  /** partial: some of its balanced pairs were applied, the others dismissed, failed or expired. */
+  status: "pending" | "applied" | "partial" | "dismissed" | "failed" | "expired";
+  error: string | null;
+}
+
+/** One side of a balanced pair: a campaign's cut or increase, in its ad account's currency. */
+export interface BudgetPairSideDTO {
+  campaignId: string;
+  campaignName: string;
+  platform: Platform;
+  amount: number;
+  currency: string;
+  suggestionId: string;
+}
+
+/** A balanced move: the cut and the increase it funds, approved or dismissed together. */
+export interface BudgetPairDTO {
+  key: string;
+  /** Per day, in the proposal's (workspace) currency. */
+  amount: number;
+  /** Null: an increase the "capped" total allows without a cut. */
+  from: BudgetPairSideDTO | null;
+  /** Null: a cut nothing needs (it only lowers the total). */
+  to: BudgetPairSideDTO | null;
   status: "pending" | "applied" | "dismissed" | "failed" | "expired";
   error: string | null;
 }
@@ -469,6 +540,8 @@ export interface BudgetProposalDTO {
   expectedBefore: number;
   expectedAfter: number;
   moves: BudgetMoveDTO[];
+  /** "Ask first" proposals: the moves as balanced pairs, each approved as one. Empty for older proposals and auto mode. */
+  pairs: BudgetPairDTO[];
   campaigns: Omit<PlanCampaign, "curve">[];
   createdAt: string;
   appliedAt: string | null;

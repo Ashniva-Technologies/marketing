@@ -13,6 +13,10 @@
  *    UTC "YYYY-MM-DD HH:MM:SS", at most 5,000 per call)
  *  - Metadata: https://apidocs.leadsquared.com/meta-data/ (GET LeadManagement.svc/LeadsMetaData.Get, Options of select fields)
  *  - Webhooks: https://apidocs.leadsquared.com/webhooks/ (no signature; a custom header is the documented guard)
+ *  - Write-back (read 10 Dec 2026): https://apidocs.leadsquared.com/update-a-lead/ (POST LeadManagement.svc/Lead.Update?leadId=,
+ *    body [{Attribute, Value}] → {Status: "Success"}); notes https://apidocs.leadsquared.com/?p=928 (POST
+ *    LeadManagement.svc/CreateNote {RelatedProspectId, Note}). The owner is set by email through OwnerIdEmailAddress,
+ *    the attribute LeadSquared's lead responses carry; the update page doesn't list it, so a rejection is logged per lead.
  *  - Limits / errors: https://apidocs.leadsquared.com/rate-limits/, https://apidocs.leadsquared.com/error-handling/
  */
 import { LEADSQUARED_HOST_NAMES, stageKey, type CrmStageOption } from "@ashniva/shared";
@@ -95,6 +99,36 @@ export const leadsquared: CrmAdapter = {
     if (r?.Status !== "Success" || !r.Message?.Id) throw new CrmError("INVALID", "LeadSquared didn't add the lead.");
     // CreateOrUpdate finds an existing lead by email and phone itself; it doesn't say which happened.
     return { id: r.Message.Id, linked: false };
+  },
+
+  writeTargets(link, ctx) {
+    const lead = { object: "lead" as const, id: link.externalId };
+    return { status: { ...lead, fields: ["ProspectStage"] }, value: ctx.valueField ? lead : null, owner: lead, note: lead };
+  },
+
+  async updateRecord(ctx, target, update) {
+    const attrs: { Attribute: string; Value: string }[] = [];
+    if (update.stageKey) attrs.push({ Attribute: "ProspectStage", Value: update.stageKey.split(":").slice(2).join(":") });
+    if (update.value !== undefined && ctx.valueField && /^[A-Za-z0-9_]+$/.test(ctx.valueField)) attrs.push({ Attribute: ctx.valueField, Value: update.value == null ? "" : String(update.value) });
+    if (update.ownerId) attrs.push({ Attribute: "OwnerIdEmailAddress", Value: update.ownerId });
+    if (!attrs.length) return;
+    const r = await crmFetch<{ Status: string; ExceptionMessage?: string }>(`${base(ctx)}/LeadManagement.svc/Lead.Update?${new URLSearchParams({ leadId: target.id, postUpdatedLead: "false" })}`, {
+      label: LABEL,
+      method: "POST",
+      headers: auth(ctx),
+      json: attrs,
+    });
+    if (r?.Status !== "Success") throw new CrmError("INVALID", `LeadSquared didn't update the lead${r?.ExceptionMessage ? `: ${r.ExceptionMessage}` : "."}`);
+  },
+
+  /** LeadSquared takes the owner by email (OwnerIdEmailAddress); it checks the user itself. */
+  async ownerIdFor(_ctx, email) {
+    return email.trim().toLowerCase() || null;
+  },
+
+  async addNote(ctx, target, text) {
+    const r = await crmFetch<{ Status: string }>(`${base(ctx)}/LeadManagement.svc/CreateNote`, { label: LABEL, method: "POST", headers: auth(ctx), json: { RelatedProspectId: target.id, Note: text.slice(0, 8000) } });
+    if (r?.Status !== "Success") throw new CrmError("INVALID", "LeadSquared didn't add the note.");
   },
 
   async listStages(ctx) {

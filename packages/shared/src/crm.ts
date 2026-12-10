@@ -85,10 +85,47 @@ export const crmSettingsSchema = z
   .object({
     pushEnabled: z.boolean().optional(),
     pullEnabled: z.boolean().optional(),
+    writeBackEnabled: z.boolean().optional(),
     stageMap: z.record(z.string().min(1).max(200), z.enum(LEAD_STATUSES)).optional(),
     valueField: z.string().trim().max(100).regex(/^[A-Za-z0-9_.]*$/, "Use the field's API name.").nullable().optional(),
   })
   .strict();
+
+/** "Send existing leads": the days leads arrived in (default the last 90). */
+export const CRM_BACKFILL_DEFAULT_DAYS = 90;
+export const CRM_BACKFILL_MAX_DAYS = 730;
+export const crmBackfillSchema = z
+  .object({
+    from: z.iso.date({ error: "Pick the first day." }),
+    to: z.iso.date({ error: "Pick the last day." }),
+  })
+  .strict()
+  .refine((v) => v.from <= v.to, { message: "The first day must be before the last day.", path: ["from"] })
+  .refine((v) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= CRM_BACKFILL_MAX_DAYS, { message: `Pick at most ${CRM_BACKFILL_MAX_DAYS} days.`, path: ["from"] });
+
+/**
+ * Write-back: the CRM stage to set for one of our statuses: the reverse of the stage map. Only stages of the given
+ * object count, and only of the fields in `preferFields` when it is given (in that order of preference). When several
+ * map to the status, the one the record is in now wins.
+ */
+export function stageForStatus(status: LeadStatus, map: CrmStageMap, opts: { object: "lead" | "deal"; preferFields?: string[]; current?: string | null }): string | null {
+  const keys = Object.entries(map)
+    .filter(([key, s]) => s === status && key.startsWith(`${opts.object}:`))
+    .map(([key]) => key);
+  if (!keys.length) return null;
+  if (opts.current && keys.includes(opts.current) && (!opts.preferFields?.length || opts.preferFields.includes(parseStageKey(opts.current).field))) return opts.current;
+  for (const field of opts.preferFields ?? []) {
+    const hit = keys.find((k) => k.split(":")[1] === field);
+    if (hit) return hit;
+  }
+  return opts.preferFields?.length ? null : keys[0]!;
+}
+
+/** "<object>:<field>:<value>" back into its parts. */
+export const parseStageKey = (key: string) => {
+  const [object, field, ...rest] = key.split(":");
+  return { object: object as "lead" | "deal", field: field ?? "", value: rest.join(":") };
+};
 
 const PATTERNS: [RegExp, LeadStatus][] = [
   [/closed ?won|\bwon\b|customer|converted|paid|enrolled|admitted|booked|deal closed|\bsale\b/i, "WON"],
@@ -135,6 +172,7 @@ export interface CrmConnectionDTO {
   status: "ACTIVE" | "EXPIRED" | "REVOKED" | "ERROR";
   pushEnabled: boolean;
   pullEnabled: boolean;
+  writeBackEnabled: boolean;
   stageMap: CrmStageMap;
   valueField: string | null;
   webhook: { url: string; secretSet: boolean; expiresAt: string | null } | null;
@@ -144,6 +182,10 @@ export interface CrmConnectionDTO {
   pausedAt: string | null;
   pauseReason: string | null;
   linkedLeads: number;
+  /** Changes waiting to be written back, and links whose write-back failed for good */
+  writeBack: { pending: number; failed: number };
+  /** "Send existing leads" */
+  backfill: { status: "RUNNING" | "DONE" | "CANCELLED"; from: string; to: string; total: number; done: number; startedAt: string | null; finishedAt: string | null } | null;
   createdAt: string;
 }
 

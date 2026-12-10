@@ -10,10 +10,21 @@
  *    (identity URL …/id/<orgId>/<userId>), issued_at, signature. No expires_in: a 401 means refresh.
  *  - Refresh token flow: https://help.salesforce.com/s/articleView?id=xcloud.remoteaccess_oauth_refresh_token_flow.htm&type=5
  *    (a new refresh_token only with rotation turned on; never send two refreshes with the same token at once)
- *  - REST resources (sObject create, query, describe), not readable from our fetcher; standard API shapes:
- *    https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/dome_sobject_create.htm
- *    https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/dome_query.htm
- *    https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/resources_sobject_describe.htm
+ *  - REST resources. developer.salesforce.com still answers our fetcher with HTTP 403 (re-tried 10 Dec 2026); what
+ *    follows was confirmed from the official pages' search-indexed text, not a full read:
+ *    create POST /services/data/vXX.X/sobjects/Lead/ → {id, errors, success}
+ *      https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/dome_sobject_create.htm
+ *    update PATCH /services/data/vXX.X/sobjects/{SObject}/{id}, no body back (204; any 2xx is success)
+ *      https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/dome_update_fields.htm,
+ *      https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/errorcodes.htm
+ *    query GET /services/data/vXX.X/query?q= → {done, totalSize, records, nextRecordsUrl}
+ *      https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/dome_query.htm
+ *    describe GET /services/data/vXX.X/sobjects/{SObject}/describe
+ *      https://developer.salesforce.com/docs/atlas.en-us.api_rest.meta/api_rest/dome_sobject_describe.htm
+ *    Task (a note on a Lead: WhoId = the lead or contact, WhatId = the opportunity; Status required)
+ *      https://developer.salesforce.com/docs/atlas.en-us.api.meta/api/sforce_api_objects_task.htm
+ *    v62.0 stays: still supported (Winter '27 is v68.0); nothing here needs a newer version.
+ *  A converted Lead can't be edited, so write-back goes to its opportunity (stage, amount, owner) once there is one.
  * Salesforce has no signed webhooks for this (outbound messages are SOAP without an HMAC), so changes are polled
  * every 15 minutes with SystemModstamp.
  */
@@ -210,6 +221,44 @@ export const salesforce: CrmAdapter = {
     const oppsFull = opps.records.length >= LIMIT;
     const cursor = leadsFull && oppsFull ? (lastLead < lastOpp ? lastLead : lastOpp) : leadsFull ? lastLead : oppsFull ? lastOpp : maxDate([lastLead, lastOpp], since);
     return { records, cursor };
+  },
+
+  writeTargets(link) {
+    const opp = link.dealId ? { object: "deal" as const, id: link.dealId } : null;
+    // Converted without an opportunity: the lead is read-only and the contact has no stage; only a note fits.
+    const lead = link.contactId ? null : { object: "lead" as const, id: link.externalId };
+    const target = opp ?? lead;
+    return {
+      status: target ? { ...target, fields: [target.object === "deal" ? "StageName" : "Status"] } : null,
+      value: opp,
+      owner: target,
+      note: opp ?? lead ?? (link.contactId ? { object: "lead" as const, id: link.contactId } : null),
+    };
+  },
+
+  async updateRecord(ctx, target, update) {
+    const row: Record<string, unknown> = {};
+    if (update.stageKey) {
+      const [, field, ...rest] = update.stageKey.split(":");
+      row[field!] = rest.join(":");
+    }
+    if (update.value !== undefined && target.object === "deal") row[safeField(ctx.valueField, "Amount")] = update.value;
+    if (update.ownerId) row.OwnerId = update.ownerId;
+    if (!Object.keys(row).length) return;
+    await crmFetch(`${base(ctx)}/sobjects/${target.object === "deal" ? "Opportunity" : "Lead"}/${encodeURIComponent(target.id)}`, { label: LABEL, method: "PATCH", headers: auth(ctx), json: row });
+  },
+
+  async ownerIdFor(ctx, email) {
+    const r = await query<{ Id: string }>(ctx, `SELECT Id FROM User WHERE Email = ${soqlString(email.trim())} AND IsActive = true LIMIT 1`);
+    return r.records[0]?.Id ?? null;
+  },
+
+  async addNote(ctx, target, text) {
+    // A completed Task: WhoId for a lead or contact (an id starting 00Q / 003), WhatId for an opportunity.
+    const task: Record<string, unknown> = { Subject: "Note from Ashniva", Description: text.slice(0, 32_000), Status: "Completed", ActivityDate: new Date().toISOString().slice(0, 10) };
+    if (target.object === "deal") task.WhatId = target.id;
+    else task.WhoId = target.id;
+    await crmFetch(`${base(ctx)}/sobjects/Task`, { label: LABEL, method: "POST", headers: auth(ctx), json: task });
   },
 
   async refresh(refreshToken) {

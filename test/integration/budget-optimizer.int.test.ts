@@ -120,24 +120,27 @@ describe("daily plan through the approval flow", () => {
     const waiting = await s.api.get(`${s.base}/rule-suggestions`);
     expect(waiting.body).toHaveLength(2);
     expect(waiting.body[0]).toMatchObject({ ruleId: null, proposalId: run.body.id, ruleName: "Budget optimizer: Daily rebalance" });
-    expect(waiting.body.find((w: { campaignId: string }) => w.campaignId === good.id).actions).toEqual([{ type: "INCREASE_BUDGET", percent: 20 }]);
+    // One balanced pair: the ₹200 cut and the ₹200 increase it funds, by exact amount.
+    expect(waiting.body.find((w: { campaignId: string }) => w.campaignId === good.id).actions).toEqual([{ type: "INCREASE_BUDGET", amount: 200 }]);
+    expect(waiting.body.find((w: { campaignId: string }) => w.campaignId === weak.id).actions).toEqual([{ type: "DECREASE_BUDGET", amount: 200 }]);
+    expect(new Set(waiting.body.map((w: { pairKey: string }) => w.pairKey)).size).toBe(1);
+    expect(run.body.pairs).toEqual([
+      expect.objectContaining({ amount: 200, status: "pending", from: expect.objectContaining({ campaignId: weak.id, amount: 200, currency: "INR" }), to: expect.objectContaining({ campaignId: good.id, amount: 200 }) }),
+    ]);
     expect(await prisma.notification.count({ where: { type: "budget_optimizer" } })).toBeGreaterThan(0);
 
-    // Approve one on its own, then the rest at once.
+    // Approving one half approves its pair: the total stays at 2,000.
     const single = waiting.body.find((w: { campaignId: string }) => w.campaignId === weak.id);
     expect((await s.api.post(`${s.base}/rule-suggestions/${single.id}/approve`)).status).toBe(200);
     expect(await budgetOf(weak.id)).toBe(800);
-    const mid = await s.api.get(`${s.base}/budget-optimizers/${o.id}`);
-    expect(mid.body.proposals[0].status).toBe("PARTIAL");
-
-    const all = await s.api.post(`${s.base}/budget-proposals/${run.body.id}/approve-all`);
-    expect(all.status).toBe(200);
-    expect(all.body.errors).toEqual([]);
-    expect(all.body.proposal.status).toBe("APPLIED");
-    expect(all.body.proposal.appliedAt).toBeTruthy();
-    expect(Date.parse(all.body.proposal.reportDueAt) - Date.parse(all.body.proposal.appliedAt)).toBeGreaterThan(6.9 * DAY);
     expect(await budgetOf(good.id)).toBe(1200);
+    const done = await s.api.get(`${s.base}/budget-optimizers/${o.id}`);
+    expect(done.body.proposals[0].status).toBe("APPLIED");
+    expect(done.body.proposals[0].pairs[0].status).toBe("applied");
+    expect(done.body.proposals[0].appliedAt).toBeTruthy();
+    expect(Date.parse(done.body.proposals[0].reportDueAt) - Date.parse(done.body.proposals[0].appliedAt)).toBeGreaterThan(6.9 * DAY);
     expect(await budgetOf(weak.id) + (await budgetOf(good.id))).toBe(2000);
+    expect((await s.api.post(`${s.base}/rule-suggestions/${single.id}/approve`)).status).toBe(400);
 
     // Every change is in the activity log with where it came from.
     const changes = await prisma.auditLog.findMany({ where: { action: "campaign.budget_changed" }, orderBy: { createdAt: "asc" } });
@@ -147,6 +150,67 @@ describe("daily plan through the approval flow", () => {
     ]);
     expect(await prisma.auditLog.count({ where: { action: "budget_optimizer.proposed" } })).toBe(1);
     expect((await s.api.post(`${s.base}/budget-proposals/${run.body.id}/approve-all`)).status).toBe(400);
+  });
+
+  it("approving only some pairs of a bigger plan never changes the total, and approve-all applies the rest", async () => {
+    const s = await setup();
+    const good = await s.campaign("Good", 10);
+    const fine = await s.campaign("Fine", 6);
+    const weak = await s.campaign("Weak", 1, { dailyBudget: 1500, raw: { daily_budget: "1500" } });
+    const poor = await s.campaign("Nice", 8);
+    const all = [good, fine, weak, poor];
+    const total = async () => (await Promise.all(all.map((c) => budgetOf(c.id)))).reduce((a, b) => a + b, 0);
+    const o = await s.create();
+    const run = (await s.api.post(`${s.base}/budget-optimizers/${o.id}/run`)).body;
+    // Weak −300 and Fine −100 fund Good +200 and Nice +200: three pairs, Weak's cut split over two of them.
+    expect(run.pairs.length).toBe(3);
+    // Every pair is balanced: what leaves one campaign arrives in the other.
+    for (const p of run.pairs) {
+      expect(p.from).toBeTruthy();
+      expect(p.to).toBeTruthy();
+      expect(p.from.amount).toBe(p.to.amount);
+    }
+    // Each campaign's sides add up to its planned change.
+    for (const m of run.moves) {
+      const sum = run.pairs.reduce((acc: number, p: { from: { campaignId: string; amount: number }; to: { campaignId: string; amount: number } }) => acc + (p.to.campaignId === m.campaignId ? p.to.amount : 0) - (p.from.campaignId === m.campaignId ? p.from.amount : 0), 0);
+      expect(Math.round(sum * 100) / 100).toBe(Math.round((m.to - m.from) * 100) / 100);
+    }
+
+    // Approve one pair only, dismiss another.
+    expect((await s.api.post(`${s.base}/rule-suggestions/${run.pairs[0].to.suggestionId}/approve`)).status).toBe(200);
+    expect(await total()).toBe(4500);
+    expect((await s.api.post(`${s.base}/rule-suggestions/${run.pairs[1].from.suggestionId}/dismiss`)).status).toBe(204);
+    const mid = (await s.api.get(`${s.base}/budget-optimizers/${o.id}`)).body.proposals[0];
+    expect(mid.pairs.map((p: { status: string }) => p.status).slice(0, 2)).toEqual(["applied", "dismissed"]);
+    expect(await prisma.ruleSuggestion.count({ where: { pairKey: run.pairs[1].key, status: "DISMISSED" } })).toBe(2);
+
+    const rest = await s.api.post(`${s.base}/budget-proposals/${run.id}/approve-all`);
+    expect(rest.body.errors).toEqual([]);
+    expect(rest.body.proposal.pairs.map((p: { status: string }) => p.status)).toEqual(["applied", "dismissed", "applied"]);
+    expect(rest.body.proposal.status).toBe("PARTIAL");
+    expect(await total()).toBe(4500);
+  });
+
+  it("if the increase of a pair fails, its cut is undone and both halves are marked failed", async () => {
+    const s = await setup();
+    const good = await s.campaign("Good", 10);
+    const weak = await s.campaign("Weak", 1);
+    const o = await s.create();
+    const run = (await s.api.post(`${s.base}/budget-optimizers/${o.id}/run`)).body;
+    const { DemoConnector } = await import("@ashniva/connectors");
+    const real = DemoConnector.prototype.setCampaignDailyBudget;
+    vi.spyOn(DemoConnector.prototype, "setCampaignDailyBudget").mockImplementation(async function (this: InstanceType<typeof DemoConnector>, ...args: Parameters<typeof real>) {
+      if (args[2].externalId === "c-Good") throw new Error("Meta refused the budget.");
+      return real.apply(this, args);
+    });
+    const res = await s.api.post(`${s.base}/rule-suggestions/${run.pairs[0].from.suggestionId}/approve`);
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toMatch(/Meta refused the budget\. Nothing in this budget move was changed/);
+    expect(await budgetOf(weak.id)).toBe(1000);
+    expect(await budgetOf(good.id)).toBe(1000);
+    const legs = await prisma.ruleSuggestion.findMany({ where: { pairKey: run.pairs[0].key } });
+    expect(legs.map((l) => l.status)).toEqual(["FAILED", "FAILED"]);
+    expect(legs.find((l) => l.campaignId === weak.id)!.error).toMatch(/Undone because “Good” failed/);
   });
 
   it("dismisses a whole proposal, and a new day's plan replaces one still waiting", async () => {
