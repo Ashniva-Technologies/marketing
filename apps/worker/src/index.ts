@@ -33,8 +33,11 @@ const {
   sendWeeklySiteEmails,
   sendDueDigests,
   sweepConversions,
+  syncAudience,
   syncConnection,
+  syncDueAudiences,
 } = await import("@ashniva/core");
+const { queueDueExports, runDataExport } = await import("@ashniva/core");
 
 const log = (msg: string, extra?: unknown) =>
   console.log(`[${new Date().toISOString().slice(11, 19)}] ${msg}`, extra ?? "");
@@ -142,6 +145,15 @@ const automationWorker = new Worker(
         if (site.alerts) log(`site alerts: ${site.checked} sites checked, ${site.alerts} alerts`);
         return { ...run, site };
       }
+      case "audiences-tick": {
+        // Customer lists on Meta and Google, brought up to date every 6 hours (only the changes are sent).
+        const run = await syncDueAudiences(now);
+        if (run.checked) log(`audiences: ${run.synced} synced, ${run.failed} failed`);
+        return run;
+      }
+      case "audience-sync": {
+        return syncAudience(job.data.audienceId);
+      }
       case "conversions-tick": {
         // Events left waiting because Redis was unreachable when they were recorded.
         return sweepConversions();
@@ -161,6 +173,15 @@ const automationWorker = new Worker(
         const gone = await pruneSiteData();
         if (gone.replays || gone.events) log(`site data: removed ${gone.replays} recording chunks and ${gone.events} old events`);
         return gone;
+      }
+      case "exports-tick": {
+        // Google Sheets and BigQuery exports, at 6:00 in each workspace's own timezone.
+        return queueDueExports(now);
+      }
+      case "data-export": {
+        const run = await runDataExport(job.data.exportId, "schedule");
+        log(`export ${job.data.exportId}: ${run.status}${run.error ? ` (${run.error})` : ""}`);
+        return { status: run.status };
       }
       case "fx-refresh": {
         // ECB reference rates for currency conversion in workspace totals.
@@ -203,12 +224,14 @@ await getAutomationQueue().upsertJobScheduler("rules-tick", { every: 5 * 60_000 
 await getAutomationQueue().upsertJobScheduler("reports-tick", { every: 5 * 60_000 }, { name: "reports-tick" });
 // Spend comes in with each sync; checking budgets every 15 minutes keeps a pause close to the limit.
 await getAutomationQueue().upsertJobScheduler("spend-tick", { every: 15 * 60_000 }, { name: "spend-tick" });
+await getAutomationQueue().upsertJobScheduler("audiences-tick", { every: 30 * 60_000 }, { name: "audiences-tick" });
 await getAutomationQueue().upsertJobScheduler("conversions-tick", { every: 5 * 60_000 }, { name: "conversions-tick" });
 await getAutomationQueue().upsertJobScheduler("digest-tick", { every: 30 * 60_000 }, { name: "digest-tick" });
 await getAutomationQueue().upsertJobScheduler("anomaly-tick", { every: 60 * 60_000 }, { name: "anomaly-tick" });
 // The ECB publishes once a weekday around 16:00 CET; checking every 6 hours keeps the cache current.
 await getAutomationQueue().upsertJobScheduler("site-weekly", { every: 30 * 60_000 }, { name: "site-weekly" });
 await getAutomationQueue().upsertJobScheduler("site-retention", { every: 6 * 60 * 60_000 }, { name: "site-retention" });
+await getAutomationQueue().upsertJobScheduler("exports-tick", { every: 15 * 60_000 }, { name: "exports-tick" });
 await getAutomationQueue().upsertJobScheduler("fx-refresh", { every: 6 * 60 * 60_000 }, { name: "fx-refresh" });
 log(`worker ready · re-syncing every ${intervalMin} min (running campaigns every ${activeIntervalMin || "-"} min) · rules & reports checked every 5 min`);
 

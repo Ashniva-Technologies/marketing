@@ -12,6 +12,7 @@ import { isOrgLocked } from "./entitlements";
 import { notify } from "./notifications";
 import { enqueueConversion } from "./queue";
 import { getConnectorAuth } from "./tokens";
+import { withoutClientIp } from "./website-conversions";
 
 /** Meta rejects events older than this. */
 export const CONVERSION_MAX_AGE_MS = 7 * 86_400_000;
@@ -163,7 +164,7 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
     };
 
     const existing = await prisma.conversionEvent.findUnique({ where: { destinationId_eventId: { destinationId: destination.id, eventId } } });
-    if (existing && (existing.status === "SENT" || existing.status === "QUEUED")) continue;
+    if (existing && (existing.status === "SENT" || existing.status === "QUEUED" || existing.status === "SENDING")) continue;
     let row: ConversionEvent;
     try {
       row = existing
@@ -188,27 +189,54 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
 export const VALUE_EVENT_SUFFIX = "-v";
 
 /**
- * A lead's value entered after its current stage was already sent without one. Each platform gets it at most once
- * per lead and stage, under the event id `${lead.id}-${stage}-v`:
- *  - Meta has no way to add a value to an event it already received: an event with the same event_id is dropped as
- *    a duplicate, value and all. So the value goes as one more event of the same name with its own id, at the
- *    stage's original time. It is sent only when the first event carried no value, so the value is never counted
- *    twice (the stage's event count does go up by one for this lead, which is the price of the value arriving).
- *  - Google's click conversion upload has no value restatement (that is the separate adjustment upload, which this
- *    app does not use), and a second upload for the same click would count the conversion twice. So nothing is sent:
- *    a SKIPPED row says why, with no match keys, so "retry" can never send it either.
- * Changing the value again later sends nothing: whatever reached the platform first stays.
+ * A lead's value was entered or changed. For each platform its current stage was recorded for:
+ *  - Still QUEUED (not picked up by the worker yet): the value goes into that event's payload, so the one event carries
+ *    it. The write is conditional on the row still being QUEUED: the worker moves a row to SENDING before it reads the
+ *    payload it sends, so either this write lands first and is sent, or it fails and the value takes the late path.
+ *  - Already sent (or on its way) without a value: the value goes once, under the event id `${lead.id}-${stage}-v`,
+ *    which the worker holds until the stage's own event is SENT:
+ *      Meta has no way to add a value to an event it already received (the same event_id is dropped as a duplicate),
+ *      so it is one more event of the same name, at the stage's original time. The stage's event count goes up by
+ *      one for this lead, the price of the value arriving.
+ *      Google gets a RESTATEMENT conversion adjustment of the conversion uploaded under the stage's order id, so the
+ *      conversion is never counted twice.
+ * Changing the value again after that sends nothing: whatever reached the platform first stays.
  */
 export async function queueLeadValueUpdate(leadId: string): Promise<number> {
   const lead = await prisma.lead.findUnique({ where: { id: leadId } });
-  const value = lead?.value != null ? Number(lead.value) : 0;
-  if (!lead || !(value > 0)) return 0;
+  if (!lead) return 0;
+  const value = lead.value != null && Number(lead.value) > 0 ? Number(lead.value) : null;
   const stageEventId = `${lead.id}-${lead.status}`;
-  const prior = await prisma.conversionEvent.findMany({
-    where: { leadId: lead.id, eventId: stageEventId, status: "SENT", eventTime: { gte: new Date(Date.now() - CONVERSION_MAX_AGE_MS) } },
-    include: { destination: { include: { workspace: { select: { currency: true, org: { select: orgSelect } } } } } },
-  });
+  const include = { destination: { include: { workspace: { select: { currency: true, org: { select: orgSelect } } } } } } as const;
 
+  // 1. The stage's event is still waiting: put the value (or its removal) in the event itself.
+  const waiting = await prisma.conversionEvent.findMany({ where: { leadId: lead.id, eventId: stageEventId, status: "QUEUED" }, include });
+  for (const row of waiting) {
+    const { destination } = row;
+    const mapping = mappingsOf(destination)[lead.status];
+    // A fixed value for the stage is sent as it is.
+    if (mapping.value != null) continue;
+    // A late value already recorded for this stage would count it twice.
+    if (await prisma.conversionEvent.findUnique({ where: { destinationId_eventId: { destinationId: destination.id, eventId: `${stageEventId}${VALUE_EVENT_SUFFIX}` } }, select: { id: true } })) continue;
+    const before = row.payload as unknown as ConversionPayload | null;
+    if (!before) continue;
+    const custom_data = { ...before.custom_data };
+    delete custom_data.value;
+    delete custom_data.currency;
+    if (value != null) Object.assign(custom_data, { value, currency: destination.workspace.currency });
+    const payload: ConversionPayload = { ...before, custom_data };
+    // Only while still QUEUED. If the worker took it first (SENDING), it goes as it was and step 2 sends the value.
+    await prisma.$transaction((tx) =>
+      tx.conversionEvent.updateMany({ where: { id: row.id, status: "QUEUED" }, data: { payload: payload as unknown as Prisma.InputJsonValue } }),
+    );
+  }
+  if (value == null) return 0;
+
+  // 2. Already sent, or on its way, without a value: one late value event per platform.
+  const prior = await prisma.conversionEvent.findMany({
+    where: { leadId: lead.id, eventId: stageEventId, status: { in: ["SENT", "SENDING"] }, eventTime: { gte: new Date(Date.now() - CONVERSION_MAX_AGE_MS) } },
+    include,
+  });
   let queued = 0;
   for (const sent of prior) {
     const { destination } = sent;
@@ -220,10 +248,12 @@ export async function queueLeadValueUpdate(leadId: string): Promise<number> {
     if (!before || before.custom_data?.value != null) continue;
 
     const google = destination.platform === "GOOGLE";
+    if (google && !before.gclid) continue;
     const eventId = `${stageEventId}${VALUE_EVENT_SUFFIX}`;
     const payload: ConversionPayload = {
       ...before,
       event_id: eventId,
+      ...(google ? { adjust_order_id: before.event_id } : {}),
       custom_data: { ...before.custom_data, value, currency: destination.workspace.currency },
     };
     try {
@@ -237,16 +267,13 @@ export async function queueLeadValueUpdate(leadId: string): Promise<number> {
           eventName: sent.eventName,
           eventTime: sent.eventTime,
           payload: payload as unknown as Prisma.InputJsonValue,
-          matchKeys: google ? [] : sent.matchKeys,
+          matchKeys: sent.matchKeys,
           simulated: sent.simulated,
-          status: google ? "SKIPPED" : "QUEUED",
-          error: google ? "Google cannot take a value after the conversion was sent." : null,
+          status: "QUEUED",
         },
       });
-      if (row.status === "QUEUED") {
-        dispatch(row.id);
-        queued++;
-      }
+      dispatch(row.id);
+      queued++;
     } catch (err) {
       // Already recorded once (or by a change at the same moment): never a second value.
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") continue;
@@ -300,17 +327,36 @@ export async function deliverConversion(eventRowId: string, opts: { finalAttempt
   // Paused events wait; resuming queues them again.
   if (destination.pausedAt) return "QUEUED";
 
+  // A late value goes only after the stage's own event: it waits while that is queued or on its way.
+  if (row.eventId.endsWith(VALUE_EVENT_SUFFIX)) {
+    const stage = await prisma.conversionEvent.findUnique({
+      where: { destinationId_eventId: { destinationId: destination.id, eventId: row.eventId.slice(0, -VALUE_EVENT_SUFFIX.length) } },
+      select: { status: true },
+    });
+    if (stage?.status === "QUEUED" || stage?.status === "SENDING") return "QUEUED";
+    if (stage?.status !== "SENT") return skip("The stage's own event was not sent, so there is nothing to add the value to.");
+  }
+
+  // Claim the row: from here its payload is fixed (a value entered now takes the late path instead).
+  const claimed = await prisma.conversionEvent.updateMany({
+    where: { id: row.id, status: "QUEUED" },
+    data: { status: "SENDING", claimedAt: new Date(), attempts: { increment: 1 } },
+  });
+  if (claimed.count === 0) return (await prisma.conversionEvent.findUnique({ where: { id: row.id }, select: { status: true } }))?.status ?? null;
+  const { payload } = await prisma.conversionEvent.findUniqueOrThrow({ where: { id: row.id }, select: { payload: true } });
+
   const started = Date.now();
-  await prisma.conversionEvent.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } });
   try {
     const connector = connectors().get(destination.platform, row.simulated ? "DEMO" : "LIVE");
     const auth = row.simulated ? { accessToken: "sample" } : await destinationAuth(destination);
-    const result = await connector.sendConversions!(auth, destination.datasetId, [row.payload as unknown as ConversionPayload]);
+    const result = await connector.sendConversions!(auth, destination.datasetId, [payload as unknown as ConversionPayload]);
     if (result.received < 1) throw new ConnectorError("INVALID_REQUEST", `${destination.platform === "GOOGLE" ? "Google" : "Meta"} did not accept the event.`, result.response);
+    const scrubbed = withoutClientIp(payload);
     await prisma.$transaction([
       prisma.conversionEvent.update({
         where: { id: row.id },
-        data: { status: "SENT", error: null, response: result.response as Prisma.InputJsonValue, sentAt: new Date(), durationMs: Date.now() - started },
+        // Website events: the visitor's IP is dropped from the stored copy once Meta has it.
+        data: { status: "SENT", error: null, response: result.response as Prisma.InputJsonValue, sentAt: new Date(), durationMs: Date.now() - started, ...(scrubbed ? { payload: scrubbed } : {}) },
       }),
       prisma.conversionDestination.update({ where: { id: destination.id }, data: { failuresInRow: 0 } }),
     ]);
@@ -319,7 +365,8 @@ export async function deliverConversion(eventRowId: string, opts: { finalAttempt
     const message = (err instanceof Error ? err.message : String(err)).slice(0, 500);
     const retry = isConnectorError(err) && err.retryable && !opts.finalAttempt;
     if (retry) {
-      await prisma.conversionEvent.update({ where: { id: row.id }, data: { error: message } });
+      // Back in the queue for the next attempt.
+      await prisma.conversionEvent.update({ where: { id: row.id }, data: { status: "QUEUED", error: message } });
       throw err;
     }
     await prisma.conversionEvent.update({
@@ -371,8 +418,13 @@ export async function retryConversions(workspaceId: string, eventRowIds?: string
   return rows.length;
 }
 
-/** Queues events that are waiting with no job: Redis was unreachable, or sending was resumed. */
+/** A send still SENDING this long after the worker claimed it died with the worker: it goes again. */
+const STUCK_SENDING_MS = 15 * 60_000;
+
+/** Queues events that are waiting with no job: Redis was unreachable, sending was resumed, or a worker died mid-send. */
 export async function sweepConversions(opts: { destinationId?: string; olderThanMs?: number } = {}) {
+  // Meta drops a repeat of the same event_id and Google of the same order id, so sending one again is safe.
+  await prisma.conversionEvent.updateMany({ where: { status: "SENDING", claimedAt: { lt: new Date(Date.now() - STUCK_SENDING_MS) } }, data: { status: "QUEUED" } });
   const rows = await prisma.conversionEvent.findMany({
     where: {
       status: "QUEUED",

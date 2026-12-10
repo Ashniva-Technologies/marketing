@@ -11,6 +11,7 @@ import { requireAuth, requireSuperAdmin } from "./middleware/auth";
 import { adminRouter } from "./modules/admin.routes";
 import { alertActionsRouter } from "./modules/alerts.routes";
 import { slackCallbackRouter } from "./modules/org-extras.routes";
+import { googleExportCallbackRouter } from "./modules/data-exports.routes";
 import { billingWebhookRouter } from "./modules/billing.routes";
 import { filesRouter } from "./modules/files.routes";
 import { leadIntakeRouter } from "./modules/lead-intake.routes";
@@ -23,6 +24,7 @@ import { catalogRouter } from "./modules/catalog.routes";
 import { oauthRouter } from "./modules/integrations.routes";
 import { orgsRouter } from "./modules/orgs.routes";
 import { mountSiteCollector } from "./modules/site-collect.routes";
+import { mountServerSideTracking } from "./modules/site-server.routes";
 import { callLogRouter, mountSiteCalls } from "./modules/site-calls.routes";
 import { mountSiteShare } from "./modules/site-share.routes";
 import { workspacesRouter } from "./modules/workspaces.routes";
@@ -41,6 +43,7 @@ export function createApp() {
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   // Any website may send analytics events, so those two routes come before the app-only CORS rule.
   mountSiteCollector(app);
+  mountServerSideTracking(app);
   mountSiteCalls(app);
   app.use(cors({ origin: config().WEB_URL, credentials: true }));
   // Picks up keys and prices the owner changed in the admin console (cached for a few seconds).
@@ -70,6 +73,7 @@ export function createApp() {
   app.use("/api/auth", authRouter);
   // Slack is not an ad platform, so its callback must come before the generic /api/oauth/:platform/callback.
   app.use("/api/oauth/slack", slackCallbackRouter);
+  app.use("/api/oauth/google-export", googleExportCallbackRouter);
   app.use("/api/oauth", oauthRouter);
   app.use("/api/files", filesRouter);
   mountSiteShare(app);

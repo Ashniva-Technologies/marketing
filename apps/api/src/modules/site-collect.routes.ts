@@ -4,7 +4,7 @@
  */
 import { sha256 } from "@ashniva/core";
 import { prisma, type Prisma, type SiteProperty } from "@ashniva/db";
-import { channelOf, normalizeEmail, phoneKey } from "@ashniva/shared";
+import { channelOf, EXPERIMENT_TAG, hostInDomains, normalizeEmail, phoneKey } from "@ashniva/shared";
 import cors from "cors";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -14,6 +14,8 @@ import express, { type Request, type RequestHandler, type Response } from "expre
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { TRACKER_JS } from "../lib/site-tracker";
+import { forwardBrowserConversions, screenCollect } from "../lib/site-server-side"; // Server-side tracking
+import { activeExperiments } from "./site-experiments.routes"; // A/B tests
 
 const anyOrigin = cors({ origin: "*", methods: ["GET", "POST", "OPTIONS"], maxAge: 86_400 });
 
@@ -43,6 +45,11 @@ const eventSchema = z.object({
   sc: z.number().int().min(0).max(100).optional(),
   em: text(160),
   ph: text(40),
+  // Server-side tracking: automation hints, the pixel's event id, Meta's browser cookies
+  bf: z.number().int().min(0).max(255).optional(),
+  eid: z.string().regex(/^[A-Za-z0-9._:-]{1,100}$/).optional().nullable(),
+  fbp: text(120),
+  fbc: text(300),
   pr: z.record(z.string().max(40), z.union([z.string().max(200), z.number(), z.boolean(), z.null()])).optional(),
 });
 const bodySchema = z.object({ k: z.string().min(10).max(80), e: z.array(eventSchema).min(1).max(20) });
@@ -63,8 +70,8 @@ export function forgetSiteProperty(key: string) {
   cache.delete(key);
 }
 
-/** Hosts a property accepts events from: its own site, its subdomains, and localhost for testing. */
-export function originAllowed(origin: string | undefined, domain: string): boolean {
+/** Hosts a property accepts events from: its own site, its subdomains, its linked domains (cross-domain tracking) and localhost for testing. */
+export function originAllowed(origin: string | undefined, domain: string, linked: readonly string[] = []): boolean {
   if (!origin) return true;
   let host: string;
   try {
@@ -73,7 +80,7 @@ export function originAllowed(origin: string | undefined, domain: string): boole
     return false;
   }
   const bare = domain.replace(/:\d+$/, "");
-  return host === bare || host.endsWith(`.${bare}`) || host === "localhost" || host === "127.0.0.1";
+  return host === bare || host.endsWith(`.${bare}`) || host === "localhost" || host === "127.0.0.1" || hostInDomains(host, linked);
 }
 
 export function readAgent(ua: string, width?: number) {
@@ -83,11 +90,12 @@ export function readAgent(ua: string, width?: number) {
   return { device, browser, os };
 }
 
-const hostOf = (url: string | null | undefined, own: string) => {
+// Cross-domain tracking: a visit from one of the site's linked domains is the same site, not a referral.
+const hostOf = (url: string | null | undefined, own: string, linked: readonly string[] = []) => {
   if (!url) return null;
   try {
     const h = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
-    return h === own || h.endsWith(`.${own}`) ? null : h.slice(0, 100);
+    return h === own || h.endsWith(`.${own}`) || hostInDomains(h, linked) ? null : h.slice(0, 100);
   } catch {
     return null;
   }
@@ -106,6 +114,8 @@ const numOrNull = (v: unknown) => v == null || isNum(v);
  */
 export function propsAreValid(type: string, name: string | null | undefined, pr: Props | undefined): boolean {
   const p = pr ?? {};
+  // ── A/B tests: the script tags page views and goals with "<experimentId>:<variant>" ──
+  if (p.exp != null && !(isStr(p.exp) && EXPERIMENT_TAG.test(p.exp))) return false;
   if (type === "click") return isNum(p.x) && isNum(p.y) && isStr(p.sel) && (p.vw == null || isNum(p.vw)) && (p.txt == null || isStr(p.txt));
   if (type !== "event") return true;
   switch (name) {
@@ -142,7 +152,10 @@ async function collect(req: Request, res: Response) {
   if (!property) return void res.status(404).json({ error: { code: "UNKNOWN_KEY", message: "This site key is not recognised." } });
   const ua = req.get("user-agent") ?? "";
   // Wrong site or a crawler: accepted quietly, so nobody can probe which keys exist.
-  if (!originAllowed(req.get("origin"), property.domain) || BOT.test(ua)) return void res.status(204).end();
+  if (!originAllowed(req.get("origin"), property.domain, property.linkedDomains)) return void res.status(204).end();
+  // Server-side tracking: first-party visitor cookie; bots, spam and excluded visitors are counted and left out.
+  const screen = await screenCollect(req, property, parsed.data.e);
+  if (screen.drop) return void res.status(204).end();
 
   const own = property.domain.replace(/:\d+$/, "");
   const rows: Prisma.SiteEventCreateManyInput[] = [];
@@ -155,7 +168,7 @@ async function collect(req: Request, res: Response) {
       continue;
     }
     if (!propsAreValid(e.t, e.n, e.pr as Props | undefined)) continue;
-    const referrerHost = hostOf(e.r, own);
+    const referrerHost = hostOf(e.r, own, property.linkedDomains);
     const clickIdType = e.ci ?? null;
     const agent = readAgent(ua, e.w);
     rows.push({
@@ -192,6 +205,7 @@ async function collect(req: Request, res: Response) {
     const seen = await prisma.siteIdentity.findFirst({ where: { propertyId: property.id, visitorId: i.visitorId, emailHash: i.emailHash, phoneHash: i.phoneHash }, select: { id: true } });
     if (!seen) await prisma.siteIdentity.create({ data: { propertyId: property.id, ...i } });
   }
+  await forwardBrowserConversions(req, property, parsed.data.e, screen.ip); // Server-side tracking: website events to Meta
   if (!property.lastEventAt || Date.now() - property.lastEventAt.getTime() > 60_000) {
     property.lastEventAt = new Date();
     void prisma.siteProperty.update({ where: { id: property.id }, data: { lastEventAt: property.lastEventAt } }).catch(() => undefined);
@@ -241,7 +255,7 @@ async function collectReplay(req: Request, res: Response) {
   if (!parsed.success) return void res.status(400).json({ error: { code: "BAD_REPLAY", message: "That recording could not be read." } });
   const property = await propertyOf(parsed.data.k);
   if (!property) return void res.status(404).json({ error: { code: "UNKNOWN_KEY", message: "This site key is not recognised." } });
-  if (!property.replayEnabled || !originAllowed(req.get("origin"), property.domain) || BOT.test(req.get("user-agent") ?? "")) return void res.status(204).end();
+  if (!property.replayEnabled || !originAllowed(req.get("origin"), property.domain, property.linkedDomains) || BOT.test(req.get("user-agent") ?? "")) return void res.status(204).end();
   const { s: sessionId, e: events } = parsed.data;
   const times = events.map((e) => e.timestamp);
   const firstAt = Math.min(...times);
@@ -267,8 +281,12 @@ export function mountSiteCollector(app: express.Express) {
   app.get("/api/collect/config", anyOrigin, limiter, async (req, res, next) => {
     try {
       const property = await propertyOf(String(req.query.k ?? ""));
-      const on = !!property && property.replayEnabled && originAllowed(req.get("origin"), property.domain);
-      res.set("Cache-Control", "no-store").json({ replay: on, pct: on ? property.replaySamplePct : 0 });
+      const on = !!property && property.replayEnabled && originAllowed(req.get("origin"), property.domain, property.linkedDomains);
+      // Cross-domain tracking: the hosts the script carries the visitor to (the site's own domain and its linked domains).
+      const ld = property && property.linkedDomains.length && originAllowed(req.get("origin"), property.domain, property.linkedDomains) ? [property.domain.replace(/:\d+$/, ""), ...property.linkedDomains] : [];
+      // ── A/B tests: the running tests the script applies (content changes and same-site redirects only) ──
+      const x = property && originAllowed(req.get("origin"), property.domain, property.linkedDomains) ? await activeExperiments(property.id) : [];
+      res.set("Cache-Control", "no-store").json({ replay: on, pct: on ? property.replaySamplePct : 0, ld, x });
     } catch (err) {
       next(err);
     }

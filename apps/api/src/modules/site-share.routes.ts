@@ -14,7 +14,7 @@ import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { notFound, parse } from "../lib/errors";
 import { siteAnalyticsRouter } from "./site-analytics.routes";
 
-export const SHARED_REPORTS = ["overview", "attribution", "insights", "experience", "cohorts", "forms", "leak"] as const;
+export const SHARED_REPORTS = ["overview", "attribution", "insights", "experience", "cohorts", "forms", "leak", "multitouch"] as const;
 
 const limit = (n: number) =>
   rateLimit({

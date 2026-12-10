@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { AnimatedNumber } from "@/components/animated-number";
 import { EmptyState } from "@/components/app/states";
 import { CallTrackingSettings } from "@/components/site/calls-views";
+import { LinkedDomainsCard } from "@/components/site/linked-domains";
 import { UtmBuilder } from "@/components/site/utm-views";
 import { Button } from "@/components/ui/button";
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
@@ -279,6 +280,7 @@ export function InstallView({ workspaceId, property, canManage, onRemoved }: { w
       <ReplaySettings workspaceId={workspaceId} property={property} canManage={canManage} />
       <AutomationSettings workspaceId={workspaceId} property={property} canManage={canManage} />
       <CallTrackingSettings workspaceId={workspaceId} property={property} canManage={canManage} />
+      <LinkedDomainsCard workspaceId={workspaceId} property={property} canManage={canManage} />
       {canManage && <ShareLinks workspaceId={workspaceId} property={property} />}
       {canManage && (
         <SectionCard rise title="Remove this site" description="Stops collecting visits from the script. Past data is no longer shown.">

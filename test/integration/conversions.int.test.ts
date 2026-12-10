@@ -2,7 +2,7 @@
  * Conversions API: lead stages recorded and delivered, nothing sent unless turned on,
  * no raw contact details in what leaves, and who may change what.
  */
-import { connectors, deliverConversion, hashEmail, hashPhone, retryConversions, sha256 } from "@ashniva/core";
+import { connectors, deliverConversion, hashEmail, hashPhone, queueLeadValueUpdate, sha256, sweepConversions } from "@ashniva/core";
 import { ConnectorError, type AdPlatformConnector } from "@ashniva/connectors";
 import { DEFAULT_CONVERSION_MAPPINGS, type Platform } from "@ashniva/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -256,7 +256,7 @@ describe("conversions", () => {
     expect(await prisma.conversionEvent.count({ where: { eventId: { endsWith: "-v" } } })).toBe(0);
   });
 
-  it("records a late value for Google as skipped, with the reason, and never sends it", async () => {
+  it("restates a Google conversion sent without a value, once, as an adjustment of the same order", async () => {
     const s = await setup();
     const conn = await prisma.platformConnection.create({ data: { orgId: s.org.id, platform: "GOOGLE", mode: "DEMO", externalUserId: "sample-google", accessTokenEnc: "x" } });
     const account = await prisma.adAccount.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, connectionId: conn.id, platform: "GOOGLE", externalId: "1234567890", name: "Google", currency: "INR", status: "ACTIVE" } });
@@ -270,8 +270,93 @@ describe("conversions", () => {
 
     expect((await client.patch(lead).send({ value: 25000 })).status).toBe(200);
     const late = await prisma.conversionEvent.findFirstOrThrow({ where: { eventId: `${known.id}-WON-v` } });
-    expect(late).toMatchObject({ status: "SKIPPED", error: "Google cannot take a value after the conversion was sent.", matchKeys: [] });
-    expect(await retryConversions(s.workspace.id, [late.id])).toBe(0);
-    expect((await client.get(`${s.base}/events?status=SKIPPED`)).body).toHaveLength(1);
+    expect(late).toMatchObject({ status: "QUEUED", matchKeys: ["gclid"], eventTime: first.eventTime });
+    expect(late.payload).toMatchObject({ event_id: `${known.id}-WON-v`, adjust_order_id: `${known.id}-WON`, gclid: "Cj0KCQ-form", custom_data: { value: 25000, currency: s.workspace.currency } });
+    expect(await deliverConversion(late.id)).toBe("SENT");
+
+    // Once only.
+    expect((await client.patch(lead).send({ value: 30000 })).status).toBe(200);
+    expect(await prisma.conversionEvent.count()).toBe(2);
+  });
+
+  it("puts a value entered while the stage is still queued into that event, so it is sent once", async () => {
+    const s = await setup();
+    const client = await turnOn(s);
+    const lead = `/api/workspaces/${s.workspace.id}/leads/${s.lead.id}`;
+    await move(s, "WON");
+    expect((await client.patch(lead).send({ value: 5000 })).status).toBe(200);
+    const row = await prisma.conversionEvent.findFirstOrThrow();
+    expect(row).toMatchObject({ status: "QUEUED" });
+    expect(row.payload).toMatchObject({ event_id: `${s.lead.id}-WON`, custom_data: { value: 5000, currency: s.workspace.currency } });
+
+    // Changed again before it went: the event carries the latest value; removed: none.
+    expect((await client.patch(lead).send({ value: 5500 })).status).toBe(200);
+    expect((await prisma.conversionEvent.findFirstOrThrow()).payload).toMatchObject({ custom_data: { value: 5500 } });
+    expect((await client.patch(lead).send({ value: null })).status).toBe(200);
+    expect((await prisma.conversionEvent.findFirstOrThrow()).payload).not.toHaveProperty("custom_data.value");
+    expect((await client.patch(lead).send({ value: 6000 })).status).toBe(200);
+
+    expect(await deliverConversion(row.id)).toBe("SENT");
+    expect((await client.patch(lead).send({ value: 7000 })).status).toBe(200);
+    expect(await prisma.conversionEvent.count()).toBe(1);
+    expect((await prisma.conversionEvent.findFirstOrThrow()).payload).toMatchObject({ custom_data: { value: 6000 } });
+  });
+
+  it("leaves an event the worker already picked up alone and sends the value after it, never twice", async () => {
+    const s = await setup();
+    const client = await turnOn(s);
+    await move(s, "WON");
+    const row = await prisma.conversionEvent.findFirstOrThrow();
+    // The worker's claim, as deliverConversion makes it, landed just before the value.
+    await prisma.conversionEvent.update({ where: { id: row.id }, data: { status: "SENDING", claimedAt: new Date() } });
+    expect(await queueLeadValueUpdate(s.lead.id)).toBe(0);
+    await prisma.lead.update({ where: { id: s.lead.id }, data: { value: 5000 } });
+    expect(await queueLeadValueUpdate(s.lead.id)).toBe(1);
+
+    expect((await prisma.conversionEvent.findUniqueOrThrow({ where: { id: row.id } })).payload).not.toHaveProperty("custom_data.value");
+    const late = await prisma.conversionEvent.findFirstOrThrow({ where: { eventId: `${s.lead.id}-WON-v` } });
+    // It waits while the stage's own event is on its way…
+    expect(await deliverConversion(late.id)).toBe("QUEUED");
+    expect(await deliverConversion(row.id)).toBe("SENDING");
+    await prisma.conversionEvent.update({ where: { id: row.id }, data: { status: "SENT", sentAt: new Date() } });
+    // …and goes once it has arrived.
+    expect(await deliverConversion(late.id)).toBe("SENT");
+    expect((await client.patch(`/api/workspaces/${s.workspace.id}/leads/${s.lead.id}`).send({ value: 9000 })).status).toBe(200);
+    const valued = (await prisma.conversionEvent.findMany()).filter((r) => (r.payload as { custom_data?: { value?: number } }).custom_data?.value != null);
+    expect(valued).toHaveLength(1);
+  });
+
+  it("sends the value after the event when it is entered while the platform call is in flight", async () => {
+    const s = await setup({ mode: "LIVE" });
+    const client = await turnOn(s);
+    const lead = `/api/workspaces/${s.workspace.id}/leads/${s.lead.id}`;
+    const payloads: { event_id: string; custom_data: { value?: number } }[] = [];
+    const send = vi.fn(async (_auth: unknown, _dataset: string, events: { event_id: string; custom_data: { value?: number } }[]) => {
+      payloads.push(...events);
+      // The team enters the value while the worker waits on Meta.
+      if (payloads.length === 1) expect((await client.patch(lead).send({ value: 5000 })).status).toBe(200);
+      return { received: events.length, response: {} };
+    });
+    liveConnector(send as unknown as AdPlatformConnector["sendConversions"]);
+    await move(s, "WON");
+    const row = await prisma.conversionEvent.findFirstOrThrow();
+    expect(await deliverConversion(row.id)).toBe("SENT");
+    const late = await prisma.conversionEvent.findFirstOrThrow({ where: { eventId: `${s.lead.id}-WON-v` } });
+    expect(await deliverConversion(late.id)).toBe("SENT");
+    expect(payloads.map((p) => [p.event_id, p.custom_data.value ?? null])).toEqual([
+      [`${s.lead.id}-WON`, null],
+      [`${s.lead.id}-WON-v`, 5000],
+    ]);
+  });
+
+  it("puts a send that died with its worker back in the queue", async () => {
+    const s = await setup();
+    await turnOn(s);
+    await move(s, "WON");
+    const row = await prisma.conversionEvent.findFirstOrThrow();
+    await prisma.conversionEvent.update({ where: { id: row.id }, data: { status: "SENDING", claimedAt: new Date(Date.now() - 20 * 60_000), createdAt: new Date(Date.now() - 20 * 60_000) } });
+    await sweepConversions();
+    expect((await prisma.conversionEvent.findUniqueOrThrow({ where: { id: row.id } })).status).toBe("QUEUED");
+    expect(await deliverConversion(row.id)).toBe("SENT");
   });
 });

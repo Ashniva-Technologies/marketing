@@ -126,7 +126,7 @@ async function numberFor(req: Request, res: Response) {
   if (!parsed.success) return void res.status(400).json({ error: { code: "BAD_REQUEST", message: "That request could not be read." } });
   const property = await prisma.siteProperty.findUnique({ where: { publicKey: parsed.data.k } });
   const none = () => void res.set("Cache-Control", "no-store").json({});
-  if (!property || property.archivedAt || !property.callMainNumber || !originAllowed(req.get("origin"), property.domain) || BOT.test(req.get("user-agent") ?? "")) return none();
+  if (!property || property.archivedAt || !property.callMainNumber || !originAllowed(req.get("origin"), property.domain, property.linkedDomains) || BOT.test(req.get("user-agent") ?? "")) return none();
   const num = await assign(property, parsed.data);
   if (!num) return none();
   res.set("Cache-Control", "no-store").json({ main: property.callMainNumber, sel: property.callSelector ?? "", num: num.number });

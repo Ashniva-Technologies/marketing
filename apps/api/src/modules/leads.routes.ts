@@ -414,7 +414,7 @@ leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (re
   }
   // After the save, so a problem here can never undo or block the user's change.
   if (changes.status) await queueLeadConversions([saved.id]).catch((err) => console.error("[conversions] status change not queued", saved.id, err));
-  // A value entered after the stage was already sent without one goes once, on its own (see queueLeadValueUpdate).
+  // A value joins the stage's event while it is still queued, or goes once on its own after it was sent (see queueLeadValueUpdate).
   if (changes.value) await queueLeadValueUpdate(saved.id).catch((err) => console.error("[conversions] value not queued", saved.id, err));
   const users = await updaters([saved]);
   // The cost estimate belongs to the list view; it is not recomputed for one lead.

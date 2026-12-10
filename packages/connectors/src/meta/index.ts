@@ -9,12 +9,14 @@ import { ConnectorError } from "../errors";
 import { codeFromStatus, MAX_PAGES, requestJson, ZERO_DECIMAL_CURRENCIES, type RequestOptions } from "../http";
 import { metaFetchAdMedia } from "./media";
 import { metaFetchLeads } from "./leads";
+import { metaAudienceUsers, metaCreateCustomerAudience } from "./audiences";
 import { metaBuilderOptions, metaCreateCampaign, metaSearchTargeting, type MetaApi } from "./builder";
 import type {
   AccountBilling,
   AccountRef,
   AccountStructure,
   AdPlatformConnector,
+  AudienceMember,
   BuilderAsset,
   ConnectorAuth,
   ConversionPayload,
@@ -343,6 +345,18 @@ export class MetaConnector implements AdPlatformConnector {
   async listDatasets(auth: ConnectorAuth, account: AccountRef) {
     const rows = await this.all<{ id: string; name?: string }>(`/act_${account.externalId}/adspixels`, auth, { fields: "id,name", limit: 100 });
     return rows.map((r) => ({ id: String(r.id), name: r.name || `Dataset ${r.id}` }));
+  }
+
+  createCustomerAudience(auth: ConnectorAuth, account: AccountRef, input: { name: string; description?: string }) {
+    return metaCreateCustomerAudience((p, o) => this.call(p, o), auth.accessToken, account.externalId, input);
+  }
+
+  addAudienceMembers(auth: ConnectorAuth, _account: AccountRef, audienceId: string, members: AudienceMember[]) {
+    return metaAudienceUsers((p, o) => this.call(p, o), auth.accessToken, audienceId, members, "POST");
+  }
+
+  removeAudienceMembers(auth: ConnectorAuth, _account: AccountRef, audienceId: string, members: AudienceMember[]) {
+    return metaAudienceUsers((p, o) => this.call(p, o), auth.accessToken, audienceId, members, "DELETE");
   }
 
   fetchLeads(auth: ConnectorAuth, params: { since: Date | null }) {

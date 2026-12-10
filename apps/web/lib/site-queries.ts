@@ -1,4 +1,4 @@
-import type { SiteLeakDTO, SiteUntaggedDTO, SiteMismatchDTO, SiteShareDTO, SiteAttributionDTO, SiteCohortsDTO, SiteInsightDTO, SiteExperienceDTO, SiteFormsDTO, SiteReplayDTO, SiteReplayListItemDTO, SiteFunnelDTO, SiteHeatmapDTO, SiteGoal, SiteJourneyDTO, SiteOverviewDTO, SitePropertyDTO, SiteRealtimeDTO } from "@ashniva/shared";
+import type { SiteLeakDTO, SiteUntaggedDTO, SiteMismatchDTO, SiteShareDTO, SiteAttributionDTO, SiteCohortsDTO, SiteInsightDTO, SiteExperienceDTO, SiteFormsDTO, SiteReplayDTO, SiteReplayListItemDTO, SiteFunnelDTO, HeatmapAdFilter, SiteHeatmapWithSourcesDTO, SiteGoal, SiteJourneyDTO, SiteOverviewDTO, SitePropertyDTO, SiteRealtimeDTO } from "@ashniva/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { useDateRange } from "./date-range";
@@ -50,11 +50,12 @@ export function useSiteMutations(ws: string) {
   };
 }
 
-export function useSiteHeatmap(ws: string, propertyId: string | undefined, path: string | undefined, device: string) {
+export function useSiteHeatmap(ws: string, propertyId: string | undefined, path: string | undefined, device: string, adFilter: HeatmapAdFilter = {}) {
   const { from, to, ready } = useDateRange();
   return useQuery({
-    queryKey: ["site-heatmap", ws, propertyId, path, device, from, to],
-    queryFn: () => api<SiteHeatmapDTO>(`${base(ws)}/properties/${propertyId}/heatmap`, { query: { from, to, ...(path ? { path } : {}), ...(device !== "all" ? { device } : {}) } }),
+    queryKey: ["site-heatmap", ws, propertyId, path, device, from, to, adFilter.campaign, adFilter.ad, adFilter.source],
+    // per-ad heatmap: campaign / ad / source filters are sent only when set
+    queryFn: () => api<SiteHeatmapWithSourcesDTO>(`${base(ws)}/properties/${propertyId}/heatmap`, { query: { from, to, ...(path ? { path } : {}), ...(device !== "all" ? { device } : {}), ...(adFilter.campaign ? { campaign: adFilter.campaign } : {}), ...(adFilter.ad ? { ad: adFilter.ad } : {}), ...(adFilter.source ? { source: adFilter.source } : {}) } }),
     enabled: ready && !!propertyId,
     placeholderData: keepPreviousData,
   });

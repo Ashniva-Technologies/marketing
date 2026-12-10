@@ -231,22 +231,23 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  memberships   Membership[]
-  invitations   Invitation[]
-  workspaces    Workspace[]
-  connections   PlatformConnection[]
-  adAccounts    AdAccount[]
-  auditLogs     AuditLog[]
-  creatives     Creative[]
-  drafts        CampaignDraft[]
-  reports       Report[]
-  rules         Rule[]
-  notifications Notification[]
-  apiKeys       ApiKey[]
-  alertWebhooks AlertWebhook[]
-  aiLedger      AiTokenLedger[]
-  aiOrders      AiTokenOrder[]
-  spendBudgets  SpendBudget[]
+  memberships     Membership[]
+  invitations     Invitation[]
+  workspaces      Workspace[]
+  connections     PlatformConnection[]
+  adAccounts      AdAccount[]
+  auditLogs       AuditLog[]
+  creatives       Creative[]
+  drafts          CampaignDraft[]
+  reports         Report[]
+  rules           Rule[]
+  notifications   Notification[]
+  apiKeys         ApiKey[]
+  alertWebhooks   AlertWebhook[]
+  aiLedger        AiTokenLedger[]
+  aiOrders        AiTokenOrder[]
+  spendBudgets    SpendBudget[]
+  dataConnections DataConnection[]
 
   @@map("organizations")
 }
@@ -331,8 +332,10 @@ model Workspace {
   rules                  Rule[]
   leads                  Lead[]
   conversionDestinations ConversionDestination[]
+  adAudiences            AdAudience[]
   leadSources            LeadSource[]
   siteProperties         SiteProperty[]
+  dataExports            DataExport[]
 
   @@unique([orgId, slug])
   @@map("workspaces")
@@ -654,6 +657,8 @@ model ConversionDestination {
 
 enum ConversionStatus {
   QUEUED
+  /// Picked up by the worker and on its way: the payload is fixed from here on
+  SENDING
   SENT
   FAILED
   SKIPPED
@@ -682,6 +687,8 @@ model ConversionEvent {
   simulated     Boolean          @default(false)
   durationMs    Int?
   sentAt        DateTime?
+  /// When the worker moved it to SENDING; a send stuck there long after this is queued again
+  claimedAt     DateTime?
   createdAt     DateTime         @default(now())
 
   destination ConversionDestination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
@@ -690,6 +697,81 @@ model ConversionEvent {
   @@index([workspaceId, createdAt])
   @@index([status, createdAt])
   @@map("conversion_events")
+}
+
+/// A customer list kept in step with lead stages or site visits on one ad account (Meta Custom Audience, Google Customer Match)
+model AdAudience {
+  id             String    @id @default(cuid())
+  orgId          String
+  workspaceId    String
+  /// won, qualified, bad or site_pricing (see AUDIENCE_PRESETS in @ashniva/shared)
+  preset         String
+  name           String
+  /// The preset's settings, e.g. { "path": "/pricing", "days": 30 }
+  definition     Json      @default("{}")
+  platform       Platform
+  /// Plain id on purpose: a removed ad account stops the sync with a clear error
+  adAccountId    String
+  /// The list's id on the platform, once created there
+  externalId     String?
+  enabled        Boolean   @default(true)
+  /// Set when someone confirmed their privacy policy covers sharing customer data
+  privacyAckAt   DateTime?
+  /// People in the list as last uploaded
+  size           Int       @default(0)
+  lastSyncAt     DateTime?
+  /// SUCCESS, FAILED or SKIPPED
+  lastSyncStatus String?
+  lastSyncError  String?
+  /// Syncing stops here after repeated failures until someone resumes it
+  pausedAt       DateTime?
+  pauseReason    String?
+  failuresInRow  Int       @default(0)
+  simulated      Boolean   @default(false)
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  members   AdAudienceMember[]
+  syncs     AdAudienceSync[]
+
+  @@unique([workspaceId, preset, platform, adAccountId])
+  @@map("ad_audiences")
+}
+
+/// One person as uploaded to the platform: hashes normalised the platform's way, never a raw contact detail
+model AdAudienceMember {
+  audienceId String
+  /// emailHash|phoneHash
+  key        String
+  emailHash  String?
+  phoneHash  String?
+  addedAt    DateTime @default(now())
+
+  audience AdAudience @relation(fields: [audienceId], references: [id], onDelete: Cascade)
+
+  @@id([audienceId, key])
+  @@map("ad_audience_members")
+}
+
+model AdAudienceSync {
+  id         String    @id @default(cuid())
+  audienceId String
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  /// SUCCESS, FAILED or SKIPPED
+  status     String
+  added      Int       @default(0)
+  removed    Int       @default(0)
+  size       Int       @default(0)
+  error      String?
+  simulated  Boolean   @default(false)
+
+  audience AdAudience @relation(fields: [audienceId], references: [id], onDelete: Cascade)
+
+  @@index([audienceId, startedAt])
+  @@map("ad_audience_syncs")
 }
 
 // ───────────────────────── Audit ─────────────────────────
@@ -1183,42 +1265,60 @@ model LeadSourceRequest {
 
 /// A website a workspace tracks with the Ashniva script
 model SiteProperty {
-  id          String    @id @default(cuid())
-  orgId       String
-  workspaceId String
-  name        String
+  id                String    @id @default(cuid())
+  orgId             String
+  workspaceId       String
+  name              String
   /// The site's own host, e.g. "example.com". Events from other hosts are dropped.
-  domain      String
+  domain            String
   /// Goes in the page's script tag, so it is not a secret
-  publicKey   String    @unique
+  publicKey         String    @unique
   /// [{ id, name, type: "page" | "event", match }]
-  goals       Json      @default("[]")
+  goals             Json      @default("[]")
   /// Session replay is off until someone turns it on; the share of visits recorded is in percent
-  replayEnabled   Boolean @default(false)
-  replaySamplePct Int     @default(100)
+  replayEnabled     Boolean   @default(false)
+  replaySamplePct   Int       @default(100)
   /// Pause ads that send visitors to a page whose form or code has broken (off until someone turns it on)
-  autoPause       Boolean @default(false)
+  autoPause         Boolean   @default(false)
   /// Clients who get the weekly summary email on Monday morning, and when it last went out
-  weeklyEmailTo   String[] @default([])
-  weeklyEmailAt   DateTime?
+  weeklyEmailTo     String[]  @default([])
+  weeklyEmailAt     DateTime?
   /// The number shown on the website that tracking numbers replace, and an optional CSS selector for where it appears
-  callMainNumber  String?
-  callSelector    String?
+  callMainNumber    String?
+  callSelector      String?
   /// SHA-256 of the secret in the call-provider webhook address; the address itself is shown once
-  callTokenHash   String?   @unique
-  createdById String?
-  createdAt   DateTime  @default(now())
-  lastEventAt DateTime?
-  archivedAt  DateTime?
+  callTokenHash     String?   @unique
+  /// Cross-domain tracking: the site's other domains (hosts) one visitor is followed across, at most 10
+  linkedDomains     String[]  @default([])
+  /// Server-side tracking: SHA-256 of the secret the site's own backend sends events with (shown once)
+  serverSecretHash  String?   @unique
+  /// Send leads and purchases seen on the site to the workspace's Meta dataset as website events
+  metaWebsiteEvents Boolean   @default(false)
+  /// First-party mode: the path on the site's own domain that proxies to the collector, e.g. "/_a"
+  firstPartyPath    String?
+  /// IPs or CIDR ranges of the site's own proxy; only their X-Forwarded-For is believed
+  trustedProxies    String[]  @default([])
+  /// Referrer hosts and visitor IPs or CIDR ranges whose visits are left out
+  excludedReferrers String[]  @default([])
+  excludedIps       String[]  @default([])
+  /// Language of the AI weekly summary: "en" (English) or "hi" (Hindi in Roman script / Hinglish)
+  summaryLanguage   String    @default("en")
+  createdById       String?
+  createdAt         DateTime  @default(now())
+  lastEventAt       DateTime?
+  archivedAt        DateTime?
 
-  workspace  Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  events     SiteEvent[]
-  identities SiteIdentity[]
-  replays    SiteReplayChunk[]
-  shares     SiteShare[]
+  workspace       Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  events          SiteEvent[]
+  identities      SiteIdentity[]
+  replays         SiteReplayChunk[]
+  shares          SiteShare[]
   callNumbers     SiteCallNumber[]
+  aiSummaries     SiteAiSummary[]
   callAssignments SiteCallAssignment[]
   calls           SiteCall[]
+  filteredDays    SiteFilteredDay[]
+  experiments     SiteExperiment[]
 
   @@index([workspaceId])
   @@map("site_properties")
@@ -1303,17 +1403,17 @@ model SiteReplayChunk {
 
 /// A link a client can open without signing in, showing the website's reports read-only.
 model SiteShare {
-  id           String    @id @default(cuid())
-  propertyId   String
-  token        String    @unique
-  name         String?
-  createdById  String?
-  createdAt    DateTime  @default(now())
-  expiresAt    DateTime?
-  revokedAt    DateTime?
-  lastViewedAt DateTime?
+  id                String    @id @default(cuid())
+  propertyId        String
+  token             String    @unique
+  name              String?
+  createdById       String?
+  createdAt         DateTime  @default(now())
+  expiresAt         DateTime?
+  revokedAt         DateTime?
+  lastViewedAt      DateTime?
   /// Lets the client see leads (name hidden) and mark them good or bad
-  allowLeadFeedback Boolean  @default(false)
+  allowLeadFeedback Boolean   @default(false)
 
   property SiteProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
@@ -1383,4 +1483,165 @@ model SiteCall {
   @@unique([propertyId, externalId])
   @@index([propertyId, calledAt])
   @@map("site_calls")
+}
+
+/// Hits the collector left out, per site and UTC day: bots and crawlers, referrer spam, excluded visitors
+model SiteFilteredDay {
+  propertyId String
+  day        DateTime @db.Date
+  bots       Int      @default(0)
+  spam       Int      @default(0)
+  excluded   Int      @default(0)
+
+  property SiteProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@id([propertyId, day])
+  @@map("site_filtered_days")
+}
+
+// ───────────────────────── Data exports ─────────────────────────
+
+/// What a data connection is for. Kept apart from ad-platform logins so their scopes never mix.
+enum DataConnectionKind {
+  GOOGLE_EXPORT
+}
+
+/// A sign-in used only to write exports (Google Sheets / BigQuery), never to read ads
+model DataConnection {
+  id               String             @id @default(cuid())
+  orgId            String
+  kind             DataConnectionKind
+  externalUserId   String
+  /// The Google account's email
+  externalUserName String?
+  /// AES-256-GCM encrypted
+  accessTokenEnc   String?
+  /// AES-256-GCM encrypted
+  refreshTokenEnc  String?
+  tokenExpiresAt   DateTime?
+  scopes           String[]
+  status           ConnectionStatus   @default(ACTIVE)
+  lastError        String?
+  createdById      String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  exports DataExport[]
+
+  @@unique([orgId, kind, externalUserId])
+  @@map("data_connections")
+}
+
+enum DataExportKind {
+  GOOGLE_SHEETS
+  BIGQUERY
+}
+
+/// Where a workspace's data is copied every morning: one Google Sheet and/or one BigQuery dataset
+model DataExport {
+  id               String         @id @default(cuid())
+  orgId            String
+  workspaceId      String
+  kind             DataExportKind
+  connectionId     String?
+  /// Google Sheets: the spreadsheet written to
+  spreadsheetId    String?
+  spreadsheetName  String?
+  /// BigQuery: where the tables live
+  bqProjectId      String?
+  bqDataset        String?
+  bqLocation       String?
+  /// campaign_daily, leads, site_daily, lead_roi
+  datasets         String[]
+  /// Lead names, emails and phone numbers go out only when an owner turns this on
+  includeContacts  Boolean        @default(false)
+  enabled          Boolean        @default(true)
+  /// Exports stop here after repeated failures until someone resumes them
+  pausedAt         DateTime?
+  pauseReason      String?
+  failuresInRow    Int            @default(0)
+  /// The workspace-local day (YYYY-MM-DD) the daily 6:00 run last started for
+  lastScheduledDay String?
+  lastRunAt        DateTime?
+  lastSuccessAt    DateTime?
+  createdById      String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  workspace  Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  connection DataConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  runs       DataExportRun[]
+
+  @@unique([workspaceId, kind])
+  @@map("data_exports")
+}
+
+/// One export run: what was written and what went wrong
+model DataExportRun {
+  id         String    @id @default(cuid())
+  exportId   String
+  /// schedule or manual
+  trigger    String
+  status     RunStatus
+  /// Dataset → rows written
+  rowCounts  Json?
+  error      String?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  export DataExport @relation(fields: [exportId], references: [id], onDelete: Cascade)
+
+  @@index([exportId, startedAt])
+  @@map("data_export_runs")
+}
+
+/// The AI (or rule-based) summary of one site's week, cached so the Overview card and the Monday email agree
+model SiteAiSummary {
+  id            String       @id @default(cuid())
+  propertyId    String
+  /// Monday of the week summarised (YYYY-MM-DD in the workspace's timezone)
+  weekStart     String
+  language      String       @default("en")
+  /// "AI" or "RULES" (the fallback when AI is off, out of tokens or failed)
+  source        String
+  lines         String[]
+  model         String?
+  inputTokens   Int          @default(0)
+  outputTokens  Int          @default(0)
+  /// Manual regenerations this week, for the rate limit
+  regenCount    Int          @default(0)
+  generatedAt   DateTime     @default(now())
+  generatedById String?
+
+  property SiteProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, weekStart])
+  @@map("site_ai_summaries")
+}
+
+/// An A/B test on one page of a tracked site. Visitors get a variant from a hash of their id, so it never changes.
+model SiteExperiment {
+  id          String    @id @default(cuid())
+  propertyId  String
+  name        String
+  /// The page under test, e.g. "/pricing"
+  path        String
+  /// "form_submit", "call_click", "whatsapp_click" or "goal:<site goal id>"
+  goal        String
+  /// draft, running, paused or stopped
+  status      String    @default("draft")
+  /// [{ key: "a".."d", name, weight, redirect, changes: [{ selector, kind: "text" | "hide" | "href", value }] }]; "a" is the original
+  variants    Json
+  winnerKey   String?
+  startedAt   DateTime?
+  endedAt     DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  property SiteProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, status])
+  @@map("site_experiments")
 }

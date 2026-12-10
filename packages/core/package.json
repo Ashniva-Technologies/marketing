@@ -13,6 +13,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^0.131.0",
     "@ashniva/connectors": "workspace:*",
     "@ashniva/db": "workspace:*",
     "@ashniva/shared": "workspace:*",

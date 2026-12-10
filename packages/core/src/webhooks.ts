@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
 import { prisma, type AlertWebhook } from "@ashniva/db";
-import { alertGroupOf } from "@ashniva/shared";
+import { OPT_IN_ALERT_GROUPS, alertGroupOf } from "@ashniva/shared";
 import { decryptSecret } from "./crypto";
 
 /** Slack incoming webhooks only live on these hosts. */
@@ -196,9 +196,12 @@ export async function sendToWebhook(hook: Pick<AlertWebhook, "kind" | "urlEnc" |
  */
 export function channelWants(hook: Pick<AlertWebhook, "workspaceIds" | "events">, payload: Pick<AlertPayload, "workspaceId" | "type">): boolean {
   if (hook.workspaceIds.length > 0 && !(payload.workspaceId && hook.workspaceIds.includes(payload.workspaceId))) return false;
+  const group = alertGroupOf(payload.type);
   if (hook.events.length > 0) {
-    const group = alertGroupOf(payload.type);
     if (!group || !hook.events.includes(group)) return false;
+  } else if (group && OPT_IN_ALERT_GROUPS.includes(group)) {
+    // "All alerts" doesn't include the groups a channel has to tick, such as the weekly website summary.
+    return false;
   }
   return true;
 }

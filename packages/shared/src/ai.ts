@@ -43,6 +43,7 @@ export const AI_FEATURES: Record<string, { label: string; detail: string; typica
   "insights.overview": { label: "Workspace insights", detail: "What's working and where budget is wasted.", typicalTokens: 6_000 },
   "insights.campaign": { label: "Campaign analysis", detail: "Plain-language read-out of one campaign.", typicalTokens: 3_000 },
   "rules.fromText": { label: "Rule from a sentence", detail: "Describe an automation rule in words.", typicalTokens: 1_500 },
+  "site.summary": { label: "Weekly website summary", detail: "What happened on a website last week, why, and the one thing to fix.", typicalTokens: 1_500 },
 };
 export type AiFeatureKey = keyof typeof AI_FEATURES;
 

@@ -17,7 +17,54 @@ var needConsent=s.hasAttribute("data-require-consent"),saved=get("_ash_c"),conse
 if(denied)return;
 function rid(){var a=new Uint8Array(12),c=w.crypto||w.msCrypto;if(c&&c.getRandomValues)c.getRandomValues(a);else for(var i=0;i<12;i++)a[i]=Math.floor(Math.random()*256);var o="";for(var j=0;j<12;j++)o+=("0"+a[j].toString(16)).slice(-2);return o}
 var vid=get("_ash_v");if(!vid){vid=rid();set("_ash_v",vid)}
+/* ── Server-side tracking (first-party endpoint, bot hints, Meta browser ids) ──
+   data-endpoint="/_a": the site proxies /_a/* to this app, so the script, events and the visitor cookie are all first-party.
+   The visitor id then lives in an HttpOnly cookie the server sets on the site's own domain; localStorage stays the fallback. */
+var fpEp=s.getAttribute("data-endpoint");
+if(fpEp&&/^\/[A-Za-z0-9_\/-]*$/.test(fpEp)&&fpEp.indexOf("//")<0){
+ api=location.origin+fpEp.replace(/\/+$/,"")+"/collect";
+ setTimeout(function(){if(!consent||denied||!w.fetch)return;
+  fetch(api+"/id?k="+encodeURIComponent(key)+"&v="+encodeURIComponent(vid),{credentials:"same-origin",cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+   if(j&&j.v&&/^[A-Za-z0-9_-]{8,40}$/.test(j.v)&&j.v!==vid){vid=j.v;set("_ash_v",vid)}}).catch(function(){})},0);
+}
+var botF=0;try{if(navigator.webdriver)botF|=1;if(w._phantom||w.callPhantom||w.__nightmare||w.domAutomation||w.domAutomationController)botF|=2}catch(e){}
+function fbCk(n){try{var m=d.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null}catch(e){return null}}
+var queue0=queue;queue=function(ev){
+ if(botF)ev.bf=botF;
+ if(ev.t==="event"||ev.t==="identify"){var fb=fbCk("_fbp"),fc=fbCk("_fbc");if(fb)ev.fbp=fb.slice(0,120);if(fc)ev.fbc=fc.slice(0,300)}
+ queue0(ev)};
+/* ── end server-side tracking ── */
 var QS={};try{var sp=new URLSearchParams(location.search);["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","fbclid","msclkid","ttclid","li_fat_id"].forEach(function(k){if(sp.get(k))QS[k]=sp.get(k)})}catch(e){}
+/* ── Cross-domain tracking (linked domains) ──
+   A link or form to one of the site's other domains carries _ash=<visitor>.<visit>.<ms>.<check>, good for 2 minutes.
+   The page it opens takes up the same visitor and visit (so it is not a new visit or a referral) and removes the
+   parameter from the address. The check matches linkerSignature in packages/shared/src/multi-touch.ts. */
+var LK="_ash",LD=null;
+function lkSig(b){var h=2166136261|0,x=key+"|"+b;for(var i=0;i<x.length;i++){h^=x.charCodeAt(i);h=(h+(h<<1)+(h<<4)+(h<<7)+(h<<8)+(h<<24))|0}return(h>>>0).toString(36)}
+(function(){try{
+ var raw=null,keep=[],qs=location.search.replace(/^\?/,"").split("&");
+ for(var i=0;i<qs.length;i++){if(!qs[i])continue;var eq=qs[i].indexOf("="),k=eq<0?qs[i]:qs[i].slice(0,eq);if(k===LK)raw=eq<0?"":decodeURIComponent(qs[i].slice(eq+1));else keep.push(qs[i])}
+ if(raw===null)return;
+ try{history.replaceState(history.state,"",location.pathname+(keep.length?"?"+keep.join("&"):"")+location.hash)}catch(e){}
+ var m=/^([A-Za-z0-9_-]{8,40})\.([A-Za-z0-9_-]{8,40})\.(\d{10,14})\.([a-z0-9]{1,8})$/.exec(raw),now=Date.now();
+ if(!m||now-m[3]>120000||m[3]-now>10000||lkSig(m[1]+"."+m[2]+"."+m[3])!==m[4])return;
+ vid=m[1];set("_ash_v",vid);set("_ash_s",JSON.stringify({id:m[2],t:now,q:QS,r:"",n:1,lk:1}));
+}catch(e){}})();
+function lkLinked(h){if(!LD)return false;h=String(h||"").toLowerCase().replace(/^www\./,"");if(!h||h===location.hostname.toLowerCase().replace(/^www\./,""))return false;for(var i=0;i<LD.length;i++){var x=LD[i];if(h===x||h.slice(-x.length-1)==="."+x)return true}return false}
+function lkUrl(href){try{var u=new URL(href,location.href);if(!/^https?:$/.test(u.protocol)||!lkLinked(u.hostname))return null;var b=vid+"."+session().id+"."+Date.now();u.searchParams.set(LK,b+"."+lkSig(b));return u}catch(e){return null}}
+function lkLink(e){if(!consent||denied)return;var t=e.target,a=t&&t.closest?t.closest("a[href]"):null;if(!a)return;var u=lkUrl(a.href);if(u)a.href=u.href}
+d.addEventListener("mousedown",lkLink,true);d.addEventListener("click",lkLink,true);d.addEventListener("keydown",function(e){if(e.key==="Enter")lkLink(e)},true);
+try{d.addEventListener("touchstart",lkLink,{capture:true,passive:true})}catch(e){}
+d.addEventListener("submit",function(e){
+ if(!consent||denied)return;var f=e.target;if(!f||f.tagName!=="FORM")return;var u=lkUrl(f.getAttribute("action")||location.href);if(!u)return;
+ if(String(f.getAttribute("method")||"get").toLowerCase()==="get"){var inp=null,els=f.elements||[];for(var i=0;i<els.length;i++)if(els[i].name===LK)inp=els[i];
+  if(!inp){inp=d.createElement("input");inp.type="hidden";inp.name=LK;f.appendChild(inp)}inp.value=u.searchParams.get(LK)}
+ else f.setAttribute("action",u.href);
+},true);
+(function(){var c=null;try{c=JSON.parse(get("_ash_ld")||"null")}catch(e){}
+ if(c&&Date.now()-c.t<600000){LD=c.d;return}
+ if(!w.fetch)return;fetch(api.replace(/collect$/,"collect/config")+"?k="+encodeURIComponent(key),{mode:"cors",credentials:"omit"}).then(function(r){return r.json()}).then(function(c2){LD=c2&&c2.ld&&c2.ld.length?c2.ld:null;set("_ash_ld",JSON.stringify({t:Date.now(),d:LD}))}).catch(function(){})})();
+/* ── end cross-domain tracking ── */
 function session(){
  var raw=get("_ash_s"),ss=null;try{ss=raw&&JSON.parse(raw)}catch(e){}
  var now=Date.now();
@@ -37,12 +84,13 @@ function flush(){
 }
 function queue(ev){
  if(denied)return;if(batch.length>=200)batch.shift();
- var ss=session();ev.v=vid;ev.s=ss.id;ev.at=Date.now();batch.push(ev);
+ var ss=session();ev.v=vid;ev.s=ss.id;ev.at=Date.now();xTagEv(ev);/* A/B tests */batch.push(ev);
  if(batch.length>=10)flush();else if(!timer)timer=setTimeout(function(){timer=null;flush()},1500);
 }
 var cur=null;
 function maxScroll(){var h=Math.max(d.documentElement.scrollHeight,d.body?d.body.scrollHeight:0),v=w.innerHeight||1;if(h<=v)return 100;return Math.min(100,Math.round(((w.pageYOffset||d.documentElement.scrollTop||0)+v)/h*100))}
 function pageview(){
+ xPage();/* A/B tests */
  var ss=session(),first=ss.n===0;ss.n++;set("_ash_s",JSON.stringify(ss));
  clicks=0;errs=0;callN=0;cur={path:location.pathname,start:Date.now(),active:0,since:d.hidden?0:Date.now(),scroll:maxScroll()};
  var ev={t:"pageview",p:location.pathname,ti:d.title};
@@ -209,6 +257,54 @@ function startSwap(){
  swapSoon();d.addEventListener("DOMContentLoaded",swapSoon);w.addEventListener("load",swapSoon);
  try{swapObs=new MutationObserver(swapSoon);swapObs.observe(d.documentElement,{childList:true,subtree:true})}catch(e){}
 }
+/* ── A/B tests ──
+   Running tests come from collect/config. A visitor's variant comes from a hash of their id and the test's id, so it
+   never changes. A variant only changes text and attributes (never HTML or script), or sends the visitor to another
+   page of the same site. A page known to have a test is hidden for at most 300ms so the original does not flash.
+   Page views of the page under test, and goal events, carry pr.exp = "<test>:<variant>" (comma separated). */
+var xs=null,xTag=null,xCh=[],xAF=null,xGo=null,xCfg=null;
+function xConfig(){if(!xCfg)xCfg=fetch(rurl("collect/config?k="+encodeURIComponent(key)),{mode:"cors",credentials:"omit"}).then(function(r){return r.json()});return xCfg}
+function xNorm(p){p=String(p||"/");return p.length>1?p.replace(/\/+$/,""):p}
+function xHash(t){var h=7;for(var i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))%2147483647;return h%100}
+function xPick(x){var b=xHash(vid+"|"+x.id),acc=0;for(var i=0;i<x.v.length;i++){acc+=x.v[i].w;if(b<acc)return x.v[i]}return x.v[0]}
+function xSeen(){var o=null;try{o=JSON.parse(get("_ash_xa")||"null")}catch(e){}return o&&typeof o==="object"?o:{}}
+function xAll(){var o=xSeen(),t=[],k,i,on;for(k in o){if(!/^[a-z0-9]{8,40}$/.test(k)||!/^[a-d]$/.test(o[k]))continue;if(xs){on=false;for(i=0;i<xs.length;i++)if(xs[i]&&xs[i].id===k)on=true;if(!on)continue}t.push(k+":"+o[k])}return t.length?t.slice(0,5).join(","):null}
+function xTagEv(ev){
+ var t=ev.t==="pageview"?xTag:ev.t==="event"&&!/^(rage_click|dead_click|js_error|web_vitals|form_start|form_field|form_error)$/.test(ev.n||"")?xAll():null;
+ if(!t)return;var pr={};if(ev.pr)for(var k in ev.pr)pr[k]=ev.pr[k];pr.exp=t;ev.pr=pr}
+function xSet(el,c){
+ if(c.k==="text"){if(el.textContent!==c.v)el.textContent=c.v}
+ else if(c.k==="hide"){if(el.style.display!=="none")el.style.setProperty("display","none","important")}
+ else if(c.k==="href"&&/^(https?:\/\/|\/(?!\/))/i.test(c.v)&&el.getAttribute("href")!==c.v)el.setAttribute("href",c.v)}
+function xHide(){if(xAF)return;xAF=d.createElement("style");xAF.textContent="body{opacity:0!important}";(d.head||d.documentElement).appendChild(xAF);setTimeout(xShow,300)}
+function xShow(){if(xAF&&xAF.parentNode)xAF.parentNode.removeChild(xAF);xAF=null}
+function xApply(){
+ for(var i=0;i<xCh.length;i++){var els=[];try{els=d.querySelectorAll(xCh[i].s)}catch(e){}for(var j=0;j<els.length;j++)xSet(els[j],xCh[i])}
+ if(!xGo&&d.readyState!=="loading")xShow()}
+function xPage(){
+ xTag=null;xCh=[];if(!xs||!xs.length)return;
+ var path=xNorm(location.pathname),tags=[],seen=xSeen(),go=null;
+ for(var i=0;i<xs.length&&tags.length<5;i++){var x=xs[i];if(!x||!x.v||!x.v.length||xNorm(x.p)!==path)continue;var v=xPick(x);tags.push(x.id+":"+v.k);seen[x.id]=v.k;
+  if(v.r){if(!go)try{var u=new URL(v.r,location.href);if(/^https?:$/.test(u.protocol)&&xNorm(u.pathname)!==path){if(!u.search&&location.search)u.search=location.search;go=u.href}}catch(e){}}
+  else if(v.c)for(var j=0;j<v.c.length;j++)xCh.push(v.c[j])}
+ if(!tags.length)return;
+ set("_ash_xa",JSON.stringify(seen));xTag=tags.join(",");
+ if(go&&!xGo){xGo=go;setTimeout(function(){flush();location.replace(xGo)},0)}
+ xApply();setTimeout(xApply,300)}
+function xStart(){
+ var c=null,i;try{c=JSON.parse(get("_ash_x")||"null")}catch(e){}
+ if(c&&c.x&&Date.now()-c.t<86400000){xs=c.x;for(i=0;i<xs.length;i++)if(xs[i]&&xNorm(xs[i].p)===xNorm(location.pathname)){xHide();break}}
+ d.addEventListener("DOMContentLoaded",xApply);w.addEventListener("load",xApply);
+ if(!w.fetch)return;
+ xConfig().then(function(c2){
+  var list=c2&&c2.x&&c2.x.length?c2.x:[],before=JSON.stringify(xs||[]),old=xTag;
+  set("_ash_x",JSON.stringify({t:Date.now(),x:list}));xs=list;
+  if(JSON.stringify(list)!==before){xPage();if(xTag!==old)for(var k=0;k<batch.length;k++){var e=batch[k];if(e.t==="pageview"&&e.p===location.pathname){if(e.pr)delete e.pr.exp;xTagEv(e)}}}
+  xApply();
+ }).catch(function(){xShow()});
+}
+xStart();
+/* ── end A/B tests ── */
 /* Session replay: the recorder is fetched only when the site owner has switched it on, and inputs are always masked */
 var rb=[],rt=null,rstop=null,replayAsked=false;
 function rurl(p){return api.replace(/collect$/,p)}
@@ -222,7 +318,7 @@ function rflush(beacon){
 function stopReplay(){if(rstop){try{rstop()}catch(e){}rstop=null}rb=[]}
 function startReplay(){
  if(replayAsked||!consent||denied||!w.fetch)return;replayAsked=true;
- fetch(rurl("collect/config?k="+encodeURIComponent(key)),{mode:"cors",credentials:"omit"}).then(function(r){return r.json()}).then(function(c){
+ xConfig().then(function(c){/* one config request, shared with A/B tests */
   if(!c||!c.replay)return;
   var ss=session();if(ss.rp===undefined){ss.rp=Math.random()*100<(c.pct||100)?1:0;set("_ash_s",JSON.stringify(ss))}
   if(!ss.rp)return;

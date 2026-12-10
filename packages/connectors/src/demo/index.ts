@@ -232,6 +232,23 @@ export class DemoConnector implements AdPlatformConnector {
     return { received: events.length, response: { events_received: events.length, simulated: true } };
   }
 
+  /** Sample customer lists: nothing leaves Ashniva; the id is made up from the account and name. */
+  async createCustomerAudience(_auth: unknown, account: { externalId: string }, input: { name: string }) {
+    let h = 0;
+    for (const ch of `${account.externalId}:${input.name}:${Date.now()}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return { id: `23${String(h).padStart(10, "0")}` };
+  }
+
+  async addAudienceMembers(_auth: unknown, _account: unknown, _audienceId: string, members: { email?: string | null; phone?: string | null }[]) {
+    const received = members.filter((m) => m.email || m.phone).length;
+    return { received, response: { num_received: received, simulated: true } };
+  }
+
+  async removeAudienceMembers(_auth: unknown, _account: unknown, _audienceId: string, members: { email?: string | null; phone?: string | null }[]) {
+    const received = members.filter((m) => m.email || m.phone).length;
+    return { received, response: { num_received: received, simulated: true } };
+  }
+
   async listDatasets(_auth: unknown, account: { externalId: string }) {
     return [{ id: `9${account.externalId.replace(/\D/g, "").padEnd(14, "0").slice(0, 14)}`, name: "Sample CRM dataset" }];
   }

@@ -26,6 +26,7 @@ import {
   type SiteFormsDTO,
   type SiteFunnelDTO,
   type SiteHeatmapDTO,
+  type SiteHeatmapWithSourcesDTO,
   type SiteGoal,
   type SiteJourneyDTO,
   type SiteOverviewDTO,
@@ -38,10 +39,14 @@ import { Router, type Request } from "express";
 import { randomBytes } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { badRequest, notFound, parse } from "../lib/errors";
+import { heatmapAdFilterOf, heatmapAdScope, heatmapSources } from "../lib/site-heatmap-filters"; // per-ad heatmap
 import { requirePermission } from "../middleware/auth";
 import { forgetSiteProperty } from "./site-collect.routes";
+import { siteAttributionRouter } from "./site-attribution.routes";
 
 export const siteAnalyticsRouter = Router({ mergeParams: true });
+// Multi-touch attribution, a lead's touches and linked domains live in their own file.
+siteAnalyticsRouter.use(siteAttributionRouter);
 
 const toDTO = (p: SiteProperty): SitePropertyDTO => ({
   id: p.id,
@@ -311,11 +316,14 @@ siteAnalyticsRouter.get("/site/properties/:propertyId/heatmap", requirePermissio
   const p = await propertyOf(req);
   const { where } = windowOf(req);
   const device = typeof req.query.device === "string" && ["desktop", "mobile", "tablet"].includes(req.query.device) ? req.query.device : null;
-  const base = device ? Prisma.sql`${where(p.id)} AND device = ${device}` : where(p.id);
+  const deviceBase = device ? Prisma.sql`${where(p.id)} AND device = ${device}` : where(p.id);
+  // ── Per-ad heatmap: optional campaign / ad / click id type or channel filter (the page list stays unfiltered) ──
+  const adFilter = heatmapAdFilterOf(req.query);
+  const base = Prisma.sql`${deviceBase}${heatmapAdScope(where(p.id), adFilter)}`;
 
   const paths = await prisma.$queryRaw<{ path: string; views: bigint; clicks: bigint }[]>`
     SELECT path, count(*) FILTER (WHERE type = 'pageview') AS views, count(*) FILTER (WHERE type = 'click') AS clicks
-    FROM site_events WHERE ${base} AND path IS NOT NULL GROUP BY path ORDER BY views DESC, clicks DESC LIMIT 30`;
+    FROM site_events WHERE ${deviceBase} AND path IS NOT NULL GROUP BY path ORDER BY views DESC, clicks DESC LIMIT 30`;
   const path = typeof req.query.path === "string" && req.query.path ? req.query.path.slice(0, 300) : (paths[0]?.path ?? "/");
 
   const [cells, elements, totals, scroll] = await Promise.all([
@@ -337,7 +345,10 @@ siteAnalyticsRouter.get("/site/properties/:propertyId/heatmap", requirePermissio
   ]);
   const leaves = n(scroll[0]?.leaves);
   const share = (v: unknown) => (leaves ? Math.round((n(v) / leaves) * 100) : 0);
-  const dto: SiteHeatmapDTO = {
+  const dto: SiteHeatmapDTO & Pick<SiteHeatmapWithSourcesDTO, "sources" | "filter"> = {
+    // per-ad heatmap: the campaigns and ads whose visits reached this page, and the filter in use
+    sources: await heatmapSources(deviceBase, where(p.id), path),
+    ...(adFilter ? { filter: adFilter } : {}),
     path,
     paths: paths.map((r) => ({ path: r.path, views: n(r.views), clicks: n(r.clicks) })),
     views: n(totals[0]?.views),

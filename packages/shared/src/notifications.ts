@@ -79,7 +79,13 @@ export const ALERT_GROUPS = [
   { key: "digest", label: "Daily and weekly summaries", description: "The morning summaries.", prefix: "digest." },
   { key: "conversions", label: "Conversions API", description: "Sending lead stages to an ad platform stopped after failures.", prefix: "conversions." },
   { key: "account", label: "Account", description: "Low AI token balance and similar organization notices.", prefix: "ai." },
+  { key: "site", label: "Website problems", description: "Tracking stopped, traffic or form drops, error spikes and ads paused by the site guard.", prefix: "site." },
+  { key: "leads", label: "Client feedback on leads", description: "A client rated or commented on a lead through their report link.", prefix: "lead." },
+  { key: "siteSummary", label: "Weekly website summary", description: "Monday's summary of each website. Only sent to channels that tick it.", prefix: "site_summary." },
 ] as const;
+
+/** Groups a channel only gets when it ticks them, even if it takes "all alerts". */
+export const OPT_IN_ALERT_GROUPS: readonly AlertGroupKey[] = ["siteSummary"];
 
 export type AlertGroupKey = (typeof ALERT_GROUPS)[number]["key"];
 export const ALERT_GROUP_KEYS = ALERT_GROUPS.map((g) => g.key) as [AlertGroupKey, ...AlertGroupKey[]];

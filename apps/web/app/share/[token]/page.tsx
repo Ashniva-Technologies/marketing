@@ -11,6 +11,7 @@ import { ExperienceView } from "@/components/site/behaviour-views";
 import { FormsView } from "@/components/site/forms-replay-views";
 import { ClientLeads } from "@/components/site/client-leads";
 import { AttributionView, CohortsView, InsightsCard, LeakCard } from "@/components/site/insight-views";
+import { SharedMultiTouch } from "@/components/site/multitouch-views";
 import { OverviewView } from "@/components/site/site-views";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
@@ -99,7 +100,7 @@ export default function SharedSitePage() {
             {overview.isError ? failed : overview.data ? <OverviewView data={overview.data} /> : loading}
           </div>
         )}
-        {tab === "attribution" && (attribution.isError ? failed : attribution.data ? <div className="space-y-5">{leak.data && <LeakCard data={leak.data} />}<AttributionView data={attribution.data} /></div> : loading)}
+        {tab === "attribution" && (attribution.isError ? failed : attribution.data ? <div className="space-y-5">{leak.data && <LeakCard data={leak.data} />}<AttributionView data={attribution.data} /><SharedMultiTouch token={token} from={from} to={to} /></div> : loading)}
         {tab === "leads" && <ClientLeads token={token} />}
         {tab === "cohorts" && (cohorts.isError ? failed : cohorts.data ? <CohortsView data={cohorts.data} /> : loading)}
         {tab === "forms" && (forms.isError ? failed : forms.data ? <FormsView data={forms.data} onPick={(path, form) => setPick({ path, form })} /> : loading)}

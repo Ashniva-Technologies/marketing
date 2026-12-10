@@ -167,11 +167,42 @@ export interface ConversionPayload {
   event_time: number;
   /** The platform deduplicates on this */
   event_id: string;
-  action_source: "system_generated";
+  /** "website": an action seen on the tracked site, sent server-side (deduplicated with the browser pixel on event_id) */
+  action_source: "system_generated" | "website";
+  /** Website events: the page the action happened on */
+  event_source_url?: string;
   /** Google: the click id the lead came in with */
   gclid?: string;
-  user_data: { lead_id?: string; em?: string[]; ph?: string[]; fbc?: string };
-  custom_data: { event_source: "crm"; lead_event_source: string; value?: number; currency?: string };
+  /**
+   * Google only: restate the value of the conversion uploaded earlier under this order id (its event_id) instead
+   * of uploading a new one. Sent as a RESTATEMENT conversion adjustment.
+   */
+  adjust_order_id?: string;
+  user_data: {
+    lead_id?: string;
+    em?: string[];
+    ph?: string[];
+    fbc?: string;
+    /** Website events: the browser's _fbp cookie, its IP address and user agent (Meta needs these two unhashed) */
+    fbp?: string;
+    client_ip_address?: string;
+    client_user_agent?: string;
+    /** SHA-256 of the site's visitor id */
+    external_id?: string[];
+  };
+  custom_data: { event_source?: "crm"; lead_event_source?: string; value?: number; currency?: string };
+}
+
+/** One person in a customer list: lowercase hex SHA-256 of the normalised email and/or phone. */
+export interface AudienceMember {
+  email?: string | null;
+  phone?: string | null;
+}
+
+export interface AudienceUploadResult {
+  /** People the platform took in (matching happens later, on its side) */
+  received: number;
+  response: Record<string, unknown>;
 }
 
 export interface ConversionResult {
@@ -249,6 +280,13 @@ export interface AdPlatformConnector {
 
   /** Datasets (pixels) of an ad account that can receive conversions. */
   listDatasets?(auth: ConnectorAuth, account: AccountRef): Promise<{ id: string; name: string }[]>;
+
+  /** Ad audiences from a customer list (Meta Custom Audience, Google Customer Match). Returns the platform's list id. */
+  createCustomerAudience?(auth: ConnectorAuth, account: AccountRef, input: { name: string; description?: string }): Promise<{ id: string }>;
+  /** Adds people to a customer list. Members carry SHA-256 hashes already normalised the platform's way. */
+  addAudienceMembers?(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[]): Promise<AudienceUploadResult>;
+  /** Removes people from a customer list (same hashes as when they were added). */
+  removeAudienceMembers?(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[]): Promise<AudienceUploadResult>;
 
   /**
    * Account billing as the platform reports it: its own spending limit, what is owed, and

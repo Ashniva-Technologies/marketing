@@ -9,6 +9,7 @@
  */
 import type { BuilderDraft, BuilderOptions, EntityStatus, TargetingKind, TargetingSearchResult } from "@ashniva/shared";
 import { googleBuilderOptions, googleCreateCampaign, googleSearchTargeting, type GoogleApi } from "./builder";
+import { googleCreateUserList, googleUserListMembers } from "./audiences";
 import { ConnectorError, expiredGrant } from "../errors";
 import { allPages, codeFromStatus, requestJson, type RequestOptions } from "../http";
 import type {
@@ -18,6 +19,7 @@ import type {
   AccountRef,
   AccountStructure,
   AdPlatformConnector,
+  AudienceMember,
   BuilderAsset,
   ConnectorAuth,
   ExternalAdAccount,
@@ -51,6 +53,8 @@ export function mapGoogleStatus(status: string | undefined): EntityStatus {
 }
 
 const micros = (v: unknown) => (v == null ? 0 : Number(v) / 1_000_000);
+/** "yyyy-mm-dd hh:mm:ss+00:00", the date-time format Google's conversion uploads take. */
+const googleDateTime = (unix: number) => new Date(unix * 1000).toISOString().replace("T", " ").replace(/\.\d+Z$/, "+00:00");
 
 
 export class GoogleAdsConnector implements AdPlatformConnector {
@@ -88,26 +92,68 @@ export class GoogleAdsConnector implements AdPlatformConnector {
    * Uploads a won lead as an offline click conversion, so Google can learn which clicks bring good leads.
    * `datasetId` is "customerId:conversionActionId" (plus ":loginCustomerId" under a manager account).
    * https://developers.google.com/google-ads/api/rest/reference/rest/v21/customers/uploadClickConversions
+   * An event with `adjust_order_id` is a value entered after that conversion went out without one: it goes as a
+   * RESTATEMENT adjustment of the earlier upload (matched on its orderId and gclid + time), never as a second conversion.
+   * https://developers.google.com/google-ads/api/rest/reference/rest/v21/customers/uploadConversionAdjustments
    */
   async sendConversions(auth: ConnectorAuth, datasetId: string, events: ConversionPayload[]): Promise<ConversionResult> {
     const [customerId, actionId, loginCustomerId] = datasetId.split(":");
     if (!customerId || !actionId) throw new ConnectorError("INVALID_REQUEST", "The Google conversion setup is incomplete.");
-    const stamp = (unix: number) => new Date(unix * 1000).toISOString().replace("T", " ").replace(/\.\d+Z$/, "+00:00");
-    const conversions = events.filter((e) => e.gclid).map((e) => ({
+    const conversionAction = `customers/${customerId}/conversionActions/${actionId}`;
+    const withClick = events.filter((e) => e.gclid);
+    const adjustments = withClick.filter((e) => e.adjust_order_id && e.custom_data.value != null).map((e) => ({
+      conversionAction,
+      adjustmentType: "RESTATEMENT",
+      orderId: e.adjust_order_id,
+      gclidDateTimePair: { gclid: e.gclid, conversionDateTime: googleDateTime(e.event_time) },
+      adjustmentDateTime: googleDateTime(Math.floor(Date.now() / 1000)),
+      restatementValue: { adjustedValue: e.custom_data.value, currencyCode: e.custom_data.currency },
+    }));
+    const conversions = withClick.filter((e) => !e.adjust_order_id).map((e) => ({
       gclid: e.gclid,
-      conversionAction: `customers/${customerId}/conversionActions/${actionId}`,
-      conversionDateTime: stamp(e.event_time),
+      conversionAction,
+      conversionDateTime: googleDateTime(e.event_time),
       orderId: e.event_id,
       ...(e.custom_data.value != null ? { conversionValue: e.custom_data.value, currencyCode: e.custom_data.currency } : {}),
     }));
-    if (!conversions.length) return { received: 0, response: { skipped: "no click id" } };
-    const res = await this.ads<{ results?: unknown[]; partialFailureError?: { message?: string } }>(`/customers/${customerId}:uploadClickConversions`, auth, {
-      method: "POST",
-      body: { conversions, partialFailure: true, validateOnly: false },
-      loginCustomerId,
-    });
-    if (res.partialFailureError) throw new ConnectorError("INVALID_REQUEST", res.partialFailureError.message ?? "Google rejected the conversion.", res);
-    return { received: (res.results ?? []).filter(Boolean).length || conversions.length, response: res as Record<string, unknown> };
+    if (!conversions.length && !adjustments.length) return { received: 0, response: { skipped: "no click id" } };
+
+    type Upload = { results?: unknown[]; partialFailureError?: { message?: string } };
+    let received = 0;
+    const response: Record<string, unknown> = {};
+    if (conversions.length) {
+      const res = await this.ads<Upload>(`/customers/${customerId}:uploadClickConversions`, auth, { method: "POST", body: { conversions, partialFailure: true, validateOnly: false }, loginCustomerId });
+      if (res.partialFailureError) throw new ConnectorError("INVALID_REQUEST", res.partialFailureError.message ?? "Google rejected the conversion.", res);
+      received += (res.results ?? []).filter(Boolean).length || conversions.length;
+      Object.assign(response, res);
+    }
+    if (adjustments.length) {
+      const res = await this.ads<Upload>(`/customers/${customerId}:uploadConversionAdjustments`, auth, {
+        method: "POST",
+        body: { conversionAdjustments: adjustments, partialFailure: true, validateOnly: false },
+        loginCustomerId,
+      });
+      if (res.partialFailureError) throw new ConnectorError("INVALID_REQUEST", res.partialFailureError.message ?? "Google rejected the value change.", res);
+      received += (res.results ?? []).filter(Boolean).length || adjustments.length;
+      response.adjustments = res;
+    }
+    return { received, response };
+  }
+
+  createCustomerAudience(auth: ConnectorAuth, account: AccountRef, input: { name: string; description?: string }) {
+    return googleCreateUserList(this.adsFor(auth), account.externalId, account.meta?.loginCustomerId as string | undefined, input);
+  }
+
+  addAudienceMembers(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[]) {
+    return googleUserListMembers(this.adsFor(auth), account.externalId, account.meta?.loginCustomerId as string | undefined, audienceId, members, "create");
+  }
+
+  removeAudienceMembers(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[]) {
+    return googleUserListMembers(this.adsFor(auth), account.externalId, account.meta?.loginCustomerId as string | undefined, audienceId, members, "remove");
+  }
+
+  private adsFor(auth: ConnectorAuth) {
+    return <T>(path: string, opts: RequestOptions & { loginCustomerId?: string }) => this.ads<T>(path, auth, opts);
   }
 
   private ads<T>(path: string, auth: ConnectorAuth, opts: RequestOptions & { loginCustomerId?: string } = {}) {

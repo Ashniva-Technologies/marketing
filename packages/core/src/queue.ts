@@ -70,6 +70,8 @@ export type AutomationJob =
   | { name: "digest-tick" }
   | { name: "spend-tick" }
   | { name: "conversions-tick" }
+  | { name: "audiences-tick" }
+  | { name: "audience-sync"; audienceId: string }
   | { name: "fx-refresh" }
   | { name: "rule"; ruleId: string }
   | { name: "report"; reportId: string };
@@ -100,4 +102,9 @@ export function getConversionsQueue() {
 /** Queues delivery of one conversion event. The job id keeps an event from being queued twice. */
 export async function enqueueConversion(eventRowId: string) {
   await getConversionsQueue().add("send", { eventRowId }, { jobId: `conv-${eventRowId}` });
+}
+
+/** Syncs one audience soon (e.g. just created or "Sync now"); the job id keeps it from being queued twice. */
+export async function enqueueAudienceSync(audienceId: string) {
+  await getAutomationQueue().add("audience-sync", { audienceId }, { jobId: `audience-${audienceId}-${Math.floor(Date.now() / 60_000)}`, attempts: 1 });
 }

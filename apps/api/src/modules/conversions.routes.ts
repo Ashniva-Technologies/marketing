@@ -118,7 +118,7 @@ async function stats(workspaceId: string, timezone: string): Promise<ConversionS
     sent: sent.length,
     failed: count("FAILED"),
     skipped: count("SKIPPED"),
-    queued: count("QUEUED"),
+    queued: count("QUEUED") + count("SENDING"),
     matchLeadId: share("lead_id"),
     matchEmail: share("email"),
     matchPhone: share("phone"),
@@ -291,7 +291,8 @@ async function toEvents(rows: ConversionEvent[]): Promise<ConversionEventDTO[]> 
       campaignName: lead?.campaignName ?? null,
       stage: r.stage,
       eventName: r.eventName,
-      status: r.status,
+      // On its way counts as queued until the platform answers.
+      status: r.status === "SENDING" ? "QUEUED" : r.status,
       error: r.error,
       attempts: r.attempts,
       durationMs: r.durationMs,
@@ -313,7 +314,7 @@ conversionsRouter.get("/conversions/events", async (req, res) => {
       })
     : null;
   const rows = await prisma.conversionEvent.findMany({
-    where: { workspaceId, ...(q.status ? { status: q.status } : {}), ...(matching ? { leadId: { in: matching.map((l) => l.id) } } : {}) },
+    where: { workspaceId, ...(q.status ? { status: q.status === "QUEUED" ? { in: ["QUEUED" as const, "SENDING" as const] } : q.status } : {}), ...(matching ? { leadId: { in: matching.map((l) => l.id) } } : {}) },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     take: q.limit,
   });
