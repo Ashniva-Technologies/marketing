@@ -1,6 +1,6 @@
 /**
  * Multi-touch attribution: every visit (touch) a person made before becoming a lead, and how much
- * of that lead each touch gets under different models. Also the cross-domain linker check and the
+ * of that lead each touch gets under different models. Also the cross-domain linker timings and the
  * "linked domains" setting, so one visitor can be followed across a site's own domains.
  */
 import { z } from "zod";
@@ -167,38 +167,19 @@ export const multiTouchQuery = z.object({
 export const SITE_LINKED_DOMAINS_MAX = 10;
 /** Name of the address parameter that carries a visitor across linked domains. */
 export const SITE_LINKER_PARAM = "_ash";
-/** How long a decorated link stays good: two minutes. */
-export const SITE_LINKER_TTL_MS = 120_000;
+/**
+ * Cross-domain linker timings. The server signs "<visitor>.<visit>.<issued ms>" with a secret (HMAC, see
+ * apps/api/src/lib/site-linker.ts); the token is good for 30 minutes after it was issued, and a decorated link
+ * for two minutes after the click.
+ */
+export const SITE_LINKER_TOKEN_TTL_MS = 30 * 60_000;
+export const SITE_LINKER_CLICK_TTL_MS = 120_000;
 
 export const siteLinkedDomainsSchema = z.object({
   domains: z
     .array(siteDomainSchema.refine((v) => !v.startsWith("localhost"), "Enter a real website address, like book.example.com"))
     .max(SITE_LINKED_DOMAINS_MAX, `Link at most ${SITE_LINKED_DOMAINS_MAX} domains.`),
 });
-
-/**
- * The check value on a linker, the same math as the tracking script's (FNV-1a over the site key and
- * "visitor.session.time", base 36). Not a secret: it stops mangled or hand-edited links from being taken up.
- */
-export function linkerSignature(siteKey: string, body: string): string {
-  const str = `${siteKey}|${body}`;
-  let h = 0x811c9dc5 | 0;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = (h + (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24)) | 0;
-  }
-  return (h >>> 0).toString(36);
-}
-
-/** Reads "_ash=<visitor>.<session>.<ms>.<sig>": the ids when the value is well formed, signed, and under two minutes old. */
-export function readLinker(siteKey: string, raw: string, now = Date.now()): { visitorId: string; sessionId: string } | null {
-  const m = /^([A-Za-z0-9_-]{8,40})\.([A-Za-z0-9_-]{8,40})\.(\d{10,14})\.([a-z0-9]{1,8})$/.exec(raw);
-  if (!m) return null;
-  const ts = Number(m[3]);
-  if (now - ts > SITE_LINKER_TTL_MS || ts - now > 10_000) return null;
-  if (linkerSignature(siteKey, `${m[1]}.${m[2]}.${m[3]}`) !== m[4]) return null;
-  return { visitorId: m[1]!, sessionId: m[2]! };
-}
 
 /** True when `host` is one of `domains` or a subdomain of one (www. ignored). */
 export function hostInDomains(host: string, domains: readonly string[]): boolean {

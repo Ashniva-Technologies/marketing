@@ -206,12 +206,12 @@ describe("per-ad heatmap", () => {
 
 describe("the script in a page", () => {
   type Sent = { url: string; body: string };
-  async function page(opts: { key: string; url: string; html: string; config: () => Promise<unknown> | unknown; stored?: Record<string, string> }) {
+  async function page(opts: { key: string; url: string; html: string; config: () => Promise<unknown> | unknown; stored?: Record<string, string>; src?: string }) {
     const { JSDOM, VirtualConsole } = (await import("jsdom")) as unknown as {
       JSDOM: new (html: string, opts: object) => { window: Record<string, any> };
       VirtualConsole: new () => { on: (ev: string, fn: (e: { message?: string }) => void) => void };
     };
-    const script = await (await anon()).get("/api/a.js");
+    const script = await (await anon()).get(opts.src ?? "/api/a.js");
     const sent: Sent[] = [];
     const styles: string[] = [];
     const errors: string[] = [];
@@ -236,7 +236,8 @@ describe("the script in a page", () => {
     });
     const w = dom.window;
     const events = () => sent.filter((x) => x.url.endsWith("/api/collect")).flatMap((x) => (JSON.parse(x.body) as { e: { t: string; n?: string; p?: string; pr?: Record<string, unknown> }[] }).e);
-    return { w, doc: w.document as Document, sent, styles, errors, events, leave: () => w.dispatchEvent(new w.Event("pagehide")) };
+    const configs = () => sent.filter((x) => x.url.includes("/collect/config")).length;
+    return { w, doc: w.document as Document, sent, styles, errors, events, configs, leave: () => w.dispatchEvent(new w.Event("pagehide")) };
   }
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -289,6 +290,74 @@ describe("the script in a page", () => {
       expect(res.status).toBe(204);
     }
     expect((await a.get(`${s.tests}/${x.id}`)).body.results[1]).toMatchObject({ visitors: 1, conversions: 1 });
+    // Tests, replay and cross-domain settings all came from one config request.
+    expect(p.configs()).toBe(1);
+  });
+
+  it("applies a first visit's variant from the script itself (a.js?k=), before the config request answers", async () => {
+    const s = await setup();
+    const a = await as(s.owner);
+    const x = (await a.post(s.tests).send({ ...headline, variants: [{ name: "Original", weight: 0 }, { name: "B", weight: 100, changes: [{ selector: "h1", kind: "text", value: "Save 20% today" }] }] })).body;
+    await a.post(`${s.tests}/${x.id}/start`);
+    await a.patch(`${s.base}/site/properties/${s.site.id}`).send({ replayEnabled: true });
+
+    const src = `/api/a.js?k=${s.site.publicKey}`;
+    const js = await (await anon()).get(src);
+    expect(js.headers["cache-control"]).toBe("public, max-age=60");
+    expect(js.text).toContain(x.id);
+    expect(() => new Function(js.text)).not.toThrow();
+    expect((await (await anon()).get(src).set("If-None-Match", js.headers.etag!)).status).toBe(304);
+    // Old snippets and unknown keys get the same plain script as before.
+    const plain = await (await anon()).get("/api/a.js");
+    expect(plain.text).toContain("var INL=null;");
+    expect((await (await anon()).get("/api/a.js?k=pk_live_nobody_0000000")).text).toBe(plain.text);
+
+    const config = async () => {
+      await wait(2000);
+      return (await (await anon()).get(`/api/collect/config?k=${s.site.publicKey}`).set("Origin", "https://acme.com")).body;
+    };
+    const p = await page({ key: s.site.publicKey, url: "https://acme.com/pricing", html: "<h1>Plans</h1>", config, src });
+    await wait(30);
+    expect(p.doc.querySelector("h1")!.textContent).toBe("Save 20% today");
+    expect(p.styles.filter((t) => t.includes("opacity:0"))).toHaveLength(1);
+    await wait(350);
+    expect([...p.doc.querySelectorAll("style")].some((st) => st.textContent!.includes("opacity:0"))).toBe(false);
+    p.leave();
+    await wait(20);
+    expect(p.events().find((e) => e.t === "pageview")!.pr).toEqual({ exp: `${x.id}:b` });
+    expect(p.configs()).toBe(1);
+  });
+
+  it("counts a visitor whose page view went out before the test was known, through a follow-up exposure", async () => {
+    const s = await setup();
+    const a = await as(s.owner);
+    const x = (await a.post(s.tests).send({ ...headline, variants: [{ name: "Original", weight: 0 }, { name: "B", weight: 100, changes: [{ selector: "h1", kind: "text", value: "Save 20% today" }] }] })).body;
+    await a.post(`${s.tests}/${x.id}/start`);
+    // No inline list (old snippet), nothing stored from an earlier visit, and a config answer slower than the 1.5s send.
+    const config = async () => {
+      await wait(1800);
+      return (await (await anon()).get(`/api/collect/config?k=${s.site.publicKey}`).set("Origin", "https://acme.com")).body;
+    };
+    const p = await page({ key: s.site.publicKey, url: "https://acme.com/pricing", html: `<h1>Plans</h1><form id="f"><input name="email" value="a@b.co"></form>`, config });
+    await wait(1650);
+    expect(p.events().filter((e) => e.t === "pageview")).toHaveLength(1);
+    expect(p.events().find((e) => e.t === "pageview")!.pr).toBeUndefined();
+    await wait(300);
+    expect(p.doc.querySelector("h1")!.textContent).toBe("Save 20% today");
+    p.doc.getElementById("f")!.dispatchEvent(new p.w.Event("submit", { bubbles: true, cancelable: true }));
+    await wait(20);
+    const late = p.events().find((e) => e.n === "ab_view")!;
+    expect(late).toMatchObject({ t: "event", p: "/pricing", pr: { exp: `${x.id}:b` } });
+    expect(p.configs()).toBe(1);
+    for (const body of p.sent.filter((y) => y.url.endsWith("/api/collect")).map((y) => y.body)) {
+      const res = await (await anon()).post("/api/collect").set("User-Agent", AGENT).set("Origin", "https://acme.com").set("Content-Type", "text/plain").send(body);
+      expect(res.status).toBe(204);
+    }
+    expect(await prisma.siteEvent.count({ where: { name: "ab_view" } })).toBe(1);
+    expect((await a.get(`${s.tests}/${x.id}`)).body.results[1]).toMatchObject({ key: "b", visitors: 1, conversions: 1 });
+    // An exposure without a tag is not a valid event.
+    await send(s.site.publicKey, [{ t: "event", v: vid(2), s: sid(2), n: "ab_view", p: "/pricing" }]);
+    expect(await prisma.siteEvent.count({ where: { name: "ab_view" } })).toBe(1);
   });
 
   it("hides a page known to have a test for a moment only, and never a page without one", async () => {

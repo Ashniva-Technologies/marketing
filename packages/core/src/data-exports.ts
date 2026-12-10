@@ -6,7 +6,9 @@
  * dates and money formatted. Values are written RAW, so lead text is never read as a formula.
  *
  * BigQuery: one table per dataset with a fixed schema, partitioned by day. Each run re-writes the
- * last 3 days (the first run backfills 90): the rows go into a per-export staging table with a load
+ * last 3 days (the first run backfills 90; after a pause or failures, back to the last successful run, at most 90), plus, for leads and lead ROI, older leads whose status or value
+ * changed since the last successful run (their lead row, and their whole day of lead ROI, up to 400 days back):
+ * the rows go into a per-export staging table with a load
  * job (free, atomic, no streaming buffer), then one MERGE moves them into the table: matched keys are
  * updated, new keys inserted, and keys in the window that no longer exist are deleted. Re-running is
  * harmless, so a retried or overlapping run can't leave duplicates.
@@ -207,8 +209,10 @@ interface Scope {
   from: string;
   to: string;
   includeContacts: boolean;
-  /** BigQuery: also leads whose status changed in the window, so their row is updated. */
+  /** BigQuery: also leads whose status or value changed since then (the last successful run), so their row is updated. */
   changedSince?: Date;
+  /** BigQuery lead ROI: older local days (before `from`) to rebuild in full, because a lead from that day changed. */
+  extraDays?: string[];
 }
 
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -222,7 +226,36 @@ async function workspaceAdAccounts(workspaceId: string) {
   });
 }
 
-const dayRange = (s: Scope) => ({ gte: new Date(`${s.from}T00:00:00Z`), lte: new Date(`${s.to}T00:00:00Z`) });
+const dayRange = (s: { from: string; to: string }) => ({ gte: new Date(`${s.from}T00:00:00Z`), lte: new Date(`${s.to}T00:00:00Z`) });
+
+/** How far back a changed lead still re-exports its day of lead ROI. */
+export const EXPORT_CHANGED_MAX_DAYS = 400;
+
+/** Sorted days folded into runs of consecutive days. */
+function dayRuns(days: string[]): { from: string; to: string }[] {
+  const runs: { from: string; to: string }[] = [];
+  for (const d of [...new Set(days)].sort()) {
+    const last = runs.at(-1);
+    if (last && addDays(last.to, 1) === d) last.to = d;
+    else runs.push({ from: d, to: d });
+  }
+  return runs;
+}
+
+/**
+ * The local days before `from` (and at most EXPORT_CHANGED_MAX_DAYS back from `to`) of leads whose status or value
+ * changed at or after `since`. Their lead ROI rows were written by an earlier run and are stale now.
+ */
+export async function changedLeadDays(workspaceId: string, timezone: string, since: Date, from: string, to: string): Promise<string[]> {
+  const oldest = addDays(to, -(EXPORT_CHANGED_MAX_DAYS - 1));
+  if (oldest >= from) return [];
+  const leads = await prisma.lead.findMany({
+    where: { workspaceId, statusUpdatedAt: { gte: since }, createdTime: { gte: dayStartIn(oldest, timezone), lt: dayStartIn(from, timezone) } },
+    select: { createdTime: true },
+    take: MAX_ROWS,
+  });
+  return [...new Set(leads.map((l) => localDay(l.createdTime, timezone)))].filter((d) => d >= oldest && d < from).sort();
+}
 
 async function campaignDaily(s: Scope): Promise<Row[]> {
   const accounts = await workspaceAdAccounts(s.workspaceId);
@@ -358,16 +391,20 @@ interface RoiAcc {
 
 async function leadRoiDaily(s: Scope): Promise<Row[]> {
   const accounts = await workspaceAdAccounts(s.workspaceId);
-  const fx = await fxContext(s.currency, accounts, { from: s.from, to: s.to });
-  const createdTime = { gte: dayStartIn(s.from, s.timezone), lt: dayStartIn(addDays(s.to, 1), s.timezone) };
+  // The window, plus whole older days that a changed lead belongs to.
+  const runs = [...dayRuns((s.extraDays ?? []).filter((d) => d < s.from)), { from: s.from, to: s.to }];
+  const fx = await fxContext(s.currency, accounts, { from: runs[0]!.from, to: s.to });
   const [spendRows, leads] = await Promise.all([
     accounts.length
       ? prisma.metricDaily.findMany({
-          where: { level: "CAMPAIGN", adAccountId: { in: accounts.map((a) => a.id) }, date: dayRange(s) },
+          where: { level: "CAMPAIGN", adAccountId: { in: accounts.map((a) => a.id) }, OR: runs.map((r) => ({ date: dayRange(r) })) },
           select: { entityId: true, adAccountId: true, platform: true, date: true, spend: true },
         })
       : [],
-    prisma.lead.findMany({ where: { workspaceId: s.workspaceId, createdTime }, select: { campaignId: true, campaignName: true, platform: true, status: true, value: true, createdTime: true } }),
+    prisma.lead.findMany({
+      where: { workspaceId: s.workspaceId, OR: runs.map((r) => ({ createdTime: { gte: dayStartIn(r.from, s.timezone), lt: dayStartIn(addDays(r.to, 1), s.timezone) } })) },
+      select: { campaignId: true, campaignName: true, platform: true, status: true, value: true, createdTime: true },
+    }),
   ]);
   const ids = [...new Set([...spendRows.map((m) => m.entityId), ...leads.flatMap((l) => (l.campaignId ? [l.campaignId] : []))])];
   const names = new Map((ids.length ? await prisma.campaign.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : []).map((c) => [c.id, c.name]));
@@ -465,13 +502,18 @@ export function bqRow(dataset: ExportDataset, row: Row): Record<string, unknown>
 
 const q = (s: string) => `\`${s.replace(/`/g, "")}\``;
 
-/** The MERGE that moves a run's staged rows into the table. Exported for tests. */
-export function mergeSql(dataset: ExportDataset, t: BqTarget, stage: string, includeContacts: boolean): string {
+/**
+ * The MERGE that moves a run's staged rows into the table. Rows the run didn't send are deleted from the window
+ * (partition day >= @since) and from `extraDays`, older days the run rebuilt in full. Exported for tests.
+ */
+export function mergeSql(dataset: ExportDataset, t: BqTarget, stage: string, includeContacts: boolean, extraDays: string[] = []): string {
   const def = DATASETS[dataset];
   const keys = ["workspace_id", ...def.keys];
   const rest = def.columns.map((c) => c.key).filter((k) => !keys.includes(k));
   const target = q(`${t.projectId}.${t.datasetId}.${dataset}`);
   const contactCols = def.columns.filter((c) => c.contact).map((c) => c.key);
+  const older = extraDays.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+  const days = older.length ? `(T.${def.partition} >= @since OR T.${def.partition} IN (${older.map((d) => `DATE '${d}'`).join(", ")}))` : `T.${def.partition} >= @since`;
   const scrub = !includeContacts && contactCols.length
     ? `\nWHEN NOT MATCHED BY SOURCE AND T.workspace_id = @workspace_id AND (${contactCols.map((k) => `T.${k} IS NOT NULL`).join(" OR ")}) THEN UPDATE SET ${contactCols.map((k) => `${k} = NULL`).join(", ")}`
     : "";
@@ -480,7 +522,18 @@ USING ${q(`${t.projectId}.${t.datasetId}.${stage}`)} S
 ON ${keys.map((k) => `T.${k} = S.${k}`).join(" AND ")}
 WHEN MATCHED THEN UPDATE SET ${rest.map((k) => `${k} = S.${k}`).join(", ")}
 WHEN NOT MATCHED BY TARGET THEN INSERT ROW
-WHEN NOT MATCHED BY SOURCE AND T.workspace_id = @workspace_id AND T.${def.partition} >= @since THEN DELETE${scrub}`;
+WHEN NOT MATCHED BY SOURCE AND T.workspace_id = @workspace_id AND ${days} THEN DELETE${scrub}`;
+}
+
+/**
+ * How many days (ending today) a BigQuery run re-writes: the first run backfills 90; after that 3, or, when the last
+ * successful run is older (paused, failing), back to the days that run re-wrote, so nothing in between is skipped.
+ * Never more than the 90-day backfill.
+ */
+export function bqWindowDays(lastSuccessAt: Date | null, today: string, timezone: string): number {
+  if (!lastSuccessAt) return EXPORT_BQ_BACKFILL_DAYS;
+  const gap = Math.max(0, Math.round((Date.parse(today) - Date.parse(localDay(lastSuccessAt, timezone))) / 86_400_000));
+  return Math.min(EXPORT_BQ_BACKFILL_DAYS, Math.max(EXPORT_BQ_DAYS, gap + EXPORT_BQ_DAYS - 1));
 }
 
 // ───────── Running an export ─────────
@@ -544,7 +597,7 @@ export async function runDataExport(exportId: string, trigger: "schedule" | "man
       await writeSpreadsheet(token, exp.spreadsheetId, tabs);
     } else {
       if (!exp.bqProjectId || !exp.bqDataset) throw new GoogleExportError("INVALID", "No BigQuery dataset is set for this export.");
-      const days = exp.lastSuccessAt ? EXPORT_BQ_DAYS : EXPORT_BQ_BACKFILL_DAYS;
+      const days = bqWindowDays(exp.lastSuccessAt, today, exp.workspace.timezone);
       const from = addDays(today, -(days - 1));
       const t: BqTarget = { projectId: exp.bqProjectId, datasetId: exp.bqDataset, location: exp.bqLocation };
       const location = await ensureBqDataset(token, t);
@@ -552,7 +605,10 @@ export async function runDataExport(exportId: string, trigger: "schedule" | "man
         t.location = location;
         await prisma.dataExport.update({ where: { id: exp.id }, data: { bqLocation: location } });
       }
-      const scope = { ...base, from, changedSince: dayStartIn(from, exp.workspace.timezone) };
+      // Leads changed since the last good run (it read them at its start, `now` then), wherever their day falls.
+      const changedSince = exp.lastSuccessAt ?? dayStartIn(from, exp.workspace.timezone);
+      const extraDays = datasets.includes("lead_roi") ? await changedLeadDays(exp.workspaceId, exp.workspace.timezone, changedSince, from, today) : [];
+      const scope = { ...base, from, changedSince, extraDays };
       const stamp = `${now.getTime()}_${run.id}`.replace(/[^A-Za-z0-9_]/g, "");
       for (const d of datasets) {
         const fields = bqFields(d);
@@ -570,7 +626,8 @@ export async function runDataExport(exportId: string, trigger: "schedule" | "man
           // Nothing new: an empty staging table still lets the MERGE delete rows that are gone.
           await runBqQuery(token, t, `CREATE OR REPLACE TABLE ${q(`${t.projectId}.${t.datasetId}.${stage}`)} AS SELECT * FROM ${q(`${t.projectId}.${t.datasetId}.${d}`)} WHERE FALSE`, [], { jobId: `ashniva_stage_${d}_${stamp}`, pollMs: opts.pollMs });
         }
-        await runBqQuery(token, t, mergeSql(d, t, stage, exp.includeContacts), params, { jobId: `ashniva_merge_${d}_${stamp}`, pollMs: opts.pollMs });
+        // Only lead ROI rebuilds whole older days; the leads table gets just the changed leads, so it must not delete there.
+        await runBqQuery(token, t, mergeSql(d, t, stage, exp.includeContacts, d === "lead_roi" ? extraDays : []), params, { jobId: `ashniva_merge_${d}_${stamp}`, pollMs: opts.pollMs });
         await deleteBqTable(token, t, stage).catch(() => undefined);
       }
     }

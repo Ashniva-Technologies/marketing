@@ -48,10 +48,14 @@ export const createAudienceSchema = z.object({
   /** Our ad account ids (Meta or Google), one audience each */
   adAccountIds: z.array(z.string().min(1).max(50)).min(1, "Pick at least one ad account.").max(10),
   privacyAccepted: z.literal(true, { message: "Confirm that your privacy policy covers sharing customer data first." }),
+  /** Google lists: the business confirms these people consented to ad user data and ad personalization */
+  consentGranted: z.boolean().optional(),
 });
 export type CreateAudienceInput = z.input<typeof createAudienceSchema>;
 
-export const updateAudienceSchema = z.object({ enabled: z.boolean() });
+export const updateAudienceSchema = z
+  .object({ enabled: z.boolean().optional(), consentGranted: z.boolean().optional() })
+  .refine((v) => v.enabled !== undefined || v.consentGranted !== undefined, "Nothing to change.");
 
 export interface AudienceSyncDTO {
   id: string;
@@ -81,11 +85,16 @@ export interface AudienceDTO {
   pausedAt: string | null;
   pauseReason: string | null;
   simulated: boolean;
+  /** Google: consent is sent as granted only when the business confirmed it */
+  consentGranted: boolean;
   createdAt: string;
 }
 
 export interface AudiencesOverviewDTO {
   available: boolean;
   audiences: AudienceDTO[];
-  accounts: { id: string; name: string; platform: AudiencePlatform; sample: boolean }[];
+  /** dataManagerReady: the account's sign-in allowed the Data Manager API (always true for Meta and samples) */
+  accounts: { id: string; name: string; platform: AudiencePlatform; sample: boolean; dataManagerReady: boolean }[];
+  /** How this workspace uploads Customer Match lists (set on the Google Ads conversions card) */
+  googleUploadApi: "DATA_MANAGER" | "GOOGLE_ADS";
 }

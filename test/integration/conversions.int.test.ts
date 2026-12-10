@@ -97,6 +97,15 @@ describe("conversions", () => {
     expect(hashEmail("  A@B.CO ")).toBe(sha256("a@b.co"));
     expect(hashPhone("0091-98765 43210")).toBe(sha256("919876543210"));
     expect(hashPhone("n/a")).toBeNull();
+    // Meta needs the country code: a local number gets the workspace's (from its time zone), others keep their own.
+    expect(hashPhone("98765 43210", "Asia/Kolkata")).toBe(sha256("919876543210"));
+    expect(hashPhone("098765-43210", "Asia/Kolkata")).toBe(sha256("919876543210"));
+    expect(hashPhone("91 98765 43210", "Asia/Kolkata")).toBe(sha256("919876543210"));
+    expect(hashPhone("+44 7911 123456", "Asia/Kolkata")).toBe(sha256("447911123456"));
+    expect(hashPhone("(415) 555-0100", "America/Los_Angeles")).toBe(sha256("14155550100"));
+    // No country code and none known for the workspace: nothing Meta could match.
+    expect(hashPhone("98765 43210", "Antarctica/Troll")).toBeNull();
+    expect(hashPhone("98765 43210")).toBeNull();
   });
 
   it("retries a temporary error and pauses, with an alert, on a dead login", async () => {
@@ -170,7 +179,7 @@ describe("conversions", () => {
     const site = await prisma.siteProperty.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, name: "Acme", domain: "acme.com", publicKey: `pk_live_${Math.random()}` } });
     const crm = (email: string, phone?: string) =>
       prisma.lead.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, externalId: `crm:${Math.random()}`, platform: null, name: "Asha", email, phone, fields: {}, createdTime: new Date() } });
-    const known = await crm(" Asha@Example.com ");
+    const known = await crm(" Asha@Example.com ", "098765 43210");
     const stranger = await crm("nobody@example.com");
     await prisma.siteIdentity.create({ data: { propertyId: site.id, visitorId: "visitor0001", emailHash: sha256("asha@example.com"), phoneHash: null } });
     const at = new Date("2026-12-01T10:00:00Z");
@@ -184,7 +193,9 @@ describe("conversions", () => {
     const payload = rows[0]!.payload as { user_data: { fbc?: string; em?: string[] } };
     expect(payload.user_data.fbc).toBe(`fb.1.${at.getTime()}.IwAR123`);
     expect(payload.user_data.em).toEqual([hashEmail("asha@example.com")]);
-    expect(rows[0]!.matchKeys).toEqual(expect.arrayContaining(["email", "fbc"]));
+    // A local number goes with the workspace's country code (Asia/Kolkata: 91), as Meta matches it.
+    expect((payload.user_data as { ph?: string[] }).ph).toEqual([sha256("919876543210")]);
+    expect(rows[0]!.matchKeys).toEqual(expect.arrayContaining(["email", "phone", "fbc"]));
   });
 
   it("sends a won lead to Google as an offline conversion, tied to the gclid the person left on the site", async () => {
@@ -358,5 +369,70 @@ describe("conversions", () => {
     await sweepConversions();
     expect((await prisma.conversionEvent.findUniqueOrThrow({ where: { id: row.id } })).status).toBe("QUEUED");
     expect(await deliverConversion(row.id)).toBe("SENT");
+  });
+
+  it("sends Google conversions through the Data Manager API by default, legacy only when picked, with consent only when confirmed", async () => {
+    const s = await setup();
+    const { connection: google, adAccount: account } = await createConnection(s.org.id, { workspaceId: s.workspace.id, mode: "LIVE", platform: "GOOGLE" });
+    const options: unknown[] = [];
+    const send = vi.fn(async (_auth: unknown, _dataset: string, events: unknown[], _code: unknown, opts: unknown) => {
+      options.push(opts);
+      return { received: events.length, response: {} };
+    });
+    liveConnector(send as unknown as AdPlatformConnector["sendConversions"]);
+    const client = await as(s.owner);
+    const put = (patch: Record<string, unknown> = {}) =>
+      client.put(`${s.base}/google`).send({ adAccountId: account.id, conversionActionId: "987654321", mappings: DEFAULT_CONVERSION_MAPPINGS, enabled: true, privacyAccepted: true, ...patch });
+    const won = async (n: number) => {
+      const lead = await prisma.lead.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, externalId: `crm:dm${n}`, platform: null, gclid: `Cj0-${n}`, fields: {}, createdTime: new Date() } });
+      expect((await client.patch(`/api/workspaces/${s.workspace.id}/leads/${lead.id}`).send({ status: "WON" })).status).toBe(200);
+      return prisma.conversionEvent.findFirstOrThrow({ where: { leadId: lead.id } });
+    };
+
+    // A new workspace is on Data Manager; a sign-in without its scope can't turn sending on.
+    const overview = await client.get(s.base);
+    expect(overview.body.google).toMatchObject({ api: "DATA_MANAGER", consentGranted: false, accounts: [{ id: account.id, dataManagerReady: false }] });
+    const refused = await put();
+    expect(refused.status).toBe(400);
+    expect(refused.body.error.message ?? refused.body.message).toMatch(/Data Manager/);
+
+    // The legacy API, picked for the workspace: no consent claimed until confirmed.
+    expect((await put({ api: "GOOGLE_ADS" })).body).toMatchObject({ api: "GOOGLE_ADS", enabled: true, consentGranted: false });
+    expect((await prisma.workspace.findUniqueOrThrow({ where: { id: s.workspace.id } })).googleUploadApi).toBe("GOOGLE_ADS");
+    expect(await deliverConversion((await won(1)).id)).toBe("SENT");
+    expect(options.at(-1)).toEqual({ api: "GOOGLE_ADS", consentGranted: false });
+
+    // Signed in again allowing Data Manager, consent confirmed.
+    await prisma.platformConnection.update({ where: { id: google.id }, data: { scopes: ["https://www.googleapis.com/auth/adwords", "https://www.googleapis.com/auth/datamanager"] } });
+    expect((await put({ api: "DATA_MANAGER", consentGranted: true })).body).toMatchObject({ api: "DATA_MANAGER", consentGranted: true, accounts: [{ dataManagerReady: true }] });
+    expect(await deliverConversion((await won(2)).id)).toBe("SENT");
+    expect(options.at(-1)).toEqual({ api: "DATA_MANAGER", consentGranted: true });
+    // Left out keeps the confirmation; false withdraws it.
+    expect((await put()).body.consentGranted).toBe(true);
+    expect((await put({ consentGranted: false })).body.consentGranted).toBe(false);
+
+    // The scope gone (a sign-in without it): the send fails at once and sending pauses, without calling Google.
+    await prisma.platformConnection.update({ where: { id: google.id }, data: { scopes: [] } });
+    const calls = send.mock.calls.length;
+    const row = await won(3);
+    expect(await deliverConversion(row.id)).toBe("FAILED");
+    expect(send.mock.calls.length).toBe(calls);
+    expect((await prisma.conversionEvent.findUniqueOrThrow({ where: { id: row.id } })).error).toMatch(/Allow Data Manager access/);
+    expect((await prisma.conversionDestination.findFirstOrThrow({ where: { platform: "GOOGLE" } })).pausedAt).not.toBeNull();
+  });
+
+  it("asks Google for the Data Manager scope only when asked, and comes back to Conversions", async () => {
+    const s = await setup();
+    const getAuthUrl = vi.fn((p: { state: string; features?: string[] }) => `https://accounts.example/auth?state=${p.state}`);
+    vi.spyOn(connectors(), "get").mockImplementation((platform: Platform) => ({ platform, getAuthUrl }) as unknown as AdPlatformConnector);
+    const client = await as(s.owner);
+    const res = await client.post(`/api/orgs/${s.org.id}/connections/google/authorize`).send({ workspaceId: s.workspace.id, features: ["data_manager"], returnTo: "conversions" });
+    expect(res.status).toBe(200);
+    expect(getAuthUrl.mock.calls[0]![0].features).toEqual(["data_manager"]);
+    const state = JSON.parse(Buffer.from(getAuthUrl.mock.calls[0]![0].state.split(".")[1]!, "base64url").toString());
+    expect(state).toMatchObject({ workspaceId: s.workspace.id, platform: "GOOGLE", returnTo: "conversions" });
+    expect((await client.post(`/api/orgs/${s.org.id}/connections/google/authorize`).send({ workspaceId: s.workspace.id })).status).toBe(200);
+    expect(getAuthUrl.mock.calls[1]![0]).not.toHaveProperty("features");
+    expect((await client.post(`/api/orgs/${s.org.id}/connections/meta/authorize`).send({ workspaceId: s.workspace.id, features: ["data_manager"] })).status).toBe(400);
   });
 });

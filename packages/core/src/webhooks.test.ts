@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@ashniva/db", () => ({ prisma: {} }));
 
-const { WebhookUrlError, channelWants, genericBody, parseWhatsAppConfig, whatsappText, isPrivateAddress, signPayload, slackBody, validateWebhookUrl } = await import("./webhooks");
+const { WebhookUrlError, channelWants, genericBody, parseWhatsAppConfig, whatsappError, whatsappText, isPrivateAddress, signPayload, slackBody, validateWebhookUrl } = await import("./webhooks");
 
 describe("isPrivateAddress", () => {
   it.each(["127.0.0.1", "10.1.2.3", "172.16.0.9", "172.31.255.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fe80::1", "fd00::5", "::ffff:10.0.0.1"])("blocks %s", (a) => {
@@ -123,5 +123,13 @@ describe("WhatsApp", () => {
     expect(text).not.toMatch(/[\n\t]/);
     expect(text).toContain("Spend jumped · A: 1 · B: 2 · C");
     expect(text).toContain("/w/w1/campaigns");
+  });
+
+  it("reads Meta's error shape, details included", () => {
+    expect(whatsappError({ message: "(#131047) Re-engagement message", code: 131047, error_data: { details: "Message failed to send because more than 24 hours have passed since the customer last replied to this number." } })).toBe(
+      "(#131047) Re-engagement message: Message failed to send because more than 24 hours have passed since the customer last replied to this number.",
+    );
+    expect(whatsappError({ code: 132000 })).toBe("Error 132000");
+    expect(whatsappError(undefined)).toBeNull();
   });
 });

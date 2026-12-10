@@ -233,7 +233,7 @@ export function InstallView({ workspaceId, property, canManage, onRemoved }: { w
   const [copied, setCopied] = useState(false);
   const [goals, setGoals] = useState<SiteGoal[]>(property.goals);
   const src = `${typeof window === "undefined" ? "" : window.location.origin}${SITE_SCRIPT_PATH}`;
-  const snippet = `<script async src="${src}" data-key="${property.publicKey}"></script>`;
+  const snippet = `<script async src="${src}?k=${property.publicKey}" data-key="${property.publicKey}"></script>`;
   const changed = JSON.stringify(goals) !== JSON.stringify(property.goals);
   const setGoal = (i: number, patch: Partial<SiteGoal>) => setGoals((g) => g.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   return (

@@ -228,8 +228,10 @@ export class DemoConnector implements AdPlatformConnector {
   }
 
   /** Sample accounts only pretend to send: nothing leaves Ashniva. */
-  async sendConversions(_auth: unknown, _datasetId: string, events: unknown[]) {
-    return { received: events.length, response: { events_received: events.length, simulated: true } };
+  /** Google samples echo the API the workspace picked, so the event log shows which path a live send would take. */
+  async sendConversions(_auth: unknown, _datasetId: string, events: unknown[], _testEventCode?: string | null, options: { api?: string } = {}) {
+    const api = this.platform === "GOOGLE" ? { api: options.api ?? "DATA_MANAGER" } : {};
+    return { received: events.length, response: { events_received: events.length, simulated: true, ...api } };
   }
 
   /** Sample customer lists: nothing leaves Ashniva; the id is made up from the account and name. */
@@ -239,14 +241,14 @@ export class DemoConnector implements AdPlatformConnector {
     return { id: `23${String(h).padStart(10, "0")}` };
   }
 
-  async addAudienceMembers(_auth: unknown, _account: unknown, _audienceId: string, members: { email?: string | null; phone?: string | null }[]) {
+  async addAudienceMembers(_auth: unknown, _account: unknown, _audienceId: string, members: { email?: string | null; phone?: string | null }[], options: { api?: string } = {}) {
     const received = members.filter((m) => m.email || m.phone).length;
-    return { received, response: { num_received: received, simulated: true } };
+    return { received, response: { num_received: received, simulated: true, ...(this.platform === "GOOGLE" ? { api: options.api ?? "DATA_MANAGER" } : {}) } };
   }
 
-  async removeAudienceMembers(_auth: unknown, _account: unknown, _audienceId: string, members: { email?: string | null; phone?: string | null }[]) {
+  async removeAudienceMembers(_auth: unknown, _account: unknown, _audienceId: string, members: { email?: string | null; phone?: string | null }[], options: { api?: string } = {}) {
     const received = members.filter((m) => m.email || m.phone).length;
-    return { received, response: { num_received: received, simulated: true } };
+    return { received, response: { num_received: received, simulated: true, ...(this.platform === "GOOGLE" ? { api: options.api ?? "DATA_MANAGER" } : {}) } };
   }
 
   async listDatasets(_auth: unknown, account: { externalId: string }) {

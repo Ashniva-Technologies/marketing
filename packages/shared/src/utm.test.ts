@@ -40,6 +40,16 @@ describe("buildTaggedUrl", () => {
     expect(buildTaggedUrl("mailto:a@b.com", { source: "a" })).toBeNull();
     expect(buildTaggedUrl("localhostish", { source: "a" })).toBeNull();
   });
+  it("uses each platform's documented placeholders", () => {
+    const tags = (id: string) => UTM_PRESETS.find((x) => x.id === id)!.tags;
+    expect(tags("google")).toMatchObject({ campaign: "{campaignid}", content: "{creative}", term: "{keyword}" });
+    expect(tags("microsoft")).toMatchObject({ campaign: "{Campaign}", content: "{AdId}", term: "{keyword}" });
+    expect(tags("linkedin")).toMatchObject({ campaign: "{{CAMPAIGN_NAME}}", content: "{{AD_NAME}}" });
+    expect(tags("tiktok")).toMatchObject({ campaign: "__CAMPAIGN_NAME__", content: "__CID_NAME__" });
+    // Snapchat has no {{ad.name}}; the creative name is the ad-level one.
+    expect(tags("snapchat")).toMatchObject({ campaign: "{{campaign.name}}", content: "{{creative.name}}" });
+    expect(tags("meta_facebook")).toMatchObject({ campaign: "{{campaign.name}}", content: "{{ad.name}}" });
+  });
   it("produces an address that checkUtm accepts, for every preset", () => {
     for (const p of UTM_PRESETS) expect(checkUtm(buildTaggedUrl("https://acme.com/x", p.tags)!), p.id).toEqual([]);
   });

@@ -45,6 +45,11 @@ export function useAudienceActions(workspaceId: string) {
       onSuccess: refresh,
       onError: failed("Couldn't change syncing"),
     }),
+    consent: useMutation({
+      mutationFn: ({ id, consentGranted }: { id: string; consentGranted: boolean }) => api<AudienceDTO>(`${base(workspaceId)}/${id}`, { method: "PATCH", body: { consentGranted } }),
+      onSuccess: refresh,
+      onError: failed("Couldn't save the consent confirmation"),
+    }),
     remove: useMutation({
       mutationFn: (id: string) => api(`${base(workspaceId)}/${id}`, { method: "DELETE" }),
       onSuccess: () => {

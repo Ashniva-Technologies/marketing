@@ -56,7 +56,15 @@ describe("WhatsApp alert routing", () => {
     }
     expect(fetchMock).toHaveBeenCalledTimes(5);
     expect(sentTexts()[0]).toBe(`Alert site.tracking_stopped · Line one · Line two · http://localhost:3100/w/${workspaceId}/site`);
-    expect(String(fetchMock.mock.calls[0]![0])).toBe("https://graph.facebook.com/v26.0/109876543210987/messages");
+    expect(String(fetchMock.mock.calls[0]![0])).toBe("https://graph.facebook.com/v27.0/109876543210987/messages");
+    // Meta's template message shape, with the number in international form.
+    expect(JSON.parse(String((fetchMock.mock.calls[0]![1] as RequestInit).body))).toMatchObject({
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to: "+919876543210",
+      type: "template",
+      template: { name: "ashniva_alert", language: { code: "en" }, components: [{ type: "body", parameters: [{ type: "text" }] }] },
+    });
     expect((fetchMock.mock.calls[0]![1] as RequestInit).headers).toMatchObject({ Authorization: "Bearer test-token" });
   });
 
@@ -77,12 +85,14 @@ describe("WhatsApp alert routing", () => {
   });
 
   it("records a failed send on the channel without throwing", async () => {
-    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ error: { message: "Template not approved" } }), { status: 400 }));
+    fetchMock.mockImplementation(
+      async () => new Response(JSON.stringify({ error: { message: "(#132001) Template name does not exist in the translation", type: "OAuthException", code: 132001, error_data: { messaging_product: "whatsapp", details: "template name (ashniva_alert) does not exist in en" } } }), { status: 400 }),
+    );
     const hook = await whatsapp("Site", ["site"]);
     await notify({ orgId, workspaceId, type: "site.form_drop", title: "Form drop", roles: ["OWNER"] });
     const after = await prisma.alertWebhook.findUniqueOrThrow({ where: { id: hook.id } });
     expect(after.lastStatus).toBe(400);
-    expect(after.lastError).toContain("Template not approved");
+    expect(after.lastError).toContain("(#132001) Template name does not exist in the translation: template name (ashniva_alert) does not exist in en");
   });
 });
 

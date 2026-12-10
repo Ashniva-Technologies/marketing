@@ -2,7 +2,7 @@
  * Ad audiences: lists built from lead stages and site visits, synced to Meta and Google as hashes only,
  * sending just the changes, pausing after repeated failures, behind the same plan and privacy gate as conversions.
  */
-import { AUDIENCE_PAUSE_AFTER, connectors, googleAudienceHashes, metaAudienceHashes, sha256, syncAudience, syncDueAudiences } from "@ashniva/core";
+import { AUDIENCE_PAUSE_AFTER, connectors, googleAudienceHashes, metaAudienceHashes, metaPhoneHash, sha256, syncAudience, syncDueAudiences } from "@ashniva/core";
 import { ConnectorError, type AdPlatformConnector, type AudienceMember } from "@ashniva/connectors";
 import type { Platform } from "@ashniva/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -91,6 +91,8 @@ describe("audiences", () => {
     expect(metaAudienceHashes(" A.B@Gmail.com ", "+91 (98765) 43210")).toEqual({ email: sha256("a.b@gmail.com"), phone: sha256("919876543210") });
     expect(googleAudienceHashes(" A.B@Gmail.com ", "+91 (98765) 43210")).toEqual({ email: sha256("ab@gmail.com"), phone: sha256("+919876543210") });
     expect(googleAudienceHashes("a.b@example.com", "123")).toEqual({ email: sha256("a.b@example.com"), phone: null });
+    expect(googleAudienceHashes("A.B+ads@googlemail.com", null).email).toBe(sha256("ab@googlemail.com"));
+    expect(googleAudienceHashes("a.b+ads@example.com", null).email).toBe(sha256("a.b+ads@example.com"));
   });
 
   it("sends only the changes on later syncs", async () => {
@@ -136,6 +138,24 @@ describe("audiences", () => {
     expect(a.name).toBe("Visited /pricing, no lead (last 30 days)");
     expect(await syncAudience(a.id)).toMatchObject({ status: "SUCCESS", size: 1 });
     expect(await prisma.adAudienceMember.findMany({ select: { emailHash: true } })).toEqual([{ emailHash: sha256("prospect@example.com") }]);
+  });
+
+  it("adds site visitors known by phone to Meta lists, with the country code Meta matches on", async () => {
+    const s = await setup();
+    const site = await prisma.siteProperty.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, name: "Acme", domain: "acme.com", publicKey: `pk_live_${Math.random()}` } });
+    const visit = (visitorId: string) => prisma.siteEvent.create({ data: { propertyId: site.id, visitorId, sessionId: `s-${visitorId}`, type: "pageview", path: "/pricing", createdAt: new Date(Date.now() - 86_400_000) } });
+    // Typed as a local number on the site; the workspace is in India, so Meta's hash has 91 in front.
+    expect(metaPhoneHash("98765 43210", "Asia/Kolkata")).toBe(sha256("919876543210"));
+    expect(metaPhoneHash("+44 7911 123456", "Asia/Kolkata")).toBe(sha256("447911123456"));
+    await visit("v-caller");
+    await prisma.siteIdentity.create({ data: { propertyId: site.id, visitorId: "v-caller", emailHash: null, phoneHash: sha256("9876543210"), metaPhoneHash: metaPhoneHash("98765 43210", "Asia/Kolkata") } });
+    // Phone hashed the old way only (before the Meta form was kept): nothing Meta could match, so not sent.
+    await visit("v-legacy");
+    await prisma.siteIdentity.create({ data: { propertyId: site.id, visitorId: "v-legacy", emailHash: null, phoneHash: sha256("9123456780"), metaPhoneHash: null } });
+
+    const [a] = (await create(s, { preset: "site_pricing", definition: { path: "/pricing", days: 30 } })).body;
+    expect(await syncAudience(a.id)).toMatchObject({ status: "SUCCESS", size: 1 });
+    expect(await prisma.adAudienceMember.findMany({ select: { emailHash: true, phoneHash: true } })).toEqual([{ emailHash: null, phoneHash: sha256("919876543210") }]);
   });
 
   it("pauses after repeated failures with one alert, at once on a dead login, and resumes on sync now", async () => {
@@ -206,5 +226,51 @@ describe("audiences", () => {
     expect((await create(s, { preset: "won", adAccountIds: [other.adAccount.id] })).status).toBe(400);
     expect((await (await as(s.owner)).delete(`${s.base}/${a.id}`)).status).toBe(204);
     expect(await prisma.adAudience.count()).toBe(0);
+  });
+
+  it("syncs Google lists through the Data Manager API by default, legacy only when picked, with consent only when confirmed", async () => {
+    const s = await setup({ mode: "LIVE" });
+    const { impl } = livePlatform();
+    await s.lead("WON", "asha@example.com");
+    const client = await as(s.owner);
+    const google = { adAccountIds: [s.googleAccount.id] };
+    const optionsOf = (fn: { mock: { calls: unknown[][] } }) => fn.mock.calls.at(-1)?.[4];
+
+    // A sign-in without the Data Manager scope: the overview says so, and no list is created that could only fail.
+    const overview = await client.get(s.base);
+    expect(overview.body.googleUploadApi).toBe("DATA_MANAGER");
+    expect(overview.body.accounts).toEqual(expect.arrayContaining([expect.objectContaining({ id: s.googleAccount.id, dataManagerReady: false }), expect.objectContaining({ id: s.metaAccount.id, dataManagerReady: true })]));
+    const refused = await create(s, { preset: "won", ...google });
+    expect(refused.status).toBe(400);
+    expect(JSON.stringify(refused.body)).toMatch(/Data Manager/);
+
+    // Allowed: consent confirmed at creation goes with the upload.
+    const conn = await prisma.adAccount.findUniqueOrThrow({ where: { id: s.googleAccount.id }, select: { connectionId: true } });
+    await prisma.platformConnection.update({ where: { id: conn.connectionId }, data: { scopes: ["https://www.googleapis.com/auth/datamanager"] } });
+    const [a] = (await create(s, { preset: "won", ...google, consentGranted: true })).body;
+    expect(a).toMatchObject({ platform: "GOOGLE", consentGranted: true });
+    expect(await syncAudience(a.id)).toMatchObject({ status: "SUCCESS", added: 1 });
+    expect(optionsOf(impl.addAudienceMembers)).toEqual({ api: "DATA_MANAGER", consentGranted: true });
+
+    // Withdrawn, and the workspace on the legacy API: no consent claimed, legacy path chosen.
+    expect((await client.patch(`${s.base}/${a.id}`).send({ consentGranted: false })).body).toMatchObject({ consentGranted: false, enabled: true });
+    await prisma.workspace.update({ where: { id: s.workspace.id }, data: { googleUploadApi: "GOOGLE_ADS" } });
+    await prisma.lead.updateMany({ where: { workspaceId: s.workspace.id }, data: { status: "LOST" } });
+    expect(await syncAudience(a.id)).toMatchObject({ status: "SUCCESS", removed: 1 });
+    expect(optionsOf(impl.removeAudienceMembers)).toEqual({ api: "GOOGLE_ADS", consentGranted: false });
+
+    // Back on Data Manager with the scope gone: the sync fails without calling Google, and pauses at once.
+    await prisma.workspace.update({ where: { id: s.workspace.id }, data: { googleUploadApi: "DATA_MANAGER" } });
+    await prisma.platformConnection.update({ where: { id: conn.connectionId }, data: { scopes: [] } });
+    await s.lead("WON", "ravi@example.com");
+    const calls = impl.addAudienceMembers.mock.calls.length;
+    expect(await syncAudience(a.id)).toMatchObject({ status: "FAILED", error: expect.stringMatching(/Allow Data Manager access/) });
+    expect(impl.addAudienceMembers.mock.calls.length).toBe(calls);
+    expect((await prisma.adAudience.findUniqueOrThrow({ where: { id: a.id } })).pausedAt).not.toBeNull();
+
+    // Consent is a Google confirmation only.
+    const [m] = (await create(s, { preset: "qualified" })).body;
+    expect((await client.patch(`${s.base}/${m.id}`).send({ consentGranted: true })).status).toBe(400);
+    expect(m.consentGranted).toBe(false);
   });
 });

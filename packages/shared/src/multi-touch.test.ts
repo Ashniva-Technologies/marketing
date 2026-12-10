@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ATTRIBUTION_MODELS, hostInDomains, linkerSignature, readLinker, siteLinkedDomainsSchema, touchCredits, touchPath, touchSourceLabel } from "./multi-touch";
+import { ATTRIBUTION_MODELS, hostInDomains, siteLinkedDomainsSchema, touchCredits, touchPath, touchSourceLabel } from "./multi-touch";
 
 const DAY = 86_400_000;
 const at = (daysBefore: number, direct = false) => ({ at: 100 * DAY - daysBefore * DAY, direct });
@@ -68,35 +68,7 @@ describe("touch labels and paths", () => {
   });
 });
 
-describe("cross-domain linker", () => {
-  const key = "pk_live_abcdefghijkl";
-  const body = (ts: number) => `visitor0001.session0001.${ts}`;
-
-  it("accepts a fresh, signed linker and refuses old, future or edited ones", () => {
-    const now = 1_765_000_000_000;
-    const good = `${body(now)}.${linkerSignature(key, body(now))}`;
-    expect(readLinker(key, good, now + 5_000)).toEqual({ visitorId: "visitor0001", sessionId: "session0001" });
-    expect(readLinker(key, good, now + 121_000)).toBeNull();
-    expect(readLinker(key, good, now - 60_000)).toBeNull();
-    expect(readLinker("pk_live_other_site_x", good, now)).toBeNull();
-    expect(readLinker(key, good.replace("visitor0001", "visitor0002"), now)).toBeNull();
-    expect(readLinker(key, "nonsense", now)).toBeNull();
-  });
-
-  it("matches the tracking script's signature math", () => {
-    // Same FNV-1a written the way the ES5 script does it.
-    const es5 = (k: string, b: string) => {
-      let h = 2166136261 | 0;
-      const s = `${k}|${b}`;
-      for (let i = 0; i < s.length; i++) {
-        h ^= s.charCodeAt(i);
-        h = (h + (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24)) | 0;
-      }
-      return (h >>> 0).toString(36);
-    };
-    expect(linkerSignature(key, body(1))).toBe(es5(key, body(1)));
-  });
-
+describe("linked domains", () => {
   it("matches hosts and subdomains of linked domains", () => {
     expect(hostInDomains("book.acme.in", ["acme.in"])).toBe(true);
     expect(hostInDomains("www.acme.com", ["acme.com"])).toBe(true);

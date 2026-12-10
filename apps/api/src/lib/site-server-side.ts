@@ -3,9 +3,9 @@
  * screening a batch (bots, spam, excluded visitors), the first-party visitor cookie, and forwarding
  * conversions seen on the site to Meta as website events.
  */
-import { metaWebsiteEventOf, queueWebsiteConversion } from "@ashniva/core";
-import type { SiteProperty } from "@ashniva/db";
-import { SITE_VISITOR_COOKIE } from "@ashniva/shared";
+import { metaPhoneHash, metaWebsiteEventOf, queueWebsiteConversion, sha256 } from "@ashniva/core";
+import { prisma, type SiteProperty } from "@ashniva/db";
+import { normalizeEmail, phoneKey, SITE_VISITOR_COOKIE } from "@ashniva/shared";
 import type { Request, Response } from "express";
 import { clientIp, countFiltered, screenBatch, type ScreenEvent } from "./site-filter";
 
@@ -40,17 +40,40 @@ export function setVisitorCookie(req: Request, res: Response, visitorId: string)
   res.append("Set-Cookie", `${SITE_VISITOR_COOKIE}=${visitorId}; Path=/; Max-Age=${VISITOR_COOKIE_MAX_AGE}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`);
 }
 
+const zones = new Map<string, { zone: string; expires: number }>();
+/** The workspace's time zone (cached a few minutes): filtered visits are counted per day in it. */
+export async function workspaceZone(workspaceId: string): Promise<string> {
+  const hit = zones.get(workspaceId);
+  if (hit && hit.expires > Date.now()) return hit.zone;
+  const w = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { timezone: true } });
+  const zone = w?.timezone || "UTC";
+  if (zones.size > 2000) zones.clear();
+  zones.set(workspaceId, { zone, expires: Date.now() + 5 * 60_000 });
+  return zone;
+}
+
+/**
+ * The hashes kept for a typed email or phone: email as Meta and the reports match it, the phone's last 10 digits
+ * (matches leads typed any way), and the phone with its country code for Meta. Never the number itself.
+ */
+export function identityHashes(email: string | null | undefined, phone: string | null | undefined, timeZone: string) {
+  const emailHash = email && /^\S+@\S+\.\S+$/.test(email.trim()) ? sha256(normalizeEmail(email)) : null;
+  const pk = phone ? phoneKey(phone) : null;
+  return { emailHash, phoneHash: pk ? sha256(pk) : null, metaPhoneHash: pk ? metaPhoneHash(phone, timeZone) : null };
+}
+
 type CollectEvent = ScreenEvent & { v: string; t: string };
 
 /**
  * Before the collector stores a batch: uses the first-party cookie's visitor id when there is one, and says
  * whether the batch is to be left out (it is then counted for the "bot visits filtered" note).
  */
-export async function screenCollect(req: Request, property: SiteProperty, events: CollectEvent[]): Promise<{ drop: boolean; ip: string | null }> {
+export async function screenCollect(req: Request, property: SiteProperty, events: CollectEvent[]): Promise<{ drop: boolean; ip: string | null; zone: string }> {
   const fromCookie = cookieVisitor(req);
   if (fromCookie) for (const e of events) e.v = fromCookie;
-  const ip = clientIp(req, property.trustedProxies);
-  const reason = screenBatch({
+  const ip = clientIp(req, property.trustedProxies, property.proxySecretHash);
+  const zone = await workspaceZone(property.workspaceId);
+  const reason = await screenBatch({
     propertyId: property.id,
     ua: req.get("user-agent") ?? "",
     ip,
@@ -58,9 +81,9 @@ export async function screenCollect(req: Request, property: SiteProperty, events
     excludedReferrers: property.excludedReferrers,
     events,
   });
-  if (!reason) return { drop: false, ip };
-  await countFiltered(property.id, reason, events.filter((e) => e.t === "pageview").length);
-  return { drop: true, ip };
+  if (!reason) return { drop: false, ip, zone };
+  await countFiltered(property.id, reason, events.filter((e) => e.t === "pageview").length, zone);
+  return { drop: true, ip, zone };
 }
 
 type Props = Record<string, string | number | boolean | null>;
@@ -84,7 +107,9 @@ const numOf = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v :
 /**
  * Leads, purchases and contacts in a batch from the browser, sent to Meta as website events when the site has
  * "Send website events to Meta" on. The pixel's event id (eid) is used when the page passed one, so Meta keeps
- * one copy; otherwise one event per visit and event name (a form sent twice is one lead).
+ * one copy; otherwise one event per visit and event name (a form sent twice is one lead). The automatic
+ * form_submit and the page's own lead are the same Meta event (Lead) in the same visit, so queueWebsiteConversion
+ * keeps one of them even when they come in different batches.
  */
 export async function forwardBrowserConversions(req: Request, property: SiteProperty, events: BrowserEvent[], ip: string | null) {
   if (!property.metaWebsiteEvents) return;
@@ -114,6 +139,7 @@ export async function forwardBrowserConversions(req: Request, property: SiteProp
       propertyId: property.id,
       workspaceId: property.workspaceId,
       visitorId: e.v,
+      sessionId: e.s,
       eventName,
       eventId,
       eventTime,

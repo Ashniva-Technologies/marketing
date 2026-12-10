@@ -7,9 +7,10 @@
  * (scope https://www.googleapis.com/auth/adwords). Developer tokens were
  * sunset on 9 September 2026: a saved token is still sent, and ignored.
  */
-import type { BuilderDraft, BuilderOptions, EntityStatus, TargetingKind, TargetingSearchResult } from "@ashniva/shared";
+import { GOOGLE_DATA_MANAGER_SCOPE, type BuilderDraft, type BuilderOptions, type EntityStatus, type TargetingKind, type TargetingSearchResult } from "@ashniva/shared";
 import { googleBuilderOptions, googleCreateCampaign, googleSearchTargeting, type GoogleApi } from "./builder";
 import { googleCreateUserList, googleUserListMembers } from "./audiences";
+import { dataManagerAudienceMembers, dataManagerConversions } from "./data-manager";
 import { ConnectorError, expiredGrant } from "../errors";
 import { allPages, codeFromStatus, requestJson, type RequestOptions } from "../http";
 import type {
@@ -25,7 +26,9 @@ import type {
   ExternalAdAccount,
   ExternalMetricRow,
   MetricLevel,
+  OAuthFeature,
   OAuthTokens,
+  UploadOptions,
 } from "../types";
 
 export interface GoogleConfig {
@@ -36,6 +39,8 @@ export interface GoogleConfig {
 }
 
 const SCOPES = ["https://www.googleapis.com/auth/adwords", "openid", "email", "profile"];
+/** Asked for on top of SCOPES only when a workspace sends conversions or lists through the Data Manager API. */
+const FEATURE_SCOPES: Record<OAuthFeature, string> = { data_manager: GOOGLE_DATA_MANAGER_SCOPE };
 
 type Row = Record<string, any>;
 
@@ -78,6 +83,15 @@ export class GoogleAdsConnector implements AdPlatformConnector {
       error_description?: string;
     };
     const detail = err?.error?.details?.[0]?.errors?.[0]?.message;
+    // Since 2026 the legacy uploads (UploadClickConversions, OfflineUserDataJobService) answer
+    // CUSTOMER_NOT_ALLOWLISTED_FOR_THIS_FEATURE for Cloud projects without earlier upload history.
+    if (JSON.stringify(body ?? "").includes("NOT_ALLOWLISTED")) {
+      return new ConnectorError(
+        "PERMISSION_DENIED",
+        "Google no longer takes these uploads through the legacy Google Ads API for this app. Switch to the Data Manager API on the Conversions page.",
+        body,
+      );
+    }
     let code = codeFromStatus(status);
     if (err?.error?.status === "UNAUTHENTICATED") code = "AUTH_EXPIRED";
     if (err?.error?.status === "RESOURCE_EXHAUSTED") code = "RATE_LIMITED";
@@ -91,21 +105,27 @@ export class GoogleAdsConnector implements AdPlatformConnector {
   /**
    * Uploads a won lead as an offline click conversion, so Google can learn which clicks bring good leads.
    * `datasetId` is "customerId:conversionActionId" (plus ":loginCustomerId" under a manager account).
-   * https://developers.google.com/google-ads/api/rest/reference/rest/v21/customers/uploadClickConversions
-   * An event with `adjust_order_id` is a value entered after that conversion went out without one: it goes as a
-   * RESTATEMENT adjustment of the earlier upload (matched on its orderId and gclid + time), never as a second conversion.
-   * https://developers.google.com/google-ads/api/rest/reference/rest/v21/customers/uploadConversionAdjustments
+   * Goes through the Data Manager API unless the workspace picked the legacy Google Ads API (see data-manager.ts).
+   * Legacy: https://developers.google.com/google-ads/api/docs/conversions/upload-offline
+   * An event with `adjust_order_id` is a value entered after that conversion went out without one: on the legacy API
+   * it goes as a RESTATEMENT adjustment of the earlier upload (matched on its orderId), never as a second conversion.
+   * https://developers.google.com/google-ads/api/reference/rpc/v25/ConversionAdjustment
    */
-  async sendConversions(auth: ConnectorAuth, datasetId: string, events: ConversionPayload[]): Promise<ConversionResult> {
+  async sendConversions(auth: ConnectorAuth, datasetId: string, events: ConversionPayload[], _testEventCode?: string | null, options: UploadOptions = {}): Promise<ConversionResult> {
     const [customerId, actionId, loginCustomerId] = datasetId.split(":");
     if (!customerId || !actionId) throw new ConnectorError("INVALID_REQUEST", "The Google conversion setup is incomplete.");
+    if (options.api !== "GOOGLE_ADS") {
+      return dataManagerConversions(auth.accessToken, { customerId, loginCustomerId, productDestinationId: actionId }, events, Boolean(options.consentGranted));
+    }
+    const consent = options.consentGranted ? { consent: { adUserData: "GRANTED" } } : {};
     const conversionAction = `customers/${customerId}/conversionActions/${actionId}`;
     const withClick = events.filter((e) => e.gclid);
     const adjustments = withClick.filter((e) => e.adjust_order_id && e.custom_data.value != null).map((e) => ({
       conversionAction,
       adjustmentType: "RESTATEMENT",
+      // The upload carried this orderId, so Google requires it as the identifier; gclidDateTimePair is only for
+      // conversions reported without one (ConversionAdjustment reference), so it is not sent alongside.
       orderId: e.adjust_order_id,
-      gclidDateTimePair: { gclid: e.gclid, conversionDateTime: googleDateTime(e.event_time) },
       adjustmentDateTime: googleDateTime(Math.floor(Date.now() / 1000)),
       restatementValue: { adjustedValue: e.custom_data.value, currencyCode: e.custom_data.currency },
     }));
@@ -115,6 +135,7 @@ export class GoogleAdsConnector implements AdPlatformConnector {
       conversionDateTime: googleDateTime(e.event_time),
       orderId: e.event_id,
       ...(e.custom_data.value != null ? { conversionValue: e.custom_data.value, currencyCode: e.custom_data.currency } : {}),
+      ...consent,
     }));
     if (!conversions.length && !adjustments.length) return { received: 0, response: { skipped: "no click id" } };
 
@@ -144,12 +165,23 @@ export class GoogleAdsConnector implements AdPlatformConnector {
     return googleCreateUserList(this.adsFor(auth), account.externalId, account.meta?.loginCustomerId as string | undefined, input);
   }
 
-  addAudienceMembers(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[]) {
-    return googleUserListMembers(this.adsFor(auth), account.externalId, account.meta?.loginCustomerId as string | undefined, audienceId, members, "create");
+  /** Data Manager API unless the workspace picked the legacy Google Ads API (offline user data jobs). */
+  addAudienceMembers(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[], options: UploadOptions = {}) {
+    return this.audienceMembers(auth, account, audienceId, members, "add", options);
   }
 
-  removeAudienceMembers(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[]) {
-    return googleUserListMembers(this.adsFor(auth), account.externalId, account.meta?.loginCustomerId as string | undefined, audienceId, members, "remove");
+  removeAudienceMembers(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[], options: UploadOptions = {}) {
+    return this.audienceMembers(auth, account, audienceId, members, "remove", options);
+  }
+
+  private audienceMembers(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[], op: "add" | "remove", options: UploadOptions) {
+    const loginCustomerId = account.meta?.loginCustomerId as string | undefined;
+    const consentGranted = Boolean(options.consentGranted);
+    if (options.api !== "GOOGLE_ADS") {
+      const target = { customerId: account.externalId, loginCustomerId, productDestinationId: audienceId };
+      return dataManagerAudienceMembers(auth.accessToken, target, members, op === "add" ? "ingest" : "remove", consentGranted);
+    }
+    return googleUserListMembers(this.adsFor(auth), account.externalId, loginCustomerId, audienceId, members, op === "add" ? "create" : "remove", consentGranted);
   }
 
   private adsFor(auth: ConnectorAuth) {
@@ -187,13 +219,14 @@ export class GoogleAdsConnector implements AdPlatformConnector {
     );
   }
 
-  getAuthUrl({ state, redirectUri }: { state: string; redirectUri: string }) {
+  /** `features` adds scopes to the usual ones; include_granted_scopes keeps those granted earlier on the new token. */
+  getAuthUrl({ state, redirectUri, features = [] }: { state: string; redirectUri: string; features?: OAuthFeature[] }) {
     this.assertConfigured();
     const u = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     u.searchParams.set("client_id", this.config.clientId!);
     u.searchParams.set("redirect_uri", redirectUri);
     u.searchParams.set("response_type", "code");
-    u.searchParams.set("scope", SCOPES.join(" "));
+    u.searchParams.set("scope", [...SCOPES, ...features.map((f) => FEATURE_SCOPES[f])].join(" "));
     u.searchParams.set("access_type", "offline");
     u.searchParams.set("prompt", "consent");
     u.searchParams.set("include_granted_scopes", "true");

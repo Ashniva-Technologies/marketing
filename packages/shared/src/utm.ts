@@ -25,7 +25,8 @@ const TAG_FIELDS: [keyof UtmTags, UtmKey][] = [
 
 /**
  * Placeholders the ad platform swaps for real values when it serves the ad:
- * {{ad.name}} (Meta, Snapchat), {campaignid} (Google, Microsoft), __CAMPAIGN_NAME__ (TikTok), [CAMPAIGN_ID], {{CAMPAIGN_ID}} (LinkedIn).
+ * {{ad.name}} (Meta), {{creative.name}} (Snapchat), {campaignid} (Google), {Campaign} (Microsoft), __CAMPAIGN_NAME__ (TikTok),
+ * {{CAMPAIGN_NAME}} (LinkedIn), and [CAMPAIGN_ID]-style tags some other tools use.
  */
 export const isDynamicValue = (v: string) => /\{\{[^{}]+\}\}|\{[^{}]+\}|__[A-Za-z0-9_]+__|\[[A-Za-z0-9_]+\]/.test(v);
 
@@ -54,10 +55,10 @@ export const UTM_PRESETS: UtmPreset[] = [
   { id: "meta_facebook", label: "Meta - Facebook", tags: { source: "facebook", medium: "paid_social", campaign: "{{campaign.name}}", content: "{{ad.name}}", term: "" }, note: "Paste it in the ad's Website URL. Meta fills in the campaign and ad names itself." },
   { id: "meta_instagram", label: "Meta - Instagram", tags: { source: "instagram", medium: "paid_social", campaign: "{{campaign.name}}", content: "{{ad.name}}", term: "" }, note: "Use it on ads that run only on Instagram. Ads on both can use the Facebook one, or {{site_source_name}} as the source." },
   { id: "google", label: "Google Ads", tags: { source: "google", medium: "cpc", campaign: "{campaignid}", content: "{creative}", term: "{keyword}" }, note: "Put it in the Final URL suffix (account, campaign or ad level) without the page address, or in the tracking template. Google has no campaign-name placeholder, so the campaign ID is used." },
-  { id: "linkedin", label: "LinkedIn", tags: { source: "linkedin", medium: "paid_social", campaign: "{{CAMPAIGN_ID}}", content: "{{CREATIVE_ID}}", term: "" }, note: "Paste it in the ad's destination URL. LinkedIn swaps the placeholders for IDs." },
-  { id: "tiktok", label: "TikTok", tags: { source: "tiktok", medium: "paid_social", campaign: "__CAMPAIGN_NAME__", content: "__CID_NAME__", term: "" }, note: "Paste it in the ad's website URL. TikTok replaces the double-underscore words." },
-  { id: "microsoft", label: "Microsoft Ads", tags: { source: "bing", medium: "cpc", campaign: "{campaign}", content: "{AdId}", term: "{keyword}" }, note: "Put it in the Final URL suffix or the tracking template." },
-  { id: "snapchat", label: "Snapchat", tags: { source: "snapchat", medium: "paid_social", campaign: "{{campaign.name}}", content: "{{ad.name}}", term: "" }, note: "Paste it in the ad's website URL. Snapchat fills in the names." },
+  { id: "linkedin", label: "LinkedIn", tags: { source: "linkedin", medium: "paid_social", campaign: "{{CAMPAIGN_NAME}}", content: "{{AD_NAME}}", term: "" }, note: "Add the tags as URL tracking parameters on the account or campaign (LinkedIn's dynamic placeholders work there, not in the ad's own address). LinkedIn fills in the campaign and ad names." },
+  { id: "tiktok", label: "TikTok", tags: { source: "tiktok", medium: "paid_social", campaign: "__CAMPAIGN_NAME__", content: "__CID_NAME__", term: "" }, note: "Add it under the ad's URL parameters (or the website URL). TikTok replaces the double-underscore words with the campaign and creative names." },
+  { id: "microsoft", label: "Microsoft Ads", tags: { source: "bing", medium: "cpc", campaign: "{Campaign}", content: "{AdId}", term: "{keyword}" }, note: "Put it in the Final URL suffix without the page address, or in the tracking template after {lpurl}." },
+  { id: "snapchat", label: "Snapchat", tags: { source: "snapchat", medium: "paid_social", campaign: "{{campaign.name}}", content: "{{creative.name}}", term: "" }, note: "Paste it in the ad's website URL. Snapchat fills in the campaign and creative names (it has no ad-name placeholder)." },
 ];
 
 export const presetOf = (id: string) => UTM_PRESETS.find((p) => p.id === id);

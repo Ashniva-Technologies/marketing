@@ -319,6 +319,8 @@ model Workspace {
   digestWeekly      Boolean   @default(true)
   /// Share of sales revenue kept after product costs (gross margin, 1-100). Null until the team sets it; used for profit and break-even ROAS.
   profitMarginPct   Float?
+  /// How Google offline conversions and Customer Match lists are uploaded (see GoogleUploadApi)
+  googleUploadApi   GoogleUploadApi @default(DATA_MANAGER)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -639,6 +641,9 @@ model ConversionDestination {
   enabled       Boolean   @default(false)
   /// Set when someone confirmed their privacy policy covers sharing lead data
   privacyAckAt  DateTime?
+  /// Google: set when the business confirmed its users consented to ad user data and ad personalization.
+  /// Only then are consent fields sent as granted; otherwise no consent is claimed.
+  adConsentAt   DateTime?
   /// Sending stops here after repeated failures until someone resumes it
   pausedAt      DateTime?
   pauseReason   String?
@@ -653,6 +658,14 @@ model ConversionDestination {
 
   @@unique([workspaceId, platform])
   @@map("conversion_destinations")
+}
+
+/// The Google API that takes offline conversions and Customer Match uploads.
+/// DATA_MANAGER: the Data Manager API (required for new implementations since 2026).
+/// GOOGLE_ADS: the legacy Google Ads API uploads, only for Google Cloud projects Google has allowlisted.
+enum GoogleUploadApi {
+  DATA_MANAGER
+  GOOGLE_ADS
 }
 
 enum ConversionStatus {
@@ -689,12 +702,17 @@ model ConversionEvent {
   sentAt        DateTime?
   /// When the worker moved it to SENDING; a send stuck there long after this is queued again
   claimedAt     DateTime?
+  /// Website events: the tracked site and the visit (session) they were seen in, so one visit sends one of each
+  propertyId    String?
+  sessionId     String?
   createdAt     DateTime         @default(now())
 
   destination ConversionDestination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
 
   @@unique([destinationId, eventId])
   @@index([workspaceId, createdAt])
+  @@index([propertyId, sessionId])
+  @@index([propertyId, createdAt])
   @@index([status, createdAt])
   @@map("conversion_events")
 }
@@ -717,6 +735,8 @@ model AdAudience {
   enabled        Boolean   @default(true)
   /// Set when someone confirmed their privacy policy covers sharing customer data
   privacyAckAt   DateTime?
+  /// Google: set when the business confirmed these people consented to ad user data and ad personalization
+  adConsentAt    DateTime?
   /// People in the list as last uploaded
   size           Int       @default(0)
   lastSyncAt     DateTime?
@@ -1301,6 +1321,8 @@ model SiteProperty {
   /// Referrer hosts and visitor IPs or CIDR ranges whose visits are left out
   excludedReferrers String[]  @default([])
   excludedIps       String[]  @default([])
+  /// SHA-256 of the secret the site's own proxy sends in X-Ashniva-Proxy; only then is its forwarded visitor IP believed (shown once)
+  proxySecretHash   String?
   /// Language of the AI weekly summary: "en" (English) or "hi" (Hindi in Roman script / Hinglish)
   summaryLanguage   String    @default("en")
   createdById       String?
@@ -1371,7 +1393,10 @@ model SiteIdentity {
   propertyId String
   visitorId  String
   emailHash  String?
+  /// SHA-256 of the last 10 digits (matches leads typed any way)
   phoneHash  String?
+  /// SHA-256 of the digits with the country code, the form Meta matches on (the workspace's country when none was typed)
+  metaPhoneHash String?
   createdAt  DateTime @default(now())
 
   property SiteProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
@@ -1488,6 +1513,7 @@ model SiteCall {
 /// Hits the collector left out, per site and UTC day: bots and crawlers, referrer spam, excluded visitors
 model SiteFilteredDay {
   propertyId String
+  /// The day in the workspace's own time zone, like the Overview's date range
   day        DateTime @db.Date
   bots       Int      @default(0)
   spam       Int      @default(0)

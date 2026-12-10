@@ -1,6 +1,6 @@
 import { spreadsheetIdFrom } from "@ashniva/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { addDays, bqFields, bqRow, localDay, mergeSql, sheetTab } from "./data-exports";
+import { addDays, bqFields, bqRow, bqWindowDays, localDay, mergeSql, sheetTab } from "./data-exports";
 import { GoogleExportError, googleExportAuthorizeUrl, purposesOf, runBqQuery, writeSpreadsheet } from "./google-export";
 
 afterEach(() => vi.restoreAllMocks());
@@ -73,6 +73,23 @@ describe("BigQuery", () => {
     expect(sql).toContain("WHEN NOT MATCHED BY SOURCE AND T.workspace_id = @workspace_id AND T.date >= @since THEN DELETE");
     expect(sql).not.toContain("email");
     expect(mergeSql("leads", { projectId: "p-1", datasetId: "d" }, "_s", true)).not.toContain("= NULL");
+  });
+
+  it("widens the BigQuery window back to the last good run, at most 90 days", () => {
+    const at = (iso: string) => new Date(iso);
+    expect(bqWindowDays(null, "2026-12-10", "UTC")).toBe(90);
+    expect(bqWindowDays(at("2026-12-10T01:00:00Z"), "2026-12-10", "UTC")).toBe(3);
+    expect(bqWindowDays(at("2026-12-09T01:00:00Z"), "2026-12-10", "UTC")).toBe(3);
+    expect(bqWindowDays(at("2026-11-30T01:00:00Z"), "2026-12-10", "UTC")).toBe(12);
+    expect(bqWindowDays(at("2025-12-10T01:00:00Z"), "2026-12-10", "UTC")).toBe(90);
+    // The last run's day is read in the workspace's timezone.
+    expect(bqWindowDays(at("2026-12-06T20:00:00Z"), "2026-12-10", "Asia/Kolkata")).toBe(5);
+  });
+
+  it("also replaces older days a run rebuilt in full, and ignores anything that isn't a date", () => {
+    const sql = mergeSql("lead_roi", { projectId: "p-1", datasetId: "d" }, "_s", false, ["2026-10-01", "2026-10-02", "x'); DROP TABLE t; --"]);
+    expect(sql).toContain("WHEN NOT MATCHED BY SOURCE AND T.workspace_id = @workspace_id AND (T.date >= @since OR T.date IN (DATE '2026-10-01', DATE '2026-10-02')) THEN DELETE");
+    expect(sql).not.toContain("DROP");
   });
 
   it("waits for a query job and reports its error", async () => {

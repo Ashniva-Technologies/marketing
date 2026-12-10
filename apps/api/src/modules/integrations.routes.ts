@@ -123,7 +123,14 @@ integrationsRouter.get("/connections", async (req, res) => {
   res.json(list.map(toConnectionDTO));
 });
 
-const authorizeBody = z.object({ workspaceId: z.string().min(1), shop: z.string().trim().optional() });
+const authorizeBody = z.object({
+  workspaceId: z.string().min(1),
+  shop: z.string().trim().optional(),
+  /** Extra permissions on top of the usual ones, asked for only when a feature needs them (Google: Data Manager API) */
+  features: z.array(z.enum(["data_manager"])).max(1).optional(),
+  /** The page to come back to after the sign-in, instead of Integrations */
+  returnTo: z.enum(["conversions"]).optional(),
+});
 
 /** "your-store", a URL, or your-store.myshopify.com. */
 function shopifyDomain(raw: string) {
@@ -155,13 +162,14 @@ integrationsRouter.post("/connections/:platform/authorize", requirePermission("i
   const platform = parse(platformParam, String(req.params.platform).toUpperCase());
   if (!isPlatformShown(platform)) throw badRequest(`${PLATFORM_INFO[platform].name} isn't available.`);
   await assertMayUseOperatorKeys(platform, req.userId!);
-  const { workspaceId, shop: shopInput } = parse(authorizeBody, req.body);
+  const { workspaceId, shop: shopInput, features, returnTo } = parse(authorizeBody, req.body);
+  if (features?.length && platform !== "GOOGLE") throw badRequest(`${PLATFORM_INFO[platform].name} has no extra permissions to ask for.`);
   const ws = await prisma.workspace.findFirst({ where: { id: workspaceId, orgId: req.org!.id, archivedAt: null } });
   if (!ws) throw notFound("Workspace");
   const shop = platform === "SHOPIFY" ? shopifyDomain(shopInput ?? "") : undefined;
 
   const state = jwt.sign(
-    { orgId: req.org!.id, userId: req.userId, workspaceId, platform, ...(shop ? { shop } : {}) },
+    { orgId: req.org!.id, userId: req.userId, workspaceId, platform, ...(shop ? { shop } : {}), ...(returnTo ? { returnTo } : {}) },
     config().OAUTH_STATE_SECRET,
     { expiresIn: "15m", issuer: "ashniva-oauth" },
   );
@@ -176,7 +184,7 @@ integrationsRouter.post("/connections/:platform/authorize", requirePermission("i
     res.cookie(OAUTH1_COOKIE, pending, { httpOnly: true, secure: isProd(), sameSite: "lax", path: "/", maxAge: 15 * 60 * 1000 });
     return res.json({ url });
   }
-  const url = connector.getAuthUrl({ state, redirectUri: oauthRedirectUri(platform) });
+  const url = connector.getAuthUrl({ state, redirectUri: oauthRedirectUri(platform), ...(features?.length ? { features } : {}) });
   res.json({ url });
 });
 
@@ -415,6 +423,7 @@ interface OAuthState {
   workspaceId: string;
   platform: Platform;
   shop?: string;
+  returnTo?: "conversions";
 }
 
 /**
@@ -458,7 +467,7 @@ oauthRouter.get("/:platform/callback", async (req, res) => {
   let state: OAuthState | undefined;
 
   const back = (params: Record<string, string>) => {
-    const target = state ? `/w/${state.workspaceId}/integrations` : "/";
+    const target = state ? `/w/${state.workspaceId}/${state.returnTo === "conversions" ? "conversions" : "integrations"}` : "/";
     res.redirect(`${web}${target}?${new URLSearchParams(params)}`);
   };
 

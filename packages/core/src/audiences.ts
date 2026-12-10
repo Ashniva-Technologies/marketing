@@ -5,10 +5,11 @@
  *
  * Only one-way hashes leave Ashniva, normalised the way each platform matches them:
  *  - Meta:   email trimmed and lowercased; phone as digits only, with the country code and no leading zeros.
- *  - Google: email trimmed and lowercased, dots before @gmail.com / @googlemail.com removed; phone in E.164 ("+…").
+ *  - Google: email trimmed and lowercased, dots and "+suffix" before @gmail.com / @googlemail.com removed; phone in E.164 ("+…").
  * Site visitors are known only by the hashes the tracker stored (SiteIdentity). The email hash matches both
- * platforms (except a Gmail address typed with dots, on Google); the stored phone hash has no country code, so it
- * is not used. Visitors who never typed an email into a form on the tracked site can't be in a list.
+ * platforms (except a Gmail address typed with dots, on Google). Meta lists also get the visitor's phone hash in
+ * Meta's format (metaPhoneHash, with the country code); Google needs "+" in the hashed number, so site phones are
+ * not sent there. Visitors who never typed an email or phone into a form on the tracked site can't be in a list.
  */
 import { isConnectorError, type AudienceMember } from "@ashniva/connectors";
 import { prisma, type AdAudience, type LeadStatus } from "@ashniva/db";
@@ -17,6 +18,7 @@ import { connectors } from "./connectors";
 import { sha256 } from "./crypto";
 import { isOrgLocked } from "./entitlements";
 import { notify } from "./notifications";
+import { googleUploadOptions } from "./google-uploads";
 import { getConnectorAuth } from "./tokens";
 
 /** Failed syncs in a row before syncing pauses and the admins are told (a dead login pauses at once). */
@@ -49,7 +51,8 @@ export function googleEmail(email: string): string | null {
   const at = v.lastIndexOf("@");
   if (at < 1) return null;
   const [local, domain] = [v.slice(0, at), v.slice(at + 1)];
-  return domain === "gmail.com" || domain === "googlemail.com" ? `${local.replaceAll(".", "")}@${domain}` : v;
+  // Google: for gmail.com / googlemail.com only, drop the dots and any "+suffix" from the name.
+  return domain === "gmail.com" || domain === "googlemail.com" ? `${local.replace(/\+.*$/, "").replaceAll(".", "")}@${domain}` : v;
 }
 
 export function googleAudienceHashes(email: string | null | undefined, phone: string | null | undefined): AudienceMember {
@@ -109,15 +112,19 @@ export async function desiredMembers(audience: Pick<AdAudience, "workspaceId" | 
 
   const byProperty = new Map<string, string[]>();
   for (const v of visits) byProperty.set(v.propertyId, [...(byProperty.get(v.propertyId) ?? []), v.visitorId]);
-  const identities: { visitorKey: string; emailHash: string | null; phoneHash: string | null }[] = [];
+  const identities: { visitorKey: string; emailHash: string | null; phoneHash: string | null; metaPhoneHash: string | null }[] = [];
   for (const [propertyId, visitorIds] of byProperty) {
     for (let i = 0; i < visitorIds.length; i += CHUNK) {
-      const rows = await prisma.siteIdentity.findMany({ where: { propertyId, visitorId: { in: visitorIds.slice(i, i + CHUNK) } }, select: { visitorId: true, emailHash: true, phoneHash: true } });
-      for (const r of rows) identities.push({ visitorKey: `${propertyId}:${r.visitorId}`, emailHash: r.emailHash, phoneHash: r.phoneHash });
+      const rows = await prisma.siteIdentity.findMany({
+        where: { propertyId, visitorId: { in: visitorIds.slice(i, i + CHUNK) } },
+        select: { visitorId: true, emailHash: true, phoneHash: true, metaPhoneHash: true },
+      });
+      for (const r of rows) identities.push({ visitorKey: `${propertyId}:${r.visitorId}`, emailHash: r.emailHash, phoneHash: r.phoneHash, metaPhoneHash: r.metaPhoneHash });
     }
   }
   const leadVisitors = new Set(identities.filter((i) => (i.emailHash && known.has(i.emailHash)) || (i.phoneHash && known.has(i.phoneHash))).map((i) => i.visitorKey));
-  for (const i of identities) if (i.emailHash && !leadVisitors.has(i.visitorKey)) add({ email: i.emailHash, phone: null });
+  const phoneOf = (i: (typeof identities)[number]) => (audience.platform === "GOOGLE" ? null : i.metaPhoneHash);
+  for (const i of identities) if ((i.emailHash || phoneOf(i)) && !leadVisitors.has(i.visitorKey)) add({ email: i.emailHash, phone: phoneOf(i) });
   return out;
 }
 
@@ -142,7 +149,7 @@ const stopsSyncing = (err: unknown) => isConnectorError(err) && (err.code === "A
  * in its sync log. Two syncs of the same audience never run at once.
  */
 export async function syncAudience(audienceId: string): Promise<AudienceSyncOutcome> {
-  const audience = await prisma.adAudience.findUnique({ where: { id: audienceId }, include: { workspace: { select: { archivedAt: true, org: { select: orgSelect } } } } });
+  const audience = await prisma.adAudience.findUnique({ where: { id: audienceId }, include: { workspace: { select: { archivedAt: true, googleUploadApi: true, org: { select: orgSelect } } } } });
   const none = { added: 0, removed: 0, size: audience?.size ?? 0 };
   if (!audience || !audience.enabled || audience.workspace.archivedAt) return { status: "OFF", ...none };
   if (audience.pausedAt) return { status: "PAUSED", ...none };
@@ -177,6 +184,8 @@ export async function syncAudience(audienceId: string): Promise<AudienceSyncOutc
     const connector = connectors().get(audience.platform, account.connection.mode);
     if (!connector.createCustomerAudience || !connector.addAudienceMembers || !connector.removeAudienceMembers) throw new Error("This platform can't take customer lists.");
     const auth = await getConnectorAuth(account.connection);
+    // Google: the workspace's upload API (Data Manager unless it picked the legacy one) and the consent confirmed for this list.
+    const options = audience.platform === "GOOGLE" ? googleUploadOptions(audience.workspace.googleUploadApi, audience.adConsentAt, account.connection) : undefined;
     const ref = { externalId: account.externalId, currency: account.currency, meta: account.meta as Record<string, unknown> | null };
 
     const desired = await desiredMembers(audience);
@@ -195,13 +204,13 @@ export async function syncAudience(audienceId: string): Promise<AudienceSyncOutc
     // Each step is saved as soon as the platform has it, so a later failure never re-sends or loses track of it.
     for (let i = 0; i < toAdd.length; i += CHUNK * 2) {
       const part = toAdd.slice(i, i + CHUNK * 2);
-      await connector.addAudienceMembers(auth, ref, externalId, part.map(([, m]) => m));
+      await connector.addAudienceMembers(auth, ref, externalId, part.map(([, m]) => m), options);
       await prisma.adAudienceMember.createMany({ data: part.map(([key, m]) => ({ audienceId: audience.id, key, emailHash: m.email ?? null, phoneHash: m.phone ?? null })), skipDuplicates: true });
       added += part.length;
     }
     for (let i = 0; i < toRemove.length; i += CHUNK * 2) {
       const part = toRemove.slice(i, i + CHUNK * 2);
-      await connector.removeAudienceMembers(auth, ref, externalId, part.map((m) => ({ email: m.emailHash, phone: m.phoneHash })));
+      await connector.removeAudienceMembers(auth, ref, externalId, part.map((m) => ({ email: m.emailHash, phone: m.phoneHash })), options);
       await prisma.adAudienceMember.deleteMany({ where: { audienceId: audience.id, key: { in: part.map((m) => m.key) } } });
       removed += part.length;
     }

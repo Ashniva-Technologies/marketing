@@ -1,4 +1,5 @@
 import { Queue, type ConnectionOptions } from "bullmq";
+import { Redis } from "ioredis";
 
 export const SYNC_QUEUE = "sync";
 
@@ -100,8 +101,39 @@ export function getConversionsQueue() {
 }
 
 /** Queues delivery of one conversion event. The job id keeps an event from being queued twice. */
-export async function enqueueConversion(eventRowId: string) {
-  await getConversionsQueue().add("send", { eventRowId }, { jobId: `conv-${eventRowId}` });
+export async function enqueueConversion(eventRowId: string, opts: { delayMs?: number } = {}) {
+  await getConversionsQueue().add("send", { eventRowId }, { jobId: `conv-${eventRowId}`, ...(opts.delayMs ? { delay: opts.delayMs } : {}) });
+}
+
+/** Sends a conversion that was queued with a delay now (its job, if Redis still has it, stops waiting). */
+export async function sendConversionNow(eventRowId: string) {
+  const job = await getConversionsQueue().getJob(`conv-${eventRowId}`);
+  if (job && (await job.getState()) === "delayed") await job.promote();
+}
+
+let redis: Redis | undefined;
+/**
+ * A plain Redis client for small shared counters (not BullMQ). Commands give up after 300 ms, and callers can
+ * check `status` ("ready") to skip Redis altogether while it is reconnecting and fall back to something local.
+ */
+export function sharedRedis(): Redis {
+  if (!redis) {
+    const url = new URL(process.env.REDIS_URL || "redis://127.0.0.1:6379");
+    redis = new Redis({
+      host: url.hostname,
+      port: Number(url.port || 6379),
+      username: url.username || undefined,
+      password: url.password || undefined,
+      tls: url.protocol === "rediss:" ? {} : undefined,
+      db: Number(url.pathname.slice(1)) || 0,
+      maxRetriesPerRequest: 1,
+      commandTimeout: 300,
+      retryStrategy: (times) => Math.min(times * 500, 5_000),
+    });
+    // Connection errors surface on each command; logging every retry would only add noise.
+    redis.on("error", () => undefined);
+  }
+  return redis;
 }
 
 /** Syncs one audience soon (e.g. just created or "Sync now"); the job id keeps it from being queued twice. */

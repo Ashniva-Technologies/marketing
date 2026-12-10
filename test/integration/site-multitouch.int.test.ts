@@ -4,9 +4,8 @@
  * and a visitor is followed from the site's domain to its linked domains.
  */
 import { sha256 } from "@ashniva/core";
-import { linkerSignature, readLinker } from "@ashniva/shared";
 import { JSDOM } from "jsdom";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { anon, as } from "../helpers/api";
 import { prisma, resetDb } from "../helpers/db";
 import { addMember, createOrg, createUser } from "../helpers/factories";
@@ -192,40 +191,125 @@ describe("cross-domain tracking", () => {
     expect((await (await anon()).get(`/api/collect/config?k=${s.site.publicKey}`).set("Origin", "https://evil.com")).body.ld).toEqual([]);
   });
 
-  it("the script carries the visitor across with a short-lived link, then removes it from the address", async () => {
-    const s = await setup();
+  type Sent = { url: string; body: string };
+  /** A page running the real a.js; its config request goes to the API with the page's own Origin. */
+  async function page(key: string, url: string) {
     const js = (await (await anon()).get("/api/a.js")).text;
-    expect(js).toContain("_ash");
-    const key = s.site.publicKey;
-    const page = (url: string, before = "") =>
-      new JSDOM(`<!doctype html><html><head><script>${before}</script><script data-key="${key}" data-api="https://app.test/api/collect">${js}</script></head><body><a id="out" href="https://book.acme.in/form?x=1">Book</a><a id="other" href="https://other.com/">Other</a></body></html>`, { url, runScripts: "dangerously" });
+    const sent: Sent[] = [];
+    const origin = new URL(url).origin;
+    const dom = new JSDOM(
+      `<!doctype html><html><head><script data-key="${key}" data-api="https://app.test/api/collect">${js}</script></head><body><a id="out" href="https://book.acme.in/form?x=1">Book</a><a id="other" href="https://other.com/">Other</a></body></html>`,
+      {
+        url,
+        runScripts: "dangerously",
+        beforeParse(w: Record<string, unknown>) {
+          w.fetch = async (u: string, init?: { body?: string }) => {
+            sent.push({ url: u, body: init?.body ?? "" });
+            const out = u.includes("/collect/config") ? (await (await anon()).get(u.replace("https://app.test", "")).set("Origin", origin)).body : {};
+            return { json: async () => out };
+          };
+        },
+      },
+    );
+    const w = dom.window;
+    const configs = () => sent.filter((x) => x.url.includes("/collect/config"));
+    const posted = () => sent.filter((x) => x.url === "https://app.test/api/collect").map((x) => x.body);
+    const events = () => posted().flatMap((b) => (JSON.parse(b) as { e: { t: string; v: string; s: string; r?: string; lk?: string }[] }).e);
+    const vid = () => w.localStorage.getItem("_ash_v");
+    const sid = () => (JSON.parse(w.localStorage.getItem("_ash_s") ?? "{}") as { id?: string }).id;
+    /** Waits for the page's one config request to be answered and handled. */
+    const ready = async () => {
+      await vi.waitFor(() => expect(configs()).toHaveLength(1));
+      await new Promise((r) => setTimeout(r, 30));
+    };
+    return { w, sent, configs, posted, events, vid, sid, ready, leave: () => w.dispatchEvent(new w.Event("pagehide")) };
+  }
+  const replay = async (bodies: string[], origin: string) => {
+    for (const body of bodies) expect((await (await anon()).post("/api/collect").set("User-Agent", AGENT).set("Origin", origin).set("Content-Type", "text/plain").send(body)).status).toBe(204);
+  };
 
-    // On acme.com: links to the linked domain get a fresh linker on click, others are left alone.
-    const ld = JSON.stringify({ t: Date.now(), d: ["acme.com", "book.acme.in"] });
-    const a = page("https://acme.com/landing", `localStorage.setItem("_ash_ld", ${JSON.stringify(ld)})`);
-    const out = a.window.document.getElementById("out") as HTMLAnchorElement;
-    out.dispatchEvent(new a.window.MouseEvent("mousedown", { bubbles: true }));
+  it("carries the visitor across with a server-signed link, taken up only once the server has checked it", async () => {
+    const s = await setup();
+    expect((await put(s, ["book.acme.in"])).status).toBe(200);
+    const key = s.site.publicKey;
+
+    // On acme.com: one config request for the page load, which brings a signed linker for this visitor and visit.
+    const a = await page(key, "https://acme.com/landing");
+    await a.ready();
+    expect(a.configs()[0]!.url).toContain(`v=${a.vid()}`);
+    const out = a.w.document.getElementById("out") as HTMLAnchorElement;
+    out.dispatchEvent(new a.w.MouseEvent("mousedown", { bubbles: true }));
     const linker = new URL(out.href).searchParams.get("_ash")!;
     expect(new URL(out.href).searchParams.get("x")).toBe("1");
-    const ids = readLinker(key, linker);
-    expect(ids?.visitorId).toBe(a.window.localStorage.getItem("_ash_v"));
-    expect(ids?.sessionId).toBe(JSON.parse(a.window.localStorage.getItem("_ash_s")!).id);
-    const other = a.window.document.getElementById("other") as HTMLAnchorElement;
-    other.dispatchEvent(new a.window.MouseEvent("mousedown", { bubbles: true }));
+    expect(linker).toMatch(/^[\w-]+\.[\w-]+\.\d{13}\.[\w-]{16}\.\d{13}$/);
+    expect(linker.startsWith(`${a.vid()}.${a.sid()}.`)).toBe(true);
+    const other = a.w.document.getElementById("other") as HTMLAnchorElement;
+    other.dispatchEvent(new a.w.MouseEvent("mousedown", { bubbles: true }));
     expect(other.href).toBe("https://other.com/");
+    expect(a.configs()).toHaveLength(1);
 
-    // On book.acme.in: the same visitor and visit continue, and the address is cleaned.
-    const b = page(`https://book.acme.in/form?x=1&_ash=${encodeURIComponent(linker)}#top`);
-    expect(b.window.location.href).toBe("https://book.acme.in/form?x=1#top");
-    expect(b.window.localStorage.getItem("_ash_v")).toBe(ids!.visitorId);
-    expect(JSON.parse(b.window.localStorage.getItem("_ash_s")!).id).toBe(ids!.sessionId);
+    // On book.acme.in: the address is cleaned at once, and the visitor is taken up after the server says yes.
+    const b = await page(key, `https://book.acme.in/form?x=1&_ash=${encodeURIComponent(linker)}#top`);
+    expect(b.w.location.href).toBe("https://book.acme.in/form?x=1#top");
+    expect(b.vid()).not.toBe(a.vid());
+    await b.ready();
+    expect(b.configs()[0]!.url).toContain(`lk=${encodeURIComponent(linker)}`);
+    expect(b.vid()).toBe(a.vid());
+    expect(b.sid()).toBe(a.sid());
+    b.leave();
+    await new Promise((r) => setTimeout(r, 20));
+    const view = b.events().find((e) => e.t === "pageview")!;
+    expect(view).toMatchObject({ v: a.vid(), s: a.sid() });
+    expect(view.lk).toBeUndefined();
+    expect(view.r).toBeUndefined();
+    // Only the page view: a page left within 300ms looks like a bot to the collector.
+    await replay([JSON.stringify({ k: key, e: b.events().filter((e) => e.t === "pageview") })], "https://book.acme.in");
+    const row = await prisma.siteEvent.findFirstOrThrow({ where: { type: "pageview" } });
+    expect(row).toMatchObject({ visitorId: a.vid(), sessionId: a.sid(), channel: null, path: "/form" });
+    for (const p of [a, b]) p.w.close();
+  });
 
-    // An old linker (over two minutes) is removed but not taken up.
-    const ts = Date.now() - 180_000;
-    const body = `visitor9999.session9999.${ts}`;
-    const c = page(`https://book.acme.in/form?_ash=${body}.${linkerSignature(key, body)}`);
-    expect(c.window.location.search).toBe("");
-    expect(c.window.localStorage.getItem("_ash_v")).not.toBe("visitor9999");
-    for (const w of [a, b, c]) w.window.close();
+  it("refuses forged, expired, stale and other sites' linkers", async () => {
+    const s = await setup();
+    expect((await put(s, ["book.acme.in"])).status).toBe(200);
+    const { issueLinker } = await import("../../apps/api/src/lib/site-linker");
+    const key = s.site.publicKey;
+    const now = Date.now();
+    const signed = (at = now, propertyId = s.site.id, v = "visitor7777", sid = "session7777") => issueLinker(propertyId, v, sid, at)!;
+    const cases = {
+      // Anyone can still do the old client-side check math; only the server's key makes a linker.
+      forged: `visitor9999.session9999.${now}.AAAAAAAAAAAAAAAA.${now}`,
+      expired: `${signed(now - 31 * 60_000)}.${now}`,
+      staleClick: `${signed(now - 5 * 60_000)}.${now - 3 * 60_000}`,
+      otherSite: `${signed(now, "cmotherproperty0001")}.${now}`,
+      edited: `${signed()}.${now}`.replace("visitor7777", "visitor7778"),
+    };
+    const lv = async (lk: string, origin = "https://book.acme.in") => (await (await anon()).get(`/api/collect/config?k=${key}&lk=${encodeURIComponent(lk)}`).set("Origin", origin)).body.lv;
+    for (const lk of Object.values(cases)) expect(await lv(lk)).toBeNull();
+    expect(await lv(`${signed()}.${now}`)).toEqual({ v: "visitor7777", s: "session7777" });
+    // Only on the site's own pages or its linked domains.
+    expect(await lv(`${signed()}.${now}`, "http://localhost:3000")).toBeNull();
+
+    // In the page: a forged linker is removed and never taken up.
+    const c = await page(key, `https://book.acme.in/form?_ash=${encodeURIComponent(cases.forged)}`);
+    expect(c.w.location.search).toBe("");
+    await c.ready();
+    expect(c.vid()).not.toBe("visitor9999");
+    const d = await page(key, `https://book.acme.in/form?_ash=${encodeURIComponent(cases.expired)}`);
+    await d.ready();
+    expect(d.vid()).not.toBe("visitor7777");
+    for (const p of [c, d]) p.w.close();
+
+    // At the collector: events sent before the page heard back carry the linker; only a good one moves them.
+    const ev = (n: number, lk: string) => ({ t: "pageview", v: `visitor000${n}`, s: `session000${n}`, p: "/form", r: "https://acme.com/", lk });
+    await send(key, [ev(1, cases.forged), ev(2, cases.expired), ev(3, `${signed()}.${now}`)], "https://book.acme.in");
+    await send(key, [ev(4, `${signed()}.${now}`)], "http://localhost:3000");
+    const rows = await prisma.siteEvent.findMany({ orderBy: { createdAt: "asc" } });
+    expect(rows.map((r) => [r.visitorId, r.sessionId, r.channel]).sort()).toEqual([
+      ["visitor0001", "session0001", "direct"],
+      ["visitor0002", "session0002", "direct"],
+      ["visitor0004", "session0004", "direct"],
+      ["visitor7777", "session7777", null],
+    ]);
   });
 });

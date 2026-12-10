@@ -9,8 +9,6 @@ import { prisma, type Prisma, type SiteProperty } from "@ashniva/db";
 import {
   channelOf,
   dateRangeQuery,
-  normalizeEmail,
-  phoneKey,
   siteServerBodySchema,
   updateSiteServerSideSchema,
   type SiteFilteredDTO,
@@ -23,7 +21,7 @@ import { rateLimit } from "express-rate-limit";
 import { randomBytes } from "node:crypto";
 import { badRequest, HttpError, notFound, parse } from "../lib/errors";
 import { countFiltered, dailyHash, ipMatcher, plainIp, screenBatch } from "../lib/site-filter";
-import { cookieVisitor, setVisitorCookie } from "../lib/site-server-side";
+import { cookieVisitor, identityHashes, setVisitorCookie, workspaceZone } from "../lib/site-server-side";
 import { requirePermission } from "../middleware/auth";
 import { forgetSiteProperty, propsAreValid, readAgent } from "./site-collect.routes";
 
@@ -100,6 +98,7 @@ async function serverCollect(req: Request, res: Response) {
   if (!property || property.archivedAt) throw new HttpError(401, "UNAUTHORIZED", "This server secret is wrong or has been replaced.");
   const { events } = parse(siteServerBodySchema, req.body);
   const own = property.domain.replace(/:\d+$/, "");
+  const zone = await workspaceZone(property.workspaceId);
   let accepted = 0;
   let filtered = 0;
   let rejected = 0;
@@ -115,7 +114,7 @@ async function serverCollect(req: Request, res: Response) {
     }
     const visitor = e.visitorId ?? `x${dailyHash(property.id, ip ?? "", ua).slice(0, 23)}`;
     const session = e.sessionId ?? `x${dailyHash(property.id, visitor, "session").slice(0, 23)}`;
-    const reason = screenBatch({
+    const reason = await screenBatch({
       propertyId: property.id,
       ua,
       ip,
@@ -125,7 +124,7 @@ async function serverCollect(req: Request, res: Response) {
     });
     if (reason) {
       filtered++;
-      await countFiltered(property.id, reason, e.type === "pageview" ? 1 : 0);
+      await countFiltered(property.id, reason, e.type === "pageview" ? 1 : 0, zone);
       continue;
     }
     const url = new URL(e.url);
@@ -160,10 +159,9 @@ async function serverCollect(req: Request, res: Response) {
     await prisma.siteEvent.create({ data: row });
     accepted++;
 
-    const emailHash = e.email && /^\S+@\S+\.\S+$/.test(e.email.trim()) ? sha256(normalizeEmail(e.email)) : null;
-    const pk = e.phone ? phoneKey(e.phone) : null;
-    if (emailHash || pk) {
-      const identity = { propertyId: property.id, visitorId: visitor, emailHash, phoneHash: pk ? sha256(pk) : null };
+    const hashes = identityHashes(e.email, e.phone, zone);
+    if (hashes.emailHash || hashes.phoneHash) {
+      const identity = { propertyId: property.id, visitorId: visitor, ...hashes };
       if (!(await prisma.siteIdentity.findFirst({ where: identity, select: { id: true } }))) await prisma.siteIdentity.create({ data: identity });
     }
 
@@ -173,6 +171,7 @@ async function serverCollect(req: Request, res: Response) {
         propertyId: property.id,
         workspaceId: property.workspaceId,
         visitorId: visitor,
+        sessionId: session,
         eventName,
         eventId: e.eventId ?? `${session}-${eventName}${eventName === "Purchase" ? `-${at.getTime()}` : ""}`,
         eventTime: at,
@@ -218,11 +217,12 @@ async function settingsOf(p: SiteProperty): Promise<SiteServerSideDTO> {
   const [destination, sent] = await Promise.all([
     prisma.conversionDestination.findUnique({ where: { workspaceId_platform: { workspaceId: p.workspaceId, platform: "META" } }, select: { enabled: true } }),
     prisma.conversionEvent.count({
-      where: { workspaceId: p.workspaceId, status: { in: ["QUEUED", "SENT"] }, createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) }, payload: { path: ["action_source"], equals: "website" } },
+      where: { workspaceId: p.workspaceId, propertyId: p.id, status: { in: ["QUEUED", "SENDING", "SENT"] }, createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } },
     }),
   ]);
   return {
     secretReady: !!p.serverSecretHash,
+    proxySecretReady: !!p.proxySecretHash,
     metaWebsiteEvents: p.metaWebsiteEvents,
     metaDestinationEnabled: !!destination?.enabled,
     firstPartyPath: p.firstPartyPath,
@@ -279,7 +279,25 @@ siteServerRouter.delete(`${base}/server-side/secret`, requirePermission("integra
   res.status(204).end();
 });
 
-/** Visits left out in a date range (counted per UTC day). */
+/** The site's own proxy sends this secret in X-Ashniva-Proxy; replacing it stops the old one at once. Shown once. */
+siteServerRouter.post(`${base}/server-side/proxy-secret`, requirePermission("integrations:manage"), async (req, res) => {
+  const p = await propertyOf(req);
+  const secret = `px_${randomToken(24)}`;
+  await prisma.siteProperty.update({ where: { id: p.id }, data: { proxySecretHash: sha256(secret) } });
+  forgetSiteProperty(p.publicKey);
+  await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "site.proxy_secret_created", entityType: "site", entityId: p.id, entityName: p.name, ip: req.ip });
+  res.status(201).json({ secret });
+});
+
+siteServerRouter.delete(`${base}/server-side/proxy-secret`, requirePermission("integrations:manage"), async (req, res) => {
+  const p = await propertyOf(req);
+  await prisma.siteProperty.update({ where: { id: p.id }, data: { proxySecretHash: null } });
+  forgetSiteProperty(p.publicKey);
+  await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "site.proxy_secret_revoked", entityType: "site", entityId: p.id, entityName: p.name, ip: req.ip });
+  res.status(204).end();
+});
+
+/** Visits left out in a date range. Counted per day in the workspace's time zone, the days the Overview shows. */
 siteServerRouter.get(`${base}/filtered`, requirePermission("data:view"), async (req, res) => {
   const q = parse(dateRangeQuery, req.query);
   const p = await propertyOf(req);

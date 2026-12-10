@@ -4,7 +4,7 @@
  */
 import { sha256 } from "@ashniva/core";
 import { prisma, type Prisma, type SiteProperty } from "@ashniva/db";
-import { channelOf, EXPERIMENT_TAG, hostInDomains, normalizeEmail, phoneKey } from "@ashniva/shared";
+import { channelOf, EXPERIMENT_TAG, hostInDomains } from "@ashniva/shared";
 import cors from "cors";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -13,8 +13,9 @@ import { gzipSync } from "node:zlib";
 import express, { type Request, type RequestHandler, type Response } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { z } from "zod";
-import { TRACKER_JS } from "../lib/site-tracker";
-import { forwardBrowserConversions, screenCollect } from "../lib/site-server-side"; // Server-side tracking
+import { issueLinker, verifyLinker } from "../lib/site-linker"; // Cross-domain tracking
+import { TRACKER_JS, trackerWithInlineConfig } from "../lib/site-tracker";
+import { forwardBrowserConversions, identityHashes, screenCollect } from "../lib/site-server-side"; // Server-side tracking
 import { activeExperiments } from "./site-experiments.routes"; // A/B tests
 
 const anyOrigin = cors({ origin: "*", methods: ["GET", "POST", "OPTIONS"], maxAge: 86_400 });
@@ -50,6 +51,8 @@ const eventSchema = z.object({
   eid: z.string().regex(/^[A-Za-z0-9._:-]{1,100}$/).optional().nullable(),
   fbp: text(120),
   fbc: text(300),
+  // Cross-domain tracking: the linker this page was opened with, until the script knows whether it checked out
+  lk: z.string().max(120).optional().nullable(),
   pr: z.record(z.string().max(40), z.union([z.string().max(200), z.number(), z.boolean(), z.null()])).optional(),
 });
 const bodySchema = z.object({ k: z.string().min(10).max(80), e: z.array(eventSchema).min(1).max(20) });
@@ -132,6 +135,9 @@ export function propsAreValid(type: string, name: string | null | undefined, pr:
       return (p.form == null || isStr(p.form)) && (p.field == null || isStr(p.field));
     case "form_field":
       return isStr(p.form) && isStr(p.field) && isNum(p.i) && isNum(p.ms) && isNum(p.fix) && isBool(p.blank) && isBool(p.err);
+    case "ab_view":
+      // A/B tests: the page view went out before the script knew the page was under test; this carries its tag.
+      return isStr(p.exp);
     case "call_click":
     case "whatsapp_click":
       return (p.num == null || (isStr(p.num) && p.num.length <= 20)) && (p.host == null || isStr(p.host));
@@ -157,14 +163,14 @@ async function collect(req: Request, res: Response) {
   const screen = await screenCollect(req, property, parsed.data.e);
   if (screen.drop) return void res.status(204).end();
 
+  continueLinkedVisits(req, property, parsed.data.e); // Cross-domain tracking
   const own = property.domain.replace(/:\d+$/, "");
   const rows: Prisma.SiteEventCreateManyInput[] = [];
-  const identities: { visitorId: string; emailHash: string | null; phoneHash: string | null }[] = [];
+  const identities: ({ visitorId: string } & ReturnType<typeof identityHashes>)[] = [];
   for (const e of parsed.data.e) {
     if (e.t === "identify") {
-      const email = e.em && /^\S+@\S+\.\S+$/.test(e.em.trim()) ? sha256(normalizeEmail(e.em)) : null;
-      const phone = e.ph ? phoneKey(e.ph) : null;
-      if (email || phone) identities.push({ visitorId: e.v, emailHash: email, phoneHash: phone ? sha256(phone) : null });
+      const hashes = identityHashes(e.em, e.ph, screen.zone); // Server-side tracking: also the phone in Meta's format
+      if (hashes.emailHash || hashes.phoneHash) identities.push({ visitorId: e.v, ...hashes });
       continue;
     }
     if (!propsAreValid(e.t, e.n, e.pr as Props | undefined)) continue;
@@ -202,7 +208,7 @@ async function collect(req: Request, res: Response) {
   }
   if (rows.length) await prisma.siteEvent.createMany({ data: rows });
   for (const i of identities) {
-    const seen = await prisma.siteIdentity.findFirst({ where: { propertyId: property.id, visitorId: i.visitorId, emailHash: i.emailHash, phoneHash: i.phoneHash }, select: { id: true } });
+    const seen = await prisma.siteIdentity.findFirst({ where: { propertyId: property.id, ...i }, select: { id: true } });
     if (!seen) await prisma.siteIdentity.create({ data: { propertyId: property.id, ...i } });
   }
   await forwardBrowserConversions(req, property, parsed.data.e, screen.ip); // Server-side tracking: website events to Meta
@@ -211,6 +217,41 @@ async function collect(req: Request, res: Response) {
     void prisma.siteProperty.update({ where: { id: property.id }, data: { lastEventAt: property.lastEventAt } }).catch(() => undefined);
   }
   res.status(204).end();
+}
+
+// ───────── Cross-domain tracking ─────────
+
+/** A linker is only taken up on a page of the site itself or one of its linked domains (not localhost, not a missing Origin). */
+function linkerOriginOk(origin: string | undefined, property: SiteProperty) {
+  if (!origin) return false;
+  try {
+    const host = new URL(origin).hostname.toLowerCase().replace(/^www\./, "");
+    return hostInDomains(host, [property.domain, ...property.linkedDomains]);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Events from a page opened through a linked-domain link carry the linker (lk) until the script has heard back
+ * from collect/config. When it checks out (signature, age, and the page is on the site or a linked domain) they
+ * are moved to the visitor and visit it was issued for, and the page view is not a new visit (no source of its
+ * own). Otherwise they stay with the fresh visitor the page started.
+ */
+function continueLinkedVisits(req: Request, property: SiteProperty, events: z.infer<typeof eventSchema>[]) {
+  const checked = new Map<string, ReturnType<typeof verifyLinker>>();
+  const originOk = linkerOriginOk(req.get("origin"), property);
+  for (const e of events) {
+    if (!e.lk) continue;
+    if (!checked.has(e.lk)) checked.set(e.lk, originOk ? verifyLinker(property.id, e.lk) : null);
+    const ids = checked.get(e.lk);
+    if (ids) {
+      e.v = ids.visitorId;
+      e.s = ids.sessionId;
+      if (e.t === "pageview") e.r = e.us = e.um = e.uc = e.ut = e.ucn = e.ci = e.cv = undefined;
+    }
+    delete e.lk;
+  }
 }
 
 function safeJson(raw: string): unknown {
@@ -286,7 +327,13 @@ export function mountSiteCollector(app: express.Express) {
       const ld = property && property.linkedDomains.length && originAllowed(req.get("origin"), property.domain, property.linkedDomains) ? [property.domain.replace(/:\d+$/, ""), ...property.linkedDomains] : [];
       // ── A/B tests: the running tests the script applies (content changes and same-site redirects only) ──
       const x = property && originAllowed(req.get("origin"), property.domain, property.linkedDomains) ? await activeExperiments(property.id) : [];
-      res.set("Cache-Control", "no-store").json({ replay: on, pct: on ? property.replaySamplePct : 0, ld, x });
+      // Cross-domain tracking: lv says whether the linker this page was opened with checked out (sent only when asked);
+      // lt is a signed linker for this visitor and visit (the linked one when lv is set), for links to linked domains.
+      const q = (name: string) => (typeof req.query[name] === "string" ? (req.query[name] as string) : "");
+      const asked = !!property && q("lk") !== "";
+      const lv = asked && linkerOriginOk(req.get("origin"), property) ? verifyLinker(property.id, q("lk")) : null;
+      const lt = property && ld.length ? issueLinker(property.id, lv?.visitorId ?? q("v"), lv?.sessionId ?? q("s")) : null;
+      res.set("Cache-Control", "no-store").json({ replay: on, pct: on ? property.replaySamplePct : 0, ld, x, ...(lt ? { lt } : {}), ...(asked ? { lv: lv ? { v: lv.visitorId, s: lv.sessionId } : null } : {}) });
     } catch (err) {
       next(err);
     }
@@ -294,8 +341,18 @@ export function mountSiteCollector(app: express.Express) {
   app.post("/api/collect/replay", anyOrigin, limiter, express.text({ type: "*/*", limit: "2mb" }), (req, res, next) => {
     collectReplay(req, res).catch(next);
   });
-  app.get("/api/a.js", anyOrigin, (_req, res) => {
-    res.type("application/javascript").set("Cache-Control", "public, max-age=600").send(TRACKER_JS);
+  // a.js?k=<site key> carries the site's running A/B tests inline, so a first visit can apply its variant before the
+  // page shows (cached for a minute, with an ETag). Plain a.js (older snippets) stays the same script for every site.
+  app.get("/api/a.js", anyOrigin, async (req, res, next) => {
+    try {
+      const k = typeof req.query.k === "string" && req.query.k.length <= 80 ? req.query.k : "";
+      const property = k ? await propertyOf(k) : null;
+      if (!property) return void res.type("application/javascript").set("Cache-Control", `public, max-age=${k ? 60 : 600}`).send(TRACKER_JS);
+      const body = trackerWithInlineConfig({ k, x: await activeExperiments(property.id) });
+      res.type("application/javascript").set("Cache-Control", "public, max-age=60").set("ETag", `"${sha256(body).slice(0, 32)}"`).send(body);
+    } catch (err) {
+      next(err);
+    }
   });
   // The script posts as text/plain so the browser skips the preflight request.
   app.post("/api/collect", anyOrigin, limiter, express.text({ type: "*/*", limit: "64kb" }), (req, res, next) => {

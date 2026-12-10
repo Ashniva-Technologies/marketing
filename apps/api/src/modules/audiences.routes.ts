@@ -3,7 +3,7 @@
  * Owners and admins create, pause and remove them; anyone who manages leads can sync now; everyone can look.
  * Same plan feature and privacy confirmation as the Conversions API.
  */
-import { assertFeature, audit, definitionOf, enqueueAudienceSync, syncAudience } from "@ashniva/core";
+import { assertFeature, audit, DATA_MANAGER_SCOPE_MISSING, definitionOf, enqueueAudienceSync, hasDataManagerScope, syncAudience } from "@ashniva/core";
 import { prisma, Prisma, type AdAudience } from "@ashniva/db";
 import {
   AUDIENCE_PRESET_INFO,
@@ -45,6 +45,7 @@ function toDTO(a: AdAudience, accountName: string | null): AudienceDTO {
     pausedAt: a.pausedAt?.toISOString() ?? null,
     pauseReason: a.pauseReason,
     simulated: a.simulated,
+    consentGranted: Boolean(a.adConsentAt),
     createdAt: a.createdAt.toISOString(),
   };
 }
@@ -53,7 +54,7 @@ const workspaceAccounts = (workspaceId: string) =>
   prisma.adAccount.findMany({
     where: { workspaceId, platform: { in: ["META", "GOOGLE"] } },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, platform: true, connection: { select: { mode: true } } },
+    select: { id: true, name: true, platform: true, connection: { select: { mode: true, scopes: true } } },
   });
 
 async function found(workspaceId: string, id: string) {
@@ -69,12 +70,23 @@ async function withName(a: AdAudience) {
 
 audiencesRouter.get("/audiences", async (req, res) => {
   const workspaceId = req.workspace!.id;
-  const [audiences, accounts] = await Promise.all([prisma.adAudience.findMany({ where: { workspaceId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }), workspaceAccounts(workspaceId)]);
+  const [audiences, accounts, ws] = await Promise.all([
+    prisma.adAudience.findMany({ where: { workspaceId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
+    workspaceAccounts(workspaceId),
+    prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { googleUploadApi: true } }),
+  ]);
   const names = new Map(accounts.map((a) => [a.id, a.name]));
   const body: AudiencesOverviewDTO = {
     available: planHasFeature(req.org!.plan as PlanId, "conversions_api"),
     audiences: audiences.map((a) => toDTO(a, names.get(a.adAccountId) ?? null)),
-    accounts: accounts.map((a) => ({ id: a.id, name: a.name, platform: a.platform as AudiencePlatform, sample: a.connection.mode === "DEMO" })),
+    accounts: accounts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      platform: a.platform as AudiencePlatform,
+      sample: a.connection.mode === "DEMO",
+      dataManagerReady: a.platform !== "GOOGLE" || hasDataManagerScope(a.connection),
+    })),
+    googleUploadApi: ws.googleUploadApi,
   };
   res.json(body);
 });
@@ -85,6 +97,9 @@ audiencesRouter.post("/audiences", requirePermission("integrations:manage"), asy
   const workspaceId = req.workspace!.id;
   const accounts = (await workspaceAccounts(workspaceId)).filter((a) => input.adAccountIds.includes(a.id));
   if (accounts.length !== new Set(input.adAccountIds).size) throw badRequest("Pick Meta or Google Ads accounts in this workspace.");
+  const { googleUploadApi } = await prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { googleUploadApi: true } });
+  // Every sync of the list would fail the same way until the Google sign-in allows the Data Manager API.
+  if (googleUploadApi === "DATA_MANAGER" && accounts.some((a) => a.platform === "GOOGLE" && !hasDataManagerScope(a.connection))) throw badRequest(DATA_MANAGER_SCOPE_MISSING);
   const info = AUDIENCE_PRESET_INFO[input.preset];
   const definition = input.preset === "site_pricing" ? { path: input.definition.path ?? "/pricing", days: input.definition.days ?? 30 } : {};
   const name = input.name ?? (input.preset === "site_pricing" ? `Visited ${definition.path}, no lead (last ${definition.days} days)` : info.name);
@@ -104,6 +119,8 @@ audiencesRouter.post("/audiences", requirePermission("integrations:manage"), asy
               platform: account.platform,
               adAccountId: account.id,
               privacyAckAt: new Date(),
+              // Google lists only: consent is claimed only when the business confirmed it.
+              adConsentAt: account.platform === "GOOGLE" && input.consentGranted ? new Date() : null,
               simulated: account.connection.mode === "DEMO",
               createdById: req.userId,
             },
@@ -124,13 +141,25 @@ audiencesRouter.post("/audiences", requirePermission("integrations:manage"), asy
   res.status(201).json(created.map((a) => toDTO(a, names.get(a.adAccountId) ?? null)));
 });
 
-/** Turns syncing on or off. Turning on also resumes a paused audience. */
+/** Turns syncing on or off (turning on also resumes a paused audience), or records the Google consent confirmation. */
 audiencesRouter.patch("/audiences/:audienceId", requirePermission("integrations:manage"), async (req, res) => {
   const input = parse(updateAudienceSchema, req.body);
   const a = await found(req.workspace!.id, String(req.params.audienceId));
   if (input.enabled) assertFeature(req.org!, "conversions_api");
-  const saved = await prisma.adAudience.update({ where: { id: a.id }, data: { enabled: input.enabled, pausedAt: null, pauseReason: null, failuresInRow: 0 } });
-  await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: input.enabled ? "audience.enabled" : "audience.disabled", entityType: "audience", entityId: a.id, entityName: a.name, ip: req.ip });
+  if (input.consentGranted !== undefined && a.platform !== "GOOGLE") throw badRequest("Consent is confirmed only for Google lists.");
+  const saved = await prisma.adAudience.update({
+    where: { id: a.id },
+    data: {
+      ...(input.enabled !== undefined ? { enabled: input.enabled, pausedAt: null, pauseReason: null, failuresInRow: 0 } : {}),
+      ...(input.consentGranted !== undefined ? { adConsentAt: input.consentGranted ? (a.adConsentAt ?? new Date()) : null } : {}),
+    },
+  });
+  if (input.enabled !== undefined) {
+    await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: input.enabled ? "audience.enabled" : "audience.disabled", entityType: "audience", entityId: a.id, entityName: a.name, ip: req.ip });
+  }
+  if (input.consentGranted !== undefined) {
+    await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: input.consentGranted ? "audience.consent_confirmed" : "audience.consent_withdrawn", entityType: "audience", entityId: a.id, entityName: a.name, ip: req.ip });
+  }
   res.json(await withName(saved));
 });
 

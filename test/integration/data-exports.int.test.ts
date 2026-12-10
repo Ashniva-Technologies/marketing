@@ -323,6 +323,64 @@ describe("BigQuery", () => {
     expect(Date.parse(today) - Date.parse(since(again))).toBe(2 * 86_400_000);
     // Tables exist now: only checked, not made again.
     expect(calls.some((c) => c.url.endsWith("/tables") && c.method === "POST")).toBe(false);
+
+    // Paused for 10 days: the next run goes back to what the last good run covered, for every dataset.
+    await prisma.dataExport.update({ where: { id: exp.id }, data: { lastSuccessAt: new Date(Date.now() - 10 * 86_400_000) } });
+    calls.length = 0;
+    await runDataExport(exp.id, "schedule", { pollMs: 0 });
+    const resumed = calls.filter((c) => c.body.includes("MERGE")).map((c) => JSON.parse(c.body).configuration.query);
+    expect(resumed).toHaveLength(2);
+    for (const m of resumed) expect(Date.parse(today) - Date.parse(since(m))).toBe(11 * 86_400_000);
+    // Off for a year: capped at the 90-day backfill.
+    await prisma.dataExport.update({ where: { id: exp.id }, data: { lastSuccessAt: new Date(Date.now() - 365 * 86_400_000) } });
+    calls.length = 0;
+    await runDataExport(exp.id, "schedule", { pollMs: 0 });
+    expect(Date.parse(today) - Date.parse(since(JSON.parse(calls.find((c) => c.body.includes("MERGE"))!.body).configuration.query))).toBe(89 * 86_400_000);
+  });
+
+  it("re-exports an older lead whose status or value changed since the last run, and its whole day of lead ROI", async () => {
+    const s = await setup();
+    const { campaign } = await seedData(s);
+    const created = new Date(Date.now() - 20 * 86_400_000);
+    const oldDay = localDay(created, s.workspace.timezone);
+    const old = await prisma.lead.create({
+      data: { orgId: s.org.id, workspaceId: s.workspace.id, platform: "META", externalId: "L-old", campaignId: campaign.id, campaignName: "Diwali leads", fields: {}, createdTime: created },
+    });
+    // Same day, never changed: its ROI row is rebuilt with the day, but it isn't a changed lead.
+    await prisma.lead.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, platform: "META", externalId: "L-old-2", campaignId: campaign.id, fields: {}, createdTime: created } });
+    // Changed long ago (before the cap): left alone.
+    const ancient = await prisma.lead.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, platform: "META", externalId: "L-ancient", fields: {}, createdTime: new Date(Date.now() - 500 * 86_400_000) } });
+    const calls = mockGoogle();
+    await (await as(s.owner)).post(s.base).send({ ...bqBody(s), datasets: ["leads", "lead_roi"] });
+    const exp = await prisma.dataExport.findFirstOrThrow();
+    expect((await runDataExport(exp.id, "manual", { pollMs: 0 })).status).toBe("SUCCESS");
+
+    // Nothing changed: a normal 3-day run.
+    calls.length = 0;
+    expect((await runDataExport(exp.id, "schedule", { pollMs: 0 })).status).toBe("SUCCESS");
+    expect(calls.find((c) => c.body.includes("MERGE `acme-analytics.ashniva.lead_roi`"))!.body).not.toContain(oldDay);
+
+    // The team marks the old lead won with a value (as the leads screen does), and an ancient lead changes too.
+    await prisma.lead.update({ where: { id: old.id }, data: { status: "WON", value: 9000, statusUpdatedAt: new Date() } });
+    await prisma.lead.update({ where: { id: ancient.id }, data: { status: "WON", statusUpdatedAt: new Date() } });
+    calls.length = 0;
+    expect((await runDataExport(exp.id, "schedule", { pollMs: 0 })).status).toBe("SUCCESS");
+
+    const load = (d: string) => calls.find((c) => c.url.includes("uploadType=multipart") && c.body.includes(`_ashniva_stage_${d}_`))!.body;
+    expect(load("leads")).toContain(`"lead_id":"${old.id}"`);
+    expect(load("leads")).toContain('"status":"WON"');
+    const roiRows = load("lead_roi").split(/\r?\n/).filter((l) => l.startsWith('{"date"')).map((l) => JSON.parse(l) as { date: string; leads: number; won: number; revenue: number });
+    expect(roiRows.find((r) => r.date === oldDay)).toMatchObject({ leads: 2, won: 1, revenue: 9000 });
+    const roiMerge = JSON.parse(calls.find((c) => c.body.includes("MERGE `acme-analytics.ashniva.lead_roi`"))!.body).configuration.query.query as string;
+    expect(roiMerge).toContain(`T.date IN (DATE '${oldDay}')`);
+    // The leads table only got the changed lead, so it must not delete the rest of that day.
+    const leadsMerge = JSON.parse(calls.find((c) => c.body.includes("MERGE `acme-analytics.ashniva.leads`"))!.body).configuration.query.query as string;
+    expect(leadsMerge).not.toContain(oldDay);
+
+    // The next run starts from this one: nothing older to redo.
+    calls.length = 0;
+    await runDataExport(exp.id, "schedule", { pollMs: 0 });
+    expect(calls.find((c) => c.body.includes("MERGE `acme-analytics.ashniva.lead_roi`"))!.body).not.toContain(oldDay);
   });
 
   it("still runs the MERGE when there is nothing new, so removed rows go", async () => {

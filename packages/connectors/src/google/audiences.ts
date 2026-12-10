@@ -4,9 +4,10 @@
  *  - upload: POST /customers/{cid}/offlineUserDataJobs:create (CUSTOMER_MATCH_USER_LIST),
  *            POST /{job}:addOperations (create or remove operations), then POST /{job}:run
  * Docs: https://developers.google.com/google-ads/api/docs/remarketing/audience-segments/customer-match/get-started
- * This path, not the Data Manager API, because it runs on the connector's existing adwords OAuth scope and base URL;
- * the Data Manager API needs its own scope and a new consent from every user.
- * Identifiers are already hashed: email lowercased (dots removed before @gmail.com / @googlemail.com), phone in
+ * Members go through the Data Manager API by default (data-manager.ts): since April 1 2026 OfflineUserDataJobService
+ * only works for Google Cloud projects with earlier Customer Match activity. This legacy upload stays for workspaces
+ * that picked it. Creating the list itself (userLists:mutate) still uses the Google Ads API on both paths.
+ * Identifiers are already hashed: email lowercased (for @gmail.com / @googlemail.com, dots and any "+suffix" removed from the name), phone in
  * E.164 with the "+", each SHA-256 hex.
  */
 import { ConnectorError } from "../errors";
@@ -29,8 +30,9 @@ export async function googleCreateUserList(ads: Ads, customerId: string, loginCu
             name: input.name,
             description: input.description,
             membershipStatus: "OPEN",
-            // The longest Google allows: members stay until this app removes them.
-            membershipLifeSpan: 10000,
+            // Days a member stays without being uploaded again. 540 is Google's maximum (and default) since
+            // April 7, 2025, when Customer Match lists lost the "no expiry" value 10000; every sync re-uploads members.
+            membershipLifeSpan: 540,
             crmBasedUserList: { uploadKeyType: "CONTACT_INFO", dataSourceType: "FIRST_PARTY" },
           },
         },
@@ -50,6 +52,7 @@ export async function googleUserListMembers(
   userListId: string,
   members: AudienceMember[],
   op: "create" | "remove",
+  consentGranted = false,
 ): Promise<AudienceUploadResult> {
   const operations = members
     .map((m) => [...(m.email ? [{ hashedEmail: m.email }] : []), ...(m.phone ? [{ hashedPhoneNumber: m.phone }] : [])])
@@ -65,8 +68,8 @@ export async function googleUserListMembers(
         type: "CUSTOMER_MATCH_USER_LIST",
         customerMatchUserListMetadata: {
           userList: `customers/${customerId}/userLists/${userListId}`,
-          // The workspace confirmed its privacy policy covers this before the list could be created.
-          consent: { adUserData: "GRANTED", adPersonalization: "GRANTED" },
+          // Claimed only when the business confirmed these people consented; otherwise left unspecified.
+          ...(consentGranted ? { consent: { adUserData: "GRANTED", adPersonalization: "GRANTED" } } : {}),
         },
       },
     },

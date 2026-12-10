@@ -208,7 +208,8 @@ describe("Google Ads lead form webhook", () => {
     const s = await setup();
     const g = await google(s);
     const res = await post(g.key, payload(g.googleKey));
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: "created" });
     const row = await prisma.lead.findFirstOrThrow({ where: { workspaceId: s.workspace.id } });
     expect(row).toMatchObject({ name: "Asha Verma", email: "asha@example.com", phone: "+919800000000", gclid: "Cj0KCQ-test", source: "google" });
     expect(row.fields).toMatchObject({ City: ["Pune"], campaign_id: ["456"], form_id: ["123"] });
@@ -218,6 +219,27 @@ describe("Google Ads lead form webhook", () => {
     const stored = JSON.stringify(await prisma.leadSource.findMany());
     expect(stored).not.toContain(g.key);
     expect(stored).not.toContain(g.googleKey);
+  });
+
+  it("reads work email and phone when the form has no personal ones, and keeps the submit time", async () => {
+    const s = await setup();
+    const g = await google(s);
+    const res = await post(g.key, {
+      ...payload(g.googleKey),
+      lead_id: "gl-work",
+      lead_submit_time: "2026-12-08T10:30:00+05:30",
+      user_column_data: [
+        { column_id: "FULL_NAME", string_value: "Ravi Rao" },
+        { column_id: "WORK_EMAIL", string_value: "ravi@acme.com" },
+        { column_id: "WORK_PHONE", string_value: "+919811111111" },
+        { column_id: "PHONE_NUMBER_VERIFIED", string_value: "true" },
+      ],
+    });
+    expect(res.status).toBe(200);
+    const row = await prisma.lead.findFirstOrThrow({ where: { workspaceId: s.workspace.id } });
+    expect(row).toMatchObject({ name: "Ravi Rao", email: "ravi@acme.com", phone: "+919811111111" });
+    expect(row.createdTime.toISOString()).toBe("2026-12-08T05:00:00.000Z");
+    expect(row.fields).toMatchObject({ PHONE_NUMBER_VERIFIED: ["true"] });
   });
 
   it("refuses a wrong key or address, and acknowledges a test lead without storing it", async () => {
@@ -237,7 +259,7 @@ describe("Google Ads lead form webhook", () => {
     const rotated = (await (await as(s.owner)).post(`${s.base}/lead-sources/${g.id}/rotate`)).body as typeof g;
     expect((await post(g.key, payload(g.googleKey))).status).toBe(401);
     expect((await post(rotated.key, payload(g.googleKey))).status).toBe(401);
-    expect((await post(rotated.key, payload(rotated.googleKey))).status).toBe(201);
+    expect((await post(rotated.key, payload(rotated.googleKey))).status).toBe(200);
   });
 
   it("is not usable as a CRM key, and needs the plan and permission", async () => {

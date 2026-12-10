@@ -164,7 +164,8 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
         ...(Object.keys(input.fields).length ? { fields: { ...(current.fields as Record<string, string[]>), ...input.fields } } : {}),
         ...(stageChanged ? { status: input.status! } : {}),
         ...(noteChanged ? { note: input.note } : {}),
-        ...(stageChanged || noteChanged ? { statusUpdatedAt: new Date(), statusUpdatedById: null } : {}),
+        // A new value counts too (as it does when the team edits a lead), so exports and late conversion values pick it up.
+        ...(stageChanged || noteChanged || valueChanged ? { statusUpdatedAt: new Date(), statusUpdatedById: null } : {}),
       },
     });
     return { lead, outcome: "UPDATED", stageChanged, reference: input.reference };

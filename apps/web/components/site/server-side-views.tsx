@@ -1,6 +1,6 @@
 "use client";
 
-import { SITE_VISITOR_COOKIE, type SiteFilteredDTO, type SitePropertyDTO, type SiteServerSideDTO, type UpdateSiteServerSideInput } from "@ashniva/shared";
+import { SITE_PROXY_HEADER, SITE_VISITOR_COOKIE, type SiteFilteredDTO, type SitePropertyDTO, type SiteServerSideDTO, type UpdateSiteServerSideInput } from "@ashniva/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, ShieldCheck } from "lucide-react";
 import Link from "next/link";
@@ -27,6 +27,8 @@ function useServerSideMutations(ws: string, propertyId: string) {
     save: useMutation({ mutationFn: (body: UpdateSiteServerSideInput) => api<SiteServerSideDTO>(`${base(ws, propertyId)}/server-side`, { method: "PATCH", body }), onSuccess: refresh }),
     rotate: useMutation({ mutationFn: () => api<{ secret: string }>(`${base(ws, propertyId)}/server-side/secret`, { method: "POST" }), onSuccess: refresh }),
     revoke: useMutation({ mutationFn: () => api(`${base(ws, propertyId)}/server-side/secret`, { method: "DELETE" }), onSuccess: refresh }),
+    rotateProxy: useMutation({ mutationFn: () => api<{ secret: string }>(`${base(ws, propertyId)}/server-side/proxy-secret`, { method: "POST" }), onSuccess: refresh }),
+    revokeProxy: useMutation({ mutationFn: () => api(`${base(ws, propertyId)}/server-side/proxy-secret`, { method: "DELETE" }), onSuccess: refresh }),
   };
 }
 
@@ -41,8 +43,13 @@ export function useSiteFiltered(ws: string, propertyId: string | undefined) {
 
 const lines = (v: string) => v.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
 
-/** The four ready-made proxy setups. `path` is like "/_a", `upstream` like "https://app.example.com/api". */
-export function proxySnippets(path: string, upstream: string) {
+/**
+ * The four ready-made proxy setups. `path` is like "/_a", `upstream` like "https://app.example.com/api", and
+ * `proxySecret` the site's proxy secret (a placeholder until one is made): the proxy sends it in X-Ashniva-Proxy so
+ * the visitor's address it forwards is believed. Next.js / Vercel rewrites can't add a header, so there the visitor
+ * address stays unknown.
+ */
+export function proxySnippets(path: string, upstream: string, proxySecret = "<your proxy secret>") {
   const host = new URL(upstream).host;
   const p = path.replace(/\/+$/, "");
   const re = `^${p}/(a\\.js|r\\.js|collect.*)$`;
@@ -54,6 +61,7 @@ location ~ ${re} {
   proxy_set_header Host ${host};
   proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
   proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_set_header ${SITE_PROXY_HEADER} "${proxySecret}";
   proxy_ssl_server_name on;
 }`,
     cloudflare: `// Cloudflare Worker, with the route  yourdomain.com${p}/*
@@ -64,6 +72,8 @@ export default {
     if (!/^(a\\.js|r\\.js|collect(\\/.*)?)$/.test(rest)) return new Response("Not found", { status: 404 });
     const headers = new Headers(request.headers);
     headers.set("X-Forwarded-For", request.headers.get("CF-Connecting-IP") || "");
+    // Keep the secret in a Worker secret (wrangler secret put ASHNIVA_PROXY) rather than in code if you can.
+    headers.set("${SITE_PROXY_HEADER}", "${proxySecret}");
     headers.delete("Host");
     return fetch("${upstream}/" + rest + url.search, {
       method: request.method,
@@ -75,6 +85,9 @@ export default {
 };`,
     vercel: `// next.config.js (Vercel or any Next.js host). For other Vercel projects, put the same
 // list under "rewrites" in vercel.json.
+// Rewrites can't add the ${SITE_PROXY_HEADER} header, so the visitor's IP address stays unknown
+// here: visits and the first-party cookie work, IP exclusions and burst filtering don't, and
+// Meta gets no IP address. Use Nginx, Apache or a Cloudflare Worker in front if you need those.
 module.exports = {
   async rewrites() {
     return [
@@ -85,9 +98,12 @@ module.exports = {
     ];
   },
 };`,
-    apache: `# Needs mod_proxy, mod_proxy_http and mod_ssl
+    apache: `# Needs mod_proxy, mod_proxy_http, mod_headers and mod_ssl (mod_proxy adds X-Forwarded-For itself)
 SSLProxyEngine on
 ProxyPreserveHost Off
+<LocationMatch "${re}">
+  RequestHeader set ${SITE_PROXY_HEADER} "${proxySecret}"
+</LocationMatch>
 ProxyPassMatch "${re}" "${upstream}/$1"`,
   };
 }
@@ -115,7 +131,7 @@ function CopyBlock({ text, label }: { text: string; label: string }) {
 /** "Server-side tracking" on the Install & goals tab. */
 export function ServerSideCard({ workspaceId, property, canManage }: { workspaceId: string; property: SitePropertyDTO; canManage: boolean }) {
   const settings = useServerSide(workspaceId, property.id);
-  const { save, rotate, revoke } = useServerSideMutations(workspaceId, property.id);
+  const { save, rotate, revoke, rotateProxy, revokeProxy } = useServerSideMutations(workspaceId, property.id);
   const data = settings.data;
   const [path, setPath] = useState<string | null>(null);
   const [server, setServer] = useState<Server>("nginx");
@@ -123,13 +139,14 @@ export function ServerSideCard({ workspaceId, property, canManage }: { workspace
   const [referrers, setReferrers] = useState<string | null>(null);
   const [ips, setIps] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
+  const [proxySecret, setProxySecret] = useState<string | null>(null);
 
   const origin = typeof window === "undefined" ? "https://app.example.com" : window.location.origin;
   const upstream = `${origin}/api`;
   const pathValue = path ?? data?.firstPartyPath ?? "/_a";
   const pathOk = /^\/[A-Za-z0-9_-]{1,30}$/.test(pathValue);
-  const snippets = proxySnippets(pathOk ? pathValue : "/_a", upstream);
-  const tag = `<script async src="${pathOk ? pathValue : "/_a"}/a.js" data-endpoint="${pathOk ? pathValue : "/_a"}" data-key="${property.publicKey}"></script>`;
+  const snippets = proxySnippets(pathOk ? pathValue : "/_a", upstream, proxySecret ?? undefined);
+  const tag = `<script async src="${pathOk ? pathValue : "/_a"}/a.js?k=${property.publicKey}" data-endpoint="${pathOk ? pathValue : "/_a"}" data-key="${property.publicKey}"></script>`;
   const proxiesValue = proxies ?? data?.trustedProxies.join("\n") ?? "";
   const referrersValue = referrers ?? data?.excludedReferrers.join("\n") ?? "";
   const ipsValue = ips ?? data?.excludedIps.join("\n") ?? "";
@@ -161,8 +178,23 @@ export function ServerSideCard({ workspaceId, property, canManage }: { workspace
         </section>
 
         <section className="space-y-2">
-          <div className="text-sm font-medium">Your proxy&apos;s addresses</div>
-          <p className="text-[0.8125rem] text-muted-foreground">Through a proxy, every visit seems to come from the proxy. List its IP addresses or ranges (or write <code>cloudflare</code> for a Cloudflare Worker) and the visitor address it forwards is used. Addresses forwarded by anyone else are ignored, so nobody can fake them. Vercel&apos;s addresses change, so leave this empty there: visits still count, only IP-based filtering is skipped.</p>
+          <div className="text-sm font-medium">Your proxy&apos;s secret</div>
+          <p className="text-[0.8125rem] text-muted-foreground">Through a proxy, every visit seems to come from the proxy. The setups above send this secret in the <code>{SITE_PROXY_HEADER}</code> header, and only then is the visitor address the proxy forwards used, so nobody else can fake one. Make the secret, then copy the setup again: it has the secret in it. Next.js / Vercel rewrites can&apos;t send it, so there the visitor address stays unknown (visits still count; IP filtering is skipped).</p>
+          {proxySecret ? (
+            <div className="space-y-2">
+              <CopyBlock text={proxySecret} label="Copy proxy secret" />
+              <p className="text-[0.8125rem] text-muted-foreground">It is in the setup above now. Copy it before you leave: only a scrambled version is kept.</p>
+            </div>
+          ) : (
+            <p className="text-sm">{data?.proxySecretReady ? "A proxy secret is set." : "No proxy secret yet."}</p>
+          )}
+          {canManage && (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" disabled={rotateProxy.isPending} onClick={() => { if (!data?.proxySecretReady || window.confirm("Make a new proxy secret? Until your proxy sends the new one, visitor addresses are unknown.")) rotateProxy.mutate(undefined, { onSuccess: (r) => setProxySecret(r.secret), onError: toastError }); }}>{data?.proxySecretReady ? "Replace proxy secret" : "Create proxy secret"}</Button>
+              {data?.proxySecretReady && <Button variant="ghost" size="sm" disabled={revokeProxy.isPending} onClick={() => { if (window.confirm("Remove the proxy secret? Visitor addresses through your proxy become unknown.")) revokeProxy.mutate(undefined, { onSuccess: () => { setProxySecret(null); toast.success("Proxy secret removed"); }, onError: toastError }); }}>Remove proxy secret</Button>}
+            </div>
+          )}
+          <p className="text-[0.8125rem] text-muted-foreground">Or, if your proxy has fixed IP addresses of its own, list them or their ranges here instead.</p>
           <textarea aria-label="Trusted proxy addresses" rows={2} className="w-full rounded-lg border border-input bg-card p-2.5 font-mono text-xs" value={proxiesValue} disabled={!canManage} onChange={(e) => setProxies(e.target.value)} placeholder={"203.0.113.10\n198.51.100.0/24"} />
           {canManage && <Button variant="outline" size="sm" disabled={save.isPending || proxies === null} onClick={() => saveWith({ trustedProxies: lines(proxiesValue) }, () => setProxies(null))}>Save addresses</Button>}
         </section>
@@ -194,7 +226,7 @@ export function ServerSideCard({ workspaceId, property, canManage }: { workspace
             <span><span className="font-medium">Send website events to Meta.</span> Leads, purchases, sign-ups and taps on call or WhatsApp links go to your Meta dataset from the server, with the visitor&apos;s hashed email or phone, Meta&apos;s browser ids and click id. Pass the same id to the pixel and to us, as <code>fbq(&quot;track&quot;, &quot;Lead&quot;, {"{}"}, {"{ eventID: id }"})</code> and <code>ashniva(&quot;event&quot;, &quot;lead&quot;, {"{ eid: id }"})</code>, so Meta counts it once.</span>
           </label>
           {data && !data.metaDestinationEnabled && <p className="text-[0.8125rem] text-muted-foreground">Turn on Meta in <Link className="underline" href={`/w/${workspaceId}/conversions`}>Conversions API</Link> first.</p>}
-          {data?.metaWebsiteEvents && <p className="text-[0.8125rem] text-muted-foreground">{data.metaEvents7d.toLocaleString("en-IN")} website event{data.metaEvents7d === 1 ? "" : "s"} for Meta in the last 7 days, across this workspace.</p>}
+          {data?.metaWebsiteEvents && <p className="text-[0.8125rem] text-muted-foreground">{data.metaEvents7d.toLocaleString("en-IN")} website event{data.metaEvents7d === 1 ? "" : "s"} from this site for Meta in the last 7 days.</p>}
         </section>
 
         <section className="space-y-2">

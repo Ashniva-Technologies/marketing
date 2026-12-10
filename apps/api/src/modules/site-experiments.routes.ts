@@ -1,8 +1,9 @@
 /**
  * A/B tests on a tracked website. Managers create and run them; anyone who can read the site's data sees the results.
- * The script gets running tests through /api/collect/config (see activeExperiments) and tags the page views
- * of the page under test with `<experimentId>:<variant>`; a conversion is the test's goal reached by that visitor
- * after they first saw the page.
+ * The script gets running tests inline in a.js?k=<key> and through /api/collect/config (see activeExperiments) and
+ * tags the page views of the page under test with `<experimentId>:<variant>`, or, when the page view went out before
+ * it knew, sends an "ab_view" event with the tag; a conversion is the test's goal reached by that visitor after they
+ * first saw the page.
  */
 import { audit } from "@ashniva/core";
 import { prisma, Prisma, type SiteExperiment, type SiteProperty } from "@ashniva/db";
@@ -102,7 +103,7 @@ function checkInput(p: SiteProperty, input: { path: string; goal: string; varian
 
 const keyed = (vs: ExperimentVariantInput[]): ExperimentVariantDTO[] => vs.map((v, i) => ({ ...v, key: EXPERIMENT_VARIANT_KEYS[i]! }));
 
-/** Visitors who saw each variant (first exposure wins) and how many of them reached the goal afterwards. */
+/** Visitors who saw each variant (first exposure, a tagged page view or a late ab_view, wins) and how many of them reached the goal afterwards. */
 async function resultsOf(x: SiteExperiment, p: SiteProperty) {
   const variants = variantsOf(x);
   const counts = new Map<string, { visitors: number; conversions: number }>();
@@ -117,7 +118,7 @@ async function resultsOf(x: SiteExperiment, p: SiteProperty) {
       WITH x AS (
         SELECT "visitorId", min("createdAt") AS at, (array_agg(substring(props->>'exp' from ${`${x.id}:([a-d])`}) ORDER BY "createdAt"))[1] AS v
         FROM site_events
-        WHERE "propertyId" = ${p.id} AND type = 'pageview' AND "createdAt" >= ${x.startedAt} AND "createdAt" < ${until} AND props->>'exp' LIKE ${`%${x.id}:%`}
+        WHERE "propertyId" = ${p.id} AND (type = 'pageview' OR (type = 'event' AND name = 'ab_view')) AND "createdAt" >= ${x.startedAt} AND "createdAt" < ${until} AND props->>'exp' LIKE ${`%${x.id}:%`}
         GROUP BY "visitorId")
       SELECT v, count(*) AS visitors,
         ${goalSql

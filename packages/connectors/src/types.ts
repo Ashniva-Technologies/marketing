@@ -175,7 +175,8 @@ export interface ConversionPayload {
   gclid?: string;
   /**
    * Google only: restate the value of the conversion uploaded earlier under this order id (its event_id) instead
-   * of uploading a new one. Sent as a RESTATEMENT conversion adjustment.
+   * of uploading a new one. Data Manager API: the same transactionId again (an adjustment); legacy Google Ads API:
+   * a RESTATEMENT conversion adjustment.
    */
   adjust_order_id?: string;
   user_data: {
@@ -205,6 +206,20 @@ export interface AudienceUploadResult {
   response: Record<string, unknown>;
 }
 
+/**
+ * Google only: which API takes an offline-conversion or Customer Match upload, and what the business confirmed.
+ * Other platforms ignore it.
+ */
+export interface UploadOptions {
+  /** DATA_MANAGER (the default) or the legacy GOOGLE_ADS API uploads, for allowlisted Cloud projects only */
+  api?: "DATA_MANAGER" | "GOOGLE_ADS";
+  /** The business confirmed these people consented to ad user data and ad personalization: sent as granted. Otherwise no consent is claimed. */
+  consentGranted?: boolean;
+}
+
+/** Extra permissions a sign-in can ask for, on top of the platform's usual ones (Google: "data_manager"). */
+export type OAuthFeature = "data_manager";
+
 export interface ConversionResult {
   received: number;
   /** The platform's reply, kept for the event log */
@@ -216,7 +231,7 @@ export interface AdPlatformConnector {
   /** False when the platform's app credentials are missing from the environment. */
   isConfigured(): boolean;
 
-  getAuthUrl(params: { state: string; redirectUri: string }): string;
+  getAuthUrl(params: { state: string; redirectUri: string; features?: OAuthFeature[] }): string;
   /**
    * OAuth 1.0a platforms (X): gets a request token and the consent URL. The callback
    * brings back `oauth_token` and `oauth_verifier` but no state, so the caller keeps
@@ -276,7 +291,7 @@ export interface AdPlatformConnector {
   fetchLeads?(auth: ConnectorAuth, params: { since: Date | null }): Promise<ExternalLead[]>;
 
   /** Server-side conversion events (Conversions API). Optional: platforms that accept them. */
-  sendConversions?(auth: ConnectorAuth, datasetId: string, events: ConversionPayload[], testEventCode?: string | null): Promise<ConversionResult>;
+  sendConversions?(auth: ConnectorAuth, datasetId: string, events: ConversionPayload[], testEventCode?: string | null, options?: UploadOptions): Promise<ConversionResult>;
 
   /** Datasets (pixels) of an ad account that can receive conversions. */
   listDatasets?(auth: ConnectorAuth, account: AccountRef): Promise<{ id: string; name: string }[]>;
@@ -284,9 +299,9 @@ export interface AdPlatformConnector {
   /** Ad audiences from a customer list (Meta Custom Audience, Google Customer Match). Returns the platform's list id. */
   createCustomerAudience?(auth: ConnectorAuth, account: AccountRef, input: { name: string; description?: string }): Promise<{ id: string }>;
   /** Adds people to a customer list. Members carry SHA-256 hashes already normalised the platform's way. */
-  addAudienceMembers?(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[]): Promise<AudienceUploadResult>;
+  addAudienceMembers?(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[], options?: UploadOptions): Promise<AudienceUploadResult>;
   /** Removes people from a customer list (same hashes as when they were added). */
-  removeAudienceMembers?(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[]): Promise<AudienceUploadResult>;
+  removeAudienceMembers?(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[], options?: UploadOptions): Promise<AudienceUploadResult>;
 
   /**
    * Account billing as the platform reports it: its own spending limit, what is owed, and

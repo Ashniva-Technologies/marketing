@@ -7,16 +7,19 @@ import {
   META_AUDIENCE_MIN,
   type AudienceDTO,
   type AudiencePreset,
+  type AudiencesOverviewDTO,
 } from "@ashniva/shared";
-import { AlertTriangle, History, Pause, Play, RefreshCw, Trash2, Users } from "lucide-react";
+import { AlertTriangle, History, KeyRound, Pause, Play, RefreshCw, Trash2, Users } from "lucide-react";
 import { useState } from "react";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
+import { useWorkspace } from "@/components/app/workspace-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SectionCard } from "@/components/ui/section-card";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useAllowDataManager } from "./api";
 import { useAudienceActions, useAudiences, useAudienceSyncs } from "./audiences-api";
 
 const whole = (v: number) => Math.round(v).toLocaleString("en-IN");
@@ -45,7 +48,8 @@ export function AudiencesCard({ workspaceId, canConfigure, canSync }: { workspac
         <LoadingState label="Loading audiences" />
       ) : (
         <div className="space-y-4">
-          {creating && <CreateAudience workspaceId={workspaceId} accounts={data.accounts} onDone={() => setCreating(false)} />}
+          <DataManagerNotice workspaceId={workspaceId} data={data} canConfigure={canConfigure} />
+          {creating && <CreateAudience workspaceId={workspaceId} accounts={data.accounts} googleUploadApi={data.googleUploadApi} onDone={() => setCreating(false)} />}
           {data.accounts.length === 0 ? (
             <EmptyState icon={Users} title="No Meta or Google Ads account" description="Connect one to this workspace to create audiences." />
           ) : data.audiences.length === 0 && !creating ? (
@@ -61,13 +65,34 @@ export function AudiencesCard({ workspaceId, canConfigure, canSync }: { workspac
   );
 }
 
-function CreateAudience({ workspaceId, accounts, onDone }: { workspaceId: string; accounts: { id: string; name: string; platform: string; sample: boolean }[]; onDone: () => void }) {
+/** Google lists go through the Data Manager API unless the workspace picked the legacy one: its sign-in has to allow it. */
+function DataManagerNotice({ workspaceId, data, canConfigure }: { workspaceId: string; data: AudiencesOverviewDTO; canConfigure: boolean }) {
+  const { org } = useWorkspace();
+  const allow = useAllowDataManager(org.id, workspaceId);
+  const blocked = data.googleUploadApi === "DATA_MANAGER" && data.accounts.some((a) => a.platform === "GOOGLE" && !a.dataManagerReady);
+  if (!blocked) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-[0.8125rem]">
+      <span>Google customer lists go through Google&apos;s Data Manager API, which your Google sign-in hasn&apos;t allowed yet. Sign in again with the same Google account and allow it.</span>
+      {canConfigure && (
+        <Button size="sm" variant="outline" disabled={allow.isPending} onClick={() => allow.mutate()}>
+          <KeyRound /> Allow Data Manager access
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function CreateAudience({ workspaceId, accounts, googleUploadApi, onDone }: { workspaceId: string; accounts: AudiencesOverviewDTO["accounts"]; googleUploadApi: AudiencesOverviewDTO["googleUploadApi"]; onDone: () => void }) {
   const { create } = useAudienceActions(workspaceId);
   const [preset, setPreset] = useState<AudiencePreset>("won");
   const [picked, setPicked] = useState<string[]>(accounts.slice(0, 1).map((a) => a.id));
   const [path, setPath] = useState("/pricing");
   const [days, setDays] = useState(30);
   const [privacy, setPrivacy] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const pickedGoogle = accounts.filter((a) => a.platform === "GOOGLE" && picked.includes(a.id));
+  const needsScope = googleUploadApi === "DATA_MANAGER" && pickedGoogle.some((a) => !a.dataManagerReady);
   const site = AUDIENCE_PRESET_INFO[preset].site;
   const validPath = !site || /^\/\S{0,199}$/.test(path);
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
@@ -78,7 +103,7 @@ function CreateAudience({ workspaceId, accounts, onDone }: { workspaceId: string
       onSubmit={(e) => {
         e.preventDefault();
         create.mutate(
-          { preset, adAccountIds: picked, privacyAccepted: true, definition: site ? { path, days } : {} },
+          { preset, adAccountIds: picked, privacyAccepted: true, definition: site ? { path, days } : {}, ...(pickedGoogle.length ? { consentGranted: consent } : {}) },
           { onSuccess: onDone },
         );
       }}
@@ -127,9 +152,20 @@ function CreateAudience({ workspaceId, accounts, onDone }: { workspaceId: string
       <label className="flex items-start gap-2 text-[0.8125rem] text-muted-foreground">
         <input className="mt-1" type="checkbox" checked={privacy} onChange={(e) => setPrivacy(e.target.checked)} />
         My privacy policy covers sharing customer data (hashed emails and phone numbers) with these ad platforms for advertising.
+        {pickedGoogle.length > 0 && " For Google, this also accepts Google's Customer Match terms for the account."}
       </label>
+      {pickedGoogle.length > 0 && (
+        <label className="flex items-start gap-2 text-[0.8125rem] text-muted-foreground">
+          <input className="mt-1" type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+          <span>
+            Google: the people in this list consented to Google using their data for ads (ad user data and ad personalization).
+            <span className="block">Leave unticked if you can&apos;t confirm it: no consent signal is sent, and Google may not use the list for people in the EEA, UK and Switzerland.</span>
+          </span>
+        </label>
+      )}
+      {needsScope && <p className="text-[0.8125rem] text-warning">Allow Data Manager access for Google first (above).</p>}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={!privacy || picked.length === 0 || !validPath || create.isPending}>Create audience</Button>
+        <Button type="submit" disabled={!privacy || picked.length === 0 || !validPath || needsScope || create.isPending}>Create audience</Button>
         <Button type="button" variant="outline" onClick={onDone}>Cancel</Button>
       </div>
     </form>
@@ -172,7 +208,13 @@ function AudienceRow({ workspaceId, audience: a, canConfigure, canSync }: { work
           {tooSmall && (
             <p className="text-[0.8125rem] text-warning">Meta needs at least {META_AUDIENCE_MIN} matched people before this audience can be used in an ad set.</p>
           )}
-          {a.pausedAt && <p className="text-[0.8125rem] text-destructive">Syncing paused after repeated failures: {a.pauseReason}</p>}
+          {a.platform === "GOOGLE" && (
+            <label className="flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
+              <input type="checkbox" checked={a.consentGranted} disabled={!canConfigure || actions.consent.isPending} onChange={(e) => actions.consent.mutate({ id: a.id, consentGranted: e.target.checked })} />
+              People in this list consented to ad user data and ad personalization
+            </label>
+          )}
+          {a.pausedAt && <p className="text-[0.8125rem] text-destructive">Syncing paused: {a.pauseReason}</p>}
           {!a.pausedAt && a.lastSyncStatus !== "SUCCESS" && a.lastSyncError && <p className="text-[0.8125rem] text-destructive">{a.lastSyncError}</p>}
         </div>
         <div className="flex flex-wrap gap-1.5">

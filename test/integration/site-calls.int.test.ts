@@ -231,6 +231,52 @@ describe("the call log webhook", () => {
     expect((await prisma.lead.findFirstOrThrow({ where: { source: "Phone call" } })).fields).toMatchObject({ "Call answered": ["no"] });
   });
 
+  it("reads Exotel's Passthru GET, Twilio's form status callback and Knowlarity's fields as their docs name them", async () => {
+    const s = await setup();
+    const c = await configure(s);
+    const a = await anon();
+    // Exotel Passthru: GET with query parameters; CallType is the outcome, CallStatus only the live state.
+    const exo = await a.get(calls(c.token)).query({ CallSid: "exo-1", CallFrom: "09876500001", CallTo: "08040002222", From: "09876500001", To: "08040002222", Direction: "incoming", CallStatus: "in-progress", CallType: "call-attempt", DialCallDuration: "0", StartTime: "2026-12-09 10:30:00" });
+    expect(exo.status).toBe(200);
+    expect(exo.body).toMatchObject({ status: "logged" });
+    const exoDone = await a.get(calls(c.token)).query({ CallSid: "exo-2", From: "09876500002", To: "08040002222", Direction: "incoming", CallType: "completed", DialCallStatus: "completed", DialCallDuration: "42" });
+    expect(exoDone.body).toMatchObject({ status: "logged" });
+    // Twilio status callback: form encoded; Duration is minutes, CallDuration seconds.
+    const tw = await a.post(calls(c.token)).type("form").send({ CallSid: "CA9", AccountSid: "AC1", From: "+14155550199", To: c.rest.number.replace(/\D/g, ""), Caller: "+14155550199", Called: c.rest.number, CallStatus: "completed", Direction: "inbound", Duration: "2", CallDuration: "75", Timestamp: new Date().toUTCString() });
+    expect(tw.status).toBe(201);
+    // Knowlarity: dispnumber is the number called, destination the agent's phone; an unknown status falls back to talk time.
+    const kn = await a.post(calls(c.token)).send({ uuid: "kn-1", caller_id: "+919876500003", dispnumber: c.meta.number, destination: "+919999900000", call_duration: "31", business_call_type: "Phone" });
+    expect(kn.status).toBe(201);
+    const by = async (id: string) => prisma.siteCall.findFirstOrThrow({ where: { externalId: id } });
+    expect(await by("exo-1")).toMatchObject({ answered: false, durationSec: 0, toNumber: "08040002222" });
+    expect(await by("exo-2")).toMatchObject({ answered: true, durationSec: 42 });
+    expect(await by("CA9")).toMatchObject({ answered: true, durationSec: 75 });
+    expect(await by("kn-1")).toMatchObject({ answered: true, durationSec: 31, toNumber: c.meta.number });
+    // A bare GET is still the address check.
+    expect((await a.get(calls(c.token))).body).toMatchObject({ status: "ok" });
+  });
+
+  it("reads Exotel's and Knowlarity's zone-less times as IST, even on a UTC server, so a late callback keeps its time", async () => {
+    const s = await setup();
+    const c = await configure(s);
+    const tz = process.env.TZ;
+    process.env.TZ = "UTC";
+    try {
+      const at = Date.now() - 2 * 3_600_000;
+      const ist = new Date(at + 330 * 60_000).toISOString().slice(0, 19).replace("T", " ");
+      const a = await anon();
+      await a.get(calls(c.token)).query({ CallSid: "exo-late", CallFrom: "09876500001", CallTo: "08040002222", Direction: "incoming", CallType: "completed", DialCallDuration: "20", StartTime: ist, CurrentTime: ist });
+      await a.post(calls(c.token)).send({ uuid: "kn-late", customer_number: "+919876500004", knowlarity_number: c.meta.number, call_duration: "12", start_time: ist });
+      for (const id of ["exo-late", "kn-late"]) {
+        const row = await prisma.siteCall.findFirstOrThrow({ where: { externalId: id } });
+        expect(Math.abs(row.calledAt.getTime() - at), id).toBeLessThan(1000);
+      }
+    } finally {
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
+  });
+
   it("logs calls to the main number or from a hidden number without a visit, and ignores outgoing calls", async () => {
     const s = await setup();
     const c = await configure(s);

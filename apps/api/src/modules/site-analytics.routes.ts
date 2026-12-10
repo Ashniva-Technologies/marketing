@@ -141,7 +141,7 @@ siteAnalyticsRouter.get("/site/properties/:propertyId/overview", requirePermissi
     prisma.$queryRaw<{ visitors: bigint; pageviews: bigint }[]>`SELECT count(DISTINCT "visitorId") AS visitors, count(*) AS pageviews FROM site_events WHERE ${w} AND type = 'pageview'`,
     prisma.$queryRaw<{ sessions: bigint; bounces: bigint; avg_eng: number }[]>`
       WITH s AS (
-        SELECT "sessionId", count(*) FILTER (WHERE type = 'pageview') AS pv, count(*) FILTER (WHERE type = 'event' AND name NOT IN ('web_vitals', 'rage_click', 'dead_click', 'js_error', 'form_field', 'form_error')) AS ev, coalesce(sum("engagedMs"), 0) AS eng
+        SELECT "sessionId", count(*) FILTER (WHERE type = 'pageview') AS pv, count(*) FILTER (WHERE type = 'event' AND name NOT IN ('web_vitals', 'rage_click', 'dead_click', 'js_error', 'form_field', 'form_error', 'ab_view')) AS ev, coalesce(sum("engagedMs"), 0) AS eng
         FROM site_events WHERE ${w} GROUP BY "sessionId")
       SELECT count(*) AS sessions, count(*) FILTER (WHERE pv <= 1 AND ev = 0) AS bounces, coalesce(avg(eng), 0)::float AS avg_eng FROM s`,
     prisma.$queryRaw<{ day: string; visitors: bigint; pageviews: bigint }[]>`
@@ -201,7 +201,7 @@ siteAnalyticsRouter.get("/site/properties/:propertyId/realtime", requirePermissi
     prisma.$queryRaw<{ path: string; visitors: bigint }[]>`
       SELECT path, count(DISTINCT "visitorId") AS visitors FROM site_events WHERE "propertyId" = ${p.id} AND "createdAt" >= ${since} AND type = 'pageview' AND path IS NOT NULL
       GROUP BY path ORDER BY visitors DESC LIMIT 8`,
-    prisma.siteEvent.findMany({ where: { propertyId: p.id, type: { in: ["pageview", "event"] }, OR: [{ name: null }, { name: { notIn: ["web_vitals", "form_field", "form_error"] } }] }, orderBy: { createdAt: "desc" }, take: 20 }),
+    prisma.siteEvent.findMany({ where: { propertyId: p.id, type: { in: ["pageview", "event"] }, OR: [{ name: null }, { name: { notIn: ["web_vitals", "form_field", "form_error", "ab_view"] } }] }, orderBy: { createdAt: "desc" }, take: 20 }),
   ]);
   const dto: SiteRealtimeDTO = {
     activeVisitors: n(active[0]?.c),
@@ -266,7 +266,7 @@ siteAnalyticsRouter.get("/site/leads/:leadId/journey", requirePermission("data:v
       AND: [
         { OR: ids.map((i) => ({ propertyId: i.propertyId, visitorId: i.visitorId })) },
         { type: { in: ["pageview", "event", "leave"] } },
-        { OR: [{ name: null }, { name: { notIn: ["web_vitals", "form_field", "form_error"] } }] },
+        { OR: [{ name: null }, { name: { notIn: ["web_vitals", "form_field", "form_error", "ab_view"] } }] },
       ],
     },
     orderBy: { createdAt: "asc" },

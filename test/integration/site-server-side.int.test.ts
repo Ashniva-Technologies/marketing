@@ -3,10 +3,10 @@
  * events from a site's backend with a per-site secret, website events to Meta (deduplicated with the pixel on
  * the event id), and bot, spam and excluded-visitor filtering with its per-day count.
  */
-import { deliverConversion } from "@ashniva/core";
+import { deliverConversion, sha256, sharedRedis, WEBSITE_EVENT_HOLD_MS } from "@ashniva/core";
 import { DEFAULT_CONVERSION_MAPPINGS } from "@ashniva/shared";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { resetBursts } from "../../apps/api/src/lib/site-filter";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { countFiltered, dailyHash, localDay, resetBursts } from "../../apps/api/src/lib/site-filter";
 import { anon, as } from "../helpers/api";
 import { prisma, resetDb } from "../helpers/db";
 import { addMember, createConnection, createOrg, createUser } from "../helpers/factories";
@@ -16,9 +16,13 @@ beforeEach(async () => {
   resetBursts();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
-const today = () => new Date().toISOString().slice(0, 10);
+// Filtered visits are counted per day in the workspace's time zone (the factory's workspaces are in India).
+const today = () => localDay("Asia/Kolkata");
 const V = { v: "visitor0001", s: "session0001" };
 
 async function setup() {
@@ -99,15 +103,52 @@ describe("first-party mode", () => {
     expect(await prisma.siteEvent.count()).toBe(2);
   });
 
+  it("believes the visitor address only from a proxy that sends the site's proxy secret", async () => {
+    const s = await setup();
+    const a = await as(s.owner);
+    expect((await a.patch(s.settings).send({ excludedIps: ["203.0.113.50"] })).status).toBe(200);
+    // The office 203.0.113.50 visits through a Cloudflare Worker (104.16.1.1): anyone's Worker could send that.
+    const viaWorker = (secret?: string) => ({ "X-Forwarded-For": "203.0.113.50, 104.16.1.1", "Sec-Fetch-Site": "same-origin", ...(secret ? { "X-Ashniva-Proxy": secret } : {}) });
+
+    const made = await a.post(`${s.settings}/proxy-secret`);
+    expect(made.status).toBe(201);
+    const secret = made.body.secret as string;
+    expect(secret).toMatch(/^px_/);
+    expect((await a.get(s.settings)).body.proxySecretReady).toBe(true);
+    expect((await prisma.siteProperty.findUniqueOrThrow({ where: { id: s.site.id } })).proxySecretHash).toBe(sha256(secret));
+
+    // Without the secret, or with a wrong one, the forwarded address is not believed: the visit counts.
+    await send(s.site.publicKey, [{ t: "pageview", ...V, p: "/" }], viaWorker());
+    await send(s.site.publicKey, [{ t: "pageview", v: "visitor0002", s: "session0002", p: "/" }], viaWorker("px_guessedguessedguessed"));
+    expect(await prisma.siteEvent.count()).toBe(2);
+    // With it, the office address is known and left out.
+    await send(s.site.publicKey, [{ t: "pageview", v: "visitor0003", s: "session0003", p: "/" }], viaWorker(secret));
+    expect(await prisma.siteEvent.count()).toBe(2);
+    expect((await filtered(s)).excluded).toBe(1);
+
+    // Replacing it stops the old one at once; removing it too.
+    const next = (await a.post(`${s.settings}/proxy-secret`)).body.secret as string;
+    await send(s.site.publicKey, [{ t: "pageview", v: "visitor0004", s: "session0004", p: "/" }], viaWorker(secret));
+    expect(await prisma.siteEvent.count()).toBe(3);
+    await send(s.site.publicKey, [{ t: "pageview", v: "visitor0005", s: "session0005", p: "/" }], viaWorker(next));
+    expect(await prisma.siteEvent.count()).toBe(3);
+    expect((await a.delete(`${s.settings}/proxy-secret`)).status).toBe(204);
+    expect((await a.get(s.settings)).body.proxySecretReady).toBe(false);
+    await send(s.site.publicKey, [{ t: "pageview", v: "visitor0006", s: "session0006", p: "/" }], viaWorker(next));
+    expect(await prisma.siteEvent.count()).toBe(4);
+  });
+
   it("validates the settings and keeps them to people who manage integrations", async () => {
     const s = await setup();
     const a = await as(s.owner);
     expect((await a.patch(s.settings).send({ trustedProxies: ["not-an-ip"] })).status).toBe(422);
     expect((await a.patch(s.settings).send({ excludedIps: ["cloudflare"] })).status).toBe(422);
+    // Any Cloudflare customer can send from Cloudflare's addresses: the proxy secret replaces the old keyword.
+    expect((await a.patch(s.settings).send({ trustedProxies: ["cloudflare"] })).status).toBe(422);
     expect((await a.patch(s.settings).send({ firstPartyPath: "/a/b" })).status).toBe(422);
-    const ok = await a.patch(s.settings).send({ firstPartyPath: "/_a", trustedProxies: ["cloudflare", "2001:db8::/32"], excludedReferrers: ["https://www.Rival.com/page"] });
+    const ok = await a.patch(s.settings).send({ firstPartyPath: "/_a", trustedProxies: ["2001:db8::/32"], excludedReferrers: ["https://www.Rival.com/page"] });
     expect(ok.status).toBe(200);
-    expect(ok.body).toMatchObject({ firstPartyPath: "/_a", trustedProxies: ["cloudflare", "2001:db8::/32"], excludedReferrers: ["rival.com"], secretReady: false });
+    expect(ok.body).toMatchObject({ firstPartyPath: "/_a", trustedProxies: ["2001:db8::/32"], excludedReferrers: ["rival.com"], secretReady: false, proxySecretReady: false });
 
     const viewer = await createUser();
     await addMember(s.org.id, viewer, "ANALYST", [s.workspace.id]);
@@ -115,6 +156,7 @@ describe("first-party mode", () => {
     expect((await v.get(s.settings)).status).toBe(200);
     expect((await v.patch(s.settings).send({ metaWebsiteEvents: true })).status).toBe(403);
     expect((await v.post(`${s.settings}/secret`)).status).toBe(403);
+    expect((await v.post(`${s.settings}/proxy-secret`)).status).toBe(403);
 
     const stranger = await createUser();
     const other = await createOrg(stranger);
@@ -202,6 +244,92 @@ describe("website events to Meta", () => {
 
     const settings = await (await as(s.owner)).get(s.settings);
     expect(settings.body.metaEvents7d).toBe(1);
+    expect(row).toMatchObject({ propertyId: s.site.id, sessionId: V.s });
+
+    // Another site in the same workspace has its own count.
+    const other = await (await as(s.owner)).post(`${s.base}/site/properties`).send({ name: "Beta", domain: "beta.com" });
+    expect((await (await as(s.owner)).get(`${s.base}/site/properties/${other.body.id}/server-side`)).body.metaEvents7d).toBe(0);
+
+    // The Conversions event log shows it as a website event, not a lead stage.
+    const log = await (await as(s.owner)).get(`/api/workspaces/${s.workspace.id}/conversions/events`);
+    expect(log.body[0]).toMatchObject({ source: "website", leadName: "Website visitor", eventName: "Lead" });
+  });
+
+  describe("one lead per visit, across batches", () => {
+    const formSubmit = { t: "event", ...V, n: "form_submit", p: "/contact", pr: { form: "contact" } };
+    const ownLead = (eid: string) => ({ t: "event", ...V, n: "lead", p: "/thanks", eid, fbp: "fb.1.1700000000000.1234567890" });
+    const identify = { t: "identify", ...V, em: "riya@example.com" };
+
+    it("an automatic form submit waits, and the page's own lead with the pixel's id takes its place", async () => {
+      const s = await setup();
+      await turnOnMeta(s);
+      await send(s.site.publicKey, [formSubmit, identify]);
+      const auto = await prisma.conversionEvent.findFirstOrThrow();
+      expect(auto).toMatchObject({ eventId: `${V.s}-Lead`, eventName: "Lead", status: "QUEUED" });
+      // Held back for a while, in case the page's own lead follows.
+      expect(await deliverConversion(auto.id)).toBe("QUEUED");
+
+      await send(s.site.publicKey, [ownLead("lead-evt-777")]);
+      const rows = await prisma.conversionEvent.findMany();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ id: auto.id, eventId: "lead-evt-777", status: "QUEUED" });
+      expect((rows[0]!.payload as Record<string, any>)).toMatchObject({ event_id: "lead-evt-777", event_source_url: "https://acme.com/thanks", user_data: { fbp: "fb.1.1700000000000.1234567890" } });
+      // It no longer waits, and a second automatic submit in the visit adds nothing.
+      expect(await deliverConversion(auto.id)).toBe("SENT");
+      await send(s.site.publicKey, [formSubmit]);
+      expect(await prisma.conversionEvent.count()).toBe(1);
+    });
+
+    it("the page's own lead first: the automatic form submit after it is dropped", async () => {
+      const s = await setup();
+      await turnOnMeta(s);
+      await send(s.site.publicKey, [ownLead("lead-evt-888"), identify]);
+      await send(s.site.publicKey, [formSubmit]);
+      const rows = await prisma.conversionEvent.findMany();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.eventId).toBe("lead-evt-888");
+    });
+
+    it("once the automatic one has gone to Meta, the page's own lead is not sent as a second one", async () => {
+      const s = await setup();
+      await turnOnMeta(s);
+      await send(s.site.publicKey, [formSubmit, identify]);
+      const auto = await prisma.conversionEvent.findFirstOrThrow();
+      await prisma.conversionEvent.update({ where: { id: auto.id }, data: { createdAt: new Date(Date.now() - WEBSITE_EVENT_HOLD_MS - 1000) } });
+      expect(await deliverConversion(auto.id)).toBe("SENT");
+      await send(s.site.publicKey, [ownLead("lead-evt-999")]);
+      const rows = await prisma.conversionEvent.findMany();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ eventId: `${V.s}-Lead`, status: "SENT" });
+    });
+
+    it("a later visit is a new lead, and the site's server can still pair with the pixel on its id", async () => {
+      const s = await setup();
+      await turnOnMeta(s);
+      await send(s.site.publicKey, [formSubmit, identify]);
+      await send(s.site.publicKey, [{ ...formSubmit, s: "session0002" }]);
+      expect(await prisma.conversionEvent.count()).toBe(2);
+      const secret = (await (await as(s.owner)).post(`${s.settings}/secret`)).body.secret as string;
+      const server = { type: "lead", url: "https://acme.com/contact", visitorId: V.v, sessionId: "session0003", eventId: "pixel-555", email: "riya@example.com", ip: "203.0.113.77", userAgent: AGENT };
+      await (await anon()).post("/api/collect/server").set("Authorization", `Bearer ${secret}`).send({ events: [server] });
+      await (await anon()).post("/api/collect/server").set("Authorization", `Bearer ${secret}`).send({ events: [server] });
+      expect(await prisma.conversionEvent.count({ where: { eventId: "pixel-555" } })).toBe(1);
+      expect(await prisma.conversionEvent.count()).toBe(3);
+    });
+  });
+
+  it("sends the phone with the workspace's country code, and keeps only hashes of it", async () => {
+    const s = await setup();
+    await turnOnMeta(s);
+    await send(s.site.publicKey, [{ t: "identify", ...V, ph: "098765 43210" }]);
+    const identity = await prisma.siteIdentity.findFirstOrThrow();
+    // Last 10 digits for matching leads, and digits with India's code (the workspace's time zone) for Meta.
+    expect(identity).toMatchObject({ phoneHash: sha256("9876543210"), metaPhoneHash: sha256("919876543210"), emailHash: null });
+    await send(s.site.publicKey, [{ t: "event", ...V, n: "lead", p: "/", eid: "lead-ph-1" }]);
+    const row = await prisma.conversionEvent.findFirstOrThrow();
+    expect((row.payload as Record<string, any>).user_data.ph).toEqual([sha256("919876543210")]);
+    expect(row.matchKeys).toContain("phone");
+    expect(JSON.stringify(await prisma.siteIdentity.findMany())).not.toContain("98765");
   });
 
   it("sends a purchase from the server with its value, one per visit and name without an id, and nothing for unknown visitors or when off", async () => {
@@ -258,6 +386,28 @@ describe("bot and spam filtering", () => {
     expect(await prisma.siteEvent.count({ where: { visitorId: "visitor0007" } })).toBe(1);
     // Nothing about the addresses themselves is stored.
     expect(JSON.stringify(await prisma.siteFilteredDay.findMany())).not.toContain("198.51");
+    // The count is shared through Redis, so another API instance (or this one after a restart) keeps blocking.
+    const redis = sharedRedis();
+    const key = `site:burst:${dailyHash(s.site.id, "198.51.100.66", AGENT).slice(0, 40)}`;
+    expect(Number(await redis.get(`${key}:n`))).toBeGreaterThan(120);
+    expect(await redis.pttl(`${key}:b`)).toBeGreaterThan(9 * 60_000);
+    resetBursts();
+    await send(k, [{ t: "pageview", v: "burstvisitorX", s: "burstsessionX", p: "/" }], burst);
+    expect(await prisma.siteEvent.count({ where: { visitorId: "burstvisitorX" } })).toBe(0);
+  });
+
+  it("counts filtered visits on the workspace's own day, the days the Overview's range covers", async () => {
+    const s = await setup();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 20:00 UTC on 1 March is 01:30 on 2 March in India.
+    vi.setSystemTime(new Date("2026-03-01T20:00:00Z"));
+    await countFiltered(s.site.id, "bots", 2, "Asia/Kolkata");
+    vi.useRealTimers();
+    const days = await prisma.siteFilteredDay.findMany({ where: { propertyId: s.site.id } });
+    expect(days.map((d) => d.day.toISOString().slice(0, 10))).toEqual(["2026-03-02"]);
+    const range = (from: string, to: string) => as(s.owner).then((a) => a.get(`${s.base}/site/properties/${s.site.id}/filtered?from=${from}&to=${to}`));
+    expect((await range("2026-03-02", "2026-03-02")).body.bots).toBe(2);
+    expect((await range("2026-03-01", "2026-03-01")).body.bots).toBe(0);
   });
 });
 

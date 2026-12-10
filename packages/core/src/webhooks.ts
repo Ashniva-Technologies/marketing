@@ -71,7 +71,7 @@ async function assertPublicHost(url: URL) {
 
 // ───────── WhatsApp (Meta's WhatsApp Business Cloud API) ─────────
 
-const WHATSAPP_API = "https://graph.facebook.com/v26.0";
+const WHATSAPP_API = "https://graph.facebook.com/v27.0";
 
 export interface WhatsAppConfig {
   phoneNumberId: string;
@@ -103,6 +103,18 @@ export function whatsappText(p: AlertPayload): string {
   return parts.replace(/\s*[\r\n\t]+\s*/g, " · ").replace(/ {2,}/g, " ").slice(0, 900);
 }
 
+/**
+ * Meta's error as one line: the message (which carries the code, e.g. "(#132001) Template name does not exist in the translation")
+ * plus error_data.details when it adds something.
+ */
+export function whatsappError(e: { message?: string; code?: number; error_data?: { details?: string } } | undefined): string | null {
+  if (!e) return null;
+  const message = e.message ?? (e.code ? `Error ${e.code}` : null);
+  const details = e.error_data?.details;
+  if (!message) return details ?? null;
+  return details && !message.includes(details) ? `${message}: ${details}` : message;
+}
+
 async function sendWhatsApp(hook: Pick<AlertWebhook, "urlEnc" | "secretEnc">, payload: AlertPayload): Promise<SendResult> {
   if (!hook.secretEnc) return { ok: false, status: null, error: "The access token is missing." };
   const config = JSON.parse(decryptSecret(hook.urlEnc)) as WhatsAppConfig;
@@ -115,7 +127,9 @@ async function sendWhatsApp(hook: Pick<AlertWebhook, "urlEnc" | "secretEnc">, pa
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({
         messaging_product: "whatsapp",
-        to,
+        recipient_type: "individual",
+        // With the "+", Meta reads the number as international; without it, it may prepend the business number's country code.
+        to: `+${to}`,
         type: "template",
         template: { name: config.template, language: { code: config.language }, components: [{ type: "body", parameters: [{ type: "text", text: whatsappText(payload) }] }] },
       }),
@@ -124,8 +138,8 @@ async function sendWhatsApp(hook: Pick<AlertWebhook, "urlEnc" | "secretEnc">, pa
     });
     status = res.status;
     if (!res.ok) {
-      const detail = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
-      failures.push(`+${to.slice(0, 2)}…${to.slice(-3)}: ${detail?.error?.message ?? `answered ${res.status}`}`);
+      const detail = (await res.json().catch(() => null)) as { error?: { message?: string; code?: number; error_data?: { details?: string } } } | null;
+      failures.push(`+${to.slice(0, 2)}…${to.slice(-3)}: ${whatsappError(detail?.error) ?? `answered ${res.status}`}`);
     }
   }
   return failures.length === 0 ? { ok: true, status, error: null } : { ok: false, status, error: failures.join("; ").slice(0, 300) };

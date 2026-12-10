@@ -238,6 +238,7 @@ function NewExperiment({ workspaceId, property, onDone }: { workspaceId: string;
         <li>Changes only swap text, hide elements or change where a link goes. They never add code to your page.</li>
         <li>Another page must be on {property.domain}. The visitor&apos;s ad tags travel with them.</li>
         <li>The page is hidden for at most 0.3 seconds while the variant is applied, only on pages with a test.</li>
+        <li>On sites that ask visitors for consent, the variant is shown straight away but nothing is recorded until the visitor agrees.</li>
       </ul>
       {tried && problem && <p className="text-sm text-destructive">{problem}</p>}
       <div className="flex gap-2">

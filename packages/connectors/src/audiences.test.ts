@@ -69,12 +69,12 @@ describe("Google Customer Match", () => {
     expect(await google.createCustomerAudience(auth, account, { name: "Won customers" })).toEqual({ id: "555" });
     const [c] = calls;
     expect(c!.url.href).toBe("https://googleads.googleapis.com/v25/customers/1234567890/userLists:mutate");
-    expect(json(c!).operations[0].create).toMatchObject({ name: "Won customers", crmBasedUserList: { uploadKeyType: "CONTACT_INFO", dataSourceType: "FIRST_PARTY" } });
+    expect(json(c!).operations[0].create).toMatchObject({ name: "Won customers", membershipLifeSpan: 540, crmBasedUserList: { uploadKeyType: "CONTACT_INFO", dataSourceType: "FIRST_PARTY" } });
   });
 
-  it("uploads through an offline user data job: create, add operations, run", async () => {
+  it("legacy API: uploads through an offline user data job: create, add operations, run", async () => {
     replies.push({ resourceName: "customers/1234567890/offlineUserDataJobs/77" }, {}, { name: "operations/1" });
-    const r = await google.addAudienceMembers(auth, account, "555", [{ email: "he", phone: "hp" }, { email: null, phone: null }]);
+    const r = await google.addAudienceMembers(auth, account, "555", [{ email: "he", phone: "hp" }, { email: null, phone: null }], { api: "GOOGLE_ADS", consentGranted: true });
     expect(r.received).toBe(1);
     expect(calls.map((c) => c.url.pathname)).toEqual([
       "/v25/customers/1234567890/offlineUserDataJobs:create",
@@ -89,11 +89,12 @@ describe("Google Customer Match", () => {
 
     calls = [];
     replies.push({ resourceName: "customers/1234567890/offlineUserDataJobs/78" }, {}, {});
-    await google.removeAudienceMembers(auth, account, "555", [{ email: "he" }]);
+    await google.removeAudienceMembers(auth, account, "555", [{ email: "he" }], { api: "GOOGLE_ADS" });
+    expect(json(calls[0]!).job.customerMatchUserListMetadata).not.toHaveProperty("consent");
     expect(json(calls[1]!).operations).toEqual([{ remove: { userIdentifiers: [{ hashedEmail: "he" }] } }]);
   });
 
-  it("restates a late value as a conversion adjustment, never as a second conversion", async () => {
+  it("legacy API: restates a late value as a conversion adjustment, never as a second conversion", async () => {
     replies.push({ results: [{}] });
     const r = await google.sendConversions(auth, "1234567890:987:999", [
       {
@@ -106,7 +107,7 @@ describe("Google Customer Match", () => {
         user_data: {},
         custom_data: { event_source: "crm", lead_event_source: "x", value: 2500, currency: "INR" },
       },
-    ]);
+    ], null, { api: "GOOGLE_ADS" });
     expect(r.received).toBe(1);
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url.pathname).toBe("/v25/customers/1234567890:uploadConversionAdjustments");
@@ -116,9 +117,9 @@ describe("Google Customer Match", () => {
       conversionAction: "customers/1234567890/conversionActions/987",
       adjustmentType: "RESTATEMENT",
       orderId: "lead1-WON",
-      gclidDateTimePair: { gclid: "Cj0", conversionDateTime: "2025-12-06 05:46:40+00:00" },
       restatementValue: { adjustedValue: 2500, currencyCode: "INR" },
     });
+    expect(body.conversionAdjustments[0]).not.toHaveProperty("gclidDateTimePair");
     expect(body.conversionAdjustments[0].adjustmentDateTime).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\+00:00$/);
   });
 });
