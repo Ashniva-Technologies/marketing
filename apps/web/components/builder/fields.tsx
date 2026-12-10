@@ -76,15 +76,25 @@ function Counter({ length, max, recommended }: { length: number; max?: number; r
   );
 }
 
+/** Selectable tile (platforms, accounts, option cards): soft card at rest, primary tint when chosen. */
+export function choiceTile(active: boolean) {
+  return cn(
+    "rounded-xl border bg-card text-left shadow-soft-1 outline-none transition-[translate,box-shadow,border-color,background-color] duration-200 ease-soft focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
+    active
+      ? "border-primary/70 bg-primary-soft/60 shadow-soft-2 ring-1 ring-primary/60"
+      : "enabled:hover:-translate-y-0.5 enabled:hover:border-primary/35 enabled:hover:shadow-soft-3",
+  );
+}
+
 /** Set when a field's label just repeats its section title; the label is then kept for screen readers only. */
 export const SectionTitleContext = createContext<string | null>(null);
 
 function Shell({ field, errors, required, action, note, children, id }: { field: Field; errors: string[]; required?: boolean; action?: React.ReactNode; /** Always shown under the input, even alongside errors. */ note?: React.ReactNode; children: React.ReactNode; id: string }) {
   const repeatsTitle = useContext(SectionTitleContext) === field.label && !action;
   return (
-    <div className="grid gap-1.5">
+    <div className="grid min-w-0 grid-cols-1 gap-1.5">
       <div className={cn("flex min-h-6 items-center justify-between gap-2", repeatsTitle && "sr-only")}>
-        <Label htmlFor={id} className="text-[13px]">
+        <Label htmlFor={id} className="gap-1 text-[13px] font-semibold">
           {field.label}
           {required && <span className="text-destructive">*</span>}
         </Label>
@@ -95,13 +105,13 @@ function Shell({ field, errors, required, action, note, children, id }: { field:
       {errors.length > 0 ? (
         <div className="space-y-0.5">
           {errors.map((e) => (
-            <p key={e} className="flex items-start gap-1 text-xs font-medium text-destructive">
-              <CircleAlert className="mt-px size-3 shrink-0" /> {e}
+            <p key={e} className="flex items-start gap-1.5 text-xs font-medium text-destructive animate-soft-fade">
+              <CircleAlert className="mt-px size-3.5 shrink-0" /> {e}
             </p>
           ))}
         </div>
       ) : field.help ? (
-        <p className="text-xs text-muted-foreground">{field.help}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">{field.help}</p>
       ) : null}
     </div>
   );
@@ -145,11 +155,13 @@ export function FieldRenderer(props: FieldProps) {
   switch (field.type) {
     case "info":
       return (
-        <div className={cn("flex gap-2.5 rounded-lg border p-3 text-sm", field.tone === "warning" ? "border-warning/40 bg-warning/10" : "bg-muted/40")}>
-          <Info className={cn("mt-0.5 size-4 shrink-0", field.tone === "warning" ? "text-warning" : "text-primary")} />
-          <div>
-            <div className="font-medium">{field.label}</div>
-            {field.help && <div className="text-xs text-muted-foreground">{field.help}</div>}
+        <div className={cn("flex gap-3 rounded-xl border p-3.5 text-sm", field.tone === "warning" ? "border-warning/40 bg-warning-soft" : "bg-sunken")}>
+          <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-card shadow-soft-1", field.tone === "warning" ? "text-warning" : "text-primary")}>
+            <Info className="size-4" />
+          </span>
+          <div className="min-w-0 self-center">
+            <div className="font-semibold">{field.label}</div>
+            {field.help && <div className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{field.help}</div>}
           </div>
         </div>
       );
@@ -186,9 +198,9 @@ export function FieldRenderer(props: FieldProps) {
       );
     case "toggle":
       return (
-        <label htmlFor={id} className="flex cursor-pointer items-start justify-between gap-4 rounded-lg border p-3.5">
-          <span>
-            <span className="block text-sm font-medium">{field.label}</span>
+        <label htmlFor={id} className="flex cursor-pointer items-start justify-between gap-4 rounded-xl border bg-card p-3.5 shadow-soft-1 transition-colors duration-200 hover:border-primary/35 has-[[data-state=checked]]:border-primary/50 has-[[data-state=checked]]:bg-primary-soft/40">
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold">{field.label}</span>
             {(field.description || field.help) && <span className="mt-0.5 block text-xs text-muted-foreground">{field.description ?? field.help}</span>}
           </span>
           <Switch id={id} checked={value === true} onCheckedChange={(on) => p.onChange(on)} />
@@ -283,7 +295,6 @@ function TextInput({ field, value, onChange, errors, id, required }: FieldProps<
           // Forgetting https:// is the most common URL mistake; add it for people.
           onBlur={() => field.type === "url" && text.trim() && !/^[a-z][a-z0-9+.-]*:/i.test(text.trim()) && onChange(`https://${text.trim()}`)}
           aria-invalid={errors.length > 0}
-          className="h-9"
         />
       )}
     </Shell>
@@ -317,13 +328,13 @@ function TextListInput({ field, value, onChange, errors, id, required }: FieldPr
               {field.multiline ? (
                 <Textarea id={i === 0 ? id : undefined} rows={2} value={item.text} onChange={(e) => emit(list.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} placeholder={`${field.itemLabel} ${i + 1}`} className="pb-6" />
               ) : (
-                <Input id={i === 0 ? id : undefined} value={item.text} onChange={(e) => emit(list.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} placeholder={`${field.itemLabel} ${i + 1}`} className="h-9 pr-16" />
+                <Input id={i === 0 ? id : undefined} value={item.text} onChange={(e) => emit(list.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} placeholder={`${field.itemLabel} ${i + 1}`} className="pr-16" />
               )}
-              <span className={cn("absolute right-3", field.multiline ? "bottom-1.5" : "top-2.5")}><Counter length={item.text.length} max={field.maxLength} recommended={field.recommendedLength} /></span>
+              <span className={cn("absolute right-3", field.multiline ? "bottom-1.5" : "top-3")}><Counter length={item.text.length} max={field.maxLength} recommended={field.recommendedLength} /></span>
             </div>
             {pinnable && (
               <Select value={item.pin ?? "none"} onValueChange={(v) => emit(list.map((x, j) => (j === i ? { ...x, pin: v === "none" ? null : v } : x)))}>
-                <SelectTrigger className="h-9 w-[72px] shrink-0 px-2 text-xs" aria-label="Pin position" title="Pin to a position"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-[72px] shrink-0 px-2 text-xs" aria-label="Pin position" title="Pin to a position"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Any</SelectItem>
                   {field.pinnable!.positions.map((pos) => <SelectItem key={pos} value={pos}>Pin {pos}</SelectItem>)}
@@ -368,7 +379,7 @@ function NumberInput({ id, field, value, onChange }: { id: string; field: Extrac
         value={value == null ? "" : String(value)}
         placeholder={field.placeholder}
         onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
-        className={cn("h-9 tabular", prefix && "pl-8", suffix && "pr-8")}
+        className={cn("tabular", prefix && "pl-8", suffix && "pr-8")}
       />
       {suffix && <span className="absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">{suffix}</span>}
     </div>
@@ -379,7 +390,7 @@ export function ChoiceInput({ id, type, options, value, onChange, placeholder }:
   if (type === "select") {
     return (
       <Select value={value || undefined} onValueChange={onChange}>
-        <SelectTrigger id={id} className="h-9 w-full sm:max-w-sm"><SelectValue placeholder={placeholder ?? "Choose…"} /></SelectTrigger>
+        <SelectTrigger id={id} className="w-full sm:max-w-sm"><SelectValue placeholder={placeholder ?? "Choose…"} /></SelectTrigger>
         <SelectContent>
           {options.map((o) => (
             <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
@@ -390,7 +401,7 @@ export function ChoiceInput({ id, type, options, value, onChange, placeholder }:
   }
   if (type === "segmented") {
     return (
-      <div className="inline-flex flex-wrap gap-1 rounded-lg border bg-muted/40 p-1" role="radiogroup" id={id}>
+      <div className="inline-flex w-fit max-w-full flex-wrap gap-0.5 rounded-[13px] border bg-sunken p-1" role="radiogroup" id={id}>
         {options.map((o) => (
           <button
             key={o.value}
@@ -399,7 +410,10 @@ export function ChoiceInput({ id, type, options, value, onChange, placeholder }:
             aria-checked={value === o.value}
             title={o.description}
             onClick={() => onChange(o.value)}
-            className={cn("rounded-md px-3 py-1.5 text-sm transition-colors", value === o.value ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}
+            className={cn(
+              "h-8 rounded-[9px] px-3.5 text-[13px] font-semibold whitespace-nowrap outline-none transition-[color,background-color,box-shadow] duration-200 ease-soft focus-visible:ring-[3px] focus-visible:ring-ring/50",
+              value === o.value ? "bg-card text-foreground shadow-soft-1" : "text-muted-foreground hover:text-foreground",
+            )}
           >
             {o.label}
           </button>
@@ -410,7 +424,7 @@ export function ChoiceInput({ id, type, options, value, onChange, placeholder }:
   if (type === "cards") {
     return (
       <div className="@container" id={id}>
-      <div className="grid gap-2.5 @md:grid-cols-2 @3xl:grid-cols-3" role="radiogroup">
+      <div className="stagger grid gap-3 @md:grid-cols-2 @3xl:grid-cols-3" role="radiogroup">
         {options.map((o) => {
           const active = value === o.value;
           return (
@@ -423,20 +437,17 @@ export function ChoiceInput({ id, type, options, value, onChange, placeholder }:
               disabled={o.disabled}
               title={o.disabledReason}
               onClick={() => onChange(o.value)}
-              className={cn(
-                "flex items-start gap-3 rounded-xl border p-3.5 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50",
-                active ? "border-primary bg-primary/[0.04] ring-1 ring-primary" : "hover:border-foreground/20 hover:bg-muted/40",
-              )}
+              className={cn("flex items-start gap-3 p-3.5", choiceTile(active))}
             >
               {o.icon && (
-                <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>
+                <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-[10px] transition-colors duration-200", active ? "bg-primary text-primary-foreground shadow-soft-1" : "bg-sunken text-muted-foreground")}>
                   <OptionIcon name={o.icon} className="size-4" />
                 </span>
               )}
               <span className="min-w-0">
                 <span className="flex items-center gap-1.5 text-sm font-semibold">
                   {o.label}
-                  {o.badge && <Badge variant="secondary" className="h-4 px-1.5 text-[9px]">{o.badge}</Badge>}
+                  {o.badge && <Badge variant={active ? "default" : "secondary"} className="h-[18px] px-1.5 text-[10px]">{o.badge}</Badge>}
                 </span>
                 {(o.disabledReason ?? o.description) && <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{o.disabled ? o.disabledReason : o.description}</span>}
               </span>
@@ -448,13 +459,13 @@ export function ChoiceInput({ id, type, options, value, onChange, placeholder }:
     );
   }
   return (
-    <RadioGroup id={id} value={value} onValueChange={onChange} className="gap-2">
+    <RadioGroup id={id} value={value} onValueChange={onChange} className="gap-2.5">
       {options.map((o) => (
-        <label key={o.value} className={cn("flex cursor-pointer items-start gap-3 rounded-lg border px-3.5 py-3 transition-colors", value === o.value ? "border-primary bg-primary/[0.04]" : "hover:bg-muted/40")}>
+        <label key={o.value} className={cn("flex cursor-pointer items-start gap-3 rounded-xl border bg-card px-3.5 py-3 shadow-soft-1 transition-colors duration-200 ease-soft", value === o.value ? "border-primary/60 bg-primary-soft/50" : "hover:border-primary/35")}>
           <RadioGroupItem value={o.value} className="mt-0.5" disabled={o.disabled} />
-          <span>
-            <span className="block text-sm font-medium">{o.label}</span>
-            {o.description && <span className="block text-xs text-muted-foreground">{o.description}</span>}
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold">{o.label}</span>
+            {o.description && <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{o.description}</span>}
           </span>
         </label>
       ))}
@@ -469,9 +480,9 @@ function MultiInput({ id, type, options, value, onChange, max, placeholder }: { 
     return (
       <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2" id={id}>
         {options.map((o) => (
-          <label key={o.value} className="flex cursor-pointer items-start gap-2 text-sm">
+          <label key={o.value} className="flex min-h-8 cursor-pointer items-start gap-2.5 rounded-lg px-1 py-1 text-sm transition-colors duration-150 hover:bg-sunken/70">
             <Checkbox checked={value.includes(o.value)} onCheckedChange={() => toggle(o.value)} className="mt-0.5" />
-            <span>
+            <span className="min-w-0">
               {o.label}
               {o.description && <span className="block text-xs text-muted-foreground">{o.description}</span>}
             </span>
@@ -482,11 +493,14 @@ function MultiInput({ id, type, options, value, onChange, max, placeholder }: { 
   }
   if (type === "chips") {
     return (
-      <div className="flex flex-wrap gap-1.5" id={id}>
+      <div className="flex flex-wrap gap-2" id={id}>
         {options.map((o) => {
           const on = value.includes(o.value);
           return (
-            <button key={o.value} type="button" onClick={() => toggle(o.value)} className={cn("inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm", on ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}>
+            <button key={o.value} type="button" onClick={() => toggle(o.value)} className={cn(
+                "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold shadow-soft-1 outline-none transition-[translate,color,background-color,border-color] duration-200 ease-soft focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                on ? "border-primary/50 bg-primary-soft text-primary-ink" : "bg-card text-muted-foreground hover:-translate-y-px hover:text-foreground",
+              )}>
               {on && <Check className="size-3.5" />} {o.label}
             </button>
           );
@@ -499,7 +513,7 @@ function MultiInput({ id, type, options, value, onChange, max, placeholder }: { 
     <div className="space-y-2">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button id={id} type="button" variant="outline" className="h-9 w-full justify-between font-normal sm:max-w-sm">
+          <Button id={id} type="button" variant="outline" className="w-full justify-between font-normal sm:max-w-sm">
             <span className="truncate text-muted-foreground">{value.length ? `${value.length} selected` : (placeholder ?? "Choose…")}</span>
             <ChevronsUpDown className="opacity-50" />
           </Button>
@@ -523,9 +537,9 @@ function MultiInput({ id, type, options, value, onChange, max, placeholder }: { 
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {value.map((v) => (
-            <span key={v} className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-xs">
+            <span key={v} className="inline-flex items-center gap-1 rounded-full border bg-sunken py-0.5 pr-1 pl-2.5 text-xs font-medium animate-soft-fade">
               {labelOf(v)}
-              <button type="button" onClick={() => toggle(v)} aria-label={`Remove ${labelOf(v)}`}><X className="size-3" /></button>
+              <button type="button" onClick={() => toggle(v)} aria-label={`Remove ${labelOf(v)}`} className="rounded-full p-0.5 text-muted-foreground transition-colors hover:bg-card hover:text-foreground"><X className="size-3" /></button>
             </span>
           ))}
         </div>
@@ -543,13 +557,13 @@ function AccountOptionInput({ field, value, onChange, errors, id, required }: Fi
   const empty = !env.optionsLoading && !failed && options.length === 0;
   const placeholder = env.optionsLoading ? "Loading…" : failed ? "Couldn't load from the ad account" : options.length ? "Choose…" : "None found in this ad account";
   const note = failed ? (
-    <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive sm:max-w-sm">
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/30 bg-destructive-soft px-3 py-2 text-xs text-destructive sm:max-w-sm">
       <span className="flex items-start gap-1.5">
         <CircleAlert className="mt-px size-3.5 shrink-0" />
         <span>Couldn&apos;t load {field.label.toLowerCase()} from the ad account. {env.optionsError}</span>
       </span>
       {env.retryOptions && (
-        <Button type="button" size="sm" variant="outline" className="h-7 bg-card text-foreground" onClick={env.retryOptions}>
+        <Button type="button" size="xs" variant="outline" className="text-foreground" onClick={env.retryOptions}>
           <RotateCw /> Retry
         </Button>
       )}
@@ -567,7 +581,7 @@ function AccountOptionInput({ field, value, onChange, errors, id, required }: Fi
   return (
     <Shell field={field} errors={errors} required={required} id={id} note={note}>
       <Select value={String(value ?? "") || undefined} onValueChange={onChange}>
-        <SelectTrigger id={id} className="h-9 w-full sm:max-w-sm">
+        <SelectTrigger id={id} className="w-full sm:max-w-sm">
           <SelectValue placeholder={placeholder}>
             {options.find((o) => o.id === value)?.name}
           </SelectValue>
@@ -607,7 +621,6 @@ function DateInput({ field, value, onChange, errors, id, required }: FieldProps<
           aria-describedby={timeZone ? noteId : undefined}
           value={String(value ?? "")}
           onChange={(e) => onChange(e.target.value || null)}
-          className="h-9"
         />
         {Boolean(value) && !required && (
           <Button type="button" variant="ghost" size="icon-sm" onClick={() => onChange(null)} aria-label="Clear date"><X /></Button>

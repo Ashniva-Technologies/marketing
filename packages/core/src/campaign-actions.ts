@@ -77,7 +77,7 @@ export async function changeCampaignBudget(campaign: CampaignWithConnection, dai
     entityType: "campaign",
     entityId: campaign.id,
     entityName: label(campaign),
-    changes: { dailyBudget: { from: previous, to: dailyBudget }, ...(actor.via ? { via: { from: null, to: actor.via } } : {}) },
+    changes: { dailyBudget: { from: previous, to: dailyBudget }, currency: { from: null, to: account.currency }, ...(actor.via ? { via: { from: null, to: actor.via } } : {}) },
     ip: actor.ip,
   });
 }

@@ -24,7 +24,7 @@ interface RequestOptions {
 }
 
 /** Endpoints where a 401 means "wrong credentials", not "session expired". */
-const NO_REFRESH = new Set(["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout", "/auth/invitations/accept"]);
+const NO_REFRESH = new Set(["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout"]);
 
 let refreshing: Promise<boolean> | null = null;
 

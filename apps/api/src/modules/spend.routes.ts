@@ -125,8 +125,9 @@ spendRouter.put("/ad-accounts/:accountId/spend-budget", requirePermission("campa
     if (before) await prisma.spendBudget.delete({ where: { id: before.id } });
   } else {
     const data = { monthlyLimit: input.monthlyLimit, alertPercent: input.alertPercent, pauseAtLimit: input.pauseAtLimit };
-    // A raised budget (or a new alert level) can alert again this month; a pause stays until campaigns are resumed.
-    const reset = before && (input.monthlyLimit > num(before.monthlyLimit) || input.alertPercent !== before.alertPercent) ? { alertedLevel: 0 } : {};
+    // A raised budget or a newly switched-on pause arms the pause again; either, or a new alert level, can alert again.
+    const rearm = before && (input.monthlyLimit > num(before.monthlyLimit) || (input.pauseAtLimit && !before.pauseAtLimit));
+    const reset = rearm ? { alertedLevel: 0, pausedAt: null } : before && input.alertPercent !== before.alertPercent ? { alertedLevel: 0 } : {};
     await prisma.spendBudget.upsert({
       where: { adAccountId: account.id },
       create: { ...data, orgId: account.orgId, adAccountId: account.id, createdById: req.userId ?? null },

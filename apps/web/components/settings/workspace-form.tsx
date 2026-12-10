@@ -2,7 +2,6 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CURRENCIES, workspaceSchema, type WorkspaceInput } from "@ashniva/shared";
-import { Loader2 } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
 import { FormField } from "@/components/form-field";
@@ -98,8 +97,7 @@ export function WorkspaceForm({
               Cancel
             </Button>
           )}
-          <Button type="submit" disabled={isSubmitting || (!isDirty && !!defaultValues?.name)}>
-            {isSubmitting && <Loader2 className="animate-spin" />}
+          <Button type="submit" loading={isSubmitting} disabled={!isDirty && !!defaultValues?.name}>
             {submitLabel}
           </Button>
         </div>

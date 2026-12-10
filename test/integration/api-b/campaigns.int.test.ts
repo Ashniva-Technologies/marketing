@@ -118,7 +118,7 @@ describe("campaign actions on sample campaigns", () => {
     expect(res.status).toBe(200);
     expect(Number((await prisma.campaign.findUniqueOrThrow({ where: { id } })).dailyBudget)).toBe(2500.5);
     const log = await prisma.auditLog.findFirstOrThrow({ where: { orgId: org.id, action: "campaign.budget_changed" } });
-    expect(log.changes).toEqual({ dailyBudget: { from: 1000, to: 2500.5 } });
+    expect(log.changes).toEqual({ dailyBudget: { from: 1000, to: 2500.5 }, currency: { from: null, to: "INR" } });
   });
 
   it("bulk pauses only this workspace's campaigns", async () => {

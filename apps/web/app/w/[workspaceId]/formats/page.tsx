@@ -72,7 +72,13 @@ function AdFormats() {
       </div>
     );
   }
-  if (target) return <Skeleton className="h-[480px] rounded-xl" />;
+  if (target)
+    return (
+      <div role="status" aria-busy="true" aria-label="Opening the form" className="space-y-6">
+        <Skeleton className="h-8 w-full max-w-64" />
+        <Skeleton className="h-[420px] rounded-xl" />
+      </div>
+    );
   return <PlatformGallery />;
 }
 
@@ -91,8 +97,8 @@ function PlatformGallery() {
       />
       {[...GROUPS, { label: "More", ids: VISIBLE_PLATFORMS.filter((platform) => !GROUPS.some((group) => group.ids.includes(platform))) }].filter((group) => group.ids.some(isPlatformShown)).map((group) => (
         <section key={group.label} className="space-y-3">
-          <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{group.label}</h2>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <h2 className="text-[0.8125rem] font-bold text-muted-foreground">{group.label}</h2>
+          <div className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {group.ids.map((platform) => {
               const info = PLATFORM_INFO[platform];
               const connected = counts[platform] > 0;
@@ -101,17 +107,17 @@ function PlatformGallery() {
                   key={platform}
                   type="button"
                   onClick={() => router.push(`/w/${workspace.id}/campaigns/new?platform=${platform}`)}
-                  className="flex h-full flex-col rounded-xl border bg-card p-5 text-left transition-colors hover:border-foreground/20 hover:bg-muted/40"
+                  className="surface-card lift group flex h-full flex-col p-[18px] text-left outline-none hover:border-primary/35 focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <PlatformIcon platform={platform} size="lg" />
-                    <Badge variant={connected ? "secondary" : "outline"}>{connected ? `${counts[platform]} ${counts[platform] === 1 ? "account" : "accounts"}` : "Not connected"}</Badge>
+                    <Badge variant={connected ? "success" : "secondary"} dot>{connected ? `${counts[platform]} ${counts[platform] === 1 ? "account" : "accounts"}` : "Not connected"}</Badge>
                   </div>
-                  <div className="mt-4 text-base font-semibold tracking-tight">{info.name}</div>
+                  <div className="mt-4 text-base font-bold tracking-[-0.01em] transition-colors group-hover:text-primary">{info.name}</div>
                   <p className="mt-1 line-clamp-2 flex-1 text-sm leading-relaxed text-muted-foreground">{info.description}</p>
                   <div className="mt-4 flex flex-wrap gap-1.5">
                     {info.channels.map((channel) => (
-                      <span key={channel} className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{channel}</span>
+                      <span key={channel} className="rounded-full bg-sunken px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{channel}</span>
                     ))}
                   </div>
                 </button>

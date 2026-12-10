@@ -160,6 +160,8 @@ adminRouter.patch("/orgs/:orgId", async (req, res) => {
       // later webhooks, such as the end-of-cycle cancellation, don't overwrite what the operator chose.
       ...((input.plan || input.subscriptionStatus) && org.billingSubscriptionId ? { billingSubscriptionId: null, billingProvider: null } : {}),
       ...(trialDays ? { trialEndsAt: new Date(base.getTime() + trialDays * 86_400_000) } : {}),
+      // A trial is locked by its end date, so expiring one has to end it now.
+      ...(input.subscriptionStatus === "EXPIRED" && (input.plan ?? org.plan) === "TRIAL" ? { trialEndsAt: new Date() } : {}),
       ...(input.plan === "TRIAL" && !input.subscriptionStatus ? { subscriptionStatus: "TRIALING" as const } : {}),
       // A manually assigned paid plan without a provider is treated as an active invoice-billed plan.
       ...(input.plan && input.plan !== "TRIAL" && !input.subscriptionStatus ? { subscriptionStatus: "ACTIVE" as const } : {}),
@@ -211,6 +213,7 @@ adminRouter.post("/orgs/:orgId/ai-tokens", async (req, res) => {
   );
   const org = await prisma.organization.findUnique({ where: { id: req.params.orgId as string } });
   if (!org) throw notFound("Organization");
+  if (org.aiTokenBalance + input.tokens < 0) throw badRequest(`This organization only has ${org.aiTokenBalance} tokens to remove.`);
   const balance = await adjustAiTokens(org.id, input.tokens, input.note || (input.tokens > 0 ? "Granted by Ashniva" : "Removed by Ashniva"), req.userId ?? null);
   await audit({
     orgId: org.id,

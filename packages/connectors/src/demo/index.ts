@@ -227,6 +227,15 @@ export class DemoConnector implements AdPlatformConnector {
     return generateDemoMetrics(account.externalId, range);
   }
 
+  /** Sample accounts only pretend to send: nothing leaves Ashniva. */
+  async sendConversions(_auth: unknown, _datasetId: string, events: unknown[]) {
+    return { received: events.length, response: { events_received: events.length, simulated: true } };
+  }
+
+  async listDatasets(_auth: unknown, account: { externalId: string }) {
+    return [{ id: `9${account.externalId.replace(/\D/g, "").padEnd(14, "0").slice(0, 14)}`, name: "Sample CRM dataset" }];
+  }
+
   /** Sample form leads for this platform's lead-gen campaigns (none for platforms without one). */
   async fetchLeads(_auth: unknown, params: { since: Date | null }) {
     const account = DEMO_ACCOUNTS[this.platform];

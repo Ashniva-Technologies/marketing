@@ -20,12 +20,12 @@ const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: BarChart3,
     title: "One dashboard for every platform",
-    body: "Spend, conversions, CPA and ROAS from Meta, Google, YouTube, TikTok, LinkedIn and more, side by side.",
+    body: "Spend, conversions, CPA and ROAS from Meta, Google, YouTube, LinkedIn and more, side by side.",
   },
   {
     icon: Rocket,
     title: "Build once, launch everywhere",
-    body: "Create a campaign one time and launch it on Meta and Google together, with per-platform checks before it goes live.",
+    body: "Build Meta and Google campaigns in one place, with per-platform checks before anything goes live.",
   },
   {
     icon: Bot,
@@ -71,56 +71,57 @@ export default async function LandingPage() {
   return (
     <>
       {/* Hero */}
-      <section className="relative overflow-hidden">
-        <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_70%_50%_at_50%_-10%,color-mix(in_oklch,var(--primary)_14%,transparent),transparent)]" />
-        <div className="absolute inset-0 -z-10 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] bg-[size:56px_56px] opacity-40 [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,black,transparent)]" />
-        <div className="mx-auto max-w-6xl px-5 pt-16 pb-20 sm:pt-24">
-          <div className="mx-auto max-w-3xl text-center animate-fade-up">
-            <Badge variant="outline" className="mb-6 gap-1.5 bg-card px-3 py-1 text-xs font-medium">
-              <span className="size-1.5 rounded-full bg-success" />
-              7 ad platforms · campaign builder · AI assistant
+      <section className="relative isolate overflow-hidden">
+        {/* Pastel glow: soft peach, lilac and sky blobs behind the hero */}
+        <div
+          aria-hidden
+          className="absolute inset-0 -z-10 bg-[radial-gradient(60%_50%_at_50%_0%,color-mix(in_oklch,var(--primary-soft)_90%,transparent),transparent_70%),radial-gradient(40%_40%_at_85%_30%,color-mix(in_oklch,var(--sky-soft)_70%,transparent),transparent_70%),radial-gradient(40%_40%_at_10%_40%,color-mix(in_oklch,var(--lilac-soft)_70%,transparent),transparent_70%)]"
+        />
+        <div className="mx-auto max-w-6xl px-5 pt-14 pb-20 sm:pt-20">
+          <div className="mx-auto max-w-3xl text-center">
+            <Badge variant="outline" className="mb-6 gap-1.5 border-border/70 bg-card px-3 py-1 text-xs font-semibold shadow-soft-1 animate-rise">
+              <span className="size-1.5 rounded-full bg-success" aria-hidden />
+              {VISIBLE_PLATFORMS.length} ad platforms · campaign builder · AI assistant
             </Badge>
-            <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl">
+            <h1 className="text-[clamp(2.125rem,6vw,4rem)] leading-[1.03] font-extrabold tracking-[-0.03em] text-balance animate-rise [--i:1]">
               Every ad platform.
               <br />
-              <span className="bg-gradient-to-r from-primary to-[oklch(0.55_0.2_300)] bg-clip-text text-transparent">
-                One command center.
-              </span>
+              <span className="text-primary">One command center.</span>
             </h1>
-            <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-muted-foreground text-pretty">
+            <p className="mx-auto mt-5 max-w-[620px] text-[1.0625rem] leading-relaxed text-muted-foreground text-pretty animate-rise [--i:2]">
               {BRAND.name} brings your Meta, Google, YouTube and other ad accounts into one workspace, so your team can
               see what&apos;s working and act on it without switching tabs.
             </p>
-            <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Button asChild size="lg" className="h-11 px-6">
+            <div className="mt-8 flex flex-col items-center justify-center gap-3 animate-rise [--i:3] sm:flex-row">
+              <Button asChild size="lg" className="px-6">
                 <Link href="/signup">
                   Get started <ArrowRight />
                 </Link>
               </Button>
-              <Button asChild size="lg" variant="outline" className="h-11 bg-card px-6">
+              <Button asChild size="lg" variant="outline" className="px-6">
                 <Link href="/login">Sign in</Link>
               </Button>
             </div>
-            <p className="mt-4 text-xs text-muted-foreground">Choose a plan to start using your workspace</p>
+            <p className="mt-3.5 text-[0.8125rem] text-muted-foreground animate-rise [--i:4]">Choose a plan to start using your workspace</p>
           </div>
-          <div className="mx-auto mt-16 max-w-5xl animate-fade-up [animation-delay:120ms]">
+          <div className="mx-auto mt-12 max-w-5xl rounded-[26px] border bg-card/60 p-2.5 shadow-soft-4 backdrop-blur-sm animate-rise [--i:5] sm:mt-14 sm:p-3.5">
             <ProductPreview />
           </div>
         </div>
       </section>
 
       {/* Platforms */}
-      <section id="platforms" className="scroll-mt-20 border-y bg-card">
-        <div className="mx-auto max-w-6xl px-5 py-12">
-          <p className="text-center text-sm font-medium text-muted-foreground">Works with the platforms your budget lives on</p>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+      <section id="platforms" className="scroll-mt-20">
+        <div className="mx-auto max-w-6xl px-5 py-10">
+          <p className="text-center text-sm font-semibold text-muted-foreground">Works with the platforms your budget lives on</p>
+          <div className="stagger mt-7 flex flex-wrap items-center justify-center gap-2.5">
             {VISIBLE_PLATFORMS.map((p) => {
               const live = PLATFORM_INFO[p].availability === "live";
               return (
-                <span key={p} className="inline-flex items-center gap-2.5 rounded-full border bg-background py-1.5 pr-4 pl-1.5 text-sm">
+                <span key={p} className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-card py-1.5 pr-3.5 pl-1.5 text-[0.8125rem] shadow-soft-1 transition-[translate,box-shadow] duration-200 ease-soft hover:-translate-y-px hover:shadow-soft-2">
                   <PlatformIcon platform={p} size="md" className="rounded-full" />
-                  <span className="font-medium">{PLATFORM_INFO[p].name}</span>
-                  {!live && <span className="text-xs text-muted-foreground">soon</span>}
+                  <span className="font-semibold">{PLATFORM_INFO[p].name}</span>
+                  {!live && <span className="rounded-full bg-sunken px-1.5 py-px text-[0.6875rem] font-semibold text-muted-foreground">soon</span>}
                 </span>
               );
             })}
@@ -130,22 +131,26 @@ export default async function LandingPage() {
 
       {/* Features */}
       <section id="features" className="scroll-mt-20">
-        <div className="mx-auto max-w-6xl px-5 py-24">
+        <div className="mx-auto max-w-6xl px-5 py-20 sm:py-24">
           <div className="max-w-2xl">
-            <p className="text-sm font-semibold text-primary">Why teams switch</p>
-            <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Less tab-switching. More decisions.</h2>
-            <p className="mt-4 text-lg text-muted-foreground">
+            <p className="text-sm font-bold text-primary">Why teams switch</p>
+            <h2 className="mt-2 text-3xl font-extrabold tracking-[-0.02em] sm:text-4xl">Less tab-switching. More decisions.</h2>
+            <p className="mt-4 text-[1.0625rem] text-muted-foreground">
               Everything a performance marketing team needs to run paid media across platforms.
             </p>
           </div>
-          <div className="mt-14 grid gap-px overflow-hidden rounded-2xl border bg-border sm:grid-cols-2 lg:grid-cols-3">
-            {FEATURES.map((f) => (
-              <div key={f.title} className="bg-card p-7 transition-colors hover:bg-muted/30">
-                <span className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                  <f.icon className="size-5" />
+          <div className="stagger mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map((f, i) => (
+              <div key={f.title} className="surface-card lift p-[22px]">
+                <span
+                  className={`flex size-11 items-center justify-center rounded-[14px] ${
+                    ["bg-primary-soft text-primary-ink", "bg-lilac-soft text-lilac-ink", "bg-sky-soft text-sky-ink"][i % 3]
+                  }`}
+                >
+                  <f.icon className="size-5" aria-hidden />
                 </span>
-                <h3 className="mt-5 font-semibold">{f.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{f.body}</p>
+                <h3 className="mt-4 text-[1.0625rem] font-bold">{f.title}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{f.body}</p>
               </div>
             ))}
           </div>
@@ -153,20 +158,20 @@ export default async function LandingPage() {
       </section>
 
       {/* How it works */}
-      <section id="how" className="scroll-mt-20 border-y bg-card">
-        <div className="mx-auto max-w-6xl px-5 py-24">
+      <section id="how" className="scroll-mt-20 border-y bg-sunken/60">
+        <div className="mx-auto max-w-6xl px-5 py-20 sm:py-24">
           <div className="mx-auto max-w-2xl text-center">
-            <p className="text-sm font-semibold text-primary">How it works</p>
-            <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Up and running in minutes</h2>
+            <p className="text-sm font-bold text-primary">How it works</p>
+            <h2 className="mt-2 text-3xl font-extrabold tracking-[-0.02em] sm:text-4xl">Up and running in minutes</h2>
           </div>
-          <ol className="mt-14 grid gap-8 md:grid-cols-3">
+          <ol className="stagger mt-12 grid gap-4 md:grid-cols-3">
             {STEPS.map((s, i) => (
-              <li key={s.title} className="relative rounded-2xl border bg-background p-7">
-                <span className="flex size-9 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">
+              <li key={s.title} className="surface-card relative p-[22px]">
+                <span className="flex size-9 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground shadow-soft-1">
                   {i + 1}
                 </span>
-                <h3 className="mt-5 font-semibold">{s.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{s.body}</p>
+                <h3 className="mt-4 text-[1.0625rem] font-bold">{s.title}</h3>
+                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{s.body}</p>
               </li>
             ))}
           </ol>
@@ -175,37 +180,37 @@ export default async function LandingPage() {
 
       {/* Pricing */}
       <section id="pricing" className="scroll-mt-20">
-        <div className="mx-auto max-w-6xl px-5 py-24">
+        <div className="mx-auto max-w-6xl px-5 py-20 sm:py-24">
           <div className="mx-auto max-w-2xl text-center">
-            <p className="text-sm font-semibold text-primary">Pricing</p>
-            <h2 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Plans that grow with your client list</h2>
-            <p className="mt-4 text-lg text-muted-foreground">
+            <p className="text-sm font-bold text-primary">Pricing</p>
+            <h2 className="mt-2 text-3xl font-extrabold tracking-[-0.02em] sm:text-4xl">Plans that grow with your client list</h2>
+            <p className="mt-4 text-[1.0625rem] text-muted-foreground">
               Pick the plan that fits your team. Sign-up stays read-only until a plan is chosen.
               {catalog.gstPercent > 0 && ` Prices exclude ${catalog.gstPercent}% GST.`}
             </p>
           </div>
-          <div className="mt-14 grid gap-6 md:grid-cols-3">
+          <div className="stagger mt-12 grid gap-4 md:grid-cols-3">
             {PAID_PLANS.map((id) => {
               const p = catalog.plans[id];
               const featured = p.popular;
               return (
                 <div
                   key={id}
-                  className={`flex flex-col rounded-2xl border bg-card p-7 ${featured ? "shadow-xl shadow-primary/10 ring-2 ring-primary" : ""}`}
+                  className={`surface-card lift flex flex-col p-6 ${featured ? "border-primary/60 shadow-soft-3 ring-2 ring-primary" : ""}`}
                 >
                   <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-semibold">{p.name}</h3>
+                    <h3 className="text-lg font-bold">{p.name}</h3>
                     {featured && <Badge>Most popular</Badge>}
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">{p.audience}</p>
                   <p className="mt-5">
-                    <span className="text-3xl font-semibold tracking-tight">{money(p.priceMonthly, "INR")}</span>
+                    <span className="text-3xl font-extrabold tracking-[-0.02em] tabular">{money(p.priceMonthly, "INR")}</span>
                     <span className="text-sm text-muted-foreground"> /month</span>
                   </p>
                   <ul className="mt-6 space-y-3 text-sm">
                     {p.highlights.map((pt) => (
                       <li key={pt} className="flex items-center gap-2.5">
-                        <CheckCircle2 className="size-4 text-primary" /> {pt}
+                        <CheckCircle2 className="size-4 shrink-0 text-primary" aria-hidden /> {pt}
                       </li>
                     ))}
                   </ul>
@@ -221,14 +226,14 @@ export default async function LandingPage() {
 
       {/* CTA */}
       <section className="px-5 pb-24">
-        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-3xl bg-[oklch(0.24_0.06_270)] px-8 py-16 text-center text-white sm:px-16">
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_60%_80%_at_50%_0%,oklch(0.5_0.2_266/0.55),transparent)]" />
+        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[24px] border bg-linear-160 from-primary-soft via-[color-mix(in_oklch,var(--lilac-soft)_70%,var(--card))] to-[color-mix(in_oklch,var(--sky-soft)_70%,var(--card))] px-6 py-14 text-center shadow-soft-2 sm:px-16 sm:py-16">
+          <div aria-hidden className="pointer-events-none absolute -top-24 left-1/2 size-96 -translate-x-1/2 rounded-full bg-[color-mix(in_oklch,var(--primary)_16%,transparent)] blur-3xl" />
           <div className="relative">
-            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Bring your ad accounts together today</h2>
-            <p className="mx-auto mt-4 max-w-xl text-white/70">
+            <h2 className="text-3xl font-extrabold tracking-[-0.02em] text-balance sm:text-4xl">Bring your ad accounts together today</h2>
+            <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
               Set up your first workspace in minutes. Explore with sample data while your platform access is approved.
             </p>
-            <Button asChild size="lg" className="mt-8 h-11 bg-white px-6 text-[oklch(0.24_0.06_270)] hover:bg-white/90">
+            <Button asChild size="lg" className="mt-8 px-6">
               <Link href="/signup">
                 Get started <ArrowRight />
               </Link>

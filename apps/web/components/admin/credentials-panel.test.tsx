@@ -168,7 +168,7 @@ describe("CredentialDialog", () => {
     const dialog = await screen.findByRole("dialog");
     await user.click(await within(dialog).findByRole("button", { name: /Remove saved keys/ }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(putBodies()).toEqual([{ META_APP_ID: null, META_APP_SECRET: null, META_API_VERSION: null }]);
+    expect(putBodies()).toEqual([{ META_APP_ID: null, META_APP_SECRET: null, META_API_VERSION: null, META_LEAD_ACCESS: null }]);
   });
 
   it("explains groups that can't be tested", async () => {

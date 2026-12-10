@@ -1,3 +1,4 @@
+import type { LeadPlatform } from "./lead-intake";
 import type { AdPreviewData } from "./builder/preview";
 import type { AccountOptionKind, BuilderIssue, TargetingValue } from "./builder/types";
 /**
@@ -343,6 +344,28 @@ export interface RuleDTO {
   updatedAt: string;
 }
 
+export type TodayKind = "no_conversions" | "losing_money" | "delivery" | "connection" | "suggestions";
+
+/** One thing worth doing today, with where to do it. */
+export interface TodayItemDTO {
+  id: string;
+  kind: TodayKind;
+  title: string;
+  detail: string;
+  campaignId: string | null;
+  platform: Platform | null;
+  /** App-relative page to open. */
+  href: string;
+  /** A one-click pause makes sense for this item. */
+  canPause: boolean;
+}
+
+export interface TodayDTO {
+  items: TodayItemDTO[];
+  /** Running campaigns in the workspace, so an empty list can say "all clear". */
+  running: number;
+}
+
 export interface RuleSuggestionDTO {
   id: string;
   ruleId: string;
@@ -463,6 +486,20 @@ export type LeadStatus = (typeof LEAD_STATUSES)[number];
 export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = { NEW: "New", CONTACTED: "Contacted", QUALIFIED: "Qualified", WON: "Won", LOST: "Lost" };
 /** Longest note the team can keep on a lead. */
 export const LEAD_NOTE_MAX = 2000;
+/** The most one lead can be worth (the column holds 12 digits before the decimals). */
+export const LEAD_VALUE_MAX = 999_999_999_999;
+
+/**
+ * Reads a lead value sent by a person or a CRM ("12,500", "₹ 12500.50", 3000). Null for blank or
+ * unusable input; negative or absurdly large numbers are unusable. Rounded to 2 decimals.
+ */
+export function parseLeadValue(raw: unknown): number | null {
+  if (typeof raw === "number") return Number.isFinite(raw) && raw >= 0 && raw <= LEAD_VALUE_MAX ? Math.round(raw * 100) / 100 : null;
+  if (typeof raw !== "string") return null;
+  const cleaned = raw.replace(/[^\d.,-]/g, "").replace(/,/g, "");
+  if (!/^\d+(\.\d+)?$/.test(cleaned)) return null;
+  return parseLeadValue(Number(cleaned));
+}
 
 /** How the leads list can be ordered. */
 export const LEAD_SORTS = ["newest", "oldest", "campaign", "cost"] as const;
@@ -473,7 +510,8 @@ export type LeadSort = (typeof LEAD_SORTS)[number];
  * Every filter combines with the others (AND).
  */
 export interface LeadQuery {
-  platform?: Platform;
+  /** An ad platform, or "CRM" for leads that came from no platform */
+  platform?: LeadPlatform;
   /** "fb", "ig"…; "unknown" = no source */
   source?: string;
   campaignId?: string;
@@ -494,7 +532,7 @@ export interface LeadQuery {
 
 export interface LeadDTO {
   id: string;
-  platform: Platform;
+  platform: LeadPlatform;
   /** "fb" / "ig" on Meta */
   source: string | null;
   name: string | null;
@@ -518,6 +556,8 @@ export interface LeadDTO {
   fields: Record<string, string[]>;
   status: LeadStatus;
   note: string | null;
+  /** What the lead is worth, in the workspace currency; null until entered. */
+  value: number | null;
   /** Last change to the status or note */
   statusUpdatedAt: string | null;
   statusUpdatedBy: { id: string; name: string } | null;
@@ -527,6 +567,45 @@ export interface LeadDTO {
 export interface UpdateLeadInput {
   status?: LeadStatus;
   note?: string | null;
+  /** What the lead is worth (>= 0); null clears it. */
+  value?: number | null;
+}
+
+/** One row of the Lead ROI report: a campaign (or platform) over the date range. Money is in the workspace currency. */
+export interface LeadRoiRow {
+  /** Our campaign id; null for a platform row or leads with no campaign. */
+  campaignId: string | null;
+  name: string;
+  platform: Platform | null;
+  spend: number;
+  leads: number;
+  qualified: number;
+  won: number;
+  /** Sum of the values of won leads */
+  revenue: number;
+  /** Won leads that have no value yet */
+  wonWithoutValue: number;
+  costPerLead: number | null;
+  costPerQualified: number | null;
+  costPerWon: number | null;
+  /** revenue / spend; null with no spend */
+  roas: number | null;
+  /** Revenue x margin - spend; null unless a profit margin is set */
+  profit: number | null;
+}
+
+export interface LeadRoiResponse {
+  from: string;
+  to: string;
+  currency: string;
+  fx: FxInfo;
+  marginPct: number | null;
+  breakEvenRoas: number | null;
+  totals: LeadRoiRow;
+  byCampaign: LeadRoiRow[];
+  byPlatform: LeadRoiRow[];
+  /** Won leads in the range that have no value yet */
+  wonWithoutValue: number;
 }
 
 /** One choice of a lead filter (ad set, ad, form) with how many leads it has in the current filter. */
@@ -552,6 +631,9 @@ export interface LeadsResponse {
     withPhone: number;
     withEmail: number;
     organic: number;
+    /** Leads the team marked Qualified or Won, and the estimated cost of one. */
+    qualified: number;
+    costPerQualified: number | null;
   };
   /**
    * Leads per status, in workflow order. Counted with every filter except the status one,
@@ -560,11 +642,11 @@ export interface LeadsResponse {
   byStatus: { status: LeadStatus; count: number }[];
   bySource: { source: string; count: number }[];
   /** How many leads each platform contributed in this response's filter. */
-  byPlatform: { platform: Platform; count: number }[];
+  byPlatform: { platform: LeadPlatform; count: number }[];
   /** Leads per hour of day (0-23) in the workspace timezone */
   byHour: number[];
   byDay: { date: string; count: number }[];
-  byCampaign: { campaignId: string | null; name: string; count: number; cost: number | null }[];
+  byCampaign: { campaignId: string | null; name: string; count: number; cost: number | null; qualified: number; costPerQualified: number | null }[];
   /** Ad sets, ads and forms in the current filter, most leads first (top 50 each), for the filter menus. */
   byAdGroup: LeadFacet[];
   byAd: LeadFacet[];

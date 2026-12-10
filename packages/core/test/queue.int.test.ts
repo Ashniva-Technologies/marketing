@@ -52,7 +52,7 @@ describe("enqueueSync", () => {
     await enqueueSync("c2", "connect");
     const jobs = await getSyncQueue().getJobs(["waiting"]);
     expect(jobs.map((j) => j.id).sort()).toEqual(["sync-c1", "sync-c2"]);
-    expect((await getSyncQueue().getJob("sync-c1"))!.data).toEqual({ connectionId: "c1", trigger: "manual" });
+    expect((await getSyncQueue().getJob("sync-c1"))!.data).toEqual({ connectionId: "c1", trigger: "schedule" }); // a waiting job is replaced by the newer request
   });
 
   it("replaces a failed job with the same id", async () => {

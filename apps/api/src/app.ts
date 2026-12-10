@@ -13,6 +13,7 @@ import { alertActionsRouter } from "./modules/alerts.routes";
 import { slackCallbackRouter } from "./modules/org-extras.routes";
 import { billingWebhookRouter } from "./modules/billing.routes";
 import { filesRouter } from "./modules/files.routes";
+import { leadIntakeRouter } from "./modules/lead-intake.routes";
 import { notificationsRouter } from "./modules/notifications.routes";
 import { publicApiRouter } from "./modules/public-api.routes";
 import { publicReportsRouter } from "./modules/reports.routes";
@@ -21,6 +22,9 @@ import { authRouter } from "./modules/auth.routes";
 import { catalogRouter } from "./modules/catalog.routes";
 import { oauthRouter } from "./modules/integrations.routes";
 import { orgsRouter } from "./modules/orgs.routes";
+import { mountSiteCollector } from "./modules/site-collect.routes";
+import { callLogRouter, mountSiteCalls } from "./modules/site-calls.routes";
+import { mountSiteShare } from "./modules/site-share.routes";
 import { workspacesRouter } from "./modules/workspaces.routes";
 
 export function createApp() {
@@ -28,7 +32,16 @@ export function createApp() {
   app.disable("x-powered-by");
   app.set("trust proxy", config().TRUST_PROXY);
 
+  // Postgres cannot store NUL characters: drop encoded NULs (%00) from the path and query string,
+  // which is where req.params and req.query come from.
+  app.use((req, _res, next) => {
+    if (/%00/i.test(req.url)) req.url = req.url.replace(/%00/gi, "");
+    next();
+  });
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
+  // Any website may send analytics events, so those two routes come before the app-only CORS rule.
+  mountSiteCollector(app);
+  mountSiteCalls(app);
   app.use(cors({ origin: config().WEB_URL, credentials: true }));
   // Picks up keys and prices the owner changed in the admin console (cached for a few seconds).
   app.use((_req, _res, next) => {
@@ -36,14 +49,15 @@ export function createApp() {
   });
   // The billing webhook needs the raw body for its signature, so it's mounted before the JSON parser.
   app.use("/api/billing/webhook", billingWebhookRouter);
-  app.use(express.json({ limit: "1mb" }));
+  // Postgres cannot store NUL characters, so they are dropped here instead of failing at the database.
+  app.use(express.json({ limit: "1mb", reviver: (_key, value) => (typeof value === "string" ? value.replaceAll("\0", "") : value) }));
   app.use(cookieParser());
   app.use(
     pinoHttp({
       logger,
       autoLogging: { ignore: (req) => req.url === "/api/health" },
       customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info"),
-      serializers: { req: (req) => ({ method: req.method, url: req.url }), res: (res) => ({ status: res.statusCode }) },
+      serializers: { req: (req) => ({ method: req.method, url: req.url.replace(/(lk|cw)_live_[\w-]+/g, "$1_live_…") }), res: (res) => ({ status: res.statusCode }) },
     }),
   );
 
@@ -58,8 +72,11 @@ export function createApp() {
   app.use("/api/oauth/slack", slackCallbackRouter);
   app.use("/api/oauth", oauthRouter);
   app.use("/api/files", filesRouter);
+  mountSiteShare(app);
   app.use("/api/public/reports", publicReportsRouter);
   app.use("/api/v1", publicApiRouter);
+  app.use("/api/inbound/calls", callLogRouter);
+  app.use("/api/inbound", leadIntakeRouter);
   app.use("/api/notifications", requireAuth, notificationsRouter);
   app.use("/api/alert-actions", requireAuth, alertActionsRouter);
   app.use("/api/admin", requireAuth, requireSuperAdmin, adminRouter);

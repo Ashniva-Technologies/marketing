@@ -2,11 +2,12 @@
 
 import { BRAND, planHasFeature } from "@ashniva/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Info, KeyRound, Loader2, Plus, Trash2 } from "lucide-react";
+import { Check, Copy, Info, KeyRound, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
-import { EmptyState } from "@/components/app/states";
+import { copyText } from "@/lib/clipboard";
+import { EmptyState, LoadingState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { FormField } from "@/components/form-field";
 import { NoAccess } from "@/components/settings/no-access";
@@ -70,46 +71,50 @@ export default function ApiKeysPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start gap-2.5 rounded-xl border bg-muted/40 px-4 py-3 text-sm">
-        <Info className="mt-0.5 size-4 shrink-0 text-primary" />
+      <div className="flex items-start gap-3 rounded-xl border border-info/25 bg-info-soft/60 px-4 py-3 text-sm">
+        <Info className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
         <p className="text-muted-foreground">
-          These keys let your own tools <strong className="font-medium text-foreground">read data out of {BRAND.name}</strong> (Looker Studio, Power BI, scripts). You
+          These keys let your own tools <strong className="font-semibold text-foreground">read data out of {BRAND.name}</strong> (Looker Studio, Power BI, scripts). You
           don&apos;t need them to connect Meta, Google or other ad platforms: that&apos;s a normal sign-in on{" "}
-          <Link href={`/w/${workspace.id}/integrations`} className="font-medium text-primary hover:underline">Integrations</Link>.
+          <Link href={`/w/${workspace.id}/integrations`} className="font-semibold text-primary underline-offset-4 hover:underline">Integrations</Link>.
           {me.user.isSuperAdmin && (
             <>
               {" "}Platform app keys (Meta App ID, Google OAuth client…) go in{" "}
-              <Link href="/admin?tab=keys" className="font-medium text-primary hover:underline">Admin → API keys</Link>.
+              <Link href="/admin?tab=keys" className="font-semibold text-primary underline-offset-4 hover:underline">Admin → API keys</Link>.
             </>
           )}
         </p>
       </div>
       <Card className="gap-0 py-0">
-        <CardHeader className="border-b py-5">
+        <CardHeader className="border-b pt-5 pb-4">
           <CardTitle>Developer API keys</CardTitle>
           <CardDescription>
             Read-only access to campaigns and metrics for every workspace in {org.name}.{" "}
-            <Link href="/docs/api" target="_blank" className="font-medium text-primary hover:underline">API reference</Link>
+            <Link href="/docs/api" target="_blank" className="font-semibold text-primary underline-offset-4 hover:underline">API reference</Link>
           </CardDescription>
           <CardAction>
             <Button size="sm" onClick={() => setCreating(true)}><Plus /> New key</Button>
           </CardAction>
         </CardHeader>
-        {keys.data?.length === 0 ? (
+        {keys.isPending ? (
+          <LoadingState variant="table" rows={2} label="Loading API keys" />
+        ) : keys.data?.length === 0 ? (
           <EmptyState icon={KeyRound} title="No API keys" description="Create a key to connect Looker Studio, Power BI, a data warehouse or your own scripts." />
         ) : (
-          <ul className="divide-y">
+          <ul className="stagger divide-y">
             {keys.data?.map((k) => (
-              <li key={k.id} className="flex items-center gap-3 px-6 py-3.5">
-                <KeyRound className="size-4 text-muted-foreground" />
+              <li key={k.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5 sm:flex-nowrap sm:px-6">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-lilac-soft text-lilac-ink">
+                  <KeyRound className="size-4" aria-hidden />
+                </span>
                 <div className="min-w-0 flex-1">
-                  <div className="font-medium">{k.name}</div>
-                  <div className="text-xs text-muted-foreground">
-                    <span className="font-mono">{k.prefix}…</span> · created {timeAgo(k.createdAt)}
+                  <div className="truncate font-semibold">{k.name}</div>
+                  <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                    <span className="rounded bg-sunken px-1 font-mono">{k.prefix}…</span> · created {timeAgo(k.createdAt)}
                     {k.createdBy && ` by ${k.createdBy}`} · {k.lastUsedAt ? `last used ${timeAgo(k.lastUsedAt)}` : "never used"}
                   </div>
                 </div>
-                <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => revoke(k.id)}>
+                <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive-soft hover:text-destructive" onClick={() => revoke(k.id)}>
                   <Trash2 /> Revoke
                 </Button>
               </li>
@@ -137,13 +142,16 @@ export default function ApiKeysPage() {
               <Input value={secret} readOnly className="font-mono text-xs" onFocus={(e) => e.target.select()} />
               <Button
                 variant="outline"
-                onClick={() => {
-                  void navigator.clipboard.writeText(secret);
+                size="icon"
+                className="shrink-0"
+                aria-label={copied ? "Copied" : "Copy API key"}
+                onClick={async () => {
+                  if (!(await copyText(secret))) return void toast.error("Couldn't copy here", { description: "Select the text and copy it yourself." });
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1500);
                 }}
               >
-                {copied ? <Check /> : <Copy />}
+                {copied ? <Check className="text-success animate-rise" /> : <Copy />}
               </Button>
             </div>
           ) : (
@@ -155,8 +163,8 @@ export default function ApiKeysPage() {
             {secret ? (
               <Button onClick={() => { setCreating(false); setSecret(null); }}>Done</Button>
             ) : (
-              <Button onClick={create} disabled={busy || name.trim().length < 2}>
-                {busy && <Loader2 className="animate-spin" />} Create key
+              <Button onClick={create} loading={busy} disabled={name.trim().length < 2}>
+                Create key
               </Button>
             )}
           </DialogFooter>

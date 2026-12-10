@@ -13,6 +13,16 @@ export default function RulePage() {
   const { workspace } = useWorkspace();
   const rule = useRule(workspace.id, ruleId);
   if (rule.isError) return <Card><ErrorState message={rule.error.message} onRetry={() => rule.refetch()} /></Card>;
-  if (!rule.data) return <Skeleton className="h-[600px] rounded-xl" />;
+  if (!rule.data)
+    return (
+      <div role="status" aria-busy="true" aria-label="Loading rule" className="space-y-6">
+        <div className="space-y-2.5">
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-8 w-full max-w-72" />
+        </div>
+        <Skeleton className="h-[220px] rounded-xl" />
+        <Skeleton className="h-[320px] rounded-xl" />
+      </div>
+    );
   return <RuleEditor key={rule.data.id} rule={rule.data} />;
 }

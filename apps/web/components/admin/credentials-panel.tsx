@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 import { FormField } from "@/components/form-field";
 import { PlatformIcon } from "@/components/platform-icon";
 import { Badge } from "@/components/ui/badge";
@@ -100,12 +101,12 @@ export function CredentialsPanel({
       {SECTIONS.map((section) => (
         <section key={section.title} className="space-y-3">
           <div>
-            <h2 className="text-[15px] font-semibold">{section.title}</h2>
+            <h2 className="type-section-title">{section.title}</h2>
             <p className="text-sm text-muted-foreground">
               {section.description}
             </p>
           </div>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="stagger grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
             {CREDENTIAL_GROUPS.filter((g) =>
               section.kinds.includes(g.kind) && (!g.platform || isPlatformShown(g.platform)),
             ).map((g) => {
@@ -144,14 +145,14 @@ function HowItWorks() {
     ],
   ];
   return (
-    <Card className="gap-0 p-0 md:grid md:grid-cols-3 md:divide-x">
+    <Card className="gap-0 divide-y p-0 md:grid md:grid-cols-3 md:divide-x md:divide-y-0">
       {steps.map(([title, body], i) => (
         <div key={title} className="flex gap-3 p-4">
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-soft-1">
             {i + 1}
           </span>
           <div className="space-y-0.5">
-            <div className="text-sm font-medium">{title}</div>
+            <div className="text-sm font-bold">{title}</div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {body}
             </p>
@@ -176,7 +177,7 @@ function GroupIcon({
   return (
     <span
       className={cn(
-        "flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary",
+        "flex size-9 items-center justify-center rounded-[10px] bg-primary-soft text-primary-ink",
         className,
       )}
     >
@@ -216,19 +217,13 @@ function StatusBadge({
   const anySet = requiredFields(group, status).some((f) => f.set);
   if (status.configured) {
     return (
-      <Badge
-        variant="outline"
-        className="gap-1 border-success/20 bg-success/10 text-success"
-      >
+      <Badge variant="success" className="gap-1">
         <CheckCircle2 className="size-3" /> Set up
       </Badge>
     );
   }
   return anySet ? (
-    <Badge
-      variant="outline"
-      className="gap-1 border-warning/30 bg-warning/10 text-warning"
-    >
+    <Badge variant="warning" className="gap-1">
       <CircleDashed className="size-3" /> Incomplete
     </Badge>
   ) : (
@@ -252,7 +247,7 @@ function GroupCard({
     required.some((f) => f.source === "env") &&
     !required.some((f) => f.source === "console");
   return (
-    <Card className="gap-3 p-4">
+    <Card className="lift gap-3 p-4">
       <div className="flex items-start justify-between gap-3">
         <GroupIcon group={group} />
         {loading ? (
@@ -262,12 +257,12 @@ function GroupCard({
         )}
       </div>
       <div className="space-y-0.5">
-        <h3 className="font-semibold">{group.title}</h3>
+        <h3 className="font-bold">{group.title}</h3>
         <p className="text-sm leading-relaxed text-muted-foreground">
           {group.purpose}
         </p>
       </div>
-      <div className="mt-auto flex items-center justify-between gap-2">
+      <div className="mt-auto flex items-center justify-between gap-2 border-t pt-3">
         <span className="text-xs text-muted-foreground">
           {fromEnv
             ? "From the server's .env file"
@@ -298,27 +293,27 @@ function CopyBox({
 }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="space-y-1.5 rounded-lg border bg-muted/40 p-3">
-      <div className="text-xs font-medium">{label}</div>
+    <div className="space-y-1.5 rounded-xl border bg-sunken p-3">
+      <div className="text-xs font-semibold">{label}</div>
       <div className="flex gap-2">
         <Input
           readOnly
           value={value}
-          className="h-8 bg-background font-mono text-xs"
+          className="h-8 font-mono text-xs"
           onFocus={(e) => e.target.select()}
         />
         <Button
           type="button"
           size="sm"
           variant="outline"
-          className="bg-background"
-          onClick={() => {
-            void navigator.clipboard.writeText(value);
+          className="shrink-0"
+          onClick={async () => {
+            if (!(await copyText(value))) return void toast.error("Couldn't copy here", { description: "Select the text and copy it yourself." });
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
           }}
         >
-          {copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy"}
+          {copied ? <Check className="text-success animate-rise" /> : <Copy />} {copied ? "Copied" : "Copy"}
         </Button>
       </div>
       <p className="text-xs text-muted-foreground">{hint}</p>
@@ -541,7 +536,7 @@ function CredentialForm({
           <ol className="space-y-1.5">
             {group.steps.map((s, i) => (
               <li key={i} className="flex gap-2.5 text-sm leading-relaxed">
-                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-muted text-[11px] font-semibold">
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-primary-soft text-[11px] font-bold text-primary-ink">
                   {i + 1}
                 </span>
                 <span className="text-muted-foreground">{s}</span>
@@ -565,7 +560,7 @@ function CredentialForm({
           />
         )}
         {redirectUrl?.includes("localhost") && (
-          <p className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-xs">
+          <p className="rounded-lg border border-warning/30 bg-warning-soft px-3 py-2 text-xs">
             This server runs on localhost, so platforms can only redirect back
             on this computer. Set WEB_URL (or OAUTH_REDIRECT_BASE) to your
             public domain before customers connect.
@@ -641,10 +636,10 @@ function CredentialForm({
         {result && (
           <div
             className={cn(
-              "flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm",
+              "flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm animate-rise",
               result.ok
-                ? "border-success/30 bg-success/10"
-                : "border-destructive/30 bg-destructive/10",
+                ? "border-success/30 bg-success-soft"
+                : "border-destructive/30 bg-destructive-soft",
             )}
           >
             {result.ok ? (
@@ -668,7 +663,7 @@ function CredentialForm({
           {hasConsoleValues && (
             <Button
               variant="ghost"
-              className="text-destructive hover:text-destructive"
+              className="text-destructive hover:bg-destructive-soft hover:text-destructive"
               disabled={!!busy}
               onClick={clearConsole}
             >

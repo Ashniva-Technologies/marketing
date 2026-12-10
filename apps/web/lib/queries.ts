@@ -11,7 +11,9 @@ import type {
   EntityStatus,
   InvitationDTO,
   LeadDTO,
+  LeadPlatform,
   LeadQuery,
+  LeadRoiResponse,
   LeadsResponse,
   MeResponse,
   MemberDTO,
@@ -23,6 +25,9 @@ import type {
 import type {
   AlertWebhookDTO,
   AnomalySettingsDTO,
+  DigestSettingsDTO,
+  ProfitSettingsDTO,
+  TodayDTO,
   RuleSuggestionDTO,
   AiInsightsResponse,
   AiStatusDTO,
@@ -120,8 +125,20 @@ export function useLeads(workspaceId: string, filters: LeadFilters, options?: { 
   });
 }
 
+/** Lead ROI: spend, leads, won revenue and ROAS per campaign for the chosen dates. */
+/** `platform` limits the report to one platform ("CRM" = CRM and website leads); none = every platform. */
+export function useLeadRoi(workspaceId: string, platform?: LeadPlatform) {
+  const { from, to, ready } = useDateRange();
+  return useQuery({
+    queryKey: ["lead-roi", workspaceId, from, to, platform ?? null],
+    queryFn: () => api<LeadRoiResponse>(`/workspaces/${workspaceId}/lead-roi`, { query: { from, to, platform } }),
+    enabled: ready,
+    placeholderData: keepPreviousData,
+  });
+}
+
 /**
- * Sets a lead's status and/or note. The lead changes in every cached list right away;
+ * Sets a lead's status, note and/or value. The lead changes in every cached list right away;
  * on failure the lists are put back. Counts and filtered lists refresh afterwards.
  */
 export function useUpdateLead(workspaceId: string) {
@@ -140,13 +157,20 @@ export function useUpdateLead(workspaceId: string) {
       api<LeadDTO>(`/workspaces/${workspaceId}/leads/${id}`, { method: "PATCH", body }),
     onMutate: async ({ id, ...body }) => {
       await queryClient.cancelQueries({ queryKey: ["leads", workspaceId] });
-      return patchLists(id, body.note === undefined ? { status: body.status } : { ...body, note: body.note?.trim() || null });
+      const patch: Partial<LeadDTO> = {};
+      if (body.status !== undefined) patch.status = body.status;
+      if (body.note !== undefined) patch.note = body.note?.trim() || null;
+      if (body.value !== undefined) patch.value = body.value;
+      return patchLists(id, patch);
     },
     onError: (_err, _vars, snapshot) => snapshot?.forEach(([key, data]) => queryClient.setQueryData(key, data)),
     // Only the workflow fields: the list keeps its own cost estimate.
     onSuccess: (saved) =>
-      void patchLists(saved.id, { status: saved.status, note: saved.note, statusUpdatedAt: saved.statusUpdatedAt, statusUpdatedBy: saved.statusUpdatedBy }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["leads", workspaceId] }),
+      void patchLists(saved.id, { status: saved.status, note: saved.note, value: saved.value, statusUpdatedAt: saved.statusUpdatedAt, statusUpdatedBy: saved.statusUpdatedBy }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["lead-roi", workspaceId] });
+      return queryClient.invalidateQueries({ queryKey: ["leads", workspaceId] });
+    },
   });
 }
 
@@ -245,6 +269,9 @@ export const qk2 = {
   alertWebhooks: (org: string) => ["alert-webhooks", org] as const,
   ruleSuggestions: (ws: string) => ["rule-suggestions", ws] as const,
   anomalySettings: (ws: string) => ["anomaly-settings", ws] as const,
+  digestSettings: (ws: string) => ["digest-settings", ws] as const,
+  profitSettings: (ws: string) => ["profit-settings", ws] as const,
+  today: (ws: string) => ["today", ws] as const,
   anomalySnooze: (ws: string, id: string) => ["anomaly-snooze", ws, id] as const,
   aiStatus: (ws: string) => ["ai-status", ws] as const,
   aiWallet: (org: string) => ["ai-wallet", org] as const,
@@ -312,6 +339,12 @@ export const useBilling = (org: string) =>
 
 export const useRuleSuggestions = (ws: string, enabled = true) =>
   useQuery({ queryKey: qk2.ruleSuggestions(ws), queryFn: () => api<RuleSuggestionDTO[]>(`/workspaces/${ws}/rule-suggestions`), enabled });
+export const useProfitSettings = (ws: string) =>
+  useQuery({ queryKey: qk2.profitSettings(ws), queryFn: () => api<ProfitSettingsDTO>(`/workspaces/${ws}/profit-settings`) });
+export const useToday = (ws: string) =>
+  useQuery({ queryKey: qk2.today(ws), queryFn: () => api<TodayDTO>(`/workspaces/${ws}/today`), staleTime: 60_000 });
+export const useDigestSettings = (ws: string) =>
+  useQuery({ queryKey: qk2.digestSettings(ws), queryFn: () => api<DigestSettingsDTO>(`/workspaces/${ws}/digest-settings`) });
 export const useAnomalySettings = (ws: string) =>
   useQuery({ queryKey: qk2.anomalySettings(ws), queryFn: () => api<AnomalySettingsDTO>(`/workspaces/${ws}/anomaly-settings`) });
 export const useAlertWebhooks = (org: string, enabled = true) =>

@@ -99,9 +99,9 @@ export function BudgetDialog({
               </SelectContent>
             </Select>
           </FormField>
-          <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
+          <div className="flex items-start justify-between gap-4 rounded-xl border bg-sunken p-3.5">
             <div className="space-y-1">
-              <Label htmlFor="budget-pause" className="text-[13px]">
+              <Label htmlFor="budget-pause" className="text-[13px] font-semibold">
                 Pause campaigns at the budget
               </Label>
               <p className="text-xs text-muted-foreground">
@@ -117,7 +117,7 @@ export function BudgetDialog({
           </p>
           <DialogFooter className="gap-2 sm:justify-between">
             {account.budget ? (
-              <Button type="button" variant="ghost" className="text-destructive" disabled={save.isPending} onClick={() => submit(null)}>
+              <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive-soft hover:text-destructive" disabled={save.isPending} onClick={() => submit(null)}>
                 Remove budget
               </Button>
             ) : (
@@ -215,7 +215,7 @@ export function SpendLimitDialog({
           </FormField>
           <DialogFooter className="gap-2 sm:justify-between">
             {current != null ? (
-              <Button type="button" variant="ghost" className="text-destructive" disabled={save.isPending} onClick={() => submit(null)}>
+              <Button type="button" variant="ghost" className="text-destructive hover:bg-destructive-soft hover:text-destructive" disabled={save.isPending} onClick={() => submit(null)}>
                 Remove limit
               </Button>
             ) : (

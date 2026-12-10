@@ -1,7 +1,7 @@
 "use client";
 
 import { isPlatformShown } from "@ashniva/shared";
-import { AlertTriangle, RefreshCw } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { DateRangePicker } from "@/components/app/date-range-picker";
 import { PageHeader } from "@/components/app/page-header";
@@ -13,7 +13,9 @@ import { GetStarted } from "@/components/dashboard/get-started";
 import { KpiCard, KpiCardSkeleton } from "@/components/dashboard/kpi-card";
 import { PerformanceChart } from "@/components/dashboard/performance-chart";
 import { PlatformBreakdown } from "@/components/dashboard/platform-breakdown";
+import { ProfitCard } from "@/components/dashboard/profit-card";
 import { SetupChecklist } from "@/components/dashboard/setup-checklist";
+import { TodayList } from "@/components/dashboard/today-list";
 import { TopCampaigns } from "@/components/dashboard/top-campaigns";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -46,10 +48,15 @@ export default function OverviewPage() {
       <PageHeader
         title="Overview"
         description="Performance across every connected ad account in this workspace."
-        actions={!empty && <DateRangePicker />}
-      >
-        {data && !empty && <SyncStatus failing={data.accounts.failing} lastSyncedAt={data.lastSyncedAt} workspaceId={workspace.id} />}
-      </PageHeader>
+        actions={
+          !empty && (
+            <>
+              {data && <SyncStatus failing={data.accounts.failing} lastSyncedAt={data.lastSyncedAt} workspaceId={workspace.id} />}
+              <DateRangePicker />
+            </>
+          )
+        }
+      />
 
       {overview.isError ? (
         <Card>
@@ -60,9 +67,12 @@ export default function OverviewPage() {
       ) : empty ? (
         <GetStarted />
       ) : (
-        <div className={cn("space-y-6 transition-opacity", overview.isPlaceholderData && "opacity-60")}>
-          <SetupChecklist hasCampaigns={data.topCampaigns.length > 0 || data.totals.spend > 0} />
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className={cn("space-y-5 transition-opacity duration-300 sm:space-y-6", overview.isPlaceholderData && "opacity-60")}>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,400px),1fr))] items-start gap-5 empty:hidden">
+            <TodayList />
+            <SetupChecklist hasCampaigns={data.topCampaigns.length > 0 || data.totals.spend > 0} />
+          </div>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))] gap-3.5">
             {KPIS.map((k, i) => (
               <KpiCard
                 key={k.metric}
@@ -72,20 +82,22 @@ export default function OverviewPage() {
                 previous={data.previous}
                 series={data.timeseries}
                 currency={data.currency}
-                style={{ animationDelay: `${i * 40}ms` }}
+                style={{ "--i": i } as React.CSSProperties}
               />
             ))}
           </div>
-          <FxNote fx={data.fx} className="-mt-3" />
+          <FxNote fx={data.fx} className="-mt-2" />
 
-          <div className="grid gap-6 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-            <PerformanceChart series={data.timeseries} currency={data.currency} />
+          <ProfitCard totals={data.totals} previous={data.previous} currency={data.currency} />
+
+          <PerformanceChart series={data.timeseries} currency={data.currency} />
+
+          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
             <PlatformBreakdown rows={data.byPlatform.filter((row) => isPlatformShown(row.platform))} currency={data.currency} />
+            <TopCampaigns campaigns={data.topCampaigns.filter((campaign) => isPlatformShown(campaign.platform)).slice(0, TOP_CAMPAIGNS)} workspaceId={workspace.id} currency={data.currency} />
           </div>
 
           <AiInsights />
-
-          <TopCampaigns campaigns={data.topCampaigns.filter((campaign) => isPlatformShown(campaign.platform)).slice(0, TOP_CAMPAIGNS)} workspaceId={workspace.id} currency={data.currency} />
         </div>
       )}
     </div>
@@ -97,7 +109,7 @@ function SyncStatus({ failing, lastSyncedAt, workspaceId }: { failing: number; l
     return (
       <Link
         href={`/w/${workspaceId}/integrations`}
-        className="mb-1 inline-flex items-center gap-1.5 rounded-full border border-warning/30 bg-warning/10 px-2.5 py-0.5 text-xs font-medium text-[color-mix(in_oklch,var(--warning),black_35%)] hover:bg-warning/15 dark:text-warning"
+        className="inline-flex h-7 items-center gap-1.5 rounded-full bg-warning-soft px-3 text-[0.8125rem] font-semibold text-warning transition-shadow hover:shadow-soft-1 focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:outline-none"
       >
         <AlertTriangle className="size-3.5" />
         {failing} {failing === 1 ? "integration needs" : "integrations need"} attention
@@ -106,8 +118,8 @@ function SyncStatus({ failing, lastSyncedAt, workspaceId }: { failing: number; l
   }
   if (!lastSyncedAt) return null;
   return (
-    <span className="mb-1 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-      <RefreshCw className="size-3" />
+    <span className="inline-flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
+      <span aria-hidden className="size-[7px] rounded-full bg-success" />
       Synced {timeAgo(lastSyncedAt)}
     </span>
   );
@@ -115,15 +127,16 @@ function SyncStatus({ failing, lastSyncedAt, workspaceId }: { failing: number; l
 
 function OverviewSkeleton() {
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="space-y-6" role="status" aria-busy="true" aria-label="Loading overview">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))] gap-3.5">
         {Array.from({ length: 8 }).map((_, i) => (
           <KpiCardSkeleton key={i} />
         ))}
       </div>
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-        <Skeleton className="h-[420px] rounded-xl" />
-        <Skeleton className="h-[420px] rounded-xl" />
+      <Skeleton className="h-[400px] rounded-xl" />
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+        <Skeleton className="h-[360px] rounded-xl" />
+        <Skeleton className="h-[360px] rounded-xl" />
       </div>
     </div>
   );

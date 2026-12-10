@@ -1,10 +1,12 @@
-import { audit, contactOf, fxContext } from "@ashniva/core";
+import { audit, contactOf, fxContext, queueLeadConversions, queueLeadValueUpdate } from "@ashniva/core";
 import { prisma, num, type Lead, type Prisma } from "@ashniva/db";
 import {
+  CRM_LEADS,
   LEAD_NOTE_MAX,
   LEAD_SORTS,
   LEAD_STATUSES,
   LEAD_STATUS_LABELS,
+  LEAD_VALUE_MAX,
   PLATFORMS,
   type LeadDTO,
   type LeadFacet,
@@ -32,7 +34,7 @@ const query = z.object({
   from: isoDate,
   to: isoDate,
   source: z.string().max(20).optional(),
-  platform: z.enum(PLATFORMS).optional(),
+  platform: z.enum([...PLATFORMS, CRM_LEADS]).optional(),
   campaignId: id.optional(),
   adGroupId: id.optional(),
   adId: id.optional(),
@@ -64,7 +66,8 @@ function leadWhere(q: LeadsQuery, workspaceId: string, createdTime: Prisma.DateT
   return {
     workspaceId,
     createdTime,
-    ...(q.platform ? { platform: q.platform } : {}),
+    // "CRM" = leads that belong to no ad platform.
+    ...(q.platform ? { platform: q.platform === CRM_LEADS ? null : q.platform } : {}),
     // "unknown" is how the summary labels leads with no source.
     ...(q.source ? { source: q.source === "unknown" ? null : q.source } : {}),
     ...(q.campaignId ? { campaignId: q.campaignId } : {}),
@@ -89,13 +92,13 @@ function parts(date: Date, tz: string) {
 }
 
 /** The instant a calendar day starts in `tz`. */
-function dayStart(day: string, tz: string) {
+export function dayStart(day: string, tz: string) {
   const guess = new Date(`${day}T00:00:00Z`);
   const p = parts(guess, tz);
   const local = new Date(`${p.day}T${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}:00Z`);
   return new Date(guess.getTime() - (local.getTime() - guess.getTime()));
 }
-const nextDay = (day: string) => new Date(new Date(`${day}T00:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10);
+export const nextDay = (day: string) => new Date(new Date(`${day}T00:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10);
 
 async function load(req: { workspace?: { id: string }; query: unknown }) {
   const q = parse(query, req.query);
@@ -187,7 +190,7 @@ const blank = (v: string | null) => !v?.trim();
 
 const toDTO = (l: Lead, estCost: number | null, currency: string, users: Map<string, string>): LeadDTO => ({
   id: l.id,
-  platform: l.platform,
+  platform: l.platform ?? CRM_LEADS,
   source: l.source,
   name: l.name,
   email: l.email,
@@ -207,6 +210,7 @@ const toDTO = (l: Lead, estCost: number | null, currency: string, users: Map<str
   fields: l.fields as Record<string, string[]>,
   status: l.status,
   note: l.note,
+  value: l.value == null ? null : num(l.value),
   statusUpdatedAt: l.statusUpdatedAt?.toISOString() ?? null,
   statusUpdatedBy: l.statusUpdatedById ? { id: l.statusUpdatedById, name: users.get(l.statusUpdatedById) ?? "Former member" } : null,
 });
@@ -219,6 +223,9 @@ async function updaters(leads: Lead[]) {
   return new Map(users.map((u) => [u.id, u.name]));
 }
 
+/** A lead the team has judged worth following up: Qualified, or already Won. */
+const isQualified = (status: string) => status === "QUALIFIED" || status === "WON";
+
 leadsRouter.get("/leads", async (req, res) => {
   const { q, tz, createdTime, currency, fx, leads, costs } = await load(req);
 
@@ -226,16 +233,17 @@ leadsRouter.get("/leads", async (req, res) => {
   const byPlatform = new Map<string, number>();
   const byHour = Array<number>(24).fill(0);
   const byDay = new Map<string, number>();
-  const byCampaign = new Map<string, { campaignId: string | null; name: string; count: number; cost: number }>();
+  const byCampaign = new Map<string, { campaignId: string | null; name: string; count: number; cost: number; qualified: number }>();
   leads.forEach((l, i) => {
     bySource.set(l.source ?? "unknown", (bySource.get(l.source ?? "unknown") ?? 0) + 1);
-    byPlatform.set(l.platform, (byPlatform.get(l.platform) ?? 0) + 1);
+    byPlatform.set(l.platform ?? CRM_LEADS, (byPlatform.get(l.platform ?? CRM_LEADS) ?? 0) + 1);
     const p = parts(l.createdTime, tz);
     byHour[p.hour]!++;
     byDay.set(p.day, (byDay.get(p.day) ?? 0) + 1);
     const key = l.campaignId ?? l.campaignName ?? "unknown";
-    const row = byCampaign.get(key) ?? { campaignId: l.campaignId, name: l.campaignName ?? "Unknown campaign", count: 0, cost: 0 };
+    const row = byCampaign.get(key) ?? { campaignId: l.campaignId, name: l.campaignName ?? "Unknown campaign", count: 0, cost: 0, qualified: 0 };
     row.count++;
+    if (isQualified(l.status)) row.qualified++;
     row.cost += costs[i] ?? 0;
     byCampaign.set(key, row);
   });
@@ -245,18 +253,19 @@ leadsRouter.get("/leads", async (req, res) => {
   const statusCount = new Map(statusRows.map((r) => [r.status, r._count._all]));
 
   const priced = costs.filter((c): c is number => c != null);
+  const qualifiedTotal = leads.filter((l) => isQualified(l.status)).length;
   const totalCost = priced.length ? priced.reduce((a, b) => a + b, 0) : null;
 
   // Surface "reconnect to read leads" without failing the page.
   const runs = await prisma.syncRun.findMany({
-    where: { status: "SUCCESS", connection: { mode: "LIVE", ...(q.platform ? { platform: q.platform } : {}), adAccounts: { some: { workspaceId: req.workspace!.id } } } },
+    where: { status: "SUCCESS", connection: { mode: "LIVE", ...(q.platform && q.platform !== CRM_LEADS ? { platform: q.platform } : {}), adAccounts: { some: { workspaceId: req.workspace!.id } } } },
     orderBy: { startedAt: "desc" },
     take: 5,
     select: { stats: true, connectionId: true },
   });
   const latestPerConnection = new Map<string, unknown>();
   for (const r of runs) if (!latestPerConnection.has(r.connectionId)) latestPerConnection.set(r.connectionId, r.stats);
-  const leadsError = [...latestPerConnection.values()].map((s) => (s as { leadsError?: string } | null)?.leadsError).find(Boolean) ?? null;
+  const leadsError = q.platform === CRM_LEADS ? null : [...latestPerConnection.values()].map((s) => (s as { leadsError?: string } | null)?.leadsError).find(Boolean) ?? null;
 
   const start = (q.page - 1) * q.pageSize;
   const pageRows = leads.slice(start, start + q.pageSize);
@@ -275,6 +284,8 @@ leadsRouter.get("/leads", async (req, res) => {
       withPhone: leads.filter((l) => !blank(l.phone)).length,
       withEmail: leads.filter((l) => !blank(l.email)).length,
       organic: leads.filter((l) => l.isOrganic).length,
+      qualified: qualifiedTotal,
+      costPerQualified: qualifiedTotal > 0 && totalCost != null ? totalCost / qualifiedTotal : null,
     },
     byStatus: LEAD_STATUSES.map((status) => ({ status, count: statusCount.get(status) ?? 0 })),
     bySource: [...bySource].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count),
@@ -282,7 +293,7 @@ leadsRouter.get("/leads", async (req, res) => {
     byHour,
     byDay: [...byDay].map(([date, count]) => ({ date, count })).sort((a, b) => a.date.localeCompare(b.date)),
     byCampaign: [...byCampaign.values()]
-      .map((c) => ({ campaignId: c.campaignId, name: c.name, count: c.count, cost: c.cost || null }))
+      .map((c) => ({ campaignId: c.campaignId, name: c.name, count: c.count, cost: c.cost || null, qualified: c.qualified, costPerQualified: c.qualified > 0 && c.cost > 0 ? c.cost / c.qualified : null }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 10),
     byAdGroup: facets(leads, (l) => l.adGroupId, (l) => l.adGroupName, "Unnamed ad set"),
@@ -317,7 +328,7 @@ leadsRouter.get("/leads/export", requirePermission("leads:export"), async (req, 
   // Name, email and phone already have their own columns.
   const shown = new Set(["full_name", "email", "phone_number"]);
   const fieldKeys = [...new Set(leads.flatMap((l) => Object.keys(l.fields as object)))].filter((k) => !shown.has(k)).sort();
-  const head = ["Date", "Time", "Name", "Email", "Phone", "Source", "Campaign", "Ad set", "Ad", "Form", `Est. cost (${currency})`, "Status", "Note", ...fieldKeys];
+  const head = ["Date", "Time", "Name", "Email", "Phone", "Source", "Campaign", "Ad set", "Ad", "Form", `Est. cost (${currency})`, "Status", `Value (${currency})`, "Note", ...fieldKeys];
   const lines = [head.map(csvCell).join(",")];
   const timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
   leads.forEach((l, i) => {
@@ -340,8 +351,9 @@ leadsRouter.get("/leads/export", requirePermission("leads:export"), async (req, 
         l.formName,
         cost == null ? "" : cost.toFixed(2),
         LEAD_STATUS_LABELS[l.status],
+        l.value == null ? "" : num(l.value).toFixed(2),
         l.note,
-        ...fieldKeys.map((k) => (f[k] ?? []).join("; ")),
+        ...fieldKeys.map((k) => (Object.hasOwn(f, k) ? f[k]! : []).join("; ")),
       ]
         .map(csvCell)
         .join(","),
@@ -356,9 +368,10 @@ const updateLead = z
   .object({
     status: z.enum(LEAD_STATUSES, { error: "Choose a status." }).optional(),
     note: z.string().trim().max(LEAD_NOTE_MAX, `Keep the note under ${LEAD_NOTE_MAX.toLocaleString("en-IN")} characters.`).nullable().optional(),
+    value: z.number({ error: "Enter the value as a number." }).min(0, "The value can't be negative.").max(LEAD_VALUE_MAX, "That value is too large.").nullable().optional(),
   })
   .strict()
-  .refine((v) => v.status !== undefined || v.note !== undefined, { message: "Send a status or a note.", path: ["status"] });
+  .refine((v) => v.status !== undefined || v.note !== undefined || v.value !== undefined, { message: "Send a status, a note or a value.", path: ["status"] });
 
 /** Moves a lead through the follow-up workflow and/or edits its note. Analysts and clients only read. */
 leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (req, res) => {
@@ -371,20 +384,23 @@ leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (re
   const changes: Record<string, { from: unknown; to: unknown }> = {};
   if (status !== lead.status) changes.status = { from: lead.status, to: status };
   if (note !== lead.note) changes.note = { from: lead.note, to: note };
+  const was = lead.value == null ? null : num(lead.value);
+  const value = input.value === undefined ? was : input.value == null ? null : Math.round(input.value * 100) / 100;
+  if (value !== was) changes.value = { from: was, to: value };
 
   let saved = lead;
   if (Object.keys(changes).length) {
     saved = await prisma.$transaction(async (tx) => {
       const row = await tx.lead.update({
         where: { id: lead.id },
-        data: { status, note, statusUpdatedAt: new Date(), statusUpdatedById: req.userId! },
+        data: { status, note, value, statusUpdatedAt: new Date(), statusUpdatedById: req.userId! },
       });
       await audit(
         {
           orgId: req.org!.id,
           workspaceId: req.workspace!.id,
           userId: req.userId,
-          action: changes.status ? "lead.status_changed" : "lead.note_changed",
+          action: changes.status ? "lead.status_changed" : changes.note ? "lead.note_changed" : "lead.value_changed",
           entityType: "lead",
           entityId: lead.id,
           entityName: lead.name?.trim() || lead.email?.trim() || lead.phone?.trim() || "Unnamed lead",
@@ -396,6 +412,10 @@ leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (re
       return row;
     });
   }
+  // After the save, so a problem here can never undo or block the user's change.
+  if (changes.status) await queueLeadConversions([saved.id]).catch((err) => console.error("[conversions] status change not queued", saved.id, err));
+  // A value entered after the stage was already sent without one goes once, on its own (see queueLeadValueUpdate).
+  if (changes.value) await queueLeadValueUpdate(saved.id).catch((err) => console.error("[conversions] value not queued", saved.id, err));
   const users = await updaters([saved]);
   // The cost estimate belongs to the list view; it is not recomputed for one lead.
   const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: req.workspace!.id }, select: { currency: true } });

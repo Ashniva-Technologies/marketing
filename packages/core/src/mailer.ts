@@ -114,8 +114,12 @@ export async function deliverEmail(mail: OutgoingEmail): Promise<boolean> {
 /** Sends through SMTP or Resend when configured; otherwise logs the email (development). */
 export async function sendMail(mail: Mail): Promise<void> {
   const to = Array.isArray(mail.to) ? mail.to : [mail.to];
-  const sent = await deliverEmail({ to, subject: mail.subject, html: render(mail), attachments: mail.attachments });
-  if (!sent) {
+  // One message each, so recipients don't see each other's addresses. One bad address doesn't stop the rest.
+  const html = render(mail);
+  const results = await Promise.allSettled(to.map((r) => deliverEmail({ to: [r], subject: mail.subject, html, attachments: mail.attachments })));
+  const failed = results.find((r) => r.status === "rejected");
+  if (failed) throw failed.reason;
+  if (results.some((r) => r.status === "fulfilled" && !r.value)) {
     console.info(
       `📧 [email not sent: no SMTP or Resend configured] to=${to.join(",")} subject="${mail.subject}"${mail.cta ? ` link=${mail.cta.url}` : ""}${
         mail.attachments?.length ? ` attachments=${mail.attachments.map((a) => a.filename).join(",")}` : ""

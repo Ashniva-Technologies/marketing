@@ -14,13 +14,13 @@ function Stage({ item }: { item: AdMediaItemDTO }) {
   if (item.type === "VIDEO" && item.url) {
     return (
       // key restarts playback when switching cards
-      <video key={item.url} src={item.url} poster={item.posterUrl ?? undefined} controls playsInline preload="metadata" className="max-h-[520px] w-full rounded-lg bg-black object-contain" />
+      <video key={item.url} src={item.url} poster={item.posterUrl ?? undefined} controls playsInline preload="metadata" className="max-h-[520px] w-full rounded-xl bg-black object-contain" />
     );
   }
   const src = item.type === "VIDEO" ? item.posterUrl : item.url ?? item.posterUrl;
   if (!src) {
     return (
-      <div className="flex h-64 flex-col items-center justify-center gap-2 rounded-lg bg-muted text-sm text-muted-foreground">
+      <div className="flex h-64 flex-col items-center justify-center gap-2 rounded-xl bg-sunken text-sm text-muted-foreground">
         <ImageOff className="size-6" /> No preview available
       </div>
     );
@@ -28,7 +28,7 @@ function Stage({ item }: { item: AdMediaItemDTO }) {
   return (
     <div className="relative">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt={item.title ?? "Ad creative"} className="max-h-[520px] w-full rounded-lg bg-muted object-contain" />
+      <img src={src} alt={item.title ?? "Ad creative"} className="max-h-[520px] w-full rounded-xl bg-sunken object-contain animate-soft-fade [animation-delay:0ms]" />
       {item.type === "VIDEO" && (
         <div className="absolute inset-0 grid place-items-center">
           <span className="grid size-12 place-items-center rounded-full bg-black/60 text-white"><Play className="size-5" /></span>
@@ -43,7 +43,7 @@ export function AdMediaViewer({ workspaceId, adId, adName }: { workspaceId: stri
   const media = useAdMedia(workspaceId, adId);
   const [index, setIndex] = useState(0);
 
-  if (media.isLoading) return <Skeleton className="h-80 w-full rounded-lg" />;
+  if (media.isLoading) return <Skeleton className="h-80 w-full rounded-xl" />;
   if (media.isError || !media.data) {
     return <p className="py-10 text-center text-sm text-muted-foreground">Couldn&apos;t load this ad&apos;s files. Try again in a moment.</p>;
   }
@@ -74,7 +74,7 @@ export function AdMediaViewer({ workspaceId, adId, adName }: { workspaceId: stri
       {items.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {items.map((it, n) => (
-            <button key={n} type="button" onClick={() => setIndex(n)} className={cn("relative size-16 shrink-0 overflow-hidden rounded-md border bg-muted", n === i && "ring-2 ring-primary")} aria-label={`Card ${n + 1}`}>
+            <button key={n} type="button" onClick={() => setIndex(n)} className={cn("relative size-16 shrink-0 overflow-hidden rounded-[10px] border bg-sunken transition-shadow", n === i && "ring-2 ring-primary")} aria-label={`Card ${n + 1}`}>
               {(it.posterUrl ?? it.url) && /* eslint-disable-next-line @next/next/no-img-element */ <img src={(it.posterUrl ?? it.url)!} alt="" className="size-full object-cover" />}
               {it.type === "VIDEO" && <Play className="absolute right-1 bottom-1 size-3 text-white drop-shadow" />}
             </button>
@@ -104,15 +104,15 @@ export function AdMediaViewer({ workspaceId, adId, adName }: { workspaceId: stri
       </div>
 
       {(item.title || item.description || data.headline || data.body) && (
-        <div className="rounded-lg border bg-muted/30 p-3 text-sm">
-          {(item.title ?? data.headline) && <div className="font-medium">{item.title ?? data.headline}</div>}
+        <div className="surface-sunken p-3.5 text-sm">
+          {(item.title ?? data.headline) && <div className="font-semibold">{item.title ?? data.headline}</div>}
           {(item.description ?? data.body) && <p className="mt-1 whitespace-pre-line text-muted-foreground">{item.description ?? data.body}</p>}
           {data.callToAction && <div className="mt-2 text-xs uppercase tracking-wide text-muted-foreground">Button: {data.callToAction.replaceAll("_", " ")}</div>}
         </div>
       )}
 
-      {!data.live && <p className="text-center text-[11px] text-muted-foreground">Showing the synced thumbnail. The platform didn&apos;t share the full files for this ad.</p>}
-      {data.live && item.type === "VIDEO" && !item.url && <p className="text-center text-[11px] text-muted-foreground">Meta didn&apos;t share this video file with the connected login, so it can only be watched on Facebook.</p>}
+      {!data.live && <p className="text-center text-xs text-muted-foreground">Showing the synced thumbnail. The platform didn&apos;t share the full files for this ad.</p>}
+      {data.live && item.type === "VIDEO" && !item.url && <p className="text-center text-xs text-muted-foreground">Meta didn&apos;t share this video file with the connected login, so it can only be watched on Facebook.</p>}
     </div>
   );
 }

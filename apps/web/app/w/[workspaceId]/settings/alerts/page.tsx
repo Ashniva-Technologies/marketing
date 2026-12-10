@@ -2,11 +2,12 @@
 
 import { ALERT_GROUPS, type AlertWebhookDTO } from "@ashniva/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { BellRing, Check, Copy, Loader2, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { BellRing, Check, Copy, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { EmptyState } from "@/components/app/states";
+import { copyText } from "@/lib/clipboard";
+import { EmptyState, LoadingState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { FormField } from "@/components/form-field";
 import { NoAccess } from "@/components/settings/no-access";
@@ -223,7 +224,7 @@ export default function AlertChannelsPage() {
   return (
     <div className="space-y-6">
       <Card className="gap-0 py-0">
-        <CardHeader className="border-b py-5">
+        <CardHeader className="border-b pt-5 pb-4">
           <CardTitle>Slack and webhook alerts</CardTitle>
           <CardDescription>
             Every alert for {org.name} (automation rules, unusual spend, sync failures, budgets, billing) is also posted here, not just shown in the bell menu.
@@ -232,19 +233,21 @@ export default function AlertChannelsPage() {
             <Button size="sm" onClick={openAdd}><Plus /> Add channel</Button>
           </CardAction>
         </CardHeader>
-        {hooks.data?.length === 0 ? (
+        {hooks.isPending ? (
+          <LoadingState variant="table" rows={2} label="Loading channels" />
+        ) : hooks.data?.length === 0 ? (
           <EmptyState icon={BellRing} title="No channels yet" description="Add a Slack channel or a webhook to get alerts where your team already works." />
         ) : (
-          <ul className="divide-y">
+          <ul className="stagger divide-y">
             {hooks.data?.map((h) => (
-              <li key={h.id} className="flex flex-wrap items-center gap-3 px-6 py-3.5">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 font-medium">
+              <li key={h.id} className={cn("flex flex-wrap items-center gap-x-2 gap-y-3 px-5 py-3.5 transition-[background-color,opacity] duration-200 sm:px-6", !h.isActive && "bg-sunken/50")}>
+                <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
+                  <div className="flex flex-wrap items-center gap-2 font-semibold">
                     {h.name}
-                    <Badge variant="secondary">{h.kind === "SLACK" ? "Slack" : h.kind === "WHATSAPP" ? "WhatsApp" : "Webhook"}</Badge>
+                    <Badge variant={h.kind === "SLACK" ? "violet" : h.kind === "WHATSAPP" ? "success" : "info"}>{h.kind === "SLACK" ? "Slack" : h.kind === "WHATSAPP" ? "WhatsApp" : "Webhook"}</Badge>
                     {h.signed && <Badge variant="outline">Signed</Badge>}
                   </div>
-                  <div className="text-xs text-muted-foreground">
+                  <div className="mt-0.5 text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     {h.urlHint} · {scopeText(h, org.workspaces)} · {h.lastSentAt ? `last sent ${timeAgo(h.lastSentAt)}` : "nothing sent yet"}
                     {h.lastError && <span className="text-destructive"> · {h.lastError}</span>}
                   </div>
@@ -252,11 +255,11 @@ export default function AlertChannelsPage() {
                 <Button size="sm" variant="ghost" onClick={() => openEdit(h)}>
                   <Pencil /> Edit
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => test(h.id)} disabled={testing === h.id}>
-                  {testing === h.id ? <Loader2 className="animate-spin" /> : <Send />} Send test
+                <Button size="sm" variant="outline" onClick={() => test(h.id)} loading={testing === h.id}>
+                  {testing !== h.id && <Send />} Send test
                 </Button>
                 <Switch checked={h.isActive} onCheckedChange={(on) => void toggle(h, on)} aria-label={`${h.name} on or off`} />
-                <Button size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => remove(h.id)}>
+                <Button size="sm" variant="ghost" className="text-destructive hover:bg-destructive-soft hover:text-destructive" onClick={() => remove(h.id)}>
                   <Trash2 /> Remove
                 </Button>
               </li>
@@ -278,25 +281,32 @@ export default function AlertChannelsPage() {
               <Input value={secret} readOnly className="font-mono text-xs" onFocus={(e) => e.target.select()} />
               <Button
                 variant="outline"
-                onClick={() => {
-                  void navigator.clipboard.writeText(secret);
+                size="icon"
+                className="shrink-0"
+                aria-label={copied ? "Copied" : "Copy signing secret"}
+                onClick={async () => {
+                  if (!(await copyText(secret))) return void toast.error("Couldn't copy here", { description: "Select the text and copy it yourself." });
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1500);
                 }}
               >
-                {copied ? <Check /> : <Copy />}
+                {copied ? <Check className="text-success animate-rise" /> : <Copy />}
               </Button>
             </div>
           ) : (
             <div className="space-y-4">
               {!editing && (
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-1 rounded-xl border bg-sunken p-1">
                 {KINDS.map((k) => (
                   <button
                     key={k.value}
                     type="button"
+                    aria-pressed={kind === k.value}
                     onClick={() => setKind(k.value)}
-                    className={cn("rounded-lg border px-3 py-2 text-sm font-medium transition-colors", kind === k.value ? "border-primary bg-primary/5 text-primary" : "hover:bg-muted")}
+                    className={cn(
+                      "rounded-lg px-3 py-2 text-sm font-semibold outline-none transition-[background-color,color,box-shadow] duration-200 ease-soft focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                      kind === k.value ? "bg-card text-foreground shadow-soft-2" : "text-muted-foreground hover:text-foreground",
+                    )}
                   >
                     {k.label}
                   </button>
@@ -304,9 +314,9 @@ export default function AlertChannelsPage() {
               </div>
               )}
               {!editing && kind === "SLACK" && options.data?.slackOAuth && (
-                <div className="space-y-2 rounded-lg border bg-muted/30 p-3.5">
-                  <Button type="button" className="w-full" onClick={addToSlack} disabled={slackBusy || !scopeValid}>
-                    {slackBusy ? <Loader2 className="animate-spin" /> : <SlackMark />} Add to Slack
+                <div className="space-y-2 rounded-xl border bg-sunken p-3.5 animate-rise">
+                  <Button type="button" className="w-full" onClick={addToSlack} loading={slackBusy} disabled={!scopeValid}>
+                    {!slackBusy && <SlackMark />} Add to Slack
                   </Button>
                   <p className="text-xs text-muted-foreground">
                     You choose your Slack workspace and the channel on Slack&apos;s own page. No URL to copy. The workspace and alert choices below are kept. Or paste a webhook URL yourself:
@@ -322,7 +332,7 @@ export default function AlertChannelsPage() {
                 </FormField>
               )}
               {!editing && kind === "WHATSAPP" && (
-                <div className="space-y-3">
+                <div className="space-y-3 animate-rise">
                   <FormField id="wa-phone" label="Phone number ID" hint="From WhatsApp Manager → API setup. It's a long number, not the phone number itself.">
                     <Input id="wa-phone" inputMode="numeric" value={waPhoneId} onChange={(e) => setWaPhoneId(e.target.value)} placeholder="109876543210987" />
                   </FormField>
@@ -343,18 +353,18 @@ export default function AlertChannelsPage() {
                 </div>
               )}
               <fieldset className="space-y-2">
-                <legend className="text-sm font-medium">Which workspaces</legend>
+                <legend className="text-sm font-semibold">Which workspaces</legend>
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox checked={allWorkspaces} onCheckedChange={(on) => setAllWorkspaces(on === true)} />
                   All workspaces and organization-wide alerts
                 </label>
                 {several && allWorkspaces && (
-                  <p className="text-xs text-amber-600 dark:text-amber-500">
+                  <p className="rounded-lg bg-warning-soft px-3 py-2 text-xs font-medium text-warning animate-rise">
                     Alerts from every workspace, with campaign names and spend, will reach this channel. For a client-facing channel, pick only that client&apos;s workspace.
                   </p>
                 )}
                 {!allWorkspaces && (
-                  <div className="space-y-1.5 rounded-lg border p-3">
+                  <div className="space-y-1.5 rounded-xl border bg-card p-3 animate-rise">
                     {org.workspaces.map((w) => (
                       <label key={w.id} className="flex items-center gap-2 text-sm">
                         <Checkbox
@@ -364,17 +374,17 @@ export default function AlertChannelsPage() {
                         {w.name}
                       </label>
                     ))}
-                    {workspaceIds.length === 0 && <p className="text-xs text-destructive">Pick at least one workspace.</p>}
+                    {workspaceIds.length === 0 && <p className="text-xs font-semibold text-destructive">Pick at least one workspace.</p>}
                   </div>
                 )}
               </fieldset>
               <fieldset className="space-y-2">
-                <legend className="text-sm font-medium">Which alerts</legend>
+                <legend className="text-sm font-semibold">Which alerts</legend>
                 <label className="flex items-center gap-2 text-sm">
                   <Checkbox checked={events.length === 0} onCheckedChange={(on) => on === true && setEvents([])} />
                   All alerts
                 </label>
-                <div className="space-y-1.5 rounded-lg border p-3">
+                <div className="space-y-1.5 rounded-xl border bg-card p-3">
                   {ALERT_GROUPS.map((g) => (
                     <label key={g.key} className="flex items-start gap-2 text-sm">
                       <Checkbox
@@ -396,8 +406,8 @@ export default function AlertChannelsPage() {
             {secret ? (
               <Button onClick={close}>Done</Button>
             ) : (
-              <Button onClick={save} disabled={busy || name.trim().length < 2 || (!editing && !channelReady) || !scopeValid}>
-                {busy && <Loader2 className="animate-spin" />} {editing ? "Save changes" : "Add channel"}
+              <Button onClick={save} loading={busy} disabled={name.trim().length < 2 || (!editing && !channelReady) || !scopeValid}>
+                {editing ? "Save changes" : "Add channel"}
               </Button>
             )}
           </DialogFooter>

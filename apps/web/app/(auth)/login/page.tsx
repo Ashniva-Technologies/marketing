@@ -3,11 +3,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginSchema, type LoginInput, type MeResponse } from "@ashniva/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { useForm } from "react-hook-form";
+import { AuthAlert, AuthHeading } from "@/components/auth/auth-ui";
 import { FormField } from "@/components/form-field";
 import { PasswordInput } from "@/components/password-input";
 import { Button } from "@/components/ui/button";
@@ -19,16 +19,13 @@ import { qk } from "@/lib/queries";
 export default function LoginPage() {
   return (
     <>
-      <div className="mb-8 space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
-        <p className="text-sm text-muted-foreground">Sign in to manage your campaigns.</p>
-      </div>
+      <AuthHeading title="Welcome back">Sign in to manage your campaigns.</AuthHeading>
       <Suspense>
         <LoginForm />
       </Suspense>
-      <p className="mt-8 text-center text-sm text-muted-foreground">
+      <p className="mt-7 text-center text-sm text-muted-foreground">
         New here?{" "}
-        <Link href="/signup" className="font-medium text-primary hover:underline">
+        <Link href="/signup" className="font-semibold text-primary underline-offset-4 hover:underline">
           Create an account
         </Link>
       </p>
@@ -37,7 +34,12 @@ export default function LoginPage() {
 }
 
 /** Only allow same-site relative redirects. */
-const safeNext = (next: string | null) => (next && next.startsWith("/") && !next.startsWith("//") ? next : "/app");
+const safeNext = (next: string | null) => {
+  if (!next?.startsWith("/")) return "/app";
+  // Resolve it the way the browser will: "/\\evil.example" looks relative but leaves the site.
+  const url = new URL(next, window.location.origin);
+  return url.origin === window.location.origin ? url.pathname + url.search + url.hash : "/app";
+};
 
 function LoginForm() {
   const router = useRouter();
@@ -61,28 +63,24 @@ function LoginForm() {
   return (
     <form onSubmit={onSubmit} className="space-y-5" noValidate>
       {(errors.root || sessionExpired) && (
-        <div className="flex items-start gap-2.5 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2.5 text-sm text-destructive animate-fade-up">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          {errors.root?.message ?? "Your session ended. Please sign in again."}
-        </div>
+        <AuthAlert>{errors.root?.message ?? "Your session ended. Please sign in again."}</AuthAlert>
       )}
       <FormField id="email" label="Work email" error={errors.email}>
-        <Input id="email" type="email" autoComplete="email" placeholder="you@company.com" autoFocus className="h-10" {...form.register("email")} />
+        <Input id="email" type="email" autoComplete="email" placeholder="you@company.com" autoFocus className="h-11" {...form.register("email")} />
       </FormField>
       <FormField
         id="password"
         label="Password"
         error={errors.password}
         action={
-          <Link href="/forgot-password" className="text-xs font-medium text-primary hover:underline">
+          <Link href="/forgot-password" className="text-[0.8125rem] font-semibold text-primary underline-offset-4 hover:underline">
             Forgot password?
           </Link>
         }
       >
-        <PasswordInput id="password" autoComplete="current-password" className="h-10" {...form.register("password")} />
+        <PasswordInput id="password" autoComplete="current-password" className="h-11" {...form.register("password")} />
       </FormField>
-      <Button type="submit" className="h-10 w-full" disabled={isSubmitting}>
-        {isSubmitting && <Loader2 className="animate-spin" />}
+      <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
         Sign in
       </Button>
     </form>

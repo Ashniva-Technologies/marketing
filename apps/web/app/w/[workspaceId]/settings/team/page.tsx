@@ -17,6 +17,7 @@ import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
+import { ErrorState, LoadingState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { FormField } from "@/components/form-field";
 import {
@@ -48,7 +49,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { initials, timeAgo } from "@/lib/format";
 import { applyServerErrors, toastError } from "@/lib/forms";
@@ -138,7 +138,7 @@ export default function TeamPage() {
   return (
     <div className="space-y-6">
       <Card className="gap-0 py-0">
-        <CardHeader className="border-b py-5">
+        <CardHeader className="border-b pt-5 pb-4">
           <CardTitle>Team members</CardTitle>
           <CardDescription>People who can access {org.name}.</CardDescription>
           {canManage && (
@@ -150,23 +150,23 @@ export default function TeamPage() {
           )}
         </CardHeader>
         {members.isError ? (
-          <p className="px-6 py-8 text-sm text-muted-foreground">{members.error.message}</p>
+          <ErrorState message={members.error.message} onRetry={() => members.refetch()} />
         ) : !members.data ? (
-          <div className="space-y-3 p-6">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-10" />)}</div>
+          <LoadingState variant="table" rows={3} label="Loading team members" />
         ) : (
-          <ul className="divide-y">
+          <ul className="stagger divide-y">
             {members.data.map((m) => {
               const self = m.userId === me.user.id;
               // Only the owner manages admins; nobody manages the owner.
               const editable = canManage && !self && canManageMember(org.role, m.role);
               return (
-                <li key={m.id} className="flex flex-col gap-3 px-6 py-3.5 sm:flex-row sm:items-center">
+                <li key={m.id} className="flex flex-col gap-3 px-5 py-3.5 transition-colors duration-150 hover:bg-[color-mix(in_oklch,var(--primary-soft)_35%,var(--card))] sm:flex-row sm:items-center sm:px-6">
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <Avatar className="size-9">
-                      <AvatarFallback className="bg-primary/10 text-xs font-semibold text-primary">{initials(m.name)}</AvatarFallback>
+                      <AvatarFallback className="text-xs font-bold">{initials(m.name)}</AvatarFallback>
                     </Avatar>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 truncate font-medium">
+                      <div className="flex items-center gap-2 truncate font-semibold">
                         {m.name}
                         {self && <span className="text-xs font-normal text-muted-foreground">(you)</span>}
                       </div>
@@ -177,7 +177,8 @@ export default function TeamPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 sm:justify-end">
-                    <Badge variant={m.role === "OWNER" ? "default" : "secondary"} className="font-medium">
+                    <Badge variant={m.role === "OWNER" ? "default" : m.role === "ADMIN" ? "violet" : m.role === "CLIENT" ? "info" : "secondary"} className="font-semibold">
+                      {m.role === "OWNER" && <Crown className="size-3" aria-hidden />}
                       {ROLE_INFO[m.role].label}
                     </Badge>
                     {editable && (
@@ -249,19 +250,19 @@ export default function TeamPage() {
 
       {canManage && invitations.data && invitations.data.length > 0 && (
         <Card className="gap-0 py-0">
-          <CardHeader className="border-b py-5">
+          <CardHeader className="border-b pt-5 pb-4">
             <CardTitle>Pending invitations</CardTitle>
             <CardDescription>Invitations expire after 7 days.</CardDescription>
           </CardHeader>
           <ul className="divide-y">
             {invitations.data.map((i) => (
-              <li key={i.id} className="flex flex-col gap-3 px-6 py-3.5 sm:flex-row sm:items-center">
+              <li key={i.id} className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center sm:px-6">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <span className="flex size-9 items-center justify-center rounded-full border border-dashed">
-                    <Mail className="size-4 text-muted-foreground" />
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-dashed border-input bg-sunken">
+                    <Mail className="size-4 text-muted-foreground" aria-hidden />
                   </span>
                   <div className="min-w-0">
-                    <div className="truncate font-medium">{i.email}</div>
+                    <div className="truncate font-semibold">{i.email}</div>
                     <div className="text-xs text-muted-foreground">
                       {ROLE_INFO[i.role].label} · invited {timeAgo(i.createdAt)}
                       {i.invitedBy && <> by {i.invitedBy}</>}
@@ -272,7 +273,7 @@ export default function TeamPage() {
                   <Button variant="ghost" size="sm" onClick={() => inviteAction(i.id, "resend")}>
                     <RotateCw /> Resend
                   </Button>
-                  <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() =>
+                  <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive-soft hover:text-destructive" onClick={() =>
                       setConfirm({
                         title: "Revoke this invitation?",
                         description: `The link sent to ${i.email} stops working.`,
@@ -290,12 +291,12 @@ export default function TeamPage() {
         </Card>
       )}
 
-      <Card className="gap-3 p-6">
-        <CardTitle className="text-sm">Roles at a glance</CardTitle>
+      <Card className="gap-3 p-5">
+        <CardTitle>Roles at a glance</CardTitle>
         <dl className="grid gap-3 sm:grid-cols-2">
           {ROLES.map((r) => (
-            <div key={r} className="rounded-lg border p-3">
-              <dt className="text-sm font-medium">{ROLE_INFO[r].label}</dt>
+            <div key={r} className="rounded-xl border bg-sunken/70 p-3.5">
+              <dt className="text-sm font-bold">{ROLE_INFO[r].label}</dt>
               <dd className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{ROLE_INFO[r].description}</dd>
             </div>
           ))}
@@ -313,7 +314,7 @@ export default function TeamPage() {
           <AlertDialogFooter>
             <AlertDialogCancel disabled={confirming}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              className={confirm?.action === "Transfer ownership" ? undefined : "bg-destructive text-white hover:bg-destructive/90"}
+              variant={confirm?.action === "Transfer ownership" ? "default" : "destructive"}
               disabled={confirming}
               onClick={(e) => {
                 e.preventDefault();
@@ -332,9 +333,9 @@ export default function TeamPage() {
 function WorkspaceChecklist({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
   const { org } = useWorkspace();
   return (
-    <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border p-2">
+    <div className="max-h-48 space-y-0.5 overflow-y-auto rounded-xl border bg-card p-1.5">
       {org.workspaces.map((w) => (
-        <label key={w.id} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-muted">
+        <label key={w.id} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors duration-150 hover:bg-sunken has-[[data-state=checked]]:bg-primary-soft has-[[data-state=checked]]:font-semibold has-[[data-state=checked]]:text-primary-ink">
           <Checkbox
             checked={value.includes(w.id)}
             onCheckedChange={(on) => onChange(on ? [...value, w.id] : value.filter((x) => x !== w.id))}
@@ -402,21 +403,20 @@ function InviteDialog({ open, onOpenChange, onInvited }: { open: boolean; onOpen
           </FormField>
           {role && !hasAllWorkspaceAccess(role) && (
             <div className="grid gap-1.5">
-              <Label className="text-[13px]">Workspace access</Label>
+              <Label className="text-[13px] font-semibold">Workspace access</Label>
               <Controller
                 control={form.control}
                 name="workspaceIds"
                 render={({ field }) => <WorkspaceChecklist value={field.value ?? []} onChange={field.onChange} />}
               />
-              {errors.workspaceIds && <p className="text-xs font-medium text-destructive">{errors.workspaceIds.message}</p>}
+              {errors.workspaceIds && <p className="text-xs font-semibold text-destructive animate-rise">{errors.workspaceIds.message}</p>}
             </div>
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting && <Loader2 className="animate-spin" />}
+            <Button type="submit" loading={isSubmitting}>
               Send invitation
             </Button>
           </DialogFooter>
@@ -480,8 +480,7 @@ function AccessDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={saving || ids.length === 0}>
-            {saving && <Loader2 className="animate-spin" />}
+          <Button onClick={save} loading={saving} disabled={ids.length === 0}>
             {changingRole ? "Change role" : "Save access"}
           </Button>
         </DialogFooter>

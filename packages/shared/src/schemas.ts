@@ -124,7 +124,14 @@ export const bulkCampaignActionSchema = z.object({
 });
 
 // ---------- Queries ----------
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD");
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD")
+  // The pattern alone lets through "2026-02-30" or month 13, which fail later at the database.
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v) && v >= "2000-01-01" && v <= "2100-12-31";
+  }, "That isn't a valid date");
 
 export const dateRangeQuery = z
   .object({ from: isoDate, to: isoDate })
@@ -138,5 +145,5 @@ export const campaignListQuery = z.object({
   status: z.enum(ENTITY_STATUSES).optional(),
   adAccountId: z.string().optional(),
   search: z.string().trim().max(100).optional(),
-});
+}).refine((v) => v.from <= v.to, { message: "`from` must be before `to`" });
 export type CampaignListQuery = z.infer<typeof campaignListQuery>;

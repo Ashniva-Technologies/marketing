@@ -12,6 +12,8 @@ import { googleBuilderOptions, googleCreateCampaign, googleSearchTargeting, type
 import { ConnectorError, expiredGrant } from "../errors";
 import { allPages, codeFromStatus, requestJson, type RequestOptions } from "../http";
 import type {
+  ConversionPayload,
+  ConversionResult,
   AccountBilling,
   AccountRef,
   AccountStructure,
@@ -81,6 +83,32 @@ export class GoogleAdsConnector implements AdPlatformConnector {
       body,
     );
   };
+
+  /**
+   * Uploads a won lead as an offline click conversion, so Google can learn which clicks bring good leads.
+   * `datasetId` is "customerId:conversionActionId" (plus ":loginCustomerId" under a manager account).
+   * https://developers.google.com/google-ads/api/rest/reference/rest/v21/customers/uploadClickConversions
+   */
+  async sendConversions(auth: ConnectorAuth, datasetId: string, events: ConversionPayload[]): Promise<ConversionResult> {
+    const [customerId, actionId, loginCustomerId] = datasetId.split(":");
+    if (!customerId || !actionId) throw new ConnectorError("INVALID_REQUEST", "The Google conversion setup is incomplete.");
+    const stamp = (unix: number) => new Date(unix * 1000).toISOString().replace("T", " ").replace(/\.\d+Z$/, "+00:00");
+    const conversions = events.filter((e) => e.gclid).map((e) => ({
+      gclid: e.gclid,
+      conversionAction: `customers/${customerId}/conversionActions/${actionId}`,
+      conversionDateTime: stamp(e.event_time),
+      orderId: e.event_id,
+      ...(e.custom_data.value != null ? { conversionValue: e.custom_data.value, currencyCode: e.custom_data.currency } : {}),
+    }));
+    if (!conversions.length) return { received: 0, response: { skipped: "no click id" } };
+    const res = await this.ads<{ results?: unknown[]; partialFailureError?: { message?: string } }>(`/customers/${customerId}:uploadClickConversions`, auth, {
+      method: "POST",
+      body: { conversions, partialFailure: true, validateOnly: false },
+      loginCustomerId,
+    });
+    if (res.partialFailureError) throw new ConnectorError("INVALID_REQUEST", res.partialFailureError.message ?? "Google rejected the conversion.", res);
+    return { received: (res.results ?? []).filter(Boolean).length || conversions.length, response: res as Record<string, unknown> };
+  }
 
   private ads<T>(path: string, auth: ConnectorAuth, opts: RequestOptions & { loginCustomerId?: string } = {}) {
     const headers: Record<string, string> = {

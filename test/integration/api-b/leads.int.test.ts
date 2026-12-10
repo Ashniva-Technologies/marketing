@@ -113,8 +113,8 @@ describe("GET /leads/export", () => {
     expect(res.headers["content-disposition"]).toMatch(/attachment; filename="leads-\d{4}-\d{2}-\d{2}\.csv"/);
     const lines = res.text.replace(/^﻿/, "").split("\r\n");
     // Status and note (the team's follow-up) come before the form's own answers.
-    expect(lines[0]).toBe("Date,Time,Name,Email,Phone,Source,Campaign,Ad set,Ad,Form,Est. cost (INR),Status,Note,budget,city");
-    expect(lines[1]).toBe(`${DAY},10:00:00,Asha Rao,asha@example.test,+91 98765 43210,fb,"Diwali, 2026",,,,,New,,5-10L,Pune`);
+    expect(lines[0]).toBe("Date,Time,Name,Email,Phone,Source,Campaign,Ad set,Ad,Form,Est. cost (INR),Status,Value (INR),Note,budget,city");
+    expect(lines[1]).toBe(`${DAY},10:00:00,Asha Rao,asha@example.test,+91 98765 43210,fb,"Diwali, 2026",,,,,New,,,5-10L,Pune`);
 
     const log = await prisma.auditLog.findFirstOrThrow({ where: { orgId: org.id, action: "leads.exported" } });
     expect(log).toMatchObject({ workspaceId: workspace.id, userId: user.id, entityName: `1 leads · ${DAY} to ${DAY} · META` });

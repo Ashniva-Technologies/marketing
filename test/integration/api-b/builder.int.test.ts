@@ -252,3 +252,38 @@ describe("validate and launch", () => {
     expect((await prisma.campaignDraft.findUniqueOrThrow({ where: { id: d.body.id } })).status).toBe("DRAFT");
   });
 });
+
+describe("bug fixes", () => {
+  it("validate answers 422, not 500, for a stored draft whose shape is broken", async () => {
+    const { api, base, adAccount, org, workspace } = await setup();
+    const good = amazonDraft(adAccount.id);
+    for (const payload of [
+      { ...good, platform: "NOPE" },
+      { ...good, adGroups: [null] },
+      { ...good, adAccountId: 12345 },
+      { ...good, campaign: null, setup: null },
+    ]) {
+      const row = await prisma.campaignDraft.create({ data: { orgId: org.id, workspaceId: workspace.id, name: "odd", payload: payload as never } });
+      const res = await api.post(`${base}/drafts/${row.id}/validate`);
+      expect(res.status, JSON.stringify(payload).slice(0, 60)).toBe(422);
+      expect(res.body.error.code).toBe("DRAFT_INVALID");
+    }
+  });
+
+  it("drops NUL characters from query strings instead of failing at Postgres", async () => {
+    const { api, base } = await setup();
+    const res = await api.get(`${base}/creatives?search=ab%00cd`);
+    expect(res.status).toBe(200);
+    expect((await api.get(`${base}/drafts/abc%00def`)).status).toBe(404);
+  });
+
+  it("rejects an .mp4 upload that is not a video", async () => {
+    const { api, base } = await setup();
+    const url = `${base}/creatives`;
+    const junk = await api.post(url).attach("files", Buffer.from("this is definitely not a video, just text"), { filename: "x.mp4", contentType: "video/mp4" });
+    expect(junk.status).toBe(400);
+    const real = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypmp42"), Buffer.alloc(16)]);
+    const ok = await api.post(url).attach("files", real, { filename: "ok.mp4", contentType: "video/mp4" });
+    expect(ok.status).toBeLessThan(300);
+  });
+});

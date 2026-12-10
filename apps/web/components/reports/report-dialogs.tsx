@@ -4,6 +4,7 @@ import type { ReportDTO } from "@ashniva/shared";
 import { Check, Copy, Link2, Loader2, Mail, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 import { FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -136,9 +137,14 @@ export function ScheduleDialog({
           {recipients.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {recipients.map((r) => (
-                <span key={r} className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs">
-                  <Mail className="size-3 text-muted-foreground" /> {r}
-                  <button type="button" onClick={() => setRecipients(recipients.filter((x) => x !== r))} aria-label={`Remove ${r}`}>
+                <span key={r} className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border bg-sunken py-1 pr-1 pl-2.5 text-xs font-medium animate-rise">
+                  <Mail className="size-3 shrink-0 text-muted-foreground" /> <span className="truncate">{r}</span>
+                  <button
+                    type="button"
+                    onClick={() => setRecipients(recipients.filter((x) => x !== r))}
+                    aria-label={`Remove ${r}`}
+                    className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-destructive-soft hover:text-destructive"
+                  >
                     <X className="size-3" />
                   </button>
                 </span>
@@ -150,7 +156,7 @@ export function ScheduleDialog({
         <DialogFooter className="sm:justify-between">
           <div className="flex gap-2">
             {s.frequency && (
-              <Button variant="ghost" className="text-destructive" disabled={!!busy} onClick={() => save(true)}>
+              <Button variant="ghost" className="text-destructive hover:bg-destructive-soft hover:text-destructive" disabled={!!busy} onClick={() => save(true)}>
                 {busy === "off" && <Loader2 className="animate-spin" />} Turn off
               </Button>
             )}
@@ -212,16 +218,16 @@ export function ShareDialog({
               <Input value={link} readOnly className="font-mono text-xs" onFocus={(e) => e.target.select()} />
               <Button
                 variant="outline"
-                onClick={() => {
-                  void navigator.clipboard.writeText(link);
+                onClick={async () => {
+                  if (!(await copyText(link))) return void toast.error("Couldn't copy here", { description: "Select the text and copy it yourself." });
                   setCopied(true);
                   setTimeout(() => setCopied(false), 1500);
                 }}
               >
-                {copied ? <Check /> : <Copy />} {copied ? "Copied" : "Copy"}
+                {copied ? <Check className="text-success animate-rise" /> : <Copy />} {copied ? "Copied" : "Copy"}
               </Button>
             </div>
-            <Button variant="ghost" className="px-0 text-destructive hover:bg-transparent" disabled={busy} onClick={() => toggle(false)}>
+            <Button variant="ghost" className="text-destructive hover:bg-destructive-soft hover:text-destructive" disabled={busy} onClick={() => toggle(false)}>
               Disable link
             </Button>
           </div>

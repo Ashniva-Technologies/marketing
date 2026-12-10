@@ -1,3 +1,4 @@
+import { planHasFeature, type PlanId } from "@ashniva/shared";
 import { prisma } from "@ashniva/db";
 import { isOrgLocked } from "./entitlements";
 import { esc, sendMail } from "./mailer";
@@ -23,6 +24,7 @@ export async function deliverReport(reportId: string) {
   try {
     // Like syncs and rules: a lapsed organization's data is no longer synced, so its reports stop too.
     if (isOrgLocked(report.org)) throw new Error("Organization is on an inactive plan; scheduled reports are paused.");
+    if (!planHasFeature(report.org.plan as PlanId, "scheduled_reports")) throw new Error("Scheduled reports aren't part of your current plan.");
     if (recipients.length === 0) {
       // Everyone on the list opted out; nothing to send this time.
       await prisma.reportRun.create({ data: { reportId, status: "SUCCESS", recipients: [], error: "Skipped: every recipient turned off report emails." } });

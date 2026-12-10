@@ -14,6 +14,7 @@ export function connectors(): ConnectorRegistry {
       appId: process.env.META_APP_ID || undefined,
       appSecret: process.env.META_APP_SECRET || undefined,
       apiVersion: process.env.META_API_VERSION || "v26.0",
+      leadAccess: process.env.META_LEAD_ACCESS === "true",
     },
     google: {
       clientId: process.env.GOOGLE_CLIENT_ID || undefined,

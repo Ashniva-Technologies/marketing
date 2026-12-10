@@ -3,7 +3,7 @@
  * and the one-click links inside Slack, webhook and email alerts.
  */
 import {
-  SuggestionError,
+  SUGGESTION_TTL_MS, SuggestionError,
   approveSuggestion,
   assertNotLocked,
   audit,
@@ -16,6 +16,7 @@ import { prisma } from "@ashniva/db";
 import {
   anomalySettingsSchema,
   can,
+  digestSettingsSchema,
   hasAllWorkspaceAccess,
   ruleActionSchema,
   type AlertActionInfoDTO,
@@ -34,7 +35,7 @@ export const alertsRouter = Router({ mergeParams: true });
 
 alertsRouter.get("/rule-suggestions", async (req, res) => {
   const rows = await prisma.ruleSuggestion.findMany({
-    where: { workspaceId: req.workspace!.id, status: "PENDING" },
+    where: { workspaceId: req.workspace!.id, status: "PENDING", createdAt: { gte: new Date(Date.now() - SUGGESTION_TTL_MS) } },
     orderBy: { createdAt: "desc" },
     take: 100,
     include: { rule: { select: { name: true } } },
@@ -95,6 +96,19 @@ alertsRouter.put("/anomaly-settings", requirePermission("workspaces:manage"), as
   });
   await audit({ orgId: w.orgId, workspaceId: w.id, userId: req.userId, action: "workspace.anomaly_settings_updated", entityType: "workspace", entityId: w.id, entityName: w.name });
   res.json(settingsOf(w));
+});
+
+// ───────── Morning summaries ─────────
+
+alertsRouter.get("/digest-settings", (req, res) => {
+  res.json({ daily: req.workspace!.digestDaily, weekly: req.workspace!.digestWeekly });
+});
+
+alertsRouter.put("/digest-settings", requirePermission("workspaces:manage"), async (req, res) => {
+  const input = parse(digestSettingsSchema, req.body);
+  const w = await prisma.workspace.update({ where: { id: req.workspace!.id }, data: { digestDaily: input.daily, digestWeekly: input.weekly } });
+  await audit({ orgId: w.orgId, workspaceId: w.id, userId: req.userId, action: "workspace.digest_settings_updated", entityType: "workspace", entityId: w.id, entityName: w.name });
+  res.json({ daily: w.digestDaily, weekly: w.digestWeekly });
 });
 
 async function ownCampaign(workspaceId: string, campaignId: string) {

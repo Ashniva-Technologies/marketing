@@ -110,16 +110,17 @@ describe("GET /leads filters", () => {
     expect((await api.get(`${base}/leads?${range}&sort=random`)).status).toBe(422);
   });
 
-  it("applies the same filters and sort to the CSV, with status and note columns", async () => {
+  it("applies the same filters and sort to the CSV, with status, value and note columns", async () => {
     const { api, base, lead } = await seeded();
-    await lead({ name: "Noted", phone: "+91 90000 00009", status: "QUALIFIED", note: "Call after 6, wants 3BHK", createdTime: at(15) });
+    await lead({ name: "Noted", phone: "+91 90000 00009", status: "QUALIFIED", note: "Call after 6, wants 3BHK", value: 25000.5, createdTime: at(15) });
     const res = await api.get(`${base}/leads/export?${range}&hasPhone=true&sort=oldest`);
     expect(res.status).toBe(200);
     const lines = res.text.replace(/^﻿/, "").split("\r\n");
-    expect(lines[0]).toBe("Date,Time,Name,Email,Phone,Source,Campaign,Ad set,Ad,Form,Est. cost (INR),Status,Note");
+    expect(lines[0]).toBe("Date,Time,Name,Email,Phone,Source,Campaign,Ad set,Ad,Form,Est. cost (INR),Status,Value (INR),Note");
     expect(lines.slice(1).map((l) => l.split(",")[2])).toEqual(["Asha", "Ravi", "Dev", "Noted"]);
-    expect(lines[2]).toContain(",Contacted,");
-    expect(lines.at(-1)).toBe(`${DAY},15:00:00,Noted,,+91 90000 00009,,,,,,,Qualified,"Call after 6, wants 3BHK"`);
+    // No value yet = an empty Value cell.
+    expect(lines[2]).toContain(",Contacted,,");
+    expect(lines.at(-1)).toBe(`${DAY},15:00:00,Noted,,+91 90000 00009,,,,,,,Qualified,25000.50,"Call after 6, wants 3BHK"`);
   });
 });
 

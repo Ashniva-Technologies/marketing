@@ -50,11 +50,11 @@ export function CommandMenu() {
       <Button
         variant="outline"
         onClick={() => setOpen(true)}
-        className="h-8 w-8 justify-start gap-2 bg-card px-2 font-normal text-muted-foreground md:w-56 lg:w-64"
+        className="h-9.5 w-10 justify-center gap-2 bg-card px-0 font-medium text-muted-foreground hover:translate-y-0 hover:border-primary hover:text-muted-foreground md:w-56 md:justify-start md:pr-2 md:pl-3 lg:w-64"
       >
         <Search />
         <span className="hidden md:inline">Search…</span>
-        <kbd className="ml-auto hidden h-5 items-center gap-0.5 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium md:inline-flex">
+        <kbd className="kbd ml-auto hidden gap-0.5 md:inline-flex">
           ⌘K
         </kbd>
       </Button>
@@ -126,7 +126,7 @@ export function CommandMenu() {
                 {me.orgs.flatMap((o) =>
                   o.workspaces.map((w) => (
                     <CommandItem key={w.id} value={`workspace ${w.name} ${o.name}`} onSelect={() => go(`/w/${w.id}/overview`)}>
-                      <span className="flex size-4 items-center justify-center rounded border text-[8px] font-semibold">
+                      <span className="flex size-5 items-center justify-center rounded-md bg-sky-soft text-[10px] font-extrabold text-sky-ink">
                         {w.name[0]}
                       </span>
                       {w.name}

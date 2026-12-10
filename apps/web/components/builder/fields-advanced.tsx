@@ -64,11 +64,11 @@ export function TargetingInput({ field, value, onChange, ctx }: { field: Targeti
     <div className="space-y-2">
       <div className="flex flex-wrap gap-1.5">
         {list.map((t) => (
-          <span key={t.id} className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs", t.exclude ? "border-destructive/40 bg-destructive/5 text-destructive" : "bg-muted/60")}>
+          <span key={t.id} className={cn("inline-flex max-w-full items-center gap-1 rounded-full border py-1 pr-1.5 pl-2.5 text-xs font-medium shadow-soft-1 animate-soft-fade", t.exclude ? "border-destructive/35 bg-destructive-soft text-destructive" : "bg-card")}>
             {t.exclude ? <Ban className="size-3" /> : Icon && <Icon className="size-3 text-muted-foreground" />}
             {t.name}
             {t.type && t.type !== "country" && field.kind === "location" && <span className="text-muted-foreground">· {t.type}</span>}
-            <button type="button" onClick={() => remove(t.id)} aria-label={`Remove ${t.name}`} className="ml-0.5 opacity-60 hover:opacity-100"><X className="size-3" /></button>
+            <button type="button" onClick={() => remove(t.id)} aria-label={`Remove ${t.name}`} className="ml-0.5 rounded-full p-0.5 opacity-60 transition-opacity hover:bg-sunken hover:opacity-100 focus-visible:opacity-100"><X className="size-3" /></button>
           </span>
         ))}
         {list.length === 0 && <span className="text-xs text-muted-foreground">{field.kind === "location" ? "No locations yet." : "None added; the platform will use broad targeting."}</span>}
@@ -78,11 +78,11 @@ export function TargetingInput({ field, value, onChange, ctx }: { field: Targeti
           <PopoverTrigger asChild>
             <Button type="button" variant="outline" size="sm"><Plus /> Add {field.label.toLowerCase()}</Button>
           </PopoverTrigger>
-          <PopoverContent className="w-80 p-0" align="start">
+          <PopoverContent className="w-80 max-w-[calc(100vw-2rem)] p-0" align="start">
             <Command shouldFilter={false}>
               <CommandInput value={q} onValueChange={setQ} placeholder={field.kind === "location" ? "Search countries, regions, cities…" : `Search ${field.label.toLowerCase()}…`} />
               <CommandList>
-                {search.isFetching && <div className="flex items-center gap-2 p-3 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> Searching…</div>}
+                {search.isFetching && <div className="flex items-center gap-2 p-3 text-xs text-muted-foreground"><Loader2 className="size-3.5 animate-spin text-primary" /> Searching…</div>}
                 <CommandEmpty>{query ? "No matches." : "Type to search."}</CommandEmpty>
                 <CommandGroup>
                   {(search.data ?? []).map((r) => (
@@ -97,7 +97,7 @@ export function TargetingInput({ field, value, onChange, ctx }: { field: Targeti
                         field.allowExclude && (
                           <button
                             type="button"
-                            className="rounded px-1.5 text-[11px] text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                            className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-destructive-soft hover:text-destructive"
                             onClick={(e) => {
                               e.stopPropagation();
                               add(r, true);
@@ -170,7 +170,7 @@ function AudienceIdeas({ field, existing, onClose, onAdd, ctx }: { field: Target
     >
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Sparkles className="size-4 text-primary" /> {field.label} ideas</DialogTitle>
+          <DialogTitle className="flex items-center gap-2.5"><AiOrb /> {field.label} ideas</DialogTitle>
           <DialogDescription>AI suggests options from the brief, matched to what {field.label.toLowerCase()} the platform offers.</DialogDescription>
         </DialogHeader>
         {!env.ai?.canUse ? (
@@ -185,9 +185,9 @@ function AudienceIdeas({ field, existing, onClose, onAdd, ctx }: { field: Target
             {result.matches.length === 0 ? (
               <p className="text-sm">No matching options were found on this platform. Try searching manually.</p>
             ) : (
-              <div className="grid max-h-72 gap-1.5 overflow-y-auto sm:grid-cols-2">
+              <div className="stagger grid max-h-72 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2">
                 {result.matches.map((m) => (
-                  <label key={m.id} className="flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm">
+                  <label key={m.id} className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border bg-card px-3 py-2 text-sm transition-colors duration-150 hover:border-primary/35 has-[[data-state=checked]]:border-primary/50 has-[[data-state=checked]]:bg-primary-soft/50">
                     <Checkbox checked={picked.has(m.id)} onCheckedChange={(on) => setPicked((s) => { const n = new Set(s); if (on) n.add(m.id); else n.delete(m.id); return n; })} />
                     <span className="truncate">{m.name}</span>
                   </label>
@@ -296,21 +296,19 @@ export function KeywordsInput({ field, value, onChange }: { field: KeywordsField
           }}
           rows={1}
           placeholder={field.negative ? "free, jobs, diy" : 'kurta for women, "ethnic wear online", [buy silk saree]'}
-          className="min-h-9 flex-1 resize-y rounded-md border bg-transparent px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="min-h-10 min-w-0 flex-1 resize-y rounded-lg border border-input bg-card px-3 py-2 text-base text-foreground shadow-[inset_0_1px_2px_rgb(var(--sh-rgb)/0.06)] transition-[border-color,box-shadow] duration-200 ease-soft outline-none placeholder:text-muted-foreground/80 hover:border-[color-mix(in_oklch,var(--input)_60%,var(--primary))] focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/20 md:text-sm"
         />
         <div className="flex gap-2">
-          <div className="inline-flex rounded-md border p-0.5 text-xs">
+          <div className="inline-flex h-10 items-center gap-0.5 rounded-[12px] border bg-sunken p-1 text-xs">
             {field.matchTypes.map((m) => (
-              <button key={m} type="button" onClick={() => setMatch(m)} className={cn("rounded px-2 py-1 capitalize", match === m && "bg-muted font-medium")}>
+              <button key={m} type="button" onClick={() => setMatch(m)} className={cn("h-full rounded-[8px] px-2.5 font-semibold capitalize outline-none transition-[color,background-color,box-shadow] duration-200 ease-soft focus-visible:ring-2 focus-visible:ring-ring/50", match === m ? "bg-card text-foreground shadow-soft-1" : "text-muted-foreground hover:text-foreground")}>
                 {m.toLowerCase()}
               </button>
             ))}
           </div>
           <Button
             type="button"
-            size="sm"
             variant="outline"
-            className="h-9"
             disabled={!text.trim()}
             onClick={() => {
               addAll(parseKeywords(text, match));
@@ -325,9 +323,9 @@ export function KeywordsInput({ field, value, onChange }: { field: KeywordsField
       {list.length > 0 && (
         <div className="flex max-h-48 flex-wrap gap-1.5 overflow-y-auto">
           {list.map((k, i) => (
-            <span key={`${k.matchType}:${k.text}`} className={cn("inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-xs", field.negative && "border-destructive/30 text-destructive")}>
-              <button type="button" onClick={() => cycle(i)} title="Change match type">{fmtKeyword(k)}</button>
-              <button type="button" onClick={() => onChange(list.filter((_, j) => j !== i))} aria-label={`Remove ${k.text}`} className="opacity-60 hover:opacity-100"><X className="size-3" /></button>
+            <span key={`${k.matchType}:${k.text}`} className={cn("inline-flex max-w-full items-center gap-1 rounded-full border py-0.5 pr-1 pl-2.5 font-mono text-xs animate-soft-fade", field.negative ? "border-destructive/30 bg-destructive-soft text-destructive" : "bg-sunken")}>
+              <button type="button" onClick={() => cycle(i)} title="Change match type" className="min-w-0 truncate rounded hover:underline">{fmtKeyword(k)}</button>
+              <button type="button" onClick={() => onChange(list.filter((_, j) => j !== i))} aria-label={`Remove ${k.text}`} className="rounded-full p-0.5 opacity-60 transition-opacity hover:bg-card hover:opacity-100 focus-visible:opacity-100"><X className="size-3" /></button>
             </span>
           ))}
         </div>
@@ -344,15 +342,15 @@ export function KeywordsInput({ field, value, onChange }: { field: KeywordsField
         <Dialog open onOpenChange={(o) => !o && setIdeas(null)}>
           <DialogContent className="sm:max-w-lg">
             <DialogHeader>
-              <DialogTitle className="flex items-center gap-2"><Sparkles className="size-4 text-primary" /> {field.negative ? "Negative keyword ideas" : "Keyword ideas"}</DialogTitle>
+              <DialogTitle className="flex items-center gap-2.5"><AiOrb /> {field.negative ? "Negative keyword ideas" : "Keyword ideas"}</DialogTitle>
               <DialogDescription>Untick anything that doesn&apos;t fit, then add the rest.</DialogDescription>
             </DialogHeader>
             <div className="max-h-80 space-y-1 overflow-y-auto">
               {ideas.map((k) => (
-                <label key={k.text} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-muted/50">
+                <label key={k.text} className="flex cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-sm transition-colors duration-150 hover:bg-sunken has-[[data-state=checked]]:bg-primary-soft/40">
                   <Checkbox checked={picked.has(k.text)} onCheckedChange={(on) => setPicked((s) => { const n = new Set(s); if (on) n.add(k.text); else n.delete(k.text); return n; })} />
-                  <span className="flex-1 font-mono text-xs">{fmtKeyword(k)}</span>
-                  {!field.negative && <Badge variant="secondary" className={cn("text-[10px]", k.intent === "high" && "bg-success/15 text-success")}>{k.intent} intent</Badge>}
+                  <span className="min-w-0 flex-1 font-mono text-xs break-words">{fmtKeyword(k)}</span>
+                  {!field.negative && <Badge variant={k.intent === "high" ? "success" : "secondary"} className="shrink-0 text-[10px]">{k.intent} intent</Badge>}
                 </label>
               ))}
             </div>
@@ -384,22 +382,22 @@ export function PlacementsInput({ field, value, onChange }: { field: PlacementsF
   return (
     <div className="space-y-3">
       {(["AUTO", "MANUAL"] as const).map((mode) => (
-        <label key={mode} className={cn("flex cursor-pointer items-start gap-3 rounded-lg border px-3.5 py-3", v.mode === mode && "border-primary bg-primary/[0.04]")}>
-          <input type="radio" className="mt-1 accent-[var(--primary)]" checked={v.mode === mode} onChange={() => onChange({ mode, items: mode === "AUTO" ? all : v.items.length ? v.items : all })} />
+        <label key={mode} className={cn("flex cursor-pointer items-start gap-3 rounded-xl border bg-card px-3.5 py-3 shadow-soft-1 transition-colors duration-200 ease-soft", v.mode === mode ? "border-primary/60 bg-primary-soft/50" : "hover:border-primary/35")}>
+          <input type="radio" className="mt-1 size-4 shrink-0 accent-[var(--primary)]" checked={v.mode === mode} onChange={() => onChange({ mode, items: mode === "AUTO" ? all : v.items.length ? v.items : all })} />
           <span>
-            <span className="block text-sm font-medium">{mode === "AUTO" ? field.autoLabel : "Manual placements"}</span>
-            <span className="block text-xs text-muted-foreground">{mode === "AUTO" ? field.autoDescription : "Choose exactly where your ads appear. More placements give the system more opportunities to reach people."}</span>
+            <span className="block text-sm font-semibold">{mode === "AUTO" ? field.autoLabel : "Manual placements"}</span>
+            <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">{mode === "AUTO" ? field.autoDescription : "Choose exactly where your ads appear. More placements give the system more opportunities to reach people."}</span>
           </span>
         </label>
       ))}
       {v.mode === "MANUAL" && (
-        <div className="divide-y rounded-lg border">
+        <div className="divide-y overflow-hidden rounded-xl border bg-card shadow-soft-1 animate-rise">
           {field.groups.map((g) => {
             const ids = g.items.map((i) => i.value);
             const on = ids.filter((id) => v.items.includes(id));
             return (
               <div key={g.id} className="p-3">
-                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold">
                   <Checkbox
                     checked={on.length === ids.length ? true : on.length ? "indeterminate" : false}
                     onCheckedChange={(c) => set(c ? [...new Set([...v.items, ...ids])] : v.items.filter((x) => !ids.includes(x)))}
@@ -407,9 +405,9 @@ export function PlacementsInput({ field, value, onChange }: { field: PlacementsF
                   {g.label}
                   <span className="text-xs font-normal text-muted-foreground">{on.length}/{ids.length}</span>
                 </label>
-                <div className="mt-2 grid gap-1.5 pl-6 sm:grid-cols-2">
+                <div className="mt-2 grid gap-2 pl-7 sm:grid-cols-2">
                   {g.items.map((i) => (
-                    <label key={i.value} className="flex cursor-pointer items-start gap-2 text-sm">
+                    <label key={i.value} className="flex cursor-pointer items-start gap-2.5 text-sm">
                       <Checkbox checked={v.items.includes(i.value)} onCheckedChange={(c) => set(c ? [...v.items, i.value] : v.items.filter((x) => x !== i.value))} className="mt-0.5" />
                       <span>
                         {i.label}
@@ -452,12 +450,12 @@ export function MediaInput({ field, value, onChange }: { field: MediaField; valu
       {selected.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {selected.map((c) => (
-            <div key={c.id} className="group relative w-24 overflow-hidden rounded-lg border">
+            <div key={c.id} className="group relative w-24 overflow-hidden rounded-xl border bg-sunken shadow-soft-1 animate-rise">
               <CreativeThumb creative={c} className="aspect-square" />
-              <span className={cn("absolute inset-x-0 bottom-0 truncate px-1 py-0.5 text-[9px] text-white", fitsRatio(c, field.ratios) ? "bg-black/55" : "bg-destructive/85")}>
+              <span className={cn("absolute inset-x-0 bottom-0 truncate px-1.5 py-0.5 text-[9px] font-semibold", fitsRatio(c, field.ratios) ? "bg-black/55 text-white" : "bg-destructive text-destructive-foreground")}>
                 {formatLabel(c) ?? c.name}
               </span>
-              <button type="button" onClick={() => onChange(ids.filter((x) => x !== c.id))} className="absolute top-1 right-1 rounded-full bg-black/60 p-0.5 text-white opacity-0 transition-opacity group-hover:opacity-100" aria-label={`Remove ${c.name}`}>
+              <button type="button" onClick={() => onChange(ids.filter((x) => x !== c.id))} className="absolute top-1 right-1 rounded-full bg-black/60 p-1 text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100" aria-label={`Remove ${c.name}`}>
                 <X className="size-3" />
               </button>
             </div>
@@ -529,22 +527,25 @@ function MediaPicker({ field, initial, onClose, onDone }: { field: MediaField; i
             {uploading ? <Loader2 className="animate-spin" /> : <Upload />} Upload
           </Button>
         </div>
-        <div className="grid max-h-[50vh] grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-5">
+        <div className="grid max-h-[50vh] grid-cols-3 gap-2.5 overflow-y-auto p-0.5 sm:grid-cols-5">
           {items.map((c) => {
             const on = picked.includes(c.id);
             const fits = fitsRatio(c, field.ratios);
             return (
-              <button key={c.id} type="button" onClick={() => toggle(c.id)} title={c.name} className={cn("relative overflow-hidden rounded-lg border-2 transition-all", on ? "border-primary" : "border-transparent hover:border-muted-foreground/30")}>
+              <button key={c.id} type="button" onClick={() => toggle(c.id)} title={c.name} className={cn("relative overflow-hidden rounded-xl border-2 bg-sunken outline-none transition-[translate,box-shadow,border-color] duration-200 ease-soft focus-visible:ring-[3px] focus-visible:ring-ring/50", on ? "border-primary shadow-soft-2" : "border-transparent hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-soft-3")}>
                 <CreativeThumb creative={c} className="aspect-square" />
-                {on && <span className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check className="size-3" /></span>}
-                <span className={cn("absolute inset-x-0 bottom-0 truncate px-1.5 py-0.5 text-[10px] text-white", fits ? "bg-black/55" : "bg-warning/90")}>{formatLabel(c) ?? c.name}</span>
+                {on && <span className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-soft-1 animate-rise"><Check className="size-3" /></span>}
+                <span className={cn("absolute inset-x-0 bottom-0 truncate px-1.5 py-0.5 text-[10px] font-semibold", fits ? "bg-black/55 text-white" : "bg-warning-soft text-warning")}>{formatLabel(c) ?? c.name}</span>
               </button>
             );
           })}
           {items.length === 0 && (
-            <p className="col-span-full py-10 text-center text-sm text-muted-foreground">
-              No {field.accept.length === 1 ? (field.accept[0] === "VIDEO" ? "videos" : "images") : "files"} {onlyFit ? "in this aspect ratio " : ""}yet. Upload one to continue.
-            </p>
+            <div className="col-span-full flex flex-col items-center gap-3 py-10 text-center animate-soft-fade">
+              <span className="flex size-12 items-center justify-center rounded-2xl bg-primary-soft text-primary-ink shadow-soft-1"><Upload className="size-5" /></span>
+              <p className="max-w-xs text-sm text-muted-foreground">
+                No {field.accept.length === 1 ? (field.accept[0] === "VIDEO" ? "videos" : "images") : "files"} {onlyFit ? "in this aspect ratio " : ""}yet. Upload one to continue.
+              </p>
+            </div>
           )}
         </div>
         <DialogFooter>
@@ -572,9 +573,9 @@ export function RepeaterInput({ field, value, onChange, ctx, errors }: { field: 
   return (
     <div className="space-y-3">
       {items.map((item, i) => (
-        <div key={i} className="rounded-lg border bg-muted/20 p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <span className="text-xs font-semibold text-muted-foreground uppercase">{field.itemLabel} {i + 1}</span>
+        <div key={i} className="surface-sunken p-3.5 animate-rise">
+          <div className="mb-2.5 flex items-center justify-between">
+            <span className="text-xs font-bold tracking-wide text-muted-foreground uppercase">{field.itemLabel} {i + 1}</span>
             {items.length > field.min && (
               <Button type="button" variant="ghost" size="icon-sm" onClick={() => onChange(items.filter((_, j) => j !== i))} aria-label={`Remove ${field.itemLabel.toLowerCase()} ${i + 1}`}>
                 <X />
@@ -637,9 +638,9 @@ export function AdScheduleInput({ value, onChange }: { value: unknown; onChange:
           {Array.from({ length: 24 }, (_, h) => <span key={h} className="text-center text-muted-foreground">{h % 6 === 0 ? h : ""}</span>)}
           {DAYS.map((d) => (
             <div key={d} className="contents">
-              <span className="pr-1 text-right text-[10px] text-muted-foreground">{d.slice(0, 2)}</span>
+              <span className="pr-1 text-right text-[10px] font-semibold text-muted-foreground">{d.slice(0, 2)}</span>
               {Array.from({ length: 24 }, (_, h) => (
-                <button key={h} type="button" onClick={() => toggle(d, h)} aria-label={`${d} ${h}:00`} className={cn("h-4 rounded-[2px]", on(d, h) ? "bg-primary/80" : "bg-muted")} />
+                <button key={h} type="button" onClick={() => toggle(d, h)} aria-label={`${d} ${h}:00`} className={cn("h-4 rounded-[3px] outline-none transition-[background-color,scale] duration-150 hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring", on(d, h) ? "bg-primary/80 hover:bg-primary" : "bg-muted shadow-[inset_0_0_0_1px_var(--border)] hover:bg-primary/30")} />
               ))}
             </div>
           ))}
@@ -647,8 +648,16 @@ export function AdScheduleInput({ value, onChange }: { value: unknown; onChange:
       </div>
       <div className="flex items-center gap-3 text-[11px] text-muted-foreground">
         {active ? "Ads run only in the highlighted hours." : "Ads run all day, every day. Click hours to switch them off."}
-        {active && <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-[11px]" onClick={() => onChange({ days: {} })}>Reset</Button>}
+        {active && <Button type="button" variant="ghost" size="xs" className="h-6 px-2 text-[11px]" onClick={() => onChange({ days: {} })}>Reset</Button>}
       </div>
     </div>
+  );
+}
+
+function AiOrb() {
+  return (
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-primary-soft text-primary-ink">
+      <Sparkles className="size-4" />
+    </span>
   );
 }

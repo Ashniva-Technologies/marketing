@@ -12,11 +12,11 @@ export function UpgradeCard({ feature, workspaceId, description }: { feature: Fe
   useCatalog();
   const plan = PLANS[minimumPlanFor(feature)];
   return (
-    <Card className="items-center gap-3 px-6 py-12 text-center">
-      <span className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
-        <Sparkles className="size-5" />
+    <Card className="relative items-center gap-3 overflow-hidden bg-linear-160 from-primary-soft/70 via-card to-lilac-soft/50 px-6 py-12 text-center animate-rise">
+      <span className="flex size-[52px] items-center justify-center rounded-2xl bg-card text-primary shadow-soft-2">
+        <Sparkles className="size-[22px]" aria-hidden />
       </span>
-      <h3 className="font-semibold">{FEATURE_LABELS[feature]} is on the {plan.name} plan</h3>
+      <h3 className="text-base font-bold tracking-[-0.01em]">{FEATURE_LABELS[feature]} is on the {plan.name} plan</h3>
       <p className="max-w-md text-sm text-muted-foreground">{description}</p>
       <Button asChild className="mt-2">
         <Link href={`/w/${workspaceId}/settings/billing`}>View plans</Link>

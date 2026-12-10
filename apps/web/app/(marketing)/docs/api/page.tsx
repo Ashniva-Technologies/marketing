@@ -47,23 +47,23 @@ const ENDPOINTS = [
 
 export default function ApiDocsPage() {
   return (
-    <article className="mx-auto max-w-3xl px-5 py-16 sm:py-20">
-      <header className="mb-10 border-b pb-8">
-        <p className="text-sm font-semibold text-primary">Developers</p>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{BRAND.name} API</h1>
+    <article className="mx-auto max-w-3xl px-5 py-14 sm:py-20">
+      <header className="mb-10 border-b pb-8 animate-rise">
+        <p className="text-sm font-bold text-primary">Developers</p>
+        <h1 className="mt-2 text-3xl font-extrabold tracking-[-0.02em] sm:text-4xl">{BRAND.name} API</h1>
         <p className="mt-3 text-muted-foreground">
           A read-only REST API for pulling campaigns and performance into BI tools, data warehouses and your own scripts.
           Available on the Agency plan.
         </p>
       </header>
 
-      <section className="space-y-4">
-        <h2 className="text-lg font-semibold">Authentication</h2>
+      <section className="space-y-4 animate-rise [--i:1]">
+        <h2 className="text-lg font-bold">Authentication</h2>
         <p className="text-[15px] leading-7 text-foreground/85">
-          Create a key in <strong>Settings → API keys</strong> and send it as a bearer token. Keys belong to an
+          Create a key in <strong>Settings → Developer API</strong> and send it as a bearer token. Keys belong to an
           organization and can read every workspace in it.
         </p>
-        <pre className="overflow-x-auto rounded-lg border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
+        <pre className="surface-sunken overflow-x-auto p-4 font-mono text-xs leading-relaxed">
 {`curl https://app.ashniva.com/api/v1/workspaces \\
   -H "Authorization: Bearer ak_live_…"`}
         </pre>
@@ -73,23 +73,56 @@ export default function ApiDocsPage() {
         </p>
       </section>
 
-      <section className="mt-12 space-y-8">
-        <h2 className="text-lg font-semibold">Endpoints</h2>
+      <section className="mt-12 space-y-5 animate-rise [--i:2]">
+        <h2 className="text-lg font-bold">Endpoints</h2>
         {ENDPOINTS.map((e) => (
-          <div key={e.path} className="space-y-3">
+          <div key={e.path} className="surface-card space-y-3 p-5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-success/10 px-2 py-0.5 font-mono text-xs font-semibold text-success">{e.method}</span>
-              <code className="font-mono text-sm break-all">{e.path}</code>
+              <span className="rounded-full bg-success-soft px-2.5 py-0.5 font-mono text-xs font-bold text-success">{e.method}</span>
+              <code className="min-w-0 font-mono text-sm font-semibold break-all">{e.path}</code>
             </div>
             <p className="text-[15px] text-foreground/85">{e.description}</p>
-            <pre className="overflow-x-auto rounded-lg border bg-muted/40 p-4 font-mono text-xs leading-relaxed">{e.example}</pre>
+            <pre className="surface-sunken overflow-x-auto p-4 font-mono text-xs leading-relaxed">{e.example}</pre>
           </div>
         ))}
       </section>
 
-      <section className="mt-12 space-y-3">
-        <h2 className="text-lg font-semibold">Errors</h2>
+      <section id="send-leads" className="mt-12 scroll-mt-24 space-y-4 animate-rise [--i:3]">
+        <h2 className="text-lg font-bold">Send leads in (CRM and websites)</h2>
         <p className="text-[15px] leading-7 text-foreground/85">
+          Sending leads uses its own key, not the read key above. Create it in <strong>Integrations → CRM &amp; website leads</strong>. Each key
+          belongs to one workspace and can only add and update that workspace&apos;s leads.
+        </p>
+        <pre className="surface-sunken overflow-x-auto p-4 font-mono text-xs leading-relaxed">
+{`curl -X POST https://app.ashniva.com/api/inbound/leads \\
+  -H "Authorization: Bearer lk_live_…" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "id": "CRM-1001",
+    "name": "Asha Verma",
+    "phone": "+919800000000",
+    "email": "asha@example.com",
+    "status": "qualified",
+    "source": "website",
+    "campaignName": "Diwali offer",
+    "fields": { "city": "Pune" }
+  }'`}
+        </pre>
+        <ul className="list-disc space-y-1.5 pl-5 text-[15px] leading-7 text-foreground/85 [overflow-wrap:anywhere]">
+          <li>Send at least an <code>id</code>, <code>email</code> or <code>phone</code>.</li>
+          <li>Sending the same <code>id</code> again updates that lead. Without an id, the email or phone is used to recognise it.</li>
+          <li><code>status</code>: <code>new</code>, <code>contacted</code>, <code>qualified</code>, <code>won</code> or <code>lost</code>.</li>
+          <li><code>metaLeadId</code>: for a lead that came from a Meta form, so it is not added twice.</li>
+          <li>Several at once: <code>{`{ "leads": [ … ] }`}</code>, up to 100. Form-encoded bodies work too.</li>
+          <li>Tools that only accept a URL can use <code>/api/inbound/leads/lk_live_…</code>. Treat that URL like a password.</li>
+          <li>A <code>GET</code> on the same address checks the key without adding anything.</li>
+          <li>Limit: 300 requests a minute. A request where every lead is rejected returns <code>422</code> with the reasons.</li>
+        </ul>
+      </section>
+
+      <section className="mt-12 space-y-3 animate-rise [--i:4]">
+        <h2 className="text-lg font-bold">Errors</h2>
+        <p className="text-[15px] leading-7 text-foreground/85 [overflow-wrap:anywhere]">
           Errors return a JSON body like <code>{`{ "error": { "code": "UNAUTHORIZED", "message": "…" } }`}</code>. Common
           codes: <code>401 UNAUTHORIZED</code> (missing or revoked key), <code>402 FEATURE_LOCKED</code> (plan doesn&apos;t include
           the API), <code>404 NOT_FOUND</code>, <code>422 VALIDATION_ERROR</code> and <code>429 RATE_LIMITED</code>.

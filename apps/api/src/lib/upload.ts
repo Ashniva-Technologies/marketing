@@ -8,12 +8,15 @@ export const VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
 /** In-memory multipart parser; files go straight to object storage afterwards. */
 export const upload = multer({
   storage: multer.memoryStorage(),
+  // File names arrive as UTF-8; the default reads them as Latin-1 and garbles Hindi or accented names.
+  defParamCharset: "utf8",
   limits: { fileSize: 200 * 1024 * 1024, files: 10 },
 });
 
 /** Logos are small: the request is cut off at 2 MB instead of buffering a large file. */
 export const logoUpload = multer({
   storage: multer.memoryStorage(),
+  defParamCharset: "utf8",
   limits: { fileSize: 2 * 1024 * 1024, files: 1 },
 });
 
@@ -67,6 +70,12 @@ export function isPngOrJpeg(buf: Buffer) {
   }
 }
 
+/** True when the bytes look like the container the browser claimed: an "ftyp" box for MP4/MOV, an EBML header for WebM. */
+export function hasVideoSignature(buf: Buffer, mimetype: string) {
+  if (mimetype === "video/webm") return buf.length >= 4 && buf.readUInt32BE(0) === 0x1a45dfa3;
+  return buf.length >= 12 && buf.toString("latin1", 4, 8) === "ftyp";
+}
+
 /** Validates a creative upload and reads image dimensions. */
 export function inspectFile(file: Express.Multer.File) {
   const isImage = IMAGE_TYPES.includes(file.mimetype);
@@ -84,6 +93,8 @@ export function inspectFile(file: Express.Multer.File) {
     } catch {
       throw badRequest(`${file.originalname} doesn't look like a valid image.`);
     }
+  } else if (!hasVideoSignature(file.buffer, file.mimetype)) {
+    throw badRequest(`${file.originalname} doesn't look like a valid video.`);
   } else if (file.mimetype === "video/mp4" || file.mimetype === "video/quicktime") {
     ({ width, height } = videoSize(file.buffer));
   }

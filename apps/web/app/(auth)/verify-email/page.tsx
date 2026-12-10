@@ -5,6 +5,7 @@ import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { AuthResult } from "@/components/auth/auth-ui";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { qk } from "@/lib/queries";
@@ -41,8 +42,10 @@ function VerifyEmail() {
 
   if (state.status === "pending") {
     return (
-      <div className="flex flex-col items-center gap-3 text-center text-sm text-muted-foreground">
-        <Loader2 className="size-6 animate-spin" />
+      <div role="status" className="flex flex-col items-center gap-3 text-center text-sm text-muted-foreground animate-rise">
+        <span className="flex size-14 items-center justify-center rounded-2xl bg-primary-soft text-primary-ink shadow-soft-1">
+          <Loader2 className="size-6 animate-spin" aria-hidden />
+        </span>
         Verifying your email…
       </div>
     );
@@ -50,21 +53,17 @@ function VerifyEmail() {
 
   const ok = state.status === "done";
   return (
-    <div className="text-center animate-fade-up">
-      <div
-        className={`mx-auto mb-5 flex size-12 items-center justify-center rounded-full ${ok ? "bg-success/10" : "bg-destructive/10"}`}
-      >
-        {ok ? <CheckCircle2 className="size-6 text-success" /> : <AlertCircle className="size-6 text-destructive" />}
-      </div>
-      <h1 className="text-2xl font-semibold tracking-tight">{ok ? "Email verified" : "Link not valid"}</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        {state.status === "done"
-          ? "Thanks for confirming your email address."
-          : state.message}
-      </p>
-      <Button asChild className="mt-8 h-10 w-full">
-        <Link href="/app">{ok ? "Continue" : "Go to the app"}</Link>
-      </Button>
-    </div>
+    <AuthResult
+      icon={ok ? CheckCircle2 : AlertCircle}
+      tone={ok ? "success" : "danger"}
+      title={ok ? "Email verified" : "Link not valid"}
+      action={
+        <Button asChild size="lg" className="w-full">
+          <Link href="/app">{ok ? "Continue" : "Go to the app"}</Link>
+        </Button>
+      }
+    >
+      {state.status === "done" ? "Thanks for confirming your email address." : state.message}
+    </AuthResult>
   );
 }

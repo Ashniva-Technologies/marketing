@@ -32,7 +32,7 @@ import { Router, type Request, type Response } from "express";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { config, isProd, oauthRedirectUri } from "../config";
-import { badRequest, forbidden, notFound, parse } from "../lib/errors";
+import { badRequest, conflict, forbidden, notFound, parse } from "../lib/errors";
 import { isSuperAdmin } from "../lib/serialize";
 import { logger } from "../lib/logger";
 import { ACCESS_COOKIE, rotateSession, verifyAccess } from "../lib/session";
@@ -303,6 +303,17 @@ integrationsRouter.post("/connections/:connectionId/sync", requirePermission("in
   res.status(202).json({ queued: true });
 });
 
+/** Revoking removes the app for that platform login, so it waits until no other connection uses the login. */
+async function revokeIfUnused(conn: PlatformConnection) {
+  if (conn.mode !== "LIVE" || !conn.accessTokenEnc || !conn.externalUserId) return;
+  if (await prisma.platformConnection.count({ where: { platform: conn.platform, externalUserId: conn.externalUserId } })) return;
+  try {
+    await connectors().get(conn.platform).revokeAccess?.(decryptSecret(conn.accessTokenEnc));
+  } catch (err) {
+    logger.warn({ err, connectionId: conn.id, platform: conn.platform }, "Couldn't revoke platform access on disconnect");
+  }
+}
+
 integrationsRouter.delete("/connections/:connectionId", requirePermission("integrations:manage"), async (req, res) => {
   const conn = await prisma.platformConnection.findFirst({
     where: { id: req.params.connectionId as string, orgId: req.org!.id },
@@ -310,6 +321,7 @@ integrationsRouter.delete("/connections/:connectionId", requirePermission("integ
   if (!conn) throw notFound("Connection");
   // Deleting cascades to its ad accounts, campaigns and metrics.
   await prisma.platformConnection.delete({ where: { id: conn.id } });
+  await revokeIfUnused(conn);
   await audit({
     orgId: req.org!.id,
     userId: req.userId,
@@ -336,6 +348,7 @@ integrationsRouter.patch("/ad-accounts/:adAccountId", requirePermission("integra
   const account = await prisma.adAccount.findFirst({ where: { id: req.params.adAccountId as string, orgId } });
   if (!account) throw notFound("Ad account");
   if (workspaceId) {
+    assertNotLocked(req.org!);
     const ws = await prisma.workspace.findFirst({ where: { id: workspaceId, orgId, archivedAt: null } });
     if (!ws) throw notFound("Workspace");
     // Moving an already-assigned account doesn't add to the count; sample accounts never do.
@@ -357,15 +370,28 @@ integrationsRouter.patch("/ad-accounts/:adAccountId", requirePermission("integra
     entityName: account.name,
     changes: { workspace: { from: account.workspaceId, to: workspaceId } },
   });
-  // Newly assigned accounts need their first sync.
-  if (workspaceId && !account.lastSyncedAt) await enqueueSync(account.connectionId, "manual");
+  if (workspaceId && workspaceId !== account.workspaceId) {
+    // Leads belong with the account that collected them, not with whoever had the account before.
+    const campaigns = await prisma.campaign.findMany({ where: { adAccountId: account.id }, select: { id: true } });
+    await prisma.lead.updateMany({ where: { orgId, campaignId: { in: campaigns.map((c) => c.id) } }, data: { workspaceId } });
+    await enqueueSync(account.connectionId, "manual");
+  }
   res.json(toAdAccountDTO(updated));
 });
 
 integrationsRouter.post("/sample-data", requirePermission("integrations:manage"), async (req, res) => {
+  assertNotLocked(req.org!);
   const { workspaceId } = parse(authorizeBody, req.body);
   const ws = await prisma.workspace.findFirst({ where: { id: workspaceId, orgId: req.org!.id, archivedAt: null } });
   if (!ws) throw notFound("Workspace");
+  // Sample accounts exist once per organization, so loading them again elsewhere would add nothing.
+  const elsewhere = await prisma.adAccount.findMany({
+    where: { orgId: req.org!.id, connection: { mode: "DEMO" } },
+    select: { workspaceId: true, workspace: { select: { name: true, archivedAt: true } } },
+  });
+  if (elsewhere.length && elsewhere.every((a) => a.workspaceId && a.workspaceId !== ws.id && !a.workspace?.archivedAt)) {
+    throw conflict(`Sample data is already in the "${elsewhere[0]!.workspace!.name}" workspace. Remove it there first, then load it here.`);
+  }
   const ids = await createSampleConnections(req.org!.id, ws.id, req.userId!);
   await prisma.platformConnection.updateMany({ where: { id: { in: ids } }, data: { syncStatus: "QUEUED" } });
   for (const id of ids) await enqueueSync(id, "sample");

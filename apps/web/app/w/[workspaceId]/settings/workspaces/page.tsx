@@ -19,6 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -104,7 +105,7 @@ function Workspaces() {
   return (
     <div className="space-y-6">
       <Card className="gap-0 py-0">
-        <CardHeader className="border-b py-5">
+        <CardHeader className="border-b pt-5 pb-4">
           <CardTitle>Workspaces</CardTitle>
           <CardDescription>One workspace per brand or client. Each has its own ad accounts, dashboards and access list.</CardDescription>
           {canManage && (
@@ -115,21 +116,21 @@ function Workspaces() {
             </CardAction>
           )}
         </CardHeader>
-        <ul className="divide-y">
+        <ul className="stagger divide-y">
           {org.workspaces.map((w) => (
-            <li key={w.id} className="flex items-center gap-3 px-6 py-3.5">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border bg-muted text-xs font-semibold">
+            <li key={w.id} className="flex items-center gap-3 px-5 py-3.5 transition-colors duration-150 hover:bg-[color-mix(in_oklch,var(--primary-soft)_35%,var(--card))] sm:px-6">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-sky-soft text-xs font-bold text-sky-ink">
                 {initials(w.name)}
               </span>
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <Link href={`/w/${w.id}/overview`} className="truncate font-medium hover:underline">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Link href={`/w/${w.id}/overview`} className="truncate font-semibold underline-offset-4 hover:underline">
                     {w.name}
                   </Link>
                   {w.id === current.id && (
-                    <span className="inline-flex items-center gap-1 text-xs text-primary">
+                    <Badge variant="default" className="gap-1">
                       <Check className="size-3" /> Current
-                    </span>
+                    </Badge>
                   )}
                 </div>
                 <div className="text-xs text-muted-foreground">
@@ -197,7 +198,7 @@ function Workspaces() {
             <AlertDialogFooter>
               <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
               <AlertDialogAction
-                className="bg-destructive text-white hover:bg-destructive/90"
+                variant="destructive"
                 disabled={busy}
                 onClick={(e) => {
                   e.preventDefault();
@@ -214,7 +215,7 @@ function Workspaces() {
 
       {canManage && archived.data && archived.data.length > 0 && (
         <Card className="gap-0 py-0">
-          <CardHeader className="border-b py-5">
+          <CardHeader className="border-b pt-5 pb-4">
             <CardTitle>Archived workspaces</CardTitle>
             <CardDescription>
               Restored workspaces come back with their history. Rules stay paused and report schedules off until you turn them on.
@@ -222,18 +223,18 @@ function Workspaces() {
           </CardHeader>
           <ul className="divide-y">
             {archived.data.map((w) => (
-              <li key={w.id} className="flex items-center gap-3 px-6 py-3.5">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-dashed text-xs font-semibold text-muted-foreground">
+              <li key={w.id} className="flex items-center gap-3 px-5 py-3.5 sm:px-6">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] border border-dashed border-input bg-sunken text-xs font-bold text-muted-foreground">
                   {initials(w.name)}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-muted-foreground">{w.name}</div>
+                  <div className="truncate font-semibold text-muted-foreground">{w.name}</div>
                   <div className="text-xs text-muted-foreground">
                     {w.currency} · archived {longDate(w.archivedAt.slice(0, 10))}
                   </div>
                 </div>
-                <Button variant="outline" size="sm" disabled={restoring !== null} onClick={() => void restore(w)}>
-                  {restoring === w.id ? <Loader2 className="animate-spin" /> : <ArchiveRestore />}
+                <Button variant="outline" size="sm" loading={restoring === w.id} disabled={restoring !== null} onClick={() => void restore(w)}>
+                  {restoring !== w.id && <ArchiveRestore />}
                   Restore
                 </Button>
               </li>

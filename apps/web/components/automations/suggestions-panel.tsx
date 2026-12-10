@@ -2,7 +2,7 @@
 
 import { PLATFORM_INFO, type RuleSuggestionDTO } from "@ashniva/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -43,20 +43,23 @@ export function SuggestionsPanel() {
   }
 
   return (
-    <Card className="gap-0 p-0" data-testid="rule-suggestions">
-      <div className="border-b px-5 py-4">
-        <h2 className="font-semibold">Waiting for your approval</h2>
+    <Card className="gap-0 overflow-hidden border-warning/35 p-0 animate-rise" data-testid="rule-suggestions">
+      <div className="flex items-start gap-3 border-b bg-warning-soft/60 px-5 py-4">
+        <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-warning text-warning animate-ring-pulse" />
+        <div className="min-w-0">
+        <h2 className="type-section-title">Waiting for your approval</h2>
         <p className="text-sm text-muted-foreground">
           {list.length} {list.length === 1 ? "change" : "changes"} suggested by your rules. Nothing happens on the platform until you approve.
         </p>
+        </div>
       </div>
-      <ul className="divide-y">
+      <ul className="stagger divide-y">
         {list.map((s) => (
-          <li key={s.id} className="flex flex-col gap-3 px-5 py-3.5 sm:flex-row sm:items-center">
+          <li key={s.id} className="flex flex-col gap-3 px-5 py-3.5 transition-colors duration-150 hover:bg-[color-mix(in_oklch,var(--primary-soft)_35%,var(--card))] sm:flex-row sm:items-center">
             <div className="flex min-w-0 flex-1 items-center gap-3">
               <PlatformIcon platform={s.platform} size="md" />
               <div className="min-w-0">
-                <Link href={`/w/${workspace.id}/campaigns/${s.campaignId}`} className="block truncate text-sm font-medium hover:underline">
+                <Link href={`/w/${workspace.id}/campaigns/${s.campaignId}`} className="block truncate text-sm font-semibold underline-offset-4 hover:underline">
                   {s.campaignName}
                 </Link>
                 <p className="text-xs text-muted-foreground">
@@ -66,8 +69,8 @@ export function SuggestionsPanel() {
             </div>
             {canEdit && (
               <div className="flex items-center gap-2">
-                <Button size="sm" onClick={() => decide(s, "approve")} disabled={busy === s.id}>
-                  {busy === s.id ? <Loader2 className="animate-spin" /> : <Check />} Approve
+                <Button size="sm" onClick={() => decide(s, "approve")} loading={busy === s.id}>
+                  {busy !== s.id && <Check />} Approve
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => decide(s, "dismiss")} disabled={busy === s.id}>
                   <X /> Dismiss

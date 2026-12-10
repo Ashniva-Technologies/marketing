@@ -56,17 +56,17 @@ export function DateRangePicker({ className }: { className?: string }) {
       }}
     >
       <PopoverTrigger asChild>
-        <Button variant="outline" className={cn("h-8 gap-2 bg-card font-normal", className)}>
+        <Button variant="outline" className={cn("gap-2 font-semibold", className)}>
           <CalendarDays className="text-muted-foreground" />
-          <span className="hidden font-medium sm:inline">{range.label}</span>
-          <span className="hidden text-muted-foreground md:inline">· {describe(range.from, range.to)}</span>
+          <span className="hidden sm:inline">{range.label}</span>
+          <span className="hidden font-medium text-muted-foreground md:inline">· {describe(range.from, range.to)}</span>
           <span className="sm:hidden">{describe(range.from, range.to)}</span>
           <ChevronDown className="text-muted-foreground" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-auto p-0">
+      <PopoverContent align="end" className="w-auto max-w-[calc(100vw-1rem)] gap-0 overflow-hidden p-0">
         <div className="flex flex-col sm:flex-row">
-          <div className="flex flex-row flex-wrap gap-1 border-b p-2 sm:w-40 sm:flex-col sm:border-r sm:border-b-0">
+          <div className="flex flex-row flex-wrap gap-1 border-b bg-muted/60 p-2 sm:w-44 sm:flex-col sm:border-r sm:border-b-0">
             {PRESETS.map(([key, label]) => (
               <button
                 key={key}
@@ -75,8 +75,8 @@ export function DateRangePicker({ className }: { className?: string }) {
                   setOpen(false);
                 }}
                 className={cn(
-                  "rounded-md px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-muted",
-                  range.preset === key && "bg-accent font-medium text-accent-foreground",
+                  "min-h-8 rounded-[10px] px-2.5 py-1.5 text-left text-sm font-medium transition-colors duration-100 hover:bg-card hover:shadow-soft-1",
+                  range.preset === key && "bg-primary-soft font-bold text-primary-ink hover:bg-primary-soft",
                 )}
               >
                 {label}

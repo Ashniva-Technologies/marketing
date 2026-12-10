@@ -6,7 +6,7 @@ import { z } from "zod";
 import { aiAvailable, type AiCaller } from "../lib/ai";
 import { campaignInsights, workspaceInsights } from "../lib/ai/insights";
 import { notFound, parse } from "../lib/errors";
-import { requireActivePlanForWrites } from "../middleware/auth";
+import { requireActivePlanForWrites, requireFeature, requirePermission } from "../middleware/auth";
 import { aiBuilderRouter } from "./ai-builder.routes";
 
 /** Mounted under /api/workspaces/:workspaceId after loadWorkspace. */
@@ -35,17 +35,17 @@ aiRouter.get("/ai/status", async (req, res) => {
 });
 
 // Everything below spends tokens, so a locked (expired) organization can't use it.
-aiRouter.use("/ai", aiLimiter, requireActivePlanForWrites);
+aiRouter.use("/ai", aiLimiter, requireActivePlanForWrites, requireFeature("ai_assistant"));
 
 const empty = (summary: string): AiInsightsResponse => ({ summary, insights: [], generatedAt: new Date().toISOString() });
 
-aiRouter.post("/ai/insights", async (req, res) => {
+aiRouter.post("/ai/insights", requirePermission("campaigns:edit"), async (req, res) => {
   const { days } = parse(z.object({ days: z.number().int().min(7).max(90).default(30) }), req.body ?? {});
   const result = await workspaceInsights(callerOf(req), req.workspace!.id, days);
   res.json(result ? { ...result, generatedAt: new Date().toISOString() } : empty("There isn't enough campaign data in this period to analyse yet."));
 });
 
-aiRouter.post("/ai/campaigns/:campaignId/insights", async (req, res) => {
+aiRouter.post("/ai/campaigns/:campaignId/insights", requirePermission("campaigns:edit"), async (req, res) => {
   const { days } = parse(z.object({ days: z.number().int().min(7).max(90).default(30) }), req.body ?? {});
   const campaign = await prisma.campaign.findFirst({
     where: { id: req.params.campaignId as string, adAccount: { workspaceId: req.workspace!.id } },

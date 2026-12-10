@@ -7,7 +7,6 @@ import { useParams } from "next/navigation";
 import { useEffect } from "react";
 import { LogoMark } from "@/components/brand";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/lib/queries";
@@ -66,22 +65,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <SidebarProvider>
         <AppSidebar />
         <SidebarInset className="min-w-0">
-          <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background/85 px-4 backdrop-blur-md supports-[backdrop-filter]:bg-background/70 md:px-6">
-            <SidebarTrigger className="-ml-1.5 text-muted-foreground" />
-            <Separator orientation="vertical" className="mr-1 data-[orientation=vertical]:h-4" />
-            <div className="flex min-w-0 items-center gap-2 text-sm">
-              <span className="hidden truncate text-muted-foreground sm:inline">{org.name}</span>
-              <span className="hidden text-muted-foreground/50 sm:inline">/</span>
-              <span className="truncate font-medium">{workspace.name}</span>
+          <header className="sticky top-0 z-20 flex h-15 shrink-0 items-center gap-2 border-b bg-background/80 px-2.5 backdrop-blur-[12px] supports-[backdrop-filter]:bg-background/70 sm:gap-2.5 sm:px-5">
+            <SidebarTrigger className="text-muted-foreground" />
+            <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+              <span className="hidden truncate sm:inline">{org.name}</span>
+              <span className="hidden sm:inline" aria-hidden>
+                /
+              </span>
+              <span className="truncate font-bold text-foreground">{workspace.name}</span>
             </div>
-            <div className="ml-auto flex items-center gap-1.5">
+            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
               <CommandMenu />
               <NotificationsBell />
             </div>
           </header>
           {!me.data.user.emailVerified && <VerifyEmailBanner email={me.data.user.email} />}
           {org.locked && (
-            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-warning/30 bg-warning/10 px-4 py-2 text-center text-sm">
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-warning/25 bg-warning-soft px-4 py-2.5 text-center text-sm">
               <span className="font-medium">
                 {org.plan === "TRIAL" && org.trialEndsAt
                   ? "Your free trial has ended."
@@ -91,13 +91,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
               <span className="text-muted-foreground">Your data is safe and read-only until you choose a plan.</span>
               {org.role === "OWNER" && (
-                <Link href={`/w/${workspace.id}/settings/billing`} className="font-medium text-primary hover:underline">
+                <Link href={`/w/${workspace.id}/settings/billing`} className="rounded-md font-semibold text-primary underline decoration-transparent underline-offset-3 transition-colors hover:decoration-current">
                   View plans →
                 </Link>
               )}
             </div>
           )}
-          <main className="flex-1 px-4 py-6 md:px-6 lg:px-8">
+          <main className="flex-1 px-3.5 pt-5 pb-20 sm:px-6 sm:pt-7 sm:pb-16 lg:px-9">
             <div className="mx-auto w-full max-w-[1400px]">{children}</div>
           </main>
         </SidebarInset>
@@ -108,31 +108,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
 function ShellSkeleton() {
   return (
-    <div className="flex min-h-svh">
-      <div className="hidden w-64 flex-col gap-3 border-r bg-sidebar p-3 md:flex">
-        <div className="flex items-center gap-2 p-1">
+    <div className="flex min-h-svh" role="status" aria-busy="true" aria-label="Loading workspace">
+      <div className="hidden w-64 flex-col gap-2 border-r bg-sidebar px-3 py-3.5 md:flex">
+        <div className="flex items-center gap-2.5 p-2">
           <LogoMark />
           <div className="space-y-1.5">
             <Skeleton className="h-3 w-28" />
             <Skeleton className="h-2.5 w-20" />
           </div>
         </div>
-        <div className="mt-4 space-y-2">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-7 w-full" />
+        <div className="mt-4 space-y-1.5">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-9.5 w-full rounded-lg" />
           ))}
         </div>
       </div>
       <div className="flex-1">
-        <div className="h-14 border-b" />
-        <div className="space-y-6 p-8">
-          <Skeleton className="h-7 w-48" />
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="h-15 border-b" />
+        <div className="space-y-5 px-3.5 py-5 sm:px-6 sm:py-7 lg:px-9">
+          <Skeleton className="h-8 w-56" />
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] gap-3.5">
             {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-28" />
+              <Skeleton key={i} className="h-32 rounded-xl" />
             ))}
           </div>
-          <Skeleton className="h-80" />
+          <Skeleton className="h-80 rounded-xl" />
         </div>
       </div>
     </div>

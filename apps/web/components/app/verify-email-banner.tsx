@@ -23,7 +23,7 @@ export function VerifyEmailBanner({ email }: { email: string }) {
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-primary/20 bg-primary/5 px-4 py-2 text-center text-sm">
+    <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-primary/20 bg-primary-soft/70 px-4 py-2.5 text-center text-sm">
       <MailWarning className="size-4 shrink-0 text-primary" />
       <span className="font-medium">Verify your email address.</span>
       <span className="text-muted-foreground">We sent a link to {email}. You need it to invite teammates.</span>
@@ -31,7 +31,7 @@ export function VerifyEmailBanner({ email }: { email: string }) {
         type="button"
         onClick={() => void resend()}
         disabled={busy}
-        className="inline-flex items-center gap-1 font-medium text-primary hover:underline disabled:opacity-60"
+        className="inline-flex items-center gap-1 rounded-md font-semibold text-primary underline decoration-transparent underline-offset-3 transition-colors hover:decoration-current disabled:opacity-60"
       >
         {busy && <Loader2 className="size-3.5 animate-spin" />}
         Resend link

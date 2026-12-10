@@ -97,7 +97,15 @@ export default function BillingPage() {
     }
   }
 
-  if (!billing.data) return <Skeleton className="h-96 rounded-xl" />;
+  if (!billing.data)
+    return (
+      <div role="status" aria-busy="true" aria-label="Loading billing" className="space-y-6">
+        <Skeleton className="h-64 rounded-xl" />
+        <div className="grid gap-4 md:grid-cols-3">
+          {[0, 1, 2].map((i) => <Skeleton key={i} className="h-72 rounded-xl" />)}
+        </div>
+      </div>
+    );
   const b = billing.data;
   const trial = b.plan === "TRIAL";
   // Sign-ups without a trial start on TRIAL with no end date: they have no plan yet.
@@ -119,7 +127,12 @@ export default function BillingPage() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             {unpaid ? "No plan" : PLANS[b.plan].name}
-            <Badge variant={!unpaid && (b.subscriptionStatus === "ACTIVE" || b.subscriptionStatus === "TRIALING") ? "secondary" : "destructive"}>
+            <Badge
+              dot
+              variant={
+                unpaid ? "destructive" : b.subscriptionStatus === "ACTIVE" ? "success" : b.subscriptionStatus === "TRIALING" ? "info" : b.subscriptionStatus === "CANCELLED" ? "warning" : "destructive"
+              }
+            >
               {unpaid ? "Locked" : (STATUS_LABEL[b.subscriptionStatus] ?? b.subscriptionStatus)}
             </Badge>
           </CardTitle>
@@ -137,49 +150,49 @@ export default function BillingPage() {
           {trial && b.trialEndsAt && (
             <div className="space-y-2">
               <div className="flex justify-between text-sm">
-                <span className="font-medium">{daysLeft} of {trialTotal} days left</span>
+                <span className="font-semibold">{daysLeft} of {trialTotal} days left</span>
               </div>
-              <Progress value={((trialTotal - daysLeft) / trialTotal) * 100} className="h-2" />
+              <Progress value={((trialTotal - daysLeft) / trialTotal) * 100} />
             </div>
           )}
           <div className="grid gap-4 sm:grid-cols-3">
             {meters.map((m) => {
               const pct = m.limit ? Math.min(100, (m.used / m.limit) * 100) : 0;
               return (
-                <div key={m.label} className="rounded-lg border p-3">
-                  <div className="text-xs text-muted-foreground">{m.label}</div>
-                  <div className="mt-1 text-sm font-semibold tabular">
+                <div key={m.label} className="rounded-xl border bg-sunken/60 p-3.5">
+                  <div className="text-[0.8125rem] font-semibold text-muted-foreground">{m.label}</div>
+                  <div className="mt-1 text-lg font-extrabold tabular">
                     {m.used} <span className="font-normal text-muted-foreground">/ {m.limit ?? "Unlimited"}</span>
                   </div>
-                  {m.limit != null && <Progress value={pct} className={cn("mt-2 h-1.5", pct >= 90 && "[&>div]:bg-destructive")} />}
+                  {m.limit != null && <Progress value={pct} className={cn("mt-2 h-1.5", pct >= 90 && "[&>div]:bg-destructive [&>div]:bg-none")} />}
                 </div>
               );
             })}
           </div>
           {isOwner && b.provider === "razorpay" && b.subscriptionStatus === "ACTIVE" && (
-            <Button variant="ghost" size="sm" className="px-0 text-destructive hover:bg-transparent" onClick={() => setConfirmCancel(true)}>
+            <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive-soft hover:text-destructive" onClick={() => setConfirmCancel(true)}>
               Cancel subscription
             </Button>
           )}
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="stagger grid gap-4 md:grid-cols-3">
         {PAID_PLANS.map((id) => {
           const p = PLANS[id];
           const current = b.plan === id && b.subscriptionStatus === "ACTIVE";
           const featured = Boolean(p.popular);
           return (
-            <Card key={id} className={cn("gap-4 p-5", featured && "ring-2 ring-primary")}>
+            <Card key={id} className={cn("lift gap-4 p-5", featured && "border-primary/60 ring-2 ring-primary", current && "bg-primary-soft/30")}>
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-semibold">{p.name}</h3>
-                  {current ? <Badge variant="secondary">Current</Badge> : featured ? <Badge>Popular</Badge> : null}
+                  <h3 className="text-[1.0625rem] font-bold">{p.name}</h3>
+                  {current ? <Badge variant="success" dot>Current</Badge> : featured ? <Badge>Popular</Badge> : null}
                 </div>
                 <p className="text-sm text-muted-foreground">{p.audience}</p>
               </div>
               <div>
-                <span className="text-2xl font-semibold tracking-tight tabular">{money(p.priceMonthly, "INR")}</span>
+                <span className="text-[1.75rem] font-extrabold tracking-[-0.02em] tabular">{money(p.priceMonthly, "INR")}</span>
                 <span className="text-sm text-muted-foreground"> /month{PRICING.gstPercent > 0 ? ` + ${PRICING.gstPercent}% GST` : ""}</span>
               </div>
               <ul className="space-y-2">
@@ -190,9 +203,13 @@ export default function BillingPage() {
               <div className="mt-auto">
                 {current ? (
                   <Button variant="outline" className="w-full" disabled>Your plan</Button>
+                ) : b.provider === "razorpay" && b.subscriptionStatus === "ACTIVE" ? (
+                  // The API refuses a second checkout while a subscription is active.
+                  <Button asChild variant="outline" className="w-full">
+                    <a href={contact}>Contact us to switch</a>
+                  </Button>
                 ) : b.checkoutEnabled && isOwner ? (
-                  <Button variant={featured ? "default" : "outline"} className="w-full" disabled={!!busy} onClick={() => subscribe(id)}>
-                    {busy === id && <Loader2 className="animate-spin" />}
+                  <Button variant={featured ? "default" : "outline"} className="w-full" loading={busy === id} disabled={!!busy} onClick={() => subscribe(id)}>
                     {b.subscriptionStatus === "ACTIVE" ? "Switch plan" : `Choose ${p.name}`}
                   </Button>
                 ) : (
@@ -222,7 +239,7 @@ export default function BillingPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep subscription</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-white hover:bg-destructive/90" onClick={(e) => { e.preventDefault(); void cancel(); }}>
+            <AlertDialogAction variant="destructive" onClick={(e) => { e.preventDefault(); void cancel(); }}>
               {busy === "cancel" && <Loader2 className="animate-spin" />} Cancel subscription
             </AlertDialogAction>
           </AlertDialogFooter>

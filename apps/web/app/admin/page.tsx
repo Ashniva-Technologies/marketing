@@ -19,8 +19,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useDeferredValue, useEffect, useState } from "react";
+import { Suspense, useDeferredValue, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { copyText } from "@/lib/clipboard";
 import { CredentialsPanel, useCredentials } from "@/components/admin/credentials-panel";
 import { PricingEditor } from "@/components/admin/pricing-editor";
 import { Logo } from "@/components/brand";
@@ -187,8 +188,13 @@ function AdminConsole() {
     (stats.error instanceof ApiError && stats.error.status === 403)
   ) {
     return (
-      <div className="flex min-h-svh items-center justify-center text-sm text-muted-foreground">
-        You don&apos;t have access to the admin panel.
+      <div className="flex min-h-svh items-center justify-center bg-background px-5">
+        <div className="surface-card flex max-w-sm flex-col items-center gap-3 p-8 text-center text-sm text-muted-foreground animate-rise">
+          <span className="flex size-[52px] items-center justify-center rounded-2xl bg-neutral-soft text-muted-foreground shadow-soft-1">
+            <ShieldCheck className="size-[22px]" aria-hidden />
+          </span>
+          You don&apos;t have access to the admin panel.
+        </div>
       </div>
     );
   }
@@ -239,10 +245,10 @@ function AdminConsole() {
 
   return (
     <div className="min-h-svh bg-background">
-      <header className="sticky top-0 z-20 border-b bg-background/85 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-5">
+      <header className="sticky top-0 z-20 border-b bg-background/80 backdrop-blur-md">
+        <div className="mx-auto flex h-[60px] max-w-7xl items-center gap-3 px-5 sm:gap-4">
           <Logo />
-          <Badge variant="secondary" className="gap-1">
+          <Badge variant="violet" className="hidden gap-1 sm:inline-flex">
             <ShieldCheck className="size-3" /> Platform admin
           </Badge>
           <Button asChild variant="ghost" size="sm" className="ml-auto">
@@ -252,12 +258,12 @@ function AdminConsole() {
           </Button>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl space-y-6 px-5 py-8">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight sm:text-[22px]">
+      <main className="mx-auto max-w-7xl space-y-6 px-5 py-7 sm:px-8">
+        <div className="space-y-1.5 animate-rise">
+          <h1 className="type-page-title">
             Platform admin
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-[0.9375rem] text-muted-foreground">
             Organizations, integration keys and the prices every customer sees.
           </p>
         </div>
@@ -272,42 +278,45 @@ function AdminConsole() {
             );
           }}
         >
-          <TabsList>
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="keys">API keys &amp; integrations</TabsTrigger>
-            <TabsTrigger value="pricing">Plans &amp; pricing</TabsTrigger>
-          </TabsList>
-          <TabsContent value="keys" className="mt-6">
+          <div className="-mx-1 overflow-x-auto px-1 py-1 animate-rise [--i:1] [scrollbar-width:none]">
+            <TabsList>
+              <TabsTrigger value="overview">Overview</TabsTrigger>
+              <TabsTrigger value="keys">API keys &amp; integrations</TabsTrigger>
+              <TabsTrigger value="pricing">Plans &amp; pricing</TabsTrigger>
+            </TabsList>
+          </div>
+          <TabsContent value="keys" className="mt-5 animate-rise">
             <CredentialsPanel initialGroup={initialGroup} />
           </TabsContent>
-          <TabsContent value="pricing" className="mt-6">
+          <TabsContent value="pricing" className="mt-5 animate-rise">
             <PricingEditor />
           </TabsContent>
-          <TabsContent value="overview" className="mt-6 space-y-6">
+          <TabsContent value="overview" className="mt-5 space-y-6 *:animate-rise">
             <ImportantLinks redirectUrls={creds.data?.redirectUrls} webhookUrl={creds.data?.webhookUrl} />
-            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border lg:grid-cols-4">
+            <div className="stagger grid grid-cols-[repeat(auto-fit,minmax(min(100%,190px),1fr))] gap-3.5">
               {!s
                 ? Array.from({ length: 8 }).map((_, i) => (
-                    <div key={i} className="bg-card p-4">
-                      <Skeleton className="h-10" />
+                    <div key={i} className="surface-card grid gap-2 p-4">
+                      <Skeleton className="h-3.5 w-24" />
+                      <Skeleton className="h-7 w-20" />
                     </div>
                   ))
                 : tiles.map((t) => (
-                    <div key={t.label} className="bg-card px-4 py-3.5">
-                      <div className="text-xs font-medium text-muted-foreground">
+                    <div key={t.label} className="surface-card lift grid min-w-0 content-start gap-1 p-4">
+                      <div className="truncate text-[0.8125rem] font-semibold text-muted-foreground">
                         {t.label}
                       </div>
                       <div
                         className={
                           t.small
-                            ? "mt-1 text-sm font-semibold"
-                            : "mt-1 text-lg font-semibold tracking-tight tabular"
+                            ? "mt-0.5 text-sm font-bold"
+                            : "type-kpi truncate"
                         }
                       >
                         {t.value}
                       </div>
                       {t.sub && (
-                        <div className="text-xs text-muted-foreground">
+                        <div className="truncate text-[0.8125rem] text-muted-foreground">
                           {t.sub}
                         </div>
                       )}
@@ -316,8 +325,8 @@ function AdminConsole() {
             </div>
 
             <Card className="gap-0 overflow-hidden py-0">
-              <CardHeader className="border-b py-4">
-                <div className="flex items-center justify-between gap-3">
+              <CardHeader className="border-b pt-5 pb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <CardTitle>Organizations</CardTitle>
                   <Button size="sm" onClick={() => setCreating(true)}>
                     Create account
@@ -329,7 +338,7 @@ function AdminConsole() {
                     value={q}
                     onChange={(e) => setQ(e.target.value)}
                     placeholder="Search name, slug or owner email…"
-                    className="h-8 pl-8"
+                    className="pl-8"
                   />
                 </div>
               </CardHeader>
@@ -352,7 +361,7 @@ function AdminConsole() {
                     {orgs.data?.map((o) => (
                       <TableRow key={o.id}>
                         <TableCell className="pl-4">
-                          <div className="font-medium">{o.name}</div>
+                          <div className="font-semibold">{o.name}</div>
                           <div className="font-mono text-xs text-muted-foreground">
                             {o.slug}
                           </div>
@@ -370,7 +379,7 @@ function AdminConsole() {
                               {o.plan === "TRIAL" && !o.trialEndsAt ? "No plan" : (PLANS[o.plan]?.name ?? o.plan)}
                             </Badge>
                             {o.locked && (
-                              <Badge variant="destructive">Locked</Badge>
+                              <Badge variant="destructive" dot>Locked</Badge>
                             )}
                           </div>
                           {o.plan === "TRIAL" && o.trialEndsAt && (
@@ -437,21 +446,24 @@ function AdminConsole() {
                                 Give AI tokens…
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                onSelect={() =>
-                                  update(
-                                    o,
-                                    {
-                                      plan: "TRIAL",
-                                      subscriptionStatus: "TRIALING",
-                                      extendTrialDays: 14,
-                                    },
-                                    "Trial extended by 14 days",
-                                  )
-                                }
-                              >
-                                Extend trial 14 days
-                              </DropdownMenuItem>
+                              {/* On a paying or complimentary plan this would downgrade the organization to a trial. */}
+                              {(o.plan === "TRIAL" || o.subscriptionStatus === "EXPIRED") && (
+                                <DropdownMenuItem
+                                  onSelect={() =>
+                                    update(
+                                      o,
+                                      {
+                                        plan: "TRIAL",
+                                        subscriptionStatus: "TRIALING",
+                                        extendTrialDays: 14,
+                                      },
+                                      "Trial extended by 14 days",
+                                    )
+                                  }
+                                >
+                                  Extend trial 14 days
+                                </DropdownMenuItem>
+                              )}
                               <DropdownMenuItem
                                 variant="destructive"
                                 onSelect={() =>
@@ -475,23 +487,24 @@ function AdminConsole() {
             </Card>
 
             <Card className="gap-0 py-0">
-              <CardHeader className="border-b py-4">
+              <CardHeader className="border-b pt-5 pb-4">
                 <CardTitle>Recent sync failures</CardTitle>
                 <CardDescription>
                   Connections that failed to sync, across all organizations.
                 </CardDescription>
               </CardHeader>
               {failures.data?.length === 0 ? (
-                <p className="px-6 py-8 text-center text-sm text-muted-foreground">
+                <p className="flex items-center justify-center gap-2 px-6 py-8 text-center text-sm font-medium text-success">
+                  <span aria-hidden className="size-2 rounded-full bg-success" />
                   No sync failures. Everything is healthy.
                 </p>
               ) : (
-                <ul className="divide-y">
+                <ul className="stagger divide-y">
                   {failures.data?.filter((f) => isPlatformShown(f.platform)).map((f) => (
-                    <li key={f.id} className="flex items-start gap-3 px-6 py-3">
+                    <li key={f.id} className="flex items-start gap-3 px-5 py-3 transition-colors duration-150 hover:bg-[color-mix(in_oklch,var(--destructive-soft)_40%,var(--card))] sm:px-6">
                       <PlatformIcon platform={f.platform} size="sm" />
                       <div className="min-w-0 flex-1 text-sm">
-                        <div className="font-medium">
+                        <div className="font-semibold">
                           {f.org.name} · {PLATFORM_INFO[f.platform].name}
                           {f.login && ` · ${f.login}`}
                         </div>
@@ -568,22 +581,21 @@ function CreateAccountDialog({ open, onClose }: { open: boolean; onClose: () => 
             <Input id="acct-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </FormField>
           <div className="grid grid-cols-2 gap-2">
-            <Button type="button" variant={access === "paid" ? "default" : "outline"} onClick={() => setAccess("paid")}>
+            <Button type="button" aria-pressed={access === "paid"} variant={access === "paid" ? "default" : "outline"} onClick={() => setAccess("paid")}>
               Paid
             </Button>
-            <Button type="button" variant={access === "free" ? "default" : "outline"} onClick={() => setAccess("free")}>
+            <Button type="button" aria-pressed={access === "free"} variant={access === "free" ? "default" : "outline"} onClick={() => setAccess("free")}>
               Free
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p key={access} className="rounded-lg bg-sunken px-3 py-2 text-xs text-muted-foreground animate-rise">
             {access === "free"
               ? "Full access now, no invoice. You can change the plan later from this list."
               : "They can sign in, but the workspace stays read-only until they choose a plan."}
           </p>
         </div>
         <DialogFooter>
-          <Button onClick={() => void submit()} disabled={busy || name.trim().length < 2 || companyName.trim().length < 2 || !email.includes("@")}>
-            {busy && <Loader2 className="animate-spin" />}
+          <Button onClick={() => void submit()} loading={busy} disabled={name.trim().length < 2 || companyName.trim().length < 2 || !email.includes("@")}>
             Create
           </Button>
         </DialogFooter>
@@ -678,8 +690,8 @@ function GrantTokensDialog({
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={busy || !Number(tokens)}>
-            {busy && <Loader2 className="animate-spin" />} Save
+          <Button onClick={submit} loading={busy} disabled={!Number(tokens)}>
+            Save
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -694,7 +706,8 @@ function ImportantLinks({
   redirectUrls?: Partial<Record<Platform, string>>;
   webhookUrl?: string;
 }) {
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  // Empty while server-rendering and hydrating, so both render the same thing.
+  const origin = useSyncExternalStore(() => () => {}, () => window.location.origin, () => "");
   const pages: { label: string; hint: string; href: string }[] = [
     { label: "Platform admin", hint: "This page. Organizations are the table below.", href: `${origin}/admin` },
     { label: "Sign in", hint: "Where a company logs in after an account exists.", href: `${origin}/login` },
@@ -711,17 +724,17 @@ function ImportantLinks({
 
   return (
     <Card className="gap-0 overflow-hidden py-0">
-      <CardHeader className="border-b py-4">
+      <CardHeader className="border-b pt-5 pb-4">
         <CardTitle>Important links</CardTitle>
         <CardDescription>Links to share or paste elsewhere. Copy a redirect URL when a platform asks for one.</CardDescription>
       </CardHeader>
       <ul className="divide-y">
         {rows.map((row) => (
-          <li key={row.label} className="flex items-center gap-3 px-4 py-3">
+          <li key={row.label} className="flex items-center gap-3 px-5 py-3 transition-colors duration-150 hover:bg-[color-mix(in_oklch,var(--primary-soft)_35%,var(--card))]">
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium">{row.label}</div>
-              <div className="truncate font-mono text-xs text-muted-foreground" title={row.href}>{row.href || "—"}</div>
-              <div className="text-xs text-muted-foreground">{row.hint}</div>
+              <div className="text-sm font-semibold">{row.label}</div>
+              <div className="mt-0.5 w-fit max-w-full truncate rounded-md bg-sunken px-1.5 py-0.5 font-mono text-xs text-muted-foreground" title={row.href}>{row.href || "—"}</div>
+              <div className="mt-0.5 text-xs text-muted-foreground">{row.hint}</div>
             </div>
             <Button
               type="button"
@@ -729,12 +742,8 @@ function ImportantLinks({
               size="sm"
               disabled={!row.href}
               onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(row.href);
-                  toast.success("Copied", { description: row.label });
-                } catch {
-                  toast.error("Couldn't copy the link", { description: "Select the link and copy it by hand." });
-                }
+                if (await copyText(row.href)) toast.success("Copied", { description: row.label });
+                else toast.error("Couldn't copy the link", { description: "Select the link and copy it by hand." });
               }}
             >
               <Copy /> Copy

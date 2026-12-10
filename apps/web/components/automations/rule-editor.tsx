@@ -113,6 +113,8 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
     if (rule) return;
     const wanted = new URLSearchParams(window.location.search).get("template");
     const t = wanted ? RULE_TEMPLATES.find((x) => x.name === wanted) : undefined;
+    // The address is only known in the browser, so this cannot be the initial state (hydration).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (t) applyTemplate(t);
     // Only once, when the page opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -122,14 +124,18 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
   const setAction = (i: number, patch: Partial<RuleAction>) =>
     set({ actions: form.actions.map((a, j) => (j === i ? { ...a, ...patch } : a)) });
 
-  async function save(): Promise<RuleDTO | null> {
+  const dirty = JSON.stringify(form) !== baseline;
+
+  async function save(input: RuleInput = form): Promise<RuleDTO | null> {
     setBusy("save");
     try {
       const result = saved
-        ? await api<RuleDTO>(`/workspaces/${workspace.id}/rules/${saved.id}`, { method: "PATCH", body: form })
-        : await api<RuleDTO>(`/workspaces/${workspace.id}/rules`, { method: "POST", body: form });
+        ? await api<RuleDTO>(`/workspaces/${workspace.id}/rules/${saved.id}`, { method: "PATCH", body: input })
+        : await api<RuleDTO>(`/workspaces/${workspace.id}/rules`, { method: "POST", body: input });
       setSaved(result);
-      setBaseline(JSON.stringify(form));
+      setForm(input);
+      setBaseline(JSON.stringify(input));
+      setPreview(null);
       void queryClient.invalidateQueries({ queryKey: qk2.rules(workspace.id) });
       toast.success("Rule saved", { description: result.isActive ? "It will run on the next check." : "It's paused; switch it on when ready." });
       if (!saved) router.replace(`/w/${workspace.id}/automations/${result.id}`);
@@ -143,7 +149,8 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
   }
 
   async function run(dryRun: boolean) {
-    const r = saved ?? (await save());
+    // Previewing a new rule stores it switched off, so nothing can act on it before it has been looked at.
+    const r = saved ?? (await save({ ...form, isActive: false }));
     if (!r) return;
     setBusy(dryRun ? "preview" : "run");
     try {
@@ -182,27 +189,27 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="space-y-2">
+      <div className="flex flex-col gap-4 animate-rise lg:flex-row lg:items-end lg:justify-between">
+        <div className="min-w-0 space-y-2">
           <div>
-            <Link href={`/w/${workspace.id}/automations`} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-              <ArrowLeft className="size-4" /> Automations
+            <Link href={`/w/${workspace.id}/automations`} className="group inline-flex items-center gap-1.5 rounded-md text-[0.8125rem] font-semibold text-muted-foreground transition-colors hover:text-foreground">
+              <ArrowLeft className="size-4 transition-transform duration-200 group-hover:-translate-x-0.5" /> Automations
             </Link>
           </div>
-          <h1 className="text-xl font-semibold tracking-tight sm:text-[22px]">{saved ? saved.name : "New automation rule"}</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="type-page-title [overflow-wrap:anywhere]">{saved ? saved.name : "New automation rule"}</h1>
+          <p className="text-[0.9375rem] text-muted-foreground [overflow-wrap:anywhere]">
             When {describeConditions(form.conditions, form.conditionLogic, currency) || "…"} over the last {form.lookbackDays} {form.lookbackDays === 1 ? "day" : "days"} → {form.actions.map((a) => describeAction(a, currency).toLowerCase()).join(", ")}.
           </p>
         </div>
         {canEdit && (
           <div className="flex flex-wrap items-center gap-2">
-            <label className="flex h-9 items-center gap-2 rounded-lg border bg-card px-3 text-sm">
+            <label className="flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-input bg-card px-3 text-sm font-semibold shadow-soft-1">
               <Switch checked={form.isActive} onCheckedChange={(v) => set({ isActive: v })} /> {form.isActive ? "Active" : "Paused"}
             </label>
-            <Button variant="outline" className="bg-card" disabled={!!busy || form.name.trim().length < 2} onClick={() => run(true)}>
+            <Button variant="outline" disabled={!!busy || form.name.trim().length < 2 || (!!saved && dirty)} title={saved && dirty ? "Save your changes to preview them" : undefined} onClick={() => run(true)}>
               {busy === "preview" ? <Loader2 className="animate-spin" /> : <Search />} Preview matches
             </Button>
-            <Button disabled={!!busy || form.name.trim().length < 2} onClick={save}>
+            <Button disabled={!!busy || form.name.trim().length < 2} onClick={() => save()}>
               {busy === "save" ? <Loader2 className="animate-spin" /> : <Save />} Save rule
             </Button>
           </div>
@@ -212,15 +219,15 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
       {!saved && canEdit && <RuleFromText workspaceId={workspace.id} onRule={(r) => setForm(r)} />}
 
       {!saved && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-muted-foreground">Start from a template:</span>
+        <div className="flex flex-wrap items-center gap-2 animate-rise [--i:2]">
+          <span className="text-[0.8125rem] font-semibold text-muted-foreground">Start from a template:</span>
           {RULE_TEMPLATES.map((t) => (
             <button
               key={t.name}
               type="button"
               title={t.description}
               onClick={() => applyTemplate(t)}
-              className="rounded-full border bg-card px-3 py-1 text-xs transition-colors hover:border-primary/40 hover:bg-primary/5"
+              className="rounded-full border bg-card px-3 py-1.5 text-xs font-semibold shadow-soft-1 outline-none transition-[translate,background-color,border-color,color] duration-200 hover:-translate-y-px hover:border-primary/40 hover:bg-primary-soft hover:text-primary-ink focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-[0.97]"
             >
               {t.name}
             </button>
@@ -232,7 +239,7 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
       )}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="space-y-6">
+        <div className="stagger min-w-0 space-y-6">
           <Card className="gap-5">
             <CardHeader>
               <CardTitle>Rule</CardTitle>
@@ -245,7 +252,7 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
               {/* Conditions */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label className="text-[13px]">If</Label>
+                  <Label className="text-[13px] font-semibold">If</Label>
                   {form.conditions.length > 1 && (
                     <Select value={form.conditionLogic} onValueChange={(v) => set({ conditionLogic: v as "ALL" | "ANY" })}>
                       <SelectTrigger size="sm" className="w-44"><SelectValue /></SelectTrigger>
@@ -257,7 +264,7 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
                   )}
                 </div>
                 {form.conditions.map((c, i) => (
-                  <div key={i} className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/20 p-2">
+                  <div key={i} className="flex flex-wrap items-center gap-2 rounded-xl border bg-sunken p-2.5 animate-rise">
                     <Select value={c.metric} onValueChange={(v) => setCondition(i, { metric: v as RuleCondition["metric"] })}>
                       <SelectTrigger size="sm" className="w-40 bg-card"><SelectValue /></SelectTrigger>
                       <SelectContent>{RULE_METRICS.map((m) => <SelectItem key={m} value={m}>{METRIC_FORMATS[m]!.label}</SelectItem>)}</SelectContent>
@@ -293,11 +300,11 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
 
               {/* Actions */}
               <div className="space-y-2">
-                <Label className="text-[13px]">Then</Label>
+                <Label className="text-[13px] font-semibold">Then</Label>
                 {form.actions.map((a, i) => (
-                  <div key={i} className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/20 p-2">
+                  <div key={i} className="flex flex-wrap items-center gap-2 rounded-xl border bg-sunken p-2.5 animate-rise">
                     <Select value={a.type} onValueChange={(v) => setAction(i, { type: v as RuleAction["type"], percent: v.includes("BUDGET") ? (a.percent ?? 10) : undefined })}>
-                      <SelectTrigger size="sm" className="w-56 bg-card"><SelectValue /></SelectTrigger>
+                      <SelectTrigger size="sm" className="w-full bg-card sm:w-56"><SelectValue /></SelectTrigger>
                       <SelectContent>{RULE_ACTIONS.map((t) => <SelectItem key={t} value={t}>{ACTION_LABELS[t]}</SelectItem>)}</SelectContent>
                     </Select>
                     {(a.type === "INCREASE_BUDGET" || a.type === "DECREASE_BUDGET") && (
@@ -351,7 +358,11 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
                         key={p}
                         type="button"
                         onClick={() => set({ scope: { ...form.scope, platforms: on ? form.scope.platforms.filter((x) => x !== p) : [...form.scope.platforms, p] } })}
-                        className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors", on ? "border-primary bg-primary/10 text-primary" : "hover:bg-muted")}
+                        aria-pressed={on}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full border py-1 pr-2.5 pl-1 text-xs font-semibold outline-none transition-[background-color,border-color,color] duration-150 focus-visible:ring-[3px] focus-visible:ring-ring/50 active:scale-95",
+                          on ? "border-primary/40 bg-primary-soft text-primary-ink" : "bg-card text-muted-foreground hover:border-input hover:text-foreground",
+                        )}
                       >
                         <PlatformIcon platform={p} size="xs" /> {PLATFORM_INFO[p].name}
                       </button>
@@ -361,7 +372,7 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
               )}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label className="text-[13px]">Specific campaigns (optional)</Label>
+                  <Label className="text-[13px] font-semibold">Specific campaigns (optional)</Label>
                   {form.scope.campaignIds.length > 0 && (
                     <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => set({ scope: { ...form.scope, campaignIds: [] } })}>Clear {form.scope.campaignIds.length}</Button>
                   )}
@@ -370,9 +381,9 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input value={campaignSearch} onChange={(e) => setCampaignSearch(e.target.value)} placeholder="Search campaigns…" className="h-8 pl-8" />
                 </div>
-                <div className="max-h-56 overflow-y-auto rounded-lg border">
+                <div className="max-h-56 overflow-y-auto rounded-xl border bg-card">
                   {campaignOptions.map((c) => (
-                    <label key={c.id} className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm hover:bg-muted/50">
+                    <label key={c.id} className="flex cursor-pointer items-center gap-2.5 border-b px-3 py-2 text-sm transition-colors duration-150 last:border-b-0 hover:bg-[color-mix(in_oklch,var(--primary-soft)_45%,var(--card))] has-[[data-state=checked]]:bg-[color-mix(in_oklch,var(--primary-soft)_55%,var(--card))]">
                       <Checkbox
                         checked={form.scope.campaignIds.includes(c.id)}
                         onCheckedChange={(on) => set({ scope: { ...form.scope, campaignIds: on ? [...form.scope.campaignIds, c.id] : form.scope.campaignIds.filter((x) => x !== c.id) } })}
@@ -405,9 +416,9 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
                 </FormField>
               </div>
               {form.actions.some((a) => a.type !== "NOTIFY") && (
-                <label htmlFor="require-approval" className="flex cursor-pointer items-start justify-between gap-6 rounded-lg border p-3.5">
+                <label htmlFor="require-approval" className="flex cursor-pointer items-start justify-between gap-6 rounded-xl border bg-sunken p-3.5 transition-colors duration-200 has-[[data-state=checked]]:border-primary/40 has-[[data-state=checked]]:bg-primary-soft/50">
                   <span>
-                    <span className="block text-sm font-medium">Ask me before applying</span>
+                    <span className="block text-sm font-semibold">Ask me before applying</span>
                     <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
                       The rule only suggests the change. You approve or dismiss it in Automations, and nothing is touched on the platform until you approve.
                     </span>
@@ -419,7 +430,7 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
           </Card>
 
           {saved && canEdit && (
-            <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setConfirmDelete(true)}>
+            <Button variant="ghost" className="text-destructive hover:bg-destructive-soft hover:text-destructive" onClick={() => setConfirmDelete(true)}>
               <Trash2 /> Delete rule
             </Button>
           )}
@@ -433,7 +444,7 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
                 <AlertDialogFooter>
                   <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
                   <AlertDialogAction
-                    className="bg-destructive text-white hover:bg-destructive/90"
+                    variant="destructive"
                     disabled={deleting}
                     onClick={(e) => {
                       e.preventDefault();
@@ -448,12 +459,14 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
           )}
         </div>
 
-        <div className="space-y-6">
-          {preview && <RunCard run={preview} currency={currency} title={preview.dryRun ? "Preview" : "Latest run"} onRunNow={canEdit && preview.dryRun && preview.matched > 0 ? () => run(false) : undefined} running={busy === "run"} />}
+        <div className="min-w-0 space-y-6 animate-rise [--i:3]">
+          {preview && !dirty && <RunCard run={preview} currency={currency} title={preview.dryRun ? "Preview" : "Latest run"} onRunNow={canEdit && preview.dryRun && preview.matched > 0 ? () => run(false) : undefined} running={busy === "run"} />}
           {saved && <RunHistory ruleId={saved.id} currency={currency} />}
           {!preview && !saved && (
-            <Card className="gap-2 p-5 text-sm text-muted-foreground">
-              <Bot className="size-5 text-primary" />
+            <Card className="gap-2.5 bg-sunken/70 p-5 text-sm text-muted-foreground shadow-soft-1">
+              <span className="flex size-10 items-center justify-center rounded-xl bg-primary-soft text-primary-ink">
+                <Bot className="size-5" aria-hidden />
+              </span>
               <p>Rules check your campaigns automatically. Use <span className="font-medium text-foreground">Preview matches</span> to see which campaigns would be affected before turning a rule on.</p>
             </Card>
           )}
@@ -465,20 +478,20 @@ export function RuleEditor({ rule }: { rule: RuleDTO | null }) {
 
 function RunCard({ run, currency, title, onRunNow, running }: { run: RuleRunDTO; currency: string; title: string; onRunNow?: () => void; running?: boolean }) {
   return (
-    <Card className="gap-3 animate-fade-up">
+    <Card className="gap-3 animate-rise">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           {title}
-          <Badge variant={run.status === "FAILED" ? "destructive" : "secondary"}>{run.status === "FAILED" ? "Failed" : `${run.matched} of ${run.evaluated} matched`}</Badge>
+          <Badge variant={run.status === "FAILED" ? "destructive" : run.matched > 0 ? "info" : "secondary"} dot>{run.status === "FAILED" ? "Failed" : `${run.matched} of ${run.evaluated} matched`}</Badge>
         </CardTitle>
         <CardDescription>{run.dryRun ? "Nothing was changed." : `Ran ${timeAgo(run.startedAt)}`}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
-        {run.error && <p className="text-sm text-destructive">{run.error}</p>}
+        {run.error && <p className="rounded-lg bg-destructive-soft px-3 py-2 text-sm font-medium text-destructive">{run.error}</p>}
         {run.details?.length === 0 && <p className="text-sm text-muted-foreground">No campaigns meet the conditions right now.</p>}
         {run.details?.map((d) => (
-          <div key={d.campaignId} className="rounded-lg border p-3 text-sm">
-            <div className="flex items-center gap-2 font-medium">
+          <div key={d.campaignId} className="rounded-xl border bg-sunken/60 p-3 text-sm">
+            <div className="flex min-w-0 items-center gap-2 font-semibold">
               <PlatformIcon platform={d.platform} size="xs" /> <span className="truncate">{d.campaignName}</span>
             </div>
             <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular">
@@ -526,11 +539,11 @@ function RunHistory({ ruleId, currency }: { ruleId: string; currency: string }) 
           <ul className="divide-y">
             {live.map((r) => (
               <li key={r.id}>
-                <button type="button" className="flex w-full items-center gap-3 px-6 py-2.5 text-left text-sm hover:bg-muted/40" onClick={() => setOpen(open === r.id ? null : r.id)}>
+                <button type="button" aria-expanded={open === r.id} className="flex w-full items-center gap-3 px-6 py-2.5 text-left text-sm outline-none transition-colors duration-150 hover:bg-[color-mix(in_oklch,var(--primary-soft)_40%,var(--card))] focus-visible:bg-[color-mix(in_oklch,var(--primary-soft)_40%,var(--card))]" onClick={() => setOpen(open === r.id ? null : r.id)}>
                   {r.status === "FAILED" ? <XCircle className="size-4 text-destructive" /> : <CheckCircle2 className="size-4 text-success" />}
                   <span className="flex-1">{dateTime(r.startedAt)}</span>
                   <span className="text-xs text-muted-foreground">{r.matched} matched</span>
-                  <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", open === r.id && "rotate-180")} />
+                  <ChevronDown className={cn("size-4 text-muted-foreground transition-transform duration-200 ease-soft", open === r.id && "rotate-180")} />
                 </button>
                 {open === r.id && (
                   <div className="px-4 pb-3">
@@ -569,9 +582,9 @@ function RuleFromText({ workspaceId, onRule }: { workspaceId: string; onRule: (r
   }
 
   return (
-    <Card className="gap-3 border-primary/30 bg-primary/[0.03] py-4">
+    <Card className="gap-3 border-primary/30 bg-linear-135 from-primary-soft/70 via-card to-lilac-soft/50 py-4 animate-rise [--i:1]">
       <CardContent className="space-y-2 px-4">
-        <Label htmlFor="rule-text" className="flex items-center gap-1.5 text-[13px]"><Sparkles className="size-3.5 text-primary" /> Describe the rule and let AI set it up</Label>
+        <Label htmlFor="rule-text" className="flex items-center gap-1.5 text-[13px] font-semibold"><Sparkles className="size-3.5 text-primary" /> Describe the rule and let AI set it up</Label>
         <div className="flex flex-col gap-2 sm:flex-row">
           <Input
             id="rule-text"
@@ -579,7 +592,7 @@ function RuleFromText({ workspaceId, onRule }: { workspaceId: string; onRule: (r
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && text.trim().length >= 10 && !busy && void build()}
             placeholder="If ROAS stays below 1.5 for 3 days and spend is over ₹2,000, pause the campaign and email me"
-            className="h-9 flex-1 bg-background"
+            className="flex-1"
           />
           {status.data.canUse ? (
             <Button onClick={build} disabled={busy || text.trim().length < 10}>

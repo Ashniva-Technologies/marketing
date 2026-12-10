@@ -3,7 +3,7 @@ import { prisma, type Prisma, type Rule, type RuleRun } from "@ashniva/db";
 import { ruleSchema, type RuleDTO, type RuleRunDTO, type RuleRunDetail } from "@ashniva/shared";
 import { Router, type Request } from "express";
 import { z } from "zod";
-import { notFound, parse } from "../lib/errors";
+import { badRequest, notFound, parse } from "../lib/errors";
 import { requirePermission } from "../middleware/auth";
 
 /** Mounted under /api/workspaces/:workspaceId after loadWorkspace. */
@@ -66,6 +66,8 @@ async function validScope(req: Request, campaignIds: string[]) {
     where: { id: { in: campaignIds }, adAccount: { workspaceId: req.workspace!.id } },
     select: { id: true },
   });
+  // An empty list means "every campaign", so a scope that no longer matches anything must not collapse into it.
+  if (found.length === 0) throw badRequest("Those campaigns aren't in this workspace any more. Choose them again.");
   return found.map((c) => c.id);
 }
 
@@ -104,6 +106,9 @@ rulesRouter.get("/rules/:ruleId", async (req, res) => {
   res.json(toRuleDTO(await findRule(req)));
 });
 
+/** A rule that is off, or no longer asks first, has nothing left to approve. */
+const expireSuggestions = (ruleId: string) => prisma.ruleSuggestion.updateMany({ where: { ruleId, status: "PENDING" }, data: { status: "EXPIRED" } });
+
 rulesRouter.patch("/rules/:ruleId", requirePermission("campaigns:edit"), async (req, res) => {
   assertFeature(req.org!, "automation_rules");
   const input = parse(ruleSchema, req.body);
@@ -118,6 +123,14 @@ rulesRouter.patch("/rules/:ruleId", requirePermission("campaigns:edit"), async (
     },
     include: lastRunInclude,
   });
+  // A waiting suggestion carries the old action, so any change to what the rule does withdraws it.
+  const changed =
+    rule.conditionLogic !== updated.conditionLogic ||
+    rule.lookbackDays !== updated.lookbackDays ||
+    JSON.stringify(ruleSchema.parse(toRuleDTO(rule)).actions) !== JSON.stringify(input.actions) ||
+    JSON.stringify(ruleSchema.parse(toRuleDTO(rule)).conditions) !== JSON.stringify(input.conditions) ||
+    JSON.stringify(ruleSchema.parse(toRuleDTO(rule)).scope) !== JSON.stringify(input.scope);
+  if (changed || !updated.isActive || !updated.requireApproval) await expireSuggestions(rule.id);
   await audit({ orgId: rule.orgId, workspaceId: rule.workspaceId, userId: req.userId, action: "rule.updated", entityType: "rule", entityId: rule.id, entityName: updated.name });
   res.json(toRuleDTO(updated));
 });
@@ -130,6 +143,7 @@ rulesRouter.post("/rules/:ruleId/toggle", requirePermission("campaigns:edit"), a
     data: { isActive: !rule.isActive, ...(!rule.isActive ? { nextRunAt: new Date() } : {}) },
     include: lastRunInclude,
   });
+  if (!updated.isActive) await expireSuggestions(rule.id);
   await audit({ orgId: rule.orgId, workspaceId: rule.workspaceId, userId: req.userId, action: updated.isActive ? "rule.enabled" : "rule.disabled", entityType: "rule", entityId: rule.id, entityName: rule.name });
   res.json(toRuleDTO(updated));
 });

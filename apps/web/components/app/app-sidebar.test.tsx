@@ -31,7 +31,7 @@ describe("AppSidebar gating", () => {
     expect(Boolean(link("Ad formats"))).toBe(formats);
     expect(Boolean(link("Activity log"))).toBe(activity);
     // Everyone sees the basics.
-    for (const name of ["Overview", "Reports", "Campaigns", "Leads", "Creatives", "Automations", "Integrations", "Settings"]) expect(link(name)).toBeInTheDocument();
+    for (const name of ["Overview", "Reports", "Campaigns", "Leads", "Conversions", "Creatives", "Automations", "Integrations", "Settings"]) expect(link(name)).toBeInTheDocument();
   });
 
   it("shows Platform admin only to the super admin", () => {

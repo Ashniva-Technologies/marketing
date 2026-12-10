@@ -17,9 +17,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 
 const TYPE = {
-  opportunity: { icon: TrendingUp, cls: "bg-success/10 text-success" },
-  risk: { icon: AlertTriangle, cls: "bg-destructive/10 text-destructive" },
-  info: { icon: Info, cls: "bg-primary/10 text-primary" },
+  opportunity: { icon: TrendingUp, cls: "bg-success-soft text-success" },
+  risk: { icon: AlertTriangle, cls: "bg-destructive-soft text-destructive" },
+  info: { icon: Info, cls: "bg-primary-soft text-primary-ink" },
 } as const;
 
 /** On-demand AI analysis of recent performance (uses AI tokens): the whole workspace, or one campaign. */
@@ -28,13 +28,14 @@ export function AiInsights({
   title = "AI insights",
   intro = "Get a quick read on what's working, what's wasting budget and what to do next.",
 }: { path?: string; title?: string; intro?: string } = {}) {
-  const { workspace } = useWorkspace();
+  const { workspace, can } = useWorkspace();
   const status = useAiStatus(workspace.id);
   const queryClient = useQueryClient();
   const [data, setData] = useState<AiInsightsResponse | null>(null);
   const [loading, setLoading] = useState(false);
 
-  if (!status.data?.available) return null;
+  // Analysing spends the organization's AI tokens, so view-only roles don't get it.
+  if (!status.data?.available || !can("campaigns:edit")) return null;
 
   async function analyze() {
     setLoading(true);
@@ -51,10 +52,13 @@ export function AiInsights({
   }
 
   return (
-    <Card className="gap-4 overflow-hidden">
+    <Card className="relative gap-4 overflow-hidden animate-rise">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Sparkles className="size-4 text-primary" /> {title}
+        <CardTitle className="flex items-center gap-2.5">
+          <span className="flex size-7 items-center justify-center rounded-[9px] bg-lilac-soft text-lilac-ink" aria-hidden>
+            <Sparkles className="size-4" />
+          </span>
+          {title}
         </CardTitle>
         <CardDescription>
           {data
@@ -85,18 +89,18 @@ export function AiInsights({
           ) : data ? (
             <>
               <p className="text-sm leading-relaxed">{data.summary}</p>
-              <div className="grid gap-3 lg:grid-cols-2">
+              <div className="stagger grid gap-3 lg:grid-cols-2">
                 {data.insights.map((ins, i) => {
                   const t = TYPE[ins.type];
                   return (
-                    <div key={i} className="flex gap-3 rounded-lg border p-3.5 animate-fade-up" style={{ animationDelay: `${i * 50}ms` }}>
-                      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg", t.cls)}>
+                    <div key={i} className="flex gap-3 rounded-[14px] border bg-card p-3.5 transition-shadow duration-200 hover:shadow-soft-2">
+                      <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-[10px]", t.cls)}>
                         <t.icon className="size-4" />
                       </span>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-medium">{ins.title}</span>
-                          <Badge variant="secondary" className="h-5 text-[10px] capitalize">
+                          <span className="text-sm font-bold">{ins.title}</span>
+                          <Badge variant="secondary" className="h-5 text-[0.6875rem] capitalize">
                             {ins.impact} impact
                           </Badge>
                         </div>
@@ -106,7 +110,7 @@ export function AiInsights({
                   );
                 })}
               </div>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 AI-generated from your synced data. Double-check before making large budget changes.
               </p>
             </>

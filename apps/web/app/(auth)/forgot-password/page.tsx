@@ -2,10 +2,11 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { forgotPasswordSchema, type ForgotPasswordInput } from "@ashniva/shared";
-import { ArrowLeft, Loader2, MailCheck } from "lucide-react";
+import { ArrowLeft, MailCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
+import { AuthHeading, AuthResult } from "@/components/auth/auth-ui";
 import { FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,37 +29,32 @@ export default function ForgotPasswordPage() {
 
   if (sentTo) {
     return (
-      <div className="text-center animate-fade-up">
-        <div className="mx-auto mb-5 flex size-12 items-center justify-center rounded-full bg-primary/10">
-          <MailCheck className="size-6 text-primary" />
-        </div>
-        <h1 className="text-2xl font-semibold tracking-tight">Check your email</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          If an account exists for <span className="font-medium text-foreground">{sentTo}</span>, you&apos;ll receive a
-          link to reset your password within a few minutes.
-        </p>
-        <Button asChild variant="outline" className="mt-8 h-10 w-full">
-          <Link href="/login">Back to sign in</Link>
-        </Button>
-      </div>
+      <AuthResult
+        icon={MailCheck}
+        title="Check your email"
+        action={
+          <Button asChild variant="outline" size="lg" className="w-full">
+            <Link href="/login">Back to sign in</Link>
+          </Button>
+        }
+      >
+        If an account exists for <span className="font-semibold text-foreground">{sentTo}</span>, you&apos;ll receive a
+        link to reset your password within a few minutes.
+      </AuthResult>
     );
   }
 
   return (
     <>
-      <Link href="/login" className="mb-8 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> Back to sign in
+      <Link href="/login" className="group mb-7 inline-flex items-center gap-1.5 rounded-md text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+        <ArrowLeft className="size-4 transition-transform duration-200 group-hover:-translate-x-0.5" /> Back to sign in
       </Link>
-      <div className="mb-8 space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight">Reset your password</h1>
-        <p className="text-sm text-muted-foreground">Enter your email and we&apos;ll send you a reset link.</p>
-      </div>
+      <AuthHeading title="Reset your password">Enter your email and we&apos;ll send you a reset link.</AuthHeading>
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
         <FormField id="email" label="Work email" error={errors.email ?? errors.root}>
-          <Input id="email" type="email" autoComplete="email" placeholder="you@company.com" autoFocus className="h-10" {...form.register("email")} />
+          <Input id="email" type="email" autoComplete="email" placeholder="you@company.com" autoFocus className="h-11" {...form.register("email")} />
         </FormField>
-        <Button type="submit" className="h-10 w-full" disabled={isSubmitting}>
-          {isSubmitting && <Loader2 className="animate-spin" />}
+        <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
           Send reset link
         </Button>
       </form>

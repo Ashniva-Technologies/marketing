@@ -17,6 +17,8 @@ import type {
   AdPlatformConnector,
   BuilderAsset,
   ConnectorAuth,
+  ConversionPayload,
+  ConversionResult,
   ExternalAd,
   ExternalAdAccount,
   ExternalAdGroup,
@@ -30,6 +32,8 @@ export interface MetaConfig {
   appId?: string;
   appSecret?: string;
   apiVersion: string;
+  /** Set once the Meta app has the lead-access use case, so sign-in also asks for leads_retrieval. */
+  leadAccess?: boolean;
 }
 
 /**
@@ -153,7 +157,7 @@ export class MetaConnector implements AdPlatformConnector {
     u.searchParams.set("redirect_uri", redirectUri);
     u.searchParams.set("state", state);
     u.searchParams.set("response_type", "code");
-    u.searchParams.set("scope", SCOPES.join(","));
+    u.searchParams.set("scope", (this.config.leadAccess ? [...SCOPES, "leads_retrieval"] : SCOPES).join(","));
     return u.toString();
   }
 
@@ -324,6 +328,21 @@ export class MetaConnector implements AdPlatformConnector {
       }
     }
     return out;
+  }
+
+  async sendConversions(auth: ConnectorAuth, datasetId: string, events: ConversionPayload[], testEventCode?: string | null): Promise<ConversionResult> {
+    const response = await this.call<Record<string, unknown>>(`/${encodeURIComponent(datasetId)}/events`, {
+      method: "POST",
+      form: true,
+      body: { access_token: auth.accessToken, data: JSON.stringify(events), ...(testEventCode ? { test_event_code: testEventCode } : {}) },
+      timeoutMs: 20_000,
+    });
+    return { received: Number(response.events_received ?? 0), response };
+  }
+
+  async listDatasets(auth: ConnectorAuth, account: AccountRef) {
+    const rows = await this.all<{ id: string; name?: string }>(`/act_${account.externalId}/adspixels`, auth, { fields: "id,name", limit: 100 });
+    return rows.map((r) => ({ id: String(r.id), name: r.name || `Dataset ${r.id}` }));
   }
 
   fetchLeads(auth: ConnectorAuth, params: { since: Date | null }) {

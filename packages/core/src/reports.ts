@@ -21,6 +21,8 @@ import {
   type ReportMetric,
   type ReportResult,
   type ReportRow,
+  planHasFeature,
+  type PlanId,
 } from "@ashniva/shared";
 
 const SUM = { impressions: true, clicks: true, spend: true, conversions: true, conversionValue: true, videoViews: true } as const;
@@ -202,12 +204,10 @@ export async function runReport(report: Report, opts: RunReportOptions = {}): Pr
     totals: pick(sumAll(daily)),
     previousTotals: prevDaily ? pick(sumAll(prevDaily)) : null,
     series,
-    branding: {
-      name: org.brandName || org.name || BRAND.name,
-      color: org.brandColor || "#3b5bdb",
-      logoUrl: org.brandLogoUrl,
-      footer: org.reportFooter,
-    },
+    // Saved branding stays on file after a downgrade but only applies on plans with white labelling.
+    branding: planHasFeature(org.plan as PlanId, "white_label")
+      ? { name: org.brandName || org.name || BRAND.name, color: org.brandColor || "#3b5bdb", logoUrl: org.brandLogoUrl, footer: org.reportFooter }
+      : { name: org.name || BRAND.name, color: "#3b5bdb", logoUrl: null, footer: null },
     workspaceName: workspace.name,
     generatedAt: new Date().toISOString(),
     fx: fx.info,

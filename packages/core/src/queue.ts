@@ -54,7 +54,7 @@ export async function enqueueSync(connectionId: string, trigger: SyncTrigger) {
     // Active means a worker is already syncing this connection — don't stack another.
     // Waiting/delayed jobs are replaced so a stuck "Queued" row can be re-kicked.
     if (state === "active") return;
-    if (state === "failed" || state === "completed" || state === "waiting" || state === "delayed" || state === "paused") {
+    if (state === "failed" || state === "completed" || state === "waiting" || state === "delayed") {
       await existing.remove().catch(() => undefined);
     }
   }
@@ -67,6 +67,10 @@ export type AutomationJob =
   | { name: "rules-tick" }
   | { name: "reports-tick" }
   | { name: "anomaly-tick" }
+  | { name: "digest-tick" }
+  | { name: "spend-tick" }
+  | { name: "conversions-tick" }
+  | { name: "fx-refresh" }
   | { name: "rule"; ruleId: string }
   | { name: "report"; reportId: string };
 
@@ -78,4 +82,22 @@ export function getAutomationQueue() {
     defaultJobOptions: { attempts: 2, backoff: { type: "exponential", delay: 60_000 }, removeOnComplete: true, removeOnFail: 200 },
   });
   return automationQueue;
+}
+
+export const CONVERSIONS_QUEUE = "conversions";
+
+let conversionsQueue: Queue<{ eventRowId: string }> | undefined;
+
+export function getConversionsQueue() {
+  conversionsQueue ??= new Queue<{ eventRowId: string }>(CONVERSIONS_QUEUE, {
+    connection: redisConnection(),
+    // The event row in the database is the record, so finished jobs aren't kept.
+    defaultJobOptions: { attempts: 5, backoff: { type: "exponential", delay: 30_000 }, removeOnComplete: true, removeOnFail: true },
+  });
+  return conversionsQueue;
+}
+
+/** Queues delivery of one conversion event. The job id keeps an event from being queued twice. */
+export async function enqueueConversion(eventRowId: string) {
+  await getConversionsQueue().add("send", { eventRowId }, { jobId: `conv-${eventRowId}` });
 }

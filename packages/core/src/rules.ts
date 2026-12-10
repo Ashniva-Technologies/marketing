@@ -11,6 +11,10 @@ import {
   addDays,
   compare,
   deriveMetrics,
+  emptyTotals,
+  planHasFeature,
+  type MetricTotals,
+  type PlanId,
   ruleActionSchema,
   ruleConditionSchema,
   ruleScopeSchema,
@@ -19,7 +23,9 @@ import {
 import { z } from "zod";
 import { campaignWithConnection, changeCampaignBudget, changeCampaignStatus } from "./campaign-actions";
 import { isOrgLocked } from "./entitlements";
+import { addTotals, convert, fxContext, scaleMoney } from "./fx";
 import { notify } from "./notifications";
+import { SUGGESTION_TTL_MS } from "./rule-suggestions";
 import { todayIn } from "./reports";
 
 const SUM = { impressions: true, clicks: true, spend: true, conversions: true, conversionValue: true, videoViews: true } as const;
@@ -60,7 +66,13 @@ export async function applyRuleAction(c: CampaignForAction, action: RuleAction, 
     const factor = 1 + ((action.type === "INCREASE_BUDGET" ? 1 : -1) * (action.percent ?? 10)) / 100;
     let next = Math.round(current * factor * 100) / 100;
     // The cap limits how far an increase goes; it never lowers a budget that is already above it.
-    if (action.maxBudget && next > action.maxBudget) next = Math.max(current, action.maxBudget);
+    if (action.maxBudget) {
+      // The cap is entered in the workspace currency; the budget is in the ad account's.
+      const { currency } = await prisma.workspace.findUniqueOrThrow({ where: { id: actor.workspaceId! }, select: { currency: true } });
+      const cap = await convert(action.maxBudget, currency, c.adAccount.currency, new Date());
+      if (cap == null) throw new Error("Exchange rates aren't available, so the budget cap can't be applied.");
+      if (next > cap) next = Math.max(current, Math.round(cap * 100) / 100);
+    }
     if (next === current) return "Already at the budget cap";
     await changeCampaignBudget(c, next, actor);
     return `${current} → ${next}`;
@@ -81,6 +93,7 @@ export async function evaluateRule(ruleId: string, opts: EvaluateOptions = {}) {
 
   try {
     if (!dryRun && isOrgLocked(rule.org)) throw new Error("Organization is on an inactive plan; automation is paused.");
+    if (!dryRun && !planHasFeature(rule.org.plan as PlanId, "automation_rules")) throw new Error("Automation rules aren't part of your current plan.");
 
     const scope = ruleScopeSchema.parse(rule.scope);
     const conditions = z.array(ruleConditionSchema).parse(rule.conditions);
@@ -90,7 +103,7 @@ export async function evaluateRule(ruleId: string, opts: EvaluateOptions = {}) {
     const from = addDays(today, -(rule.lookbackDays - 1));
     const accounts = await prisma.adAccount.findMany({
       where: { workspaceId: rule.workspaceId, ...(scope.platforms.length ? { platform: { in: scope.platforms } } : {}) },
-      select: { id: true },
+      select: { id: true, currency: true },
     });
     const campaigns = await prisma.campaign.findMany({
       where: {
@@ -101,8 +114,12 @@ export async function evaluateRule(ruleId: string, opts: EvaluateOptions = {}) {
       include: campaignWithConnection,
     });
 
+    // Conditions are entered in the workspace currency, so each account's amounts are converted day by day.
+    const fx = await fxContext(rule.workspace.currency, accounts, { from, to: today });
+    const usesMoney = scope.minSpend > 0 || conditions.some((c) => ["spend", "cpc", "cpm", "cpa"].includes(c.metric));
+    if (usesMoney && fx.info.conversion === "unavailable") throw new Error("Exchange rates aren't available, so amounts can't be compared. The rule will try again.");
     const metricRows = await prisma.metricDaily.groupBy({
-      by: ["entityId"],
+      by: ["entityId", "adAccountId", "date"],
       where: {
         level: "CAMPAIGN",
         entityId: { in: campaigns.map((c) => c.id) },
@@ -110,19 +127,19 @@ export async function evaluateRule(ruleId: string, opts: EvaluateOptions = {}) {
       },
       _sum: SUM,
     });
-    const metricsOf = new Map(
-      metricRows.map((r) => [
-        r.entityId,
-        deriveMetrics({
-          impressions: r._sum.impressions ?? 0,
-          clicks: r._sum.clicks ?? 0,
-          spend: num(r._sum.spend),
-          conversions: num(r._sum.conversions),
-          conversionValue: num(r._sum.conversionValue),
-          videoViews: r._sum.videoViews ?? 0,
-        }),
-      ]),
-    );
+    const totalsOf = new Map<string, MetricTotals>();
+    for (const r of metricRows) {
+      const totals = {
+        impressions: r._sum.impressions ?? 0,
+        clicks: r._sum.clicks ?? 0,
+        spend: num(r._sum.spend),
+        conversions: num(r._sum.conversions),
+        conversionValue: num(r._sum.conversionValue),
+        videoViews: r._sum.videoViews ?? 0,
+      };
+      totalsOf.set(r.entityId, addTotals(totalsOf.get(r.entityId) ?? emptyTotals(), scaleMoney(totals, fx.accountFactor(r.adAccountId, r.date))));
+    }
+    const metricsOf = new Map([...totalsOf].map(([id, t]) => [id, deriveMetrics(t)]));
 
     const cooldowns = new Map(
       (await prisma.ruleTarget.findMany({ where: { ruleId } })).map((t) => [t.campaignId, t.lastActionAt]),
@@ -136,8 +153,7 @@ export async function evaluateRule(ruleId: string, opts: EvaluateOptions = {}) {
         : [],
     );
     if (rule.requireApproval && !dryRun) {
-      // A week without an answer and the moment has passed.
-      await prisma.ruleSuggestion.updateMany({ where: { ruleId, status: "PENDING", createdAt: { lt: new Date(Date.now() - 7 * 86_400_000) } }, data: { status: "EXPIRED" } });
+      await prisma.ruleSuggestion.updateMany({ where: { ruleId, status: "PENDING", createdAt: { lt: new Date(Date.now() - SUGGESTION_TTL_MS) } }, data: { status: "EXPIRED" } });
     }
     let suggested = 0;
     const details: RuleRunDetail[] = [];

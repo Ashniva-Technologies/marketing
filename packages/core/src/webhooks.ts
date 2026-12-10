@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 import { prisma, type AlertWebhook } from "@ashniva/db";
 import { alertGroupOf } from "@ashniva/shared";
 import { decryptSecret } from "./crypto";
@@ -23,20 +23,20 @@ export interface AlertPayload {
 
 export class WebhookUrlError extends Error {}
 
+// BlockList reads every spelling of an address, including IPv4 written inside IPv6 ("::ffff:7f00:1").
+const PRIVATE = new BlockList();
+for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]] as const) {
+  PRIVATE.addSubnet(net, bits, "ipv4");
+}
+// Unspecified and loopback, NAT64 (wraps any IPv4 address), 6to4, unique local, link local, site local, multicast.
+for (const [net, bits] of [["::", 127], ["64:ff9b::", 96], ["64:ff9b:1::", 48], ["2002::", 16], ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8]] as const) {
+  PRIVATE.addSubnet(net, bits, "ipv6");
+}
+
 /** True for loopback, private, link-local, carrier-grade NAT and other non-public addresses. */
 export function isPrivateAddress(address: string): boolean {
   const v = isIP(address);
-  if (v === 4) {
-    const [a, b] = address.split(".").map(Number) as [number, number];
-    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224;
-  }
-  if (v === 6) {
-    const a = address.toLowerCase();
-    if (a === "::" || a === "::1" || a.startsWith("fe80") || a.startsWith("fc") || a.startsWith("fd")) return true;
-    const mapped = a.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    return mapped ? isPrivateAddress(mapped[1]!) : false;
-  }
-  return true;
+  return v === 0 || PRIVATE.check(address, v === 4 ? "ipv4" : "ipv6");
 }
 
 /** Checks the URL syntactically (https, Slack host for Slack). Throws WebhookUrlError. */

@@ -4,9 +4,10 @@ import { PLATFORM_INFO, isPlatformShown, type EntityStatus, type Platform } from
 import { Megaphone, Plug, Plus, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
+import { AnimatedNumber } from "@/components/animated-number";
 import { DateRangePicker } from "@/components/app/date-range-picker";
 import { PageHeader } from "@/components/app/page-header";
-import { EmptyState, ErrorState } from "@/components/app/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { DraftsList } from "@/components/builder/drafts-list";
 import { CampaignsTable } from "@/components/campaigns/campaigns-table";
@@ -16,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Skeleton } from "@/components/ui/skeleton";
 import { money, moneyCompact, multiple, number } from "@/lib/format";
 import { useCampaigns, useWorkspaceAdAccounts } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -94,101 +94,97 @@ export default function CampaignsPage() {
       <DraftsList workspaceId={workspace.id} canEdit={can("campaigns:edit")} />
 
       {data && (
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border bg-border sm:grid-cols-4 animate-fade-up">
+        <div className="stagger grid grid-cols-2 gap-3.5 sm:grid-cols-4">
           {[
-            { label: "Spend", value: moneyCompact(data.totals.spend, data.currency), full: money(data.totals.spend, data.currency) },
-            { label: "Conversions", value: number(data.totals.conversions, { currency: data.currency }), full: number(data.totals.conversions, { decimals: 1, currency: data.currency }) },
-            { label: "Cost / conv.", value: money(data.totals.cpa, data.currency, { decimals: 0 }), full: money(data.totals.cpa, data.currency) },
-            { label: "ROAS", value: multiple(data.totals.roas), full: multiple(data.totals.roas) },
+            { label: "Spend", value: data.totals.spend, format: (v: number) => moneyCompact(v, data.currency), full: money(data.totals.spend, data.currency) },
+            { label: "Conversions", value: data.totals.conversions, format: (v: number) => number(v, { currency: data.currency }), full: number(data.totals.conversions, { decimals: 1, currency: data.currency }) },
+            { label: "Cost / conv.", value: data.totals.cpa, format: (v: number) => money(v, data.currency, { decimals: 0 }), full: money(data.totals.cpa, data.currency) },
+            { label: "ROAS", value: data.totals.roas, format: (v: number) => multiple(v), full: multiple(data.totals.roas) },
           ].map((s) => (
-            <div key={s.label} className="bg-card px-4 py-3" title={s.full}>
-              <div className="text-xs font-medium text-muted-foreground">{s.label}</div>
-              <div className="mt-0.5 text-lg font-semibold tracking-tight tabular">{s.value}</div>
+            <div key={s.label} className="surface-card min-w-0 px-4 py-3.5" title={s.full}>
+              <div className="text-[0.8125rem] font-semibold text-muted-foreground">{s.label}</div>
+              <div className="mt-0.5 truncate text-[1.375rem] leading-tight font-extrabold tracking-[-0.02em] tabular">
+                {s.value == null ? "—" : <AnimatedNumber value={s.value} format={s.format} />}
+              </div>
             </div>
           ))}
         </div>
       )}
-      {data && <FxNote fx={data.fx} className="-mt-3" />}
+      {data && <FxNote fx={data.fx} className="-mt-2" />}
 
-      <Card className="gap-0 overflow-hidden py-0">
-        <div className="flex flex-col gap-2 border-b p-3 lg:flex-row lg:items-center">
-          <div className="relative flex-1 lg:max-w-xs">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search campaigns…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-8 pl-8"
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Select value={platform} onValueChange={(v) => setPlatform(v as Platform | typeof ALL)}>
-              <SelectTrigger size="sm" className="w-[160px]">
-                <SelectValue placeholder="Platform" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>All platforms</SelectItem>
-                {platforms.map((p) => (
-                  <SelectItem key={p} value={p}>
-                    <PlatformIcon platform={p} size="xs" />
-                    {PLATFORM_INFO[p].name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={status} onValueChange={(v) => setStatus(v as EntityStatus | typeof ALL)}>
-              <SelectTrigger size="sm" className="w-[130px]">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>All statuses</SelectItem>
-                <SelectItem value="ACTIVE">Active</SelectItem>
-                <SelectItem value="PAUSED">Paused</SelectItem>
-                <SelectItem value="ARCHIVED">Archived</SelectItem>
-              </SelectContent>
-            </Select>
-            {shownAccounts.length > 1 && (
-              <Select value={adAccountId} onValueChange={setAdAccountId}>
-                <SelectTrigger size="sm" className="w-[200px]">
-                  <SelectValue placeholder="Ad account" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>All ad accounts</SelectItem>
-                  {shownAccounts.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      <PlatformIcon platform={a.platform} size="xs" />
-                      <span className="truncate">{a.name}</span>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-            {filtered && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-muted-foreground"
-                onClick={() => {
-                  setSearch("");
-                  setPlatform(ALL);
-                  setStatus(ALL);
-                  setAdAccountId(ALL);
-                }}
-              >
-                <X /> Reset
-              </Button>
-            )}
-          </div>
+      <div className="flex flex-wrap items-center gap-2.5 animate-rise" style={{ "--i": 2 } as React.CSSProperties}>
+        <div className="relative min-w-0 flex-[1_1_100%] sm:max-w-[360px] sm:flex-[1_1_240px]">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input
+            placeholder="Search campaigns…"
+            aria-label="Search campaigns"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="pl-9"
+          />
         </div>
+        <Select value={platform} onValueChange={(v) => setPlatform(v as Platform | typeof ALL)}>
+          <SelectTrigger className="min-w-0 flex-[1_1_calc(50%-5px)] sm:w-[180px] sm:flex-none">
+            <SelectValue placeholder="Platform" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All platforms</SelectItem>
+            {platforms.map((p) => (
+              <SelectItem key={p} value={p}>
+                <PlatformIcon platform={p} size="xs" />
+                {PLATFORM_INFO[p].name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={status} onValueChange={(v) => setStatus(v as EntityStatus | typeof ALL)}>
+          <SelectTrigger className="min-w-0 flex-[1_1_calc(50%-5px)] sm:w-[150px] sm:flex-none">
+            <SelectValue placeholder="Status" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>All statuses</SelectItem>
+            <SelectItem value="ACTIVE">Active</SelectItem>
+            <SelectItem value="PAUSED">Paused</SelectItem>
+            <SelectItem value="ARCHIVED">Archived</SelectItem>
+          </SelectContent>
+        </Select>
+        {shownAccounts.length > 1 && (
+          <Select value={adAccountId} onValueChange={setAdAccountId}>
+            <SelectTrigger className="min-w-0 flex-[1_1_calc(50%-5px)] sm:w-[210px] sm:flex-none">
+              <SelectValue placeholder="Ad account" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>All ad accounts</SelectItem>
+              {shownAccounts.map((a) => (
+                <SelectItem key={a.id} value={a.id}>
+                  <PlatformIcon platform={a.platform} size="xs" />
+                  <span className="truncate">{a.name}</span>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        {filtered && (
+          <Button
+            variant="ghost"
+            className="text-muted-foreground animate-rise"
+            onClick={() => {
+              setSearch("");
+              setPlatform(ALL);
+              setStatus(ALL);
+              setAdAccountId(ALL);
+            }}
+          >
+            <X /> Reset
+          </Button>
+        )}
+      </div>
 
+      <Card className="gap-0 overflow-hidden py-0 animate-rise" style={{ "--i": 3 } as React.CSSProperties}>
         {campaigns.isError ? (
           <ErrorState message={campaigns.error.message} onRetry={() => campaigns.refetch()} />
         ) : !data ? (
-          <div className="space-y-2 p-4">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <Skeleton key={i} className="h-11 w-full" />
-            ))}
-          </div>
+          <LoadingState variant="table" rows={8} label="Loading campaigns" />
         ) : rows.length === 0 ? (
           <EmptyState
             icon={Megaphone}
@@ -198,9 +194,24 @@ export default function CampaignsPage() {
                 ? "Try a different search or clear the filters."
                 : "Campaigns appear here after your ad accounts finish syncing."
             }
+            action={
+              filtered && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setSearch("");
+                    setPlatform(ALL);
+                    setStatus(ALL);
+                    setAdAccountId(ALL);
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )
+            }
           />
         ) : (
-          <div className={cn("transition-opacity", campaigns.isPlaceholderData && "opacity-60")}>
+          <div className={cn("transition-opacity duration-300", campaigns.isPlaceholderData && "opacity-60")}>
             <CampaignsTable
               campaigns={rows}
               totals={data.totals}

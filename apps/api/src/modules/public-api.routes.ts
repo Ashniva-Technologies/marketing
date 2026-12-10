@@ -3,14 +3,14 @@
  *   Authorization: Bearer ak_live_…
  * Mounted at /api/v1.
  */
-import { isOrgLocked, sha256 } from "@ashniva/core";
+import { fxContext, isOrgLocked, sha256 } from "@ashniva/core";
 import { prisma, type Organization } from "@ashniva/db";
-import { PLANS, campaignListQuery, dateRangeQuery, type PlanId } from "@ashniva/shared";
+import { PLANS, campaignListQuery, dateRangeQuery, deriveMetrics, type PlanId } from "@ashniva/shared";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { z } from "zod";
-import { HttpError, notFound, parse } from "../lib/errors";
-import { metricsByEntity, timeseries, toCampaignRow, dateFilter } from "./analytics.service";
+import { HttpError, badRequest, notFound, parse } from "../lib/errors";
+import { convertedByEntity, convertedDaily, metricsByEntity, seriesOf, toCampaignRow, dateFilter, workspaceAccounts } from "./analytics.service";
 
 declare global {
   namespace Express {
@@ -55,8 +55,8 @@ publicApiRouter.use(
 async function workspaceOf(req: Request) {
   const ws = await prisma.workspace.findFirst({ where: { id: req.params.workspaceId as string, orgId: req.apiOrg!.id, archivedAt: null } });
   if (!ws) throw notFound("Workspace");
-  const accounts = await prisma.adAccount.findMany({ where: { workspaceId: ws.id }, select: { id: true } });
-  return { ws, accountIds: accounts.map((a) => a.id) };
+  const accounts = await workspaceAccounts(ws.id);
+  return { ws, accounts, accountIds: accounts.map((a) => a.id) };
 }
 
 publicApiRouter.get("/workspaces", async (req, res) => {
@@ -66,28 +66,39 @@ publicApiRouter.get("/workspaces", async (req, res) => {
 
 publicApiRouter.get("/workspaces/:workspaceId/campaigns", async (req, res) => {
   const q = parse(campaignListQuery, req.query);
-  const { accountIds } = await workspaceOf(req);
+  const { ws, accounts, accountIds } = await workspaceOf(req);
   const campaigns = await prisma.campaign.findMany({
     where: {
-      adAccountId: { in: accountIds },
+      adAccountId: { in: q.adAccountId ? accountIds.filter((id) => id === q.adAccountId) : accountIds },
       status: q.status ?? { not: "REMOVED" },
+      ...(q.search ? { name: { contains: q.search, mode: "insensitive" as const } } : {}),
       ...(q.platform ? { platform: q.platform } : {}),
     },
     include: { adAccount: { select: { id: true, name: true, currency: true } } },
     orderBy: { name: "asc" },
   });
-  const metrics = await metricsByEntity({ level: "CAMPAIGN", entityId: { in: campaigns.map((c) => c.id) }, date: dateFilter(q) });
-  res.json({ range: { from: q.from, to: q.to }, data: campaigns.map((c) => toCampaignRow(c, metrics.get(c.id))) });
+  const where = { level: "CAMPAIGN" as const, entityId: { in: campaigns.map((c) => c.id) }, date: dateFilter(q) };
+  const fx = await fxContext(ws.currency, accounts, q);
+  const [metrics, converted] = await Promise.all([metricsByEntity(where), convertedByEntity(where, fx, accountIds.filter((id) => fx.converts(id)))]);
+  const data = campaigns.map((c) => {
+    // `currency` stays the account's, for the budgets; metrics are in the workspace currency whenever a rate exists.
+    const totals = converted.get(c.id);
+    const row = toCampaignRow(c, totals ? deriveMetrics(totals) : metrics.get(c.id));
+    return { ...row, metricsCurrency: fx.converts(c.adAccountId) ? ws.currency : c.adAccount.currency };
+  });
+  res.json({ range: { from: q.from, to: q.to }, data });
 });
 
 publicApiRouter.get("/workspaces/:workspaceId/metrics", async (req, res) => {
   const q = parse(dateRangeQuery.and(z.object({ campaignId: z.string().optional() })), req.query);
-  const { accountIds } = await workspaceOf(req);
+  if (Date.parse(q.to) - Date.parse(q.from) > 1100 * 86_400_000) throw badRequest("Ask for at most three years at a time.");
+  const { ws, accounts, accountIds } = await workspaceOf(req);
   const where = {
     level: "CAMPAIGN" as const,
     adAccountId: { in: accountIds },
     ...(q.campaignId ? { entityId: q.campaignId } : {}),
     date: dateFilter(q),
   };
-  res.json({ range: { from: q.from, to: q.to }, data: await timeseries(where, q) });
+  const fx = await fxContext(ws.currency, accounts, q);
+  res.json({ range: { from: q.from, to: q.to }, currency: ws.currency, data: seriesOf(await convertedDaily(where, fx), q) });
 });

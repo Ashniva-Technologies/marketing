@@ -23,7 +23,7 @@ import { createOwnedOrg, newOrgSlug } from "../lib/org-setup";
 import { BILLABLE_STATUSES, cancelSubscription, fetchSubscription, razorpayConfigured } from "../lib/razorpay";
 import { buildMe, isSuperAdmin, loadOrgsForUser, toAuditDTO, toInvitationDTO, toWorkspaceDTO } from "../lib/serialize";
 import { uniqueSlug } from "../lib/slug";
-import { loadOrg, requirePermission, requireVerifiedEmail } from "../middleware/auth";
+import { loadOrg, requireActivePlanForWrites, requirePermission, requireVerifiedEmail } from "../middleware/auth";
 import { aiWalletRouter } from "./ai-wallet.routes";
 import { billingRouter } from "./billing.routes";
 import { integrationsRouter } from "./integrations.routes";
@@ -60,7 +60,7 @@ orgsRouter.get("/:orgId", async (req, res) => {
   res.json(orgs.find((o) => o.id === req.org!.id));
 });
 
-orgsRouter.patch("/:orgId", requirePermission("org:update"), async (req, res) => {
+orgsRouter.patch("/:orgId", requirePermission("org:update"), requireActivePlanForWrites, async (req, res) => {
   const input = parse(updateOrgSchema, req.body);
   const before = req.org!;
   await prisma.organization.update({ where: { id: before.id }, data: { name: input.name } });
@@ -164,7 +164,7 @@ orgsRouter.get("/:orgId/members", async (req, res) => {
   );
 });
 
-orgsRouter.patch("/:orgId/members/:memberId", requirePermission("members:manage"), async (req, res) => {
+orgsRouter.patch("/:orgId/members/:memberId", requirePermission("members:manage"), requireActivePlanForWrites, async (req, res) => {
   const input = parse(updateMemberSchema, req.body);
   const target = await prisma.membership.findFirst({
     where: { id: req.params.memberId as string, orgId: req.org!.id },
@@ -268,29 +268,26 @@ orgsRouter.post("/:orgId/invitations", requirePermission("members:manage"), requ
   const workspaces = await prisma.workspace.findMany({ where: { id: { in: input.workspaceIds }, orgId, archivedAt: null }, select: { id: true } });
   if (input.role !== "ADMIN" && workspaces.length === 0) throw badRequest("Choose at least one workspace.");
 
-  // Re-inviting the same email replaces the pending invite, so it mustn't count against the limit.
-  const pending = await prisma.invitation.findMany({ where: { orgId, email: input.email, acceptedAt: null } });
-  await prisma.invitation.deleteMany({ where: { id: { in: pending.map((p) => p.id) } } });
-  try {
-    await assertWithinLimit(req.org!, "members");
-  } catch (err) {
-    if (pending.length) await prisma.invitation.createMany({ data: pending });
-    throw err;
-  }
-
   const token = randomToken();
   const inviter = await prisma.user.findUniqueOrThrow({ where: { id: req.userId! } });
-  const invite = await prisma.invitation.create({
-    data: {
-      orgId,
-      email: input.email,
-      role: input.role,
-      workspaceIds: workspaces.map((w) => w.id),
-      tokenHash: sha256(token),
-      invitedById: inviter.id,
-      expiresAt: new Date(Date.now() + INVITE_TTL_MS),
-    },
-    include: { invitedBy: { select: { name: true } } },
+  // The limit check and the insert run under a per-org lock, so parallel invites can't all pass the check.
+  // Re-inviting the same email replaces the pending invite (so it doesn't count); a refusal rolls that back.
+  const invite = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"invite:" + orgId}))`;
+    await tx.invitation.deleteMany({ where: { orgId, email: input.email, acceptedAt: null } });
+    await assertWithinLimit(req.org!, "members", tx);
+    return tx.invitation.create({
+      data: {
+        orgId,
+        email: input.email,
+        role: input.role,
+        workspaceIds: workspaces.map((w) => w.id),
+        tokenHash: sha256(token),
+        invitedById: inviter.id,
+        expiresAt: new Date(Date.now() + INVITE_TTL_MS),
+      },
+      include: { invitedBy: { select: { name: true } } },
+    });
   });
   await sendInvite(req.org!.name, inviter.name, input.email, input.role, token);
   await audit({ orgId, userId: req.userId, action: "member.invited", entityType: "invitation", entityId: invite.id, entityName: input.email });
@@ -358,7 +355,7 @@ orgsRouter.post("/:orgId/workspaces", requirePermission("workspaces:manage"), as
   res.status(201).json(toWorkspaceDTO(ws));
 });
 
-orgsRouter.patch("/:orgId/workspaces/:workspaceId", requirePermission("workspaces:manage"), async (req, res) => {
+orgsRouter.patch("/:orgId/workspaces/:workspaceId", requirePermission("workspaces:manage"), requireActivePlanForWrites, async (req, res) => {
   const parsed = parse(workspaceSchema.partial(), req.body);
   // zod applies the schema's defaults (INR, Asia/Kolkata) even inside .partial(), so keep only the fields that were sent;
   // otherwise a rename would reset the currency and timezone.
@@ -424,7 +421,7 @@ orgsRouter.post("/:orgId/workspaces/:workspaceId/restore", requirePermission("wo
 // ───────── Activity log ─────────
 
 orgsRouter.get("/:orgId/audit-logs", requirePermission("audit:view"), async (req, res) => {
-  const take = Math.min(Number(req.query.limit ?? 50), 100);
+  const take = Math.min(100, Math.max(1, Math.trunc(Number(req.query.limit)) || 50));
   const cursor = typeof req.query.cursor === "string" ? req.query.cursor : undefined;
   const workspaceId = typeof req.query.workspaceId === "string" ? req.query.workspaceId : undefined;
   const logs = await prisma.auditLog.findMany({

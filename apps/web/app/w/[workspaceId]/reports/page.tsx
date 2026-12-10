@@ -4,12 +4,11 @@ import { DIMENSION_LABELS, METRIC_FORMATS, PRESET_TITLES } from "@ashniva/shared
 import { CalendarClock, FileText, Link2, Plus } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/app/page-header";
-import { EmptyState, ErrorState } from "@/components/app/states";
+import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { timeAgo } from "@/lib/format";
 import { useReports } from "@/lib/queries";
 
@@ -35,7 +34,7 @@ export default function ReportsPage() {
       {reports.isError ? (
         <Card><ErrorState message={reports.error.message} onRetry={() => reports.refetch()} /></Card>
       ) : !reports.data ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-40 rounded-xl" />)}</div>
+        <LoadingState variant="cards" rows={3} label="Loading reports" />
       ) : reports.data.length === 0 ? (
         <Card>
           <EmptyState
@@ -46,29 +45,29 @@ export default function ReportsPage() {
           />
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {reports.data.map((r, i) => (
-            <Link key={r.id} href={`/w/${workspace.id}/reports/${r.id}`} className="group">
-              <Card className="h-full gap-3 p-5 transition-all animate-fade-up group-hover:border-primary/40 group-hover:shadow-md" style={{ animationDelay: `${i * 40}ms` }}>
+        <div className="stagger grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {reports.data.map((r) => (
+            <Link key={r.id} href={`/w/${workspace.id}/reports/${r.id}`} className="group rounded-xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+              <Card className="lift h-full gap-3 p-5 group-hover:border-primary/40">
                 <div className="flex items-start gap-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                    <FileText className="size-[18px]" />
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary-ink transition-transform duration-200 ease-spring group-hover:scale-105">
+                    <FileText className="size-[18px]" aria-hidden />
                   </span>
                   <div className="min-w-0">
-                    <h3 className="truncate font-semibold group-hover:text-primary">{r.name}</h3>
-                    <p className="text-xs text-muted-foreground">
+                    <h3 className="truncate text-[0.9375rem] font-bold transition-colors group-hover:text-primary">{r.name}</h3>
+                    <p className="text-[0.8125rem] text-muted-foreground">
                       By {DIMENSION_LABELS[r.config.dimension].toLowerCase()} · {PRESET_TITLES[r.config.datePreset]}
                     </p>
                   </div>
                 </div>
                 {r.description && <p className="line-clamp-2 text-sm text-muted-foreground">{r.description}</p>}
-                <p className="text-xs text-muted-foreground">
+                <p className="text-[0.8125rem] text-muted-foreground">
                   {r.config.metrics.slice(0, 5).map((m) => METRIC_FORMATS[m]!.label).join(" · ")}
                   {r.config.metrics.length > 5 && ` +${r.config.metrics.length - 5}`}
                 </p>
-                <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
-                  {r.schedule.frequency && <Badge variant="secondary" className="gap-1"><CalendarClock className="size-3" /> {r.schedule.frequency.toLowerCase()}</Badge>}
-                  {r.shareToken && <Badge variant="secondary" className="gap-1"><Link2 className="size-3" /> shared</Badge>}
+                <div className="mt-auto flex flex-wrap items-center gap-1.5 border-t pt-3">
+                  {r.schedule.frequency && <Badge variant="info" className="gap-1"><CalendarClock className="size-3" /> {r.schedule.frequency.toLowerCase()}</Badge>}
+                  {r.shareToken && <Badge variant="violet" className="gap-1"><Link2 className="size-3" /> shared</Badge>}
                   <span className="ml-auto text-xs text-muted-foreground">Updated {timeAgo(r.updatedAt)}</span>
                 </div>
               </Card>
