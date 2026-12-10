@@ -187,7 +187,7 @@ describe("Data Manager request status", () => {
 
   it("asks requestStatus:retrieve with the request id (GET, no body) and reads a success", async () => {
     replies.push({ status: 200, body: { requestStatusPerDestination: [{ destination: dest, requestStatus: "SUCCESS", eventsIngestionStatus: { recordCount: "1" } }] } });
-    expect(await google.retrieveRequestStatus(auth, "req-42")).toEqual({ state: "SUCCESS", recordCount: 1, failedCount: 0, errors: [], warnings: [] });
+    expect(await google.retrieveRequestStatus(auth, "req-42")).toEqual({ state: "SUCCESS", recordCount: 1, failedCount: 0, errors: [], warnings: [], rejectedRecords: [] });
     const [c] = calls;
     expect(c!.method).toBe("GET");
     expect(c!.url.origin + c!.url.pathname).toBe("https://datamanager.googleapis.com/v1/requestStatus:retrieve");
@@ -222,7 +222,29 @@ describe("Data Manager request status", () => {
         { reason: "PROCESSING_ERROR_REASON_INVALID_FORMAT", recordCount: 1 },
       ],
       warnings: [{ reason: "PROCESSING_WARNING_REASON_INTERNAL_ERROR", recordCount: 3 }],
+      // Positions in the request's audienceMembers list, each with the first reason given.
+      rejectedRecords: [
+        { index: 4, reason: "PROCESSING_ERROR_REASON_INVALID_FORMAT" },
+        { index: 7, reason: "PROCESSING_ERROR_REASON_HASHING" },
+      ],
     });
+  });
+
+  it("reads the indices whether Google sends them as numbers or strings, and gives none when it sent a count only", () => {
+    const withIndices = parseRequestStatus({
+      requestStatusPerDestination: [{ requestStatus: "PARTIAL_SUCCESS", audienceMembersIngestionStatus: { recordCount: "3" }, errorInfo: { errorCounts: [{ reason: "R1", recordCount: 2, recordIndices: [2, "0"] }] } }],
+    });
+    expect(withIndices.rejectedRecords).toEqual([{ index: 0, reason: "R1" }, { index: 2, reason: "R1" }]);
+    const countOnly = parseRequestStatus({
+      requestStatusPerDestination: [{ requestStatus: "PARTIAL_SUCCESS", audienceMembersIngestionStatus: { recordCount: "3" }, errorInfo: { errorCounts: [{ reason: "R1", recordCount: "2" }] } }],
+    });
+    expect(countOnly).toMatchObject({ failedCount: 2, rejectedRecords: null });
+    // Some indices but fewer than the count: not trusted.
+    const partial = parseRequestStatus({
+      requestStatusPerDestination: [{ requestStatus: "PARTIAL_SUCCESS", errorInfo: { errorCounts: [{ reason: "R1", recordCount: "2", recordIndices: ["1"] }] } }],
+    });
+    expect(partial.rejectedRecords).toBeNull();
+    expect(parseRequestStatus({ requestStatusPerDestination: [{ requestStatus: "SUCCESS" }] }).rejectedRecords).toEqual([]);
   });
 
   it("treats FAILED as every record rejected, PROCESSING as not done, and anything unknown as not done either", () => {
@@ -236,9 +258,11 @@ describe("Data Manager request status", () => {
     expect(parseRequestStatus({}).state).toBe("UNKNOWN");
   });
 
-  it("maps Google's errors (an unknown or expired request id)", async () => {
+  it("answers NOT_FOUND for a request id Google doesn't know (or no longer keeps), and maps other errors", async () => {
     replies.push({ status: 404, body: { error: { code: 404, status: "NOT_FOUND", message: "Request not found." } } });
-    await expect(google.retrieveRequestStatus(auth, "gone")).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+    expect(await google.retrieveRequestStatus(auth, "gone")).toMatchObject({ state: "NOT_FOUND", recordCount: null, failedCount: 0 });
+    replies.push({ status: 400, body: { error: { code: 400, status: "INVALID_ARGUMENT", message: "Bad id." } } });
+    await expect(google.retrieveRequestStatus(auth, "bad")).rejects.toMatchObject({ code: "INVALID_REQUEST" });
     replies.push({ status: 403, body: { error: { code: 403, status: "PERMISSION_DENIED", message: "The caller does not have permission" } } });
     await expect(google.retrieveRequestStatus(auth, "other-login")).rejects.toMatchObject({ code: "PERMISSION_DENIED" });
   });

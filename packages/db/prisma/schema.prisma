@@ -770,12 +770,18 @@ model AdAudience {
 
 /// One person as uploaded to the platform: hashes normalised the platform's way, never a raw contact detail
 model AdAudienceMember {
-  audienceId String
+  audienceId        String
   /// emailHash|phoneHash
-  key        String
-  emailHash  String?
-  phoneHash  String?
-  addedAt    DateTime @default(now())
+  key               String
+  emailHash         String?
+  phoneHash         String?
+  addedAt           DateTime  @default(now())
+  /// Google rejected this upload (Data Manager request status): not counted in the size and not sent again; a change
+  /// to the person's details gives a new key, which is sent
+  rejectedAt        DateTime?
+  rejectReason      String?
+  /// Removals Google rejected in a row; at AUDIENCE_REMOVAL_TRIES it is given up on (rejectedAt set, kept apart)
+  removalRejections Int       @default(0)
 
   audience AdAudience @relation(fields: [audienceId], references: [id], onDelete: Cascade)
 
@@ -784,17 +790,17 @@ model AdAudienceMember {
 }
 
 model AdAudienceSync {
-  id         String    @id @default(cuid())
-  audienceId String
-  startedAt  DateTime  @default(now())
-  finishedAt DateTime?
+  id                    String    @id @default(cuid())
+  audienceId            String
+  startedAt             DateTime  @default(now())
+  finishedAt            DateTime?
   /// SUCCESS, FAILED or SKIPPED
-  status     String
-  added      Int       @default(0)
-  removed    Int       @default(0)
-  size       Int       @default(0)
-  error      String?
-  simulated  Boolean   @default(false)
+  status                String
+  added                 Int       @default(0)
+  removed               Int       @default(0)
+  size                  Int       @default(0)
+  error                 String?
+  simulated             Boolean   @default(false)
   /// Google Data Manager API: the requests this sync sent and how Google processed them (asynchronously, after the
   /// 200): PENDING, PROCESSING, SUCCESS, FAILED, PARTIAL_SUCCESS or EXPIRED, with the records it accepted and rejected
   googleRequestIds      String[]
@@ -802,13 +808,47 @@ model AdAudienceSync {
   googleConfirmed       Int?
   googleRejected        Int?
   googleStatusCheckedAt DateTime?
+  /// Unused since each request is checked on its own (ad_audience_requests)
   googleStatusNextAt    DateTime?
+  /// What Google said about the records it rejected, kept apart from the sync's own error
+  googleError           String?
 
-  audience AdAudience @relation(fields: [audienceId], references: [id], onDelete: Cascade)
+  audience AdAudience          @relation(fields: [audienceId], references: [id], onDelete: Cascade)
+  requests AdAudienceRequest[]
 
   @@index([audienceId, startedAt])
   @@index([googleRequestState, googleStatusNextAt])
   @@map("ad_audience_syncs")
+}
+
+/// One Google Data Manager request a sync sent (audienceMembers:ingest or :remove), checked on its own whatever the
+/// sync's outcome, with the members in the order sent so Google's recordIndices name them
+model AdAudienceRequest {
+  id              String    @id @default(cuid())
+  syncId          String
+  requestId       String
+  /// ADD or REMOVE (UNKNOWN: carried over from before members were recorded)
+  op              String
+  /// ad_audience_members keys in the order they were sent
+  memberKeys      String[]
+  /// REMOVE: each member's earlier rejected removals (removalRejections), in the same order, carried over if rejected again
+  priorRejections Int[]
+  simulated       Boolean   @default(false)
+  sentAt          DateTime  @default(now())
+  /// PENDING, PROCESSING, SUCCESS, FAILED, PARTIAL_SUCCESS, or EXPIRED (no answer in 24 hours, or Google doesn't know the id)
+  state           String    @default("PENDING")
+  recordCount     Int?
+  rejected        Int?
+  error           String?
+  checkedAt       DateTime?
+  /// When to check next; moved ahead while a worker checks, so two workers never check the same request at once
+  nextAt          DateTime?
+
+  sync AdAudienceSync @relation(fields: [syncId], references: [id], onDelete: Cascade)
+
+  @@index([state, nextAt])
+  @@index([syncId])
+  @@map("ad_audience_requests")
 }
 
 // ───────────────────────── Audit ─────────────────────────

@@ -3,7 +3,7 @@
  * Owners and admins create, pause and remove them; anyone who manages leads can sync now; everyone can look.
  * Same plan feature and privacy confirmation as the Conversions API.
  */
-import { assertFeature, audit, DATA_MANAGER_SCOPE_MISSING, definitionOf, enqueueAudienceSync, hasDataManagerScope, syncAudience } from "@ashniva/core";
+import { assertFeature, audit, DATA_MANAGER_SCOPE_MISSING, definitionOf, enqueueAudienceSync, hasDataManagerScope, removalGivenUp, syncAudience } from "@ashniva/core";
 import { prisma, Prisma, type AdAudience } from "@ashniva/db";
 import {
   AUDIENCE_PRESET_INFO,
@@ -27,7 +27,32 @@ export const audiencesRouter = Router({ mergeParams: true });
 
 const syncStatus = (s: string | null): AudienceDTO["lastSyncStatus"] => (s === "SUCCESS" || s === "FAILED" || s === "SKIPPED" ? s : null);
 
-function toDTO(a: AdAudience, accountName: string | null): AudienceDTO {
+type Rejected = { rejected: number; rejectReason: string | null; removalGivenUp: number };
+const noneRejected: Rejected = { rejected: 0, rejectReason: null, removalGivenUp: 0 };
+
+/** Members Google rejected, per audience, with the most common reason. */
+async function rejectedOf(audienceIds: string[]) {
+  const givenUp = await prisma.adAudienceMember.groupBy({ by: ["audienceId"], where: { audienceId: { in: audienceIds }, ...removalGivenUp }, _count: { _all: true } });
+  const givenUpOf = new Map(givenUp.map((g) => [g.audienceId, g._count._all]));
+  const groups = await prisma.adAudienceMember.groupBy({
+    by: ["audienceId", "rejectReason"],
+    where: { audienceId: { in: audienceIds }, rejectedAt: { not: null } },
+    _count: { _all: true },
+  });
+  const out = new Map<string, Rejected & { top: number }>();
+  for (const g of groups) {
+    const cur = out.get(g.audienceId) ?? { ...noneRejected, top: 0 };
+    cur.rejected += g._count._all;
+    if (g._count._all > cur.top) Object.assign(cur, { top: g._count._all, rejectReason: g.rejectReason });
+    out.set(g.audienceId, cur);
+  }
+  return (id: string): Rejected => {
+    const r = out.get(id);
+    return r ? { rejected: r.rejected, rejectReason: r.rejectReason, removalGivenUp: givenUpOf.get(id) ?? 0 } : noneRejected;
+  };
+}
+
+function toDTO(a: AdAudience, accountName: string | null, rejected: Rejected = noneRejected): AudienceDTO {
   return {
     id: a.id,
     preset: a.preset as AudiencePreset,
@@ -39,6 +64,7 @@ function toDTO(a: AdAudience, accountName: string | null): AudienceDTO {
     externalId: a.externalId,
     enabled: a.enabled,
     size: a.size,
+    ...rejected,
     lastSyncAt: a.lastSyncAt?.toISOString() ?? null,
     // A sync in progress shows the last finished one.
     lastSyncStatus: syncStatus(a.lastSyncStatus),
@@ -66,7 +92,7 @@ async function found(workspaceId: string, id: string) {
 
 async function withName(a: AdAudience) {
   const account = await prisma.adAccount.findUnique({ where: { id: a.adAccountId }, select: { name: true } });
-  return toDTO(a, account?.name ?? null);
+  return toDTO(a, account?.name ?? null, (await rejectedOf([a.id]))(a.id));
 }
 
 audiencesRouter.get("/audiences", async (req, res) => {
@@ -77,9 +103,10 @@ audiencesRouter.get("/audiences", async (req, res) => {
     prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { googleUploadApi: true } }),
   ]);
   const names = new Map(accounts.map((a) => [a.id, a.name]));
+  const rejected = await rejectedOf(audiences.map((a) => a.id));
   const body: AudiencesOverviewDTO = {
     available: planHasFeature(req.org!.plan as PlanId, "conversions_api"),
-    audiences: audiences.map((a) => toDTO(a, names.get(a.adAccountId) ?? null)),
+    audiences: audiences.map((a) => toDTO(a, names.get(a.adAccountId) ?? null, rejected(a.id))),
     accounts: accounts.map((a) => ({
       id: a.id,
       name: a.name,
@@ -187,7 +214,7 @@ audiencesRouter.get("/audiences/:audienceId/syncs", async (req, res) => {
     error: r.error,
     simulated: r.simulated,
     startedAt: r.startedAt.toISOString(),
-    google: ((check) => (check ? { check, confirmed: r.googleConfirmed, rejected: r.googleRejected } : null))(googleRequestCheck(r.googleRequestState)),
+    google: ((check) => (check ? { check, confirmed: r.googleConfirmed, rejected: r.googleRejected, message: r.googleError } : null))(googleRequestCheck(r.googleRequestState)),
   }));
   res.json(body);
 });

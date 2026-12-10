@@ -11,18 +11,22 @@
  * Meta's format (metaPhoneHash, with the country code); Google needs "+" in the hashed number, so site phones are
  * not sent there. Visitors who never typed an email or phone into a form on the tracked site can't be in a list.
  */
-import { isConnectorError, type AudienceMember } from "@ashniva/connectors";
+import { DATA_MANAGER_MEMBER_BATCH, isConnectorError, type AudienceMember } from "@ashniva/connectors";
 import { prisma, type AdAudience, type LeadStatus } from "@ashniva/db";
 import { AUDIENCE_PRESET_INFO, AUDIENCE_SYNC_HOURS, normalizeEmail, phoneKey, planHasFeature, type AudienceDefinition, type AudiencePreset, type PlanId } from "@ashniva/shared";
 import { connectors } from "./connectors";
 import { sha256 } from "./crypto";
 import { isOrgLocked } from "./entitlements";
 import { notify } from "./notifications";
-import { dataManagerRequestIds, firstRequestCheck, googleUploadOptions } from "./google-uploads";
+import { DATA_MANAGER_FIRST_CHECK_MS, dataManagerRequestIds, googleUploadOptions } from "./google-uploads";
 import { getConnectorAuth } from "./tokens";
 
 /** Failed syncs in a row before syncing pauses and the admins are told (a dead login pauses at once). */
 export const AUDIENCE_PAUSE_AFTER = 3;
+/** Removals Google rejects before a member is given up on (no longer sent; kept apart, out of the size). */
+export const AUDIENCE_REMOVAL_TRIES = 3;
+/** Given up after AUDIENCE_REMOVAL_TRIES rejected removals: likely still on Google's list, not sent again. */
+export const removalGivenUp = { rejectedAt: { not: null }, removalRejections: { gte: AUDIENCE_REMOVAL_TRIES } };
 /** The most people one list holds; beyond this the newest are kept. */
 export const AUDIENCE_MAX_MEMBERS = 100_000;
 const CHUNK = 5_000;
@@ -62,6 +66,13 @@ export function googleAudienceHashes(email: string | null | undefined, phone: st
 }
 
 const keyOf = (m: AudienceMember) => `${m.email ?? ""}|${m.phone ?? ""}`;
+/** The hashes a member key stands for (the key is emailHash|phoneHash). */
+export const hashesOfKey = (key: string) => {
+  const [email = "", phone = ""] = key.split("|");
+  return { emailHash: email || null, phoneHash: phone || null };
+};
+/** Members Google accepted (or that weren't checked): what the list holds. Rejected ones stay recorded, apart. */
+export const notRejected = { rejectedAt: null };
 
 // ───────── Who belongs ─────────
 
@@ -161,8 +172,15 @@ export async function syncAudience(audienceId: string): Promise<AudienceSyncOutc
   });
   if (claimed.count === 0) return { status: "BUSY", ...none };
 
-  // Data Manager requests sent by this sync: a successful sync has them checked later, as Google can still reject records.
-  const requestIds: string[] = [];
+  // Data Manager requests sent by this sync, with the members in the order sent: each is checked later (as Google can
+  // still reject records), whatever happens to the rest of the sync.
+  const requests: { requestId: string; op: "ADD" | "REMOVE"; memberKeys: string[]; priorRejections: number[] }[] = [];
+  const track = (op: "ADD" | "REMOVE", response: unknown, keys: string[], prior: number[] = []) => {
+    if (audience.platform !== "GOOGLE") return;
+    // One request per DATA_MANAGER_MEMBER_BATCH members, in order (a part here is at most one batch).
+    const slice = <T>(list: T[], i: number) => list.slice(i * DATA_MANAGER_MEMBER_BATCH, (i + 1) * DATA_MANAGER_MEMBER_BATCH);
+    dataManagerRequestIds(response).forEach((requestId, i) => requests.push({ requestId, op, memberKeys: slice(keys, i), priorRejections: slice(prior, i) }));
+  };
   const log = async (status: "SUCCESS" | "FAILED" | "SKIPPED", r: { added?: number; removed?: number; size: number; error?: string | null; simulated?: boolean }) => {
     const finishedAt = new Date();
     await prisma.adAudienceSync.create({
@@ -175,8 +193,11 @@ export async function syncAudience(audienceId: string): Promise<AudienceSyncOutc
         error: r.error ?? null,
         simulated: r.simulated ?? audience.simulated,
         finishedAt,
-        googleRequestIds: requestIds,
-        ...firstRequestCheck(status === "SUCCESS" && requestIds.length > 0, finishedAt),
+        googleRequestIds: requests.map((r) => r.requestId),
+        googleRequestState: requests.length ? "PENDING" : null,
+        requests: {
+          create: requests.map((q) => ({ ...q, simulated: r.simulated ?? audience.simulated, sentAt: finishedAt, nextAt: new Date(finishedAt.getTime() + DATA_MANAGER_FIRST_CHECK_MS) })),
+        },
       },
     });
   };
@@ -203,10 +224,20 @@ export async function syncAudience(audienceId: string): Promise<AudienceSyncOutc
     const ref = { externalId: account.externalId, currency: account.currency, meta: account.meta as Record<string, unknown> | null };
 
     const desired = await desiredMembers(audience);
-    const stored = await prisma.adAudienceMember.findMany({ where: { audienceId: audience.id }, select: { key: true, emailHash: true, phoneHash: true } });
+    const stored = await prisma.adAudienceMember.findMany({ where: { audienceId: audience.id }, select: { key: true, emailHash: true, phoneHash: true, rejectedAt: true, removalRejections: true } });
+    // Members Google rejected count as stored: they aren't sent again unless their details (so their key) change.
     const storedKeys = new Set(stored.map((m) => m.key));
     const toAdd = [...desired].filter(([k]) => !storedKeys.has(k));
-    const toRemove = stored.filter((m) => !desired.has(m.key));
+    const gone = stored.filter((m) => !desired.has(m.key));
+    const toRemove = gone.filter((m) => !m.rejectedAt && (m.emailHash || m.phoneHash));
+    const givenUp = (m: (typeof stored)[number]) => m.rejectedAt && m.removalRejections >= AUDIENCE_REMOVAL_TRIES;
+    // Rejected additions that left the list were never in it on Google's side: forgotten here, nothing to send.
+    // Removals given up on stay recorded (shown apart) while the person stays out of the list.
+    const droppedRejected = gone.filter((m) => m.rejectedAt && !givenUp(m)).map((m) => m.key);
+    // A given-up removal whose person belongs in the list again: they are on Google's list, so they count again.
+    const back = stored.filter((m) => givenUp(m) && desired.has(m.key)).map((m) => m.key);
+    if (back.length) await prisma.adAudienceMember.updateMany({ where: { audienceId: audience.id, key: { in: back } }, data: { rejectedAt: null, rejectReason: null, removalRejections: 0 } });
+    if (droppedRejected.length) await prisma.adAudienceMember.deleteMany({ where: { audienceId: audience.id, key: { in: droppedRejected }, rejectedAt: { not: null }, removalRejections: { lt: AUDIENCE_REMOVAL_TRIES } } });
 
     let externalId = audience.externalId;
     if (!externalId) {
@@ -219,29 +250,29 @@ export async function syncAudience(audienceId: string): Promise<AudienceSyncOutc
     for (let i = 0; i < toAdd.length; i += CHUNK * 2) {
       const part = toAdd.slice(i, i + CHUNK * 2);
       const sent = await connector.addAudienceMembers(auth, ref, externalId, part.map(([, m]) => m), options);
-      if (audience.platform === "GOOGLE") requestIds.push(...dataManagerRequestIds(sent.response));
+      track("ADD", sent.response, part.map(([key]) => key));
       await prisma.adAudienceMember.createMany({ data: part.map(([key, m]) => ({ audienceId: audience.id, key, emailHash: m.email ?? null, phoneHash: m.phone ?? null })), skipDuplicates: true });
       added += part.length;
     }
     for (let i = 0; i < toRemove.length; i += CHUNK * 2) {
       const part = toRemove.slice(i, i + CHUNK * 2);
       const sent = await connector.removeAudienceMembers(auth, ref, externalId, part.map((m) => ({ email: m.emailHash, phone: m.phoneHash })), options);
-      if (audience.platform === "GOOGLE") requestIds.push(...dataManagerRequestIds(sent.response));
+      track("REMOVE", sent.response, part.map((m) => m.key), part.map((m) => m.removalRejections));
       await prisma.adAudienceMember.deleteMany({ where: { audienceId: audience.id, key: { in: part.map((m) => m.key) } } });
       removed += part.length;
     }
 
-    const size = await prisma.adAudienceMember.count({ where: { audienceId: audience.id } });
+    const size = await prisma.adAudienceMember.count({ where: { audienceId: audience.id, ...notRejected } });
     // Requests still to be confirmed by Google leave the failure count alone: the check clears it, or a rejection adds to it.
     await prisma.adAudience.update({
       where: { id: audience.id },
-      data: { size, simulated, lastSyncAt: new Date(), lastSyncStatus: "SUCCESS", lastSyncError: null, ...(requestIds.length ? {} : { failuresInRow: 0 }) },
+      data: { size, simulated, lastSyncAt: new Date(), lastSyncStatus: "SUCCESS", lastSyncError: null, ...(requests.length ? {} : { failuresInRow: 0 }) },
     });
     await log("SUCCESS", { added, removed, size, simulated });
     return { status: "SUCCESS", added, removed, size };
   } catch (err) {
     const message = (err instanceof Error ? err.message : String(err)).slice(0, 500);
-    const size = await prisma.adAudienceMember.count({ where: { audienceId: audience.id } });
+    const size = await prisma.adAudienceMember.count({ where: { audienceId: audience.id, ...notRejected } });
     const updated = await prisma.adAudience.update({
       where: { id: audience.id },
       data: { size, lastSyncAt: new Date(), lastSyncStatus: "FAILED", lastSyncError: message, failuresInRow: { increment: 1 } },

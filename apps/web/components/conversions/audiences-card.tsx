@@ -206,6 +206,12 @@ function AudienceRow({ workspaceId, audience: a, canConfigure, canSync }: { work
             {a.adAccountName ?? "Removed account"} · <span className="font-semibold text-foreground">{whole(a.size)}</span> {a.size === 1 ? "person" : "people"} uploaded
             {a.lastSyncAt && <> · synced {timeAgo(a.lastSyncAt)}</>}
           </p>
+          {a.rejected > 0 && (
+            <p className="text-[0.8125rem] text-warning">
+              Google rejected {whole(a.rejected)} {a.rejected === 1 ? "person" : "people"}{a.rejectReason ? ` (${a.rejectReason})` : ""}: not counted, and sent again only if their details change.
+              {a.removalGivenUp > 0 && <> Removal given up for {whole(a.removalGivenUp)} after 3 rejections; they may still be on Google&apos;s list.</>}
+            </p>
+          )}
           {tooSmall && (
             <p className="text-[0.8125rem] text-warning">Meta needs at least {META_AUDIENCE_MIN} matched people before this audience can be used in an ad set.</p>
           )}
@@ -255,7 +261,7 @@ function googleSyncCheck(g: NonNullable<AudienceSyncDTO["google"]>, error: strin
   if (g.check === "PENDING") return "Google is still processing it";
   if (g.check === "UNCONFIRMED") return "Google didn't confirm it within 24 hours";
   if (g.check === "CONFIRMED") return `Confirmed by Google${g.confirmed != null ? `: ${whole(g.confirmed)}` : ""}`;
-  return error ?? `Rejected by Google: ${whole(g.rejected ?? 0)}`;
+  return g.message ?? error ?? `Rejected by Google: ${whole(g.rejected ?? 0)}`;
 }
 
 function SyncLog({ workspaceId, id }: { workspaceId: string; id: string }) {
@@ -274,7 +280,7 @@ function SyncLog({ workspaceId, id }: { workspaceId: string; id: string }) {
             <td className="py-1">{timeAgo(r.startedAt)}</td>
             <td className={cn((r.status === "FAILED" || r.google?.check === "REJECTED") && "text-destructive")}>
               {r.status === "SUCCESS" ? "Synced" : r.status === "FAILED" ? `Failed: ${r.error}` : `Skipped: ${r.error}`}
-              {r.status === "SUCCESS" && r.google && <span className="block text-muted-foreground">{googleSyncCheck(r.google, r.error)}</span>}
+              {r.status !== "SKIPPED" && r.google && <span className="block text-muted-foreground">{googleSyncCheck(r.google, r.status === "SUCCESS" ? r.error : null)}</span>}
             </td>
             <td className="text-right tabular-nums">{whole(r.added)}</td>
             <td className="text-right tabular-nums">{whole(r.removed)}</td>

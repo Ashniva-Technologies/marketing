@@ -70,7 +70,7 @@ export interface AudienceSyncDTO {
    * Google Data Manager API: how Google processed what this sync sent (checked later). REJECTED covers some or all
    * records; confirmed and rejected are record counts once known. Null when nothing needed checking.
    */
-  google: { check: "PENDING" | "CONFIRMED" | "REJECTED" | "UNCONFIRMED"; confirmed: number | null; rejected: number | null } | null;
+  google: { check: "PENDING" | "CONFIRMED" | "REJECTED" | "UNCONFIRMED"; confirmed: number | null; rejected: number | null; message: string | null } | null;
 }
 
 export interface AudienceDTO {
@@ -83,7 +83,13 @@ export interface AudienceDTO {
   adAccountName: string | null;
   externalId: string | null;
   enabled: boolean;
+  /** People in the list Google accepted (or not checked yet); those it rejected are left out */
   size: number;
+  /** People Google rejected (not sent again unless their details change), with the most common reason */
+  rejected: number;
+  rejectReason: string | null;
+  /** Of those, people whose removal Google rejected 3 times: no longer retried, probably still on Google's list */
+  removalGivenUp: number;
   lastSyncAt: string | null;
   lastSyncStatus: AudienceSyncDTO["status"] | null;
   lastSyncError: string | null;

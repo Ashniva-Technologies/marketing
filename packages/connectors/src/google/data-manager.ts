@@ -205,6 +205,20 @@ function rejected(counts: Counts) {
   return Math.max(0, ...counts.map((c) => int(c.recordCount)));
 }
 
+/**
+ * Rejected records by position in the request, with the first reason for each; null when any rejection came
+ * without its indices (Google then gives a count only).
+ */
+function rejectedRecords(counts: Counts): { index: number; reason: string }[] | null {
+  const out = new Map<number, string>();
+  for (const c of counts) {
+    const indices = Array.isArray(c.recordIndices) ? c.recordIndices.map((i) => Number(i)).filter((i) => Number.isInteger(i) && i >= 0) : [];
+    if (indices.length < int(c.recordCount)) return null;
+    for (const i of indices) if (!out.has(i)) out.set(i, c.reason ?? "UNKNOWN");
+  }
+  return [...out].sort((a, b) => a[0] - b[0]).map(([index, reason]) => ({ index, reason }));
+}
+
 /** The status of every destination of a request, folded into one (we send one destination per request). */
 export function parseRequestStatus(body: unknown): DataManagerRequestStatus {
   const dests = (body as RetrieveResponse | null)?.requestStatusPerDestination ?? [];
@@ -232,8 +246,12 @@ export function parseRequestStatus(body: unknown): DataManagerRequestStatus {
     failedCount,
     errors: byReason(errorCounts),
     warnings: byReason(dests.flatMap((d) => d.warningInfo?.warningCounts ?? [])),
+    // Indices are per destination; with one destination per request they are positions in what we sent.
+    rejectedRecords: rejectedRecords(errorCounts),
   };
 }
+
+const notFound = (): DataManagerRequestStatus => ({ state: "NOT_FOUND", recordCount: null, failedCount: 0, errors: [], warnings: [], rejectedRecords: null });
 
 /**
  * How Google processed a request it accepted earlier. Google's guidance: first check 30 minutes after the request,
@@ -241,10 +259,20 @@ export function parseRequestStatus(body: unknown): DataManagerRequestStatus {
  * way the ingest request did (same login account), or Google answers PERMISSION_DENIED.
  */
 export async function dataManagerRequestStatus(accessToken: string, requestId: string): Promise<DataManagerRequestStatus> {
-  const body = await requestJson<RetrieveResponse>(
-    `${BASE}/requestStatus:retrieve`,
-    { method: "GET", headers: { Authorization: `Bearer ${accessToken}` }, query: { requestId }, timeoutMs: 30_000 },
-    mapDataManagerError,
-  );
-  return parseRequestStatus(body);
+  // NOT_FOUND: Google doesn't know the id (or no longer keeps it). Asking again won't change that, so it is an answer.
+  let unknownId = false;
+  try {
+    const body = await requestJson<RetrieveResponse>(
+      `${BASE}/requestStatus:retrieve`,
+      { method: "GET", headers: { Authorization: `Bearer ${accessToken}` }, query: { requestId }, timeoutMs: 30_000 },
+      (status, errBody) => {
+        unknownId = status === 404 || (errBody as RpcStatus | null)?.error?.status === "NOT_FOUND";
+        return mapDataManagerError(status, errBody);
+      },
+    );
+    return parseRequestStatus(body);
+  } catch (err) {
+    if (unknownId) return notFound();
+    throw err;
+  }
 }

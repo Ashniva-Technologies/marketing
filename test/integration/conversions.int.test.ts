@@ -545,5 +545,16 @@ describe("conversions", () => {
       expect((await g.destination()).failuresInRow).toBe(0);
       expect((await g.events())[0]).toMatchObject({ googleCheck: "UNCONFIRMED" });
     });
+
+    it("gives up at once on a request id Google doesn't know (NOT_FOUND), as unconfirmed, not failed", async () => {
+      const g = await google();
+      answer("NOT_FOUND");
+      const row = await g.send();
+      expect(await checkConversionRequests(after(row, 31 * MIN))).toMatchObject({ checked: 1, expired: 1 });
+      expect(await prisma.conversionEvent.findUniqueOrThrow({ where: { id: row.id } })).toMatchObject({ status: "SENT", googleRequestState: "EXPIRED", googleStatusNextAt: null, error: null });
+      expect((await g.destination()).failuresInRow).toBe(0);
+      expect((await g.events())[0]).toMatchObject({ status: "SENT", googleCheck: "UNCONFIRMED" });
+      expect(await checkConversionRequests(after(row, 3 * 60 * MIN))).toMatchObject({ checked: 0 });
+    });
   });
 });

@@ -40,6 +40,8 @@ export { OutbrainConnector } from "./outbrain";
 export { TradeDeskConnector } from "./tradedesk";
 export { ShopifyConnector } from "./shopify";
 export { YahooDspConnector } from "./yahoo";
+/** Customer Match members per Data Manager request: one request id stands for this many members, in order. */
+export { DATA_MANAGER_MEMBER_BATCH } from "./google/data-manager";
 export { DemoConnector, DEMO_ACCOUNTS, DEMO_PLATFORMS, generateDemoMetrics, generateDemoStructure, setDemoRequestStatus } from "./demo";
 
 export interface ConnectorsConfig {

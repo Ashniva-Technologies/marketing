@@ -5,14 +5,17 @@
  *   https://developers.google.com/data-manager/api/devguides/diagnostics
  *   https://developers.google.com/data-manager/api/reference/rest/v1/requestStatus/retrieve
  *  - first check 30 minutes after the request, then back off by 1.3x, at most 60 minutes apart (plus a little jitter);
- *  - stop after 24 hours (Google gives no retention period; 24 hours is its maximum total polling time): EXPIRED.
+ *  - stop after 24 hours (Google gives no retention period; 24 hours is its maximum total polling time): EXPIRED;
+ *  - a request id Google answers NOT_FOUND for (unknown, or no longer kept) is EXPIRED at once.
+ * Audience syncs: each request is checked on its own (ad_audience_requests), whatever the sync's outcome, and the
+ * recordIndices Google gives name the rejected members by their position in what was sent.
  * SUCCESS confirms the upload and clears the failure count; FAILED (every record rejected) and, for a conversion,
  * PARTIAL_SUCCESS count as a failure toward the existing pause, which alerts the admins once. Rows are claimed before
  * each check (googleStatusNextAt moved ahead), so two workers never check the same request.
  */
 import { isConnectorError, type ConnectorAuth, type DataManagerRequestStatus } from "@ashniva/connectors";
 import { prisma, Prisma } from "@ashniva/db";
-import { pauseAudience, AUDIENCE_PAUSE_AFTER } from "./audiences";
+import { hashesOfKey, notRejected, pauseAudience, AUDIENCE_PAUSE_AFTER, AUDIENCE_REMOVAL_TRIES } from "./audiences";
 import { connectors } from "./connectors";
 import { destinationAuth, recordFailure } from "./conversions";
 import { DATA_MANAGER_FIRST_CHECK_MS } from "./google-uploads";
@@ -113,7 +116,8 @@ export async function checkConversionRequests(now = new Date()) {
       });
       if (marked.count) await recordFailure(row.destination, message, false);
       counts.rejected++;
-    } else if (expired) {
+    } else if (expired || status?.state === "NOT_FOUND") {
+      // NOT_FOUND: Google doesn't know the id (or no longer keeps it); asking again won't change that. Not a failure.
       await prisma.conversionEvent.update({
         where: { id: row.id },
         data: { googleRequestState: "EXPIRED", googleStatusCheckedAt: now, googleStatusNextAt: null, response: json(response) },
@@ -132,71 +136,178 @@ export async function checkConversionRequests(now = new Date()) {
 
 // ───────── Audience syncs ─────────
 
-/** All requests of a sync folded into one outcome. Null while any is still processing or couldn't be checked. */
-function combine(results: Check[], expected: number) {
-  const statuses = results.flatMap((r) => ("status" in r ? [r.status] : []));
-  if (statuses.length < results.length || statuses.some((s) => s.state === "PROCESSING" || s.state === "UNKNOWN")) return null;
-  const rejected = statuses.reduce((n, s) => n + s.failedCount, 0);
-  const records = statuses.every((s) => s.recordCount != null) ? statuses.reduce((n, s) => n + s.recordCount!, 0) : expected;
-  const state = statuses.every((s) => s.state === "SUCCESS") ? "SUCCESS" : statuses.every((s) => s.state === "FAILED") ? "FAILED" : rejected > 0 ? "PARTIAL_SUCCESS" : "SUCCESS";
-  const errors = statuses.flatMap((s) => s.errors).sort((a, b) => b.recordCount - a.recordCount);
-  return { state, rejected, confirmed: Math.max(0, records - rejected), errors };
+/** Rejected members of one request, by key, with Google's reason; null when Google gave a count only. */
+function rejectedKeys(status: DataManagerRequestStatus, memberKeys: string[]): Map<string, string> | null {
+  const out = new Map<string, string>();
+  if (status.state === "FAILED") {
+    // Every record failed: all of them, under the main reason.
+    for (const key of memberKeys) out.set(key, describeReason(status.errors[0]?.reason ?? ""));
+    return out;
+  }
+  if (!status.failedCount) return out;
+  if (!status.rejectedRecords) return null;
+  for (const { index, reason } of status.rejectedRecords) {
+    const key = memberKeys[index];
+    if (key) out.set(key, describeReason(reason));
+  }
+  return out;
 }
 
+const OPEN_REQUEST = { state: { in: OPEN } };
+
+/**
+ * Once every request of a sync has an answer, the sync's log line gets the total. A sync that itself succeeded counts
+ * toward the failure count as before (all rejected: a failure; all confirmed: clears it); a failed sync already did.
+ */
+async function settleSync(syncId: string, now: Date) {
+  if (await prisma.adAudienceRequest.count({ where: { syncId, ...OPEN_REQUEST } })) {
+    await prisma.adAudienceSync.updateMany({ where: { id: syncId, googleRequestState: "PENDING" }, data: { googleRequestState: "PROCESSING", googleStatusCheckedAt: now } });
+    return;
+  }
+  const requests = await prisma.adAudienceRequest.findMany({ where: { syncId }, orderBy: { rejected: { sort: "desc", nulls: "last" } } });
+  const answered = requests.filter((r) => r.state !== "EXPIRED");
+  const rejected = answered.reduce((n, r) => n + (r.rejected ?? 0), 0);
+  const records = answered.reduce((n, r) => n + (r.recordCount ?? r.memberKeys.length), 0);
+  const state = requests.every((r) => r.state === "SUCCESS")
+    ? "SUCCESS"
+    : requests.every((r) => r.state === "FAILED")
+      ? "FAILED"
+      : rejected > 0
+        ? "PARTIAL_SUCCESS"
+        : requests.some((r) => r.state === "EXPIRED")
+          ? "EXPIRED"
+          : "SUCCESS";
+  const notes = [...new Set(requests.filter((r) => r.rejected && r.error).map((r) => r.error!))];
+  const googleError = rejected ? `Google rejected ${rejected} of ${records}${notes.length ? `: ${notes.join("; ")}` : ""}`.slice(0, 500) : null;
+  // Only one worker settles a sync (the one that moves it out of the open states).
+  const settled = await prisma.adAudienceSync.updateMany({
+    where: { id: syncId, googleRequestState: { in: OPEN } },
+    data: {
+      googleRequestState: state,
+      googleConfirmed: state === "EXPIRED" ? null : Math.max(0, records - rejected),
+      googleRejected: state === "EXPIRED" ? null : rejected,
+      googleError,
+      googleStatusCheckedAt: now,
+      googleStatusNextAt: null,
+    },
+  });
+  if (!settled.count) return;
+  const sync = await prisma.adAudienceSync.findUniqueOrThrow({ where: { id: syncId }, include: { audience: true } });
+  if (sync.status !== "SUCCESS") return;
+  // A successful sync's log line shows Google's rejections as its error, as before.
+  if (googleError) await prisma.adAudienceSync.update({ where: { id: syncId }, data: { error: googleError } });
+  if (state === "SUCCESS") {
+    // An older sync's confirmation doesn't clear the failure of a newer sync.
+    const failedSince = await prisma.adAudienceSync.count({ where: { audienceId: sync.audienceId, status: "FAILED", startedAt: { gt: sync.startedAt } } });
+    if (!failedSince) await prisma.adAudience.update({ where: { id: sync.audienceId }, data: { failuresInRow: 0 } });
+  } else if (state === "FAILED") {
+    // Everything sent was rejected: a failed sync, toward the pause (and its one alert).
+    const updated = await prisma.adAudience.update({ where: { id: sync.audienceId }, data: { failuresInRow: { increment: 1 }, lastSyncError: googleError } });
+    if (updated.failuresInRow >= AUDIENCE_PAUSE_AFTER) await pauseAudience(updated, googleError ?? "Google rejected everything sent.");
+  }
+}
+
+/**
+ * Every Data Manager request an audience sync sent, checked on its own (also those of a sync that failed later).
+ * Rejected additions are marked on the member (left out of the size and not sent again unless their details change);
+ * a rejected removal puts the member back, so the next sync removes it again. When Google gives a count but not which
+ * records, only the count is kept, and the log says so.
+ */
 export async function checkAudienceRequests(now = new Date()) {
-  const rows = await prisma.adAudienceSync.findMany({
-    where: { googleRequestState: { in: OPEN }, googleStatusNextAt: { lte: now } },
-    orderBy: { googleStatusNextAt: "asc" },
+  const rows = await prisma.adAudienceRequest.findMany({
+    where: { ...OPEN_REQUEST, nextAt: { lte: now } },
+    orderBy: { nextAt: "asc" },
     take: BATCH,
-    include: { audience: true },
+    include: { sync: { include: { audience: true } } },
   });
   const counts = { checked: 0, confirmed: 0, rejected: 0, processing: 0, expired: 0 };
   for (const row of rows) {
-    const claimed = await prisma.adAudienceSync.updateMany({
-      where: { id: row.id, googleRequestState: { in: OPEN }, googleStatusNextAt: row.googleStatusNextAt },
-      data: { googleStatusNextAt: new Date(now.getTime() + CLAIM_MS) },
+    const claimed = await prisma.adAudienceRequest.updateMany({
+      where: { id: row.id, ...OPEN_REQUEST, nextAt: row.nextAt },
+      data: { nextAt: new Date(now.getTime() + CLAIM_MS) },
     });
-    if (claimed.count === 0 || !row.googleRequestIds.length) continue;
+    if (claimed.count === 0) continue;
     counts.checked++;
-    const { audience } = row;
+    const { audience } = row.sync;
     const auth = async () => {
       const account = await prisma.adAccount.findFirst({ where: { id: audience.adAccountId, workspaceId: audience.workspaceId }, include: { connection: true } });
       if (!account) throw new Error("The ad account was removed from this workspace.");
       return getConnectorAuth(account.connection);
     };
-    const outcome = combine(await check(auth, row.simulated, row.googleRequestIds), row.added + row.removed);
-    const sentAt = row.finishedAt ?? row.startedAt;
+    const [result] = await check(auth, row.simulated, [row.requestId]);
+    const status = result && "status" in result ? result.status : null;
 
-    if (!outcome) {
-      const expired = now.getTime() - sentAt.getTime() >= DATA_MANAGER_GIVE_UP_MS;
-      await prisma.adAudienceSync.update({
+    if (status?.state === "NOT_FOUND") {
+      // Google doesn't know the id (or no longer keeps it): asking again for 24 hours won't change that.
+      await prisma.adAudienceRequest.update({
         where: { id: row.id },
-        data: expired
-          ? { googleRequestState: "EXPIRED", googleStatusCheckedAt: now, googleStatusNextAt: null }
-          : { googleRequestState: "PROCESSING", googleStatusCheckedAt: now, googleStatusNextAt: nextCheckAt(sentAt, row.googleStatusCheckedAt, now) },
+        data: { state: "EXPIRED", error: "Google doesn't know this request (it may be past Google's retention).", checkedAt: now, nextAt: null },
       });
-      counts[expired ? "expired" : "processing"]++;
-      continue;
-    }
-
-    const reason = outcome.errors.length ? reasonsOf({ state: "FAILED", recordCount: null, failedCount: 0, errors: outcome.errors, warnings: [] }) : null;
-    const error = outcome.rejected ? `Google rejected ${outcome.rejected} of ${outcome.rejected + outcome.confirmed}${reason ? `: ${reason}` : ""}`.slice(0, 500) : row.error;
-    await prisma.adAudienceSync.update({
-      where: { id: row.id },
-      data: { googleRequestState: outcome.state, googleConfirmed: outcome.confirmed, googleRejected: outcome.rejected, error, googleStatusCheckedAt: now, googleStatusNextAt: null },
-    });
-    if (outcome.state === "SUCCESS") {
-      await prisma.adAudience.update({ where: { id: audience.id }, data: { failuresInRow: 0 } });
-      counts.confirmed++;
-    } else if (outcome.state === "FAILED") {
-      // Everything sent was rejected: a failed sync, toward the pause (and its one alert).
-      const updated = await prisma.adAudience.update({ where: { id: audience.id }, data: { failuresInRow: { increment: 1 }, lastSyncError: error } });
-      if (updated.failuresInRow >= AUDIENCE_PAUSE_AFTER) await pauseAudience(updated, error!);
-      counts.rejected++;
+      counts.expired++;
+    } else if (status && (status.state === "SUCCESS" || status.state === "FAILED" || status.state === "PARTIAL_SUCCESS")) {
+      const records = status.recordCount ?? row.memberKeys.length;
+      const rejected = status.state === "FAILED" ? Math.max(status.failedCount, records) : status.failedCount;
+      const keys = rejectedKeys(status, row.memberKeys);
+      let error: string | null = null;
+      if (rejected) {
+        const why = reasonsOf(status);
+        const unnamed = keys ? rejected - keys.size : rejected;
+        // A count without the indices: nothing to mark, so the members stay as they are; the log says so.
+        error = (unnamed > 0 ? `${why} (Google gave the count only, not which ${unnamed === 1 ? "one" : "ones"}, so ${row.op === "REMOVE" ? "they may still be on Google's list" : "they still count in the list"})` : why).slice(0, 500);
+      }
+      if (keys?.size && row.op === "ADD") {
+        const byReason = new Map<string, string[]>();
+        for (const [key, reason] of keys) byReason.set(reason, [...(byReason.get(reason) ?? []), key]);
+        for (const [reason, list] of byReason) {
+          await prisma.adAudienceMember.updateMany({
+            where: { audienceId: audience.id, key: { in: list }, rejectedAt: null },
+            data: { rejectedAt: now, rejectReason: reason.slice(0, 200) },
+          });
+        }
+      } else if (keys?.size && row.op === "REMOVE") {
+        // Still in the list on Google's side: back in ad_audience_members, so the next sync removes them again, up to
+        // AUDIENCE_REMOVAL_TRIES rejections; then given up on (kept apart, out of the size, not sent again).
+        let givenUp = 0;
+        const position = new Map(row.memberKeys.map((key, i) => [key, i]));
+        for (const [key, reason] of keys) {
+          const removalRejections = (row.priorRejections[position.get(key) ?? -1] ?? 0) + 1;
+          const stop = removalRejections >= AUDIENCE_REMOVAL_TRIES;
+          if (stop) givenUp++;
+          const data = { removalRejections, rejectedAt: stop ? now : null, rejectReason: stop ? `removal given up: ${reason}`.slice(0, 200) : null };
+          // A row already there (the person came back meanwhile) is left as it is.
+          await prisma.adAudienceMember.createMany({ data: [{ audienceId: audience.id, key, ...hashesOfKey(key), ...data }], skipDuplicates: true });
+        }
+        if (givenUp) {
+          const note = `${givenUp} removal${givenUp === 1 ? "" : "s"} given up after ${AUDIENCE_REMOVAL_TRIES} rejections`;
+          error = (error ? `${error}; ${note}` : note).slice(0, 500);
+        }
+      }
+      if (keys?.size) {
+        const size = await prisma.adAudienceMember.count({ where: { audienceId: audience.id, ...notRejected } });
+        await prisma.adAudience.update({ where: { id: audience.id }, data: { size } });
+      }
+      await prisma.adAudienceRequest.update({
+        where: { id: row.id },
+        data: { state: status.state, recordCount: records, rejected, error, checkedAt: now, nextAt: null },
+      });
+      counts[rejected ? "rejected" : "confirmed"]++;
+    } else if (now.getTime() - row.sentAt.getTime() >= DATA_MANAGER_GIVE_UP_MS) {
+      await prisma.adAudienceRequest.update({ where: { id: row.id }, data: { state: "EXPIRED", checkedAt: now, nextAt: null } });
+      counts.expired++;
     } else {
-      // Some records rejected (typically a few bad hashes): shown in the log, not a failed sync.
-      counts.rejected++;
+      // Still processing, or the check itself failed: again later, until the 24 hours are up.
+      await prisma.adAudienceRequest.update({
+        where: { id: row.id },
+        data: {
+          state: status ? "PROCESSING" : row.state,
+          error: result && "error" in result ? result.error.slice(0, 500) : null,
+          checkedAt: now,
+          nextAt: nextCheckAt(row.sentAt, row.checkedAt, now),
+        },
+      });
+      counts.processing++;
     }
+    await settleSync(row.syncId, now);
   }
   return counts;
 }

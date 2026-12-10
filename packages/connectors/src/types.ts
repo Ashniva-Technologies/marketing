@@ -225,10 +225,13 @@ export type OAuthFeature = "data_manager";
  * requests asynchronously, so records can still be rejected after the ingest call answered 200.
  * https://developers.google.com/data-manager/api/devguides/diagnostics
  */
-export type DataManagerRequestState = "PROCESSING" | "SUCCESS" | "FAILED" | "PARTIAL_SUCCESS" | "UNKNOWN";
+export type DataManagerRequestState = "PROCESSING" | "SUCCESS" | "FAILED" | "PARTIAL_SUCCESS" | "UNKNOWN" | "NOT_FOUND";
 
 export interface DataManagerRequestStatus {
-  /** Over all destinations of the request: PROCESSING while any still is, SUCCESS/FAILED when all agree, else PARTIAL_SUCCESS */
+  /**
+   * Over all destinations of the request: PROCESSING while any still is, SUCCESS/FAILED when all agree, else
+   * PARTIAL_SUCCESS. NOT_FOUND: Google doesn't know the request id (never accepted, or past its retention).
+   */
   state: DataManagerRequestState;
   /** Records in the request (successful and failed), when Google reports it */
   recordCount: number | null;
@@ -238,6 +241,11 @@ export interface DataManagerRequestStatus {
   errors: { reason: string; recordCount: number }[];
   /** Parts of records Google ignored without rejecting them */
   warnings: { reason: string; recordCount: number }[];
+  /**
+   * The rejected records by 0-based position in the request's events / audienceMembers list (recordIndices), each
+   * with the first reason Google gave. Null (or absent) when Google gave counts without the indices.
+   */
+  rejectedRecords?: { index: number; reason: string }[] | null;
 }
 
 export interface ConversionResult {
