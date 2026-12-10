@@ -48,7 +48,7 @@ export function EventSheet({ workspaceId, eventId, canRetry, onClose }: { worksp
         <SheetHeader className="gap-1.5 px-[22px] pt-[22px] pb-4">
           <p className="text-[0.8125rem] font-semibold text-muted-foreground">{e ? `Event · ${CONVERSION_STATUS_LABELS[e.status]}` : "Event"}</p>
           <SheetTitle>{e ? `${e.eventName} · ${e.leadName}` : "Event"}</SheetTitle>
-          <SheetDescription>{e ? (e.source === "website" ? "Seen on your website and sent from the server" : e.predicted ? "Sent early with the lead's predicted value, so value-based bidding can learn before the real outcome" : `Sent when the lead became ${LEAD_STATUS_LABELS[e.stage]}`) : "Loading the event"}</SheetDescription>
+          <SheetDescription>{e ? (e.source === "website" ? "Seen on your website and sent from the server" : e.source === "offline" ? "An imported store or offline sale, sent as a Purchase" : e.predicted ? "Sent early with the lead's predicted value, so value-based bidding can learn before the real outcome" : `Sent when the lead became ${LEAD_STATUS_LABELS[e.stage]}`) : "Loading the event"}</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-5 overflow-y-auto px-[22px] pb-6 text-sm">
           {event.isError ? (

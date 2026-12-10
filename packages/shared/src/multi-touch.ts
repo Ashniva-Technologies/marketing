@@ -125,6 +125,8 @@ export function touchSourceLabel(t: { channel: Channel | null; source?: string |
       return "Email";
     case "referral":
       return name || CHANNEL_LABELS.referral;
+    case "offline":
+      return name ? `${name} (offline)` : "Offline";
     case "direct":
     case null:
       return "Direct";

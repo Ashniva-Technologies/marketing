@@ -38,6 +38,8 @@ export const PORTAL_NAV: PortalNavItem[] = [
   { href: "/", label: "Dashboard" },
   { href: "/approvals", label: "Approvals", count: (s) => s?.approvalsWaiting },
   { href: "/requests", label: "Requests", count: (s) => s?.openTasks },
+  { href: "/changes", label: "What we changed" }, // Change log
+  { href: "/reviews", label: "Reviews" }, // Meeting decks and feedback
 ];
 
 const WS_KEY = "portal-workspace";

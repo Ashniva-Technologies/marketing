@@ -79,3 +79,18 @@ export * from "./client-update-text"; // Client updates
 export * from "./client-updates"; // Client updates
 export * from "./client-billing"; // Agency-to-client invoices, payments, reminders, profit per client
 export * from "./invoice-pdf";
+export * from "./creative-stats"; // Creative analytics
+export * from "./creative-tagging"; // Creative analytics
+export * from "./creative-insights"; // Creative analytics
+export * from "./competitor-ads"; // Competitor ads (Meta Ad Library)
+export * from "./offline-sales"; // Offline sales import
+export * from "./media-plan"; // Media plan pacing and alerts
+export * from "./change-log"; // Client-facing change log
+export * from "./client-health"; // Client health score and feedback (NPS)
+export * from "./meeting-deck"; // Meeting decks (PPTX / PDF)
+export * from "./deck-render"; // Meeting decks: PPTX and PDF drawing
+export * from "./short-links"; // UTM link builder, short links and QR codes
+export * from "./google-analytics-api"; // GA4 + Search Console: Google APIs
+export * from "./search-analytics"; // GA4 + Search Console import and reports
+export * from "./root-cause"; // Why did this change? (root cause analysis)
+export * from "./mmm"; // Marketing mix model

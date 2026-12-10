@@ -371,7 +371,7 @@ function SendDialog({ onClose, onSent }: { onClose: () => void; onSent: (id: str
         {s && !s.portalReady && <p className="rounded-lg bg-warning-soft p-3 text-sm">The client portal isn&apos;t on for this workspace yet, so this can&apos;t be sent.</p>}
         <div className="space-y-4">
           <div role="radiogroup" aria-label="What to send" className="flex flex-wrap gap-1.5">
-            {APPROVAL_KINDS.map((k) => (
+            {APPROVAL_KINDS.filter((k) => k.key !== "MEDIA_PLAN" /* sent from Media plan */).map((k) => (
               <button
                 key={k.key}
                 type="button"

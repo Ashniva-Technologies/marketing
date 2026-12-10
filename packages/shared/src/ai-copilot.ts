@@ -27,6 +27,9 @@ export const COPILOT_TOOLS = [
   { name: "conversions_status", permission: "data:view", label: "Conversions status" },
   { name: "recent_alerts", permission: "data:view", label: "Alerts" },
   { name: "creative_fatigue", permission: "data:view", label: "Tired ads" },
+  { name: "creative_insights", permission: "data:view", label: "What works in creatives" }, // Creative analytics
+  { name: "competitor_ads", permission: "data:view", label: "Competitor ads" }, // Competitor ads (Meta Ad Library)
+  { name: "explain_change", permission: "data:view", label: "Why a KPI changed" },
 ] as const satisfies readonly { name: string; permission: Permission; label: string }[];
 export type CopilotToolName = (typeof COPILOT_TOOLS)[number]["name"];
 export const COPILOT_TOOL_NAMES = COPILOT_TOOLS.map((t) => t.name) as [CopilotToolName, ...CopilotToolName[]];

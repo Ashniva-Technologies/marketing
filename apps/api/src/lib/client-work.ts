@@ -2,7 +2,7 @@
  * Client approvals, requests and tasks: DTOs, snapshots of what the client reviews, and links.
  * Shared by the agency's routes (client-work.routes.ts) and the portal's (portal-work.routes.ts).
  */
-import { contentHash, draftContentHash, getFile, portalFor } from "@ashniva/core";
+import { contentHash, draftContentHash, getFile, planLines, portalFor } from "@ashniva/core";
 import type { Response } from "express";
 import { prisma, type ClientApproval, type ClientApprovalComment, type ClientApprovalVersion, type Prisma, type WorkTask, type WorkTaskComment } from "@ashniva/db";
 import {
@@ -32,6 +32,7 @@ import {
   type TaskPriority,
   type TaskStatus,
 } from "@ashniva/shared";
+import { flightOf, mediaObjectiveLabel, normalizeLine, planTotals } from "@ashniva/shared"; // Media plan
 import { badRequest, notFound } from "./errors";
 import { pageUrl } from "./landing";
 import { renderLandingPage } from "./landing-render";
@@ -129,6 +130,7 @@ export interface ContentInput {
   draftId?: string;
   landingPageId?: string;
   suggestionId?: string;
+  mediaPlanId?: string; // Media plan
 }
 
 async function mediaOf(workspaceId: string, ids: string[]): Promise<PreviewMedia[]> {
@@ -225,6 +227,28 @@ export async function buildSnapshot(
         hash: contentHash(changes),
         links: { ...none, suggestionId: s.id },
       };
+    }
+    case "MEDIA_PLAN": {
+      // Media plan: the month's lines as they are now (see media-plan.routes.ts)
+      const plan = input.mediaPlanId ? await prisma.mediaPlan.findFirst({ where: { id: input.mediaPlanId, workspaceId: workspace.id } }) : null;
+      if (!plan) throw badRequest("Pick a media plan of this workspace.");
+      const lines = planLines(plan.lines);
+      if (lines.length === 0) throw badRequest("Add at least one line to the media plan first.");
+      const totals = planTotals(lines);
+      const mediaPlan: NonNullable<ApprovalSnapshot["mediaPlan"]> = {
+        planId: plan.id,
+        month: plan.month,
+        currency: workspace.currency,
+        version: plan.version,
+        notes: plan.notes,
+        lines: lines.map((raw) => {
+          const l = normalizeLine(raw);
+          const f = flightOf(l, plan.month);
+          return { label: l.label, platform: l.platform, objective: mediaObjectiveLabel(l.objective), budget: l.budget, plannedLeads: l.plannedLeads, plannedCpl: l.plannedCpl, plannedRoas: l.plannedRoas, flight: `${f.from} to ${f.to}` };
+        }),
+        totals: { budget: totals.budget, plannedLeads: totals.plannedLeads, plannedCpl: totals.plannedCpl, plannedRoas: totals.plannedRoas },
+      };
+      return { snapshot: { kind, note, mediaPlan }, hash: contentHash({ lines: mediaPlan.lines, notes: plan.notes }), links: none };
     }
   }
 }

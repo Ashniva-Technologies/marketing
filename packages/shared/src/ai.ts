@@ -52,6 +52,10 @@ export const AI_FEATURES: Record<string, { label: string; detail: string; typica
   "calls.transcribe": { label: "Call transcript", detail: "A recorded phone call turned into text (about 32 tokens a second of audio).", typicalTokens: 6_000 },
   "calls.score": { label: "Call score", detail: "Intent, qualified or not, summary, outcome and next step for one call.", typicalTokens: 2_000 },
   "client.update": { label: "Client update", detail: "What happened, why and what's next, written for your client from the period's numbers.", typicalTokens: 2_500 },
+  "rca.narrative": { label: "Why did this change?", detail: "A short explanation of a KPI change, written from the drivers the app computed.", typicalTokens: 2_000 },
+  "client.change_reason": { label: "Change log reason", detail: "A one-line reason for a change in the client change log, from the numbers before and after it.", typicalTokens: 800 },
+  "creatives.tags": { label: "Creative tags", detail: "Hook, offer, format, people, colors, text, CTA, language, tone and style of one ad, read from its picture and copy.", typicalTokens: 1_500 },
+  "competitors.tags": { label: "Competitor ad tags", detail: "Hook, offer, CTA, language and tone of one competitor ad, read from its text.", typicalTokens: 800 },
 };
 export type AiFeatureKey = keyof typeof AI_FEATURES;
 

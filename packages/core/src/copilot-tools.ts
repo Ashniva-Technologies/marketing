@@ -24,12 +24,17 @@ import {
   type Platform,
   type PlanId,
   type Role,
+  RCA_METRICS,
+  type RcaMetric,
 } from "@ashniva/shared";
 import { z } from "zod";
 import { clip, scrubPersonal } from "./ai-metered";
 import { listFatiguedAds, refreshWorkspaceFatigue } from "./creative-fatigue";
+import { compareCreativeTags, getCreativeInsights } from "./creative-insights"; // Creative analytics
+import { listCompetitorAds, listCompetitors } from "./competitor-ads"; // Competitor ads
 import { dayIn } from "./digest";
 import { addTotals, fxContext, roundMoney, scaleMoney, type FxContext } from "./fx";
+import { rootCauseAnalysis } from "./root-cause"; // Why did this change?
 
 export interface CopilotContext {
   orgId: string;
@@ -648,6 +653,107 @@ const creativeFatigue: ToolDef<{ campaignId?: string }> = {
   },
 };
 
+// ───────── creative_insights (creative analytics) ─────────
+
+const tagKey = z.string().regex(/^[a-zA-Z]+:[a-z_]+$/, "Use dimension:value, e.g. offer:discount");
+
+const creativeInsights: ToolDef<{ from?: string; to?: string; dimension?: string; compareA?: string; compareB?: string }> = {
+  name: "creative_insights",
+  description:
+    "What works in this workspace's ad creatives: performance by AI tag (hook, offer, format, people, product, colors, textAmount, cta, language, tone, production) with spend-weighted CTR, cost per result, ROAS and Meta video hook rate, each with a 90% interval and how sure we are it beats the other tagged ads. Optional compareA/compareB (dimension:value) compares two tags.",
+  args: z.object({ ...rangeArgs, dimension: z.string().max(20).optional(), compareA: tagKey.optional(), compareB: tagKey.optional() }),
+  argsHelp: '{"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD", "dimension"?: "offer", "compareA"?: "offer:discount", "compareB"?: "offer:free"}',
+  async run(ctx, a) {
+    const range = a.from || a.to ? resolveRange(ctx, a, 90) : {};
+    if (a.compareA) {
+      const c = await compareCreativeTags(ctx.workspaceId, { ...range, a: a.compareA, b: a.compareB }).catch((err: unknown) => {
+        throw new CopilotToolError(err instanceof Error ? err.message : "Couldn't compare those tags.");
+      });
+      const brief = (s: typeof c.a) => ({ tag: s.key, label: s.label, ads: s.ads, spend: money(s.spend), ctrPct: pct(s.ctr.value), cpa: money(s.cpa.value), roas: s.roas.value, enoughData: s.enoughData });
+      return { data: { metric: c.metric, a: brief(c.a), b: brief(c.b), probABetter: c.probABetter, summary: c.text } };
+    }
+    const r = await getCreativeInsights(ctx.workspaceId, range);
+    const dims = a.dimension ? r.dimensions.filter((d) => d.key === a.dimension) : r.dimensions;
+    return {
+      data: {
+        range: { from: r.from, to: r.to },
+        currency: r.currency,
+        adsTagged: r.adsTagged,
+        adsWithSpend: r.adsWithSpend,
+        waitingForTags: r.pending,
+        overall: { ctrPct: pct(r.overall.ctr), cpa: money(r.overall.cpa), roas: r.overall.roas, hookRatePct: pct(r.overall.hookRate) },
+        insights: r.insights.map((i) => ({ kind: i.kind, text: i.text, confidence: i.confidence })),
+        byTag: dims.flatMap((d) =>
+          d.tags.slice(0, 6).map((t) => ({ tag: t.key, label: `${d.label}: ${t.label}`, ads: t.ads, spend: money(t.spend), ctrPct: pct(t.ctr.value), cpa: money(t.cpa.value), roas: t.roas.value, verdict: t.verdict, confidence: t.confidence })),
+        ).slice(0, 40),
+        note: r.adsTagged === 0 ? "No ads are tagged yet. Someone with edit rights can run Tag ads on the Creative insights page." : null,
+      },
+    };
+  },
+};
+
+// ───────── competitor_ads (Meta Ad Library) ─────────
+
+const competitorAds: ToolDef<{ competitorId?: string; onlyNew: boolean }> = {
+  name: "competitor_ads",
+  description: "Tracked competitors and their recent Meta ads from the Ad Library (EU countries only; other countries only have Ad Library links), with new ads this week and the text-based tags (hook, offer, CTA, tone).",
+  args: z.object({ competitorId: z.string().max(40).optional(), onlyNew: z.boolean().default(false) }),
+  argsHelp: '{"competitorId"?: "...", "onlyNew"?: true}',
+  async run(ctx, a) {
+    const list = await listCompetitors(ctx.workspaceId);
+    if (a.competitorId && !list.competitors.some((c) => c.id === a.competitorId)) throw new CopilotToolError(`No competitor with id ${clip(a.competitorId, 40)} in this workspace.`);
+    const ads = await listCompetitorAds(ctx.workspaceId, { competitorId: a.competitorId, onlyNew: a.onlyNew, limit: 20 });
+    return {
+      data: {
+        competitors: list.competitors.map((c) => ({ id: c.id, name: c.name, ads: c.ads, activeAds: c.activeAds, newThisWeek: c.newAds, apiCountries: c.countries.filter((x) => x.coverage === "api").map((x) => x.country), linkOnlyCountries: c.countries.filter((x) => x.coverage === "link_only").map((x) => x.country) })),
+        ads: ads.map((x) => ({ competitor: x.competitorName, text: clip(x.titles[0] || x.bodies[0] || "", 160), started: x.startedAt?.slice(0, 10) ?? null, active: x.active, isNew: x.isNew, tags: x.tags })),
+        commonTags: list.tagSummary.slice(0, 10),
+        setupProblem: list.setup.accessProblem,
+      },
+    };
+  },
+};
+
+// ───────── explain_change ─────────
+
+const explainChange: ToolDef<{ metric: RcaMetric; from?: string; to?: string; campaignId?: string }> = {
+  name: "explain_change",
+  description:
+    "Why a KPI moved between a period and the one before it (root cause analysis): the change split exactly across platforms, campaigns, ad sets and ads (budget mix vs each one's own rate), plus tired ads, budget/status changes, tracking problems and seasonality. Use it for 'why did CPL go up' questions.",
+  args: z.object({ metric: z.enum(RCA_METRICS).default("cpl"), ...rangeArgs, campaignId: z.string().max(60).optional() }),
+  argsHelp: '{"metric": "cpl" | "cpa" | "roas" | "leads" | "conversions" | "spend" | "cpc" | "ctr" | "revenue", "from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD", "campaignId"?: "..."}',
+  async run(ctx, a) {
+    if (a.campaignId) await ownCampaign(ctx, a.campaignId);
+    const r = resolveRange(ctx, a, 7);
+    const res = await rootCauseAnalysis(ctx.workspaceId, { metric: a.metric, from: r.from, to: r.to, campaignId: a.campaignId });
+    const top = res.drivers.filter((d) => d.contribution != null).slice(0, 6);
+    return {
+      data: {
+        verdict: res.verdict,
+        period: res.range,
+        comparedWith: res.compare,
+        before: res.before,
+        after: res.after,
+        changePct: res.changePct,
+        drivers: res.drivers.slice(0, 8).map((d) => ({ title: clip(d.title, 100), detail: clip(d.detail, 260), effect: d.contribution, shareOfChangePct: d.shareOfChange == null ? null : Math.round(d.shareOfChange * 100), campaignId: d.entityId ?? null })),
+        signals: res.signals.slice(0, 6).map((s) => ({ kind: s.kind, title: clip(s.title, 100), detail: clip(s.detail, 200) })),
+        seasonality: res.seasonality.note,
+        drillPath: res.drillPath.map((p) => `${p.level}: ${clip(p.label, 60)}`),
+      },
+      chart: top.length
+        ? {
+            type: "bar",
+            title: `What moved ${res.metricLabel.toLowerCase()}`,
+            unit: res.unit === "money" ? "money" : res.unit === "percent" ? "percent" : "number",
+            currency: res.unit === "money" ? ctx.currency : null,
+            x: top.map((d) => clip(d.title, 24)),
+            series: [{ key: "effect", label: "Effect on the change", values: top.map((d) => (res.unit === "percent" ? Math.round((d.contribution ?? 0) * 10_000) / 100 : Math.round((d.contribution ?? 0) * 100) / 100)) }],
+          }
+        : null,
+    };
+  },
+};
+
 // ───────── Registry ─────────
 
 const TOOLS: Record<CopilotToolName, ToolDef<unknown>> = {
@@ -660,6 +766,9 @@ const TOOLS: Record<CopilotToolName, ToolDef<unknown>> = {
   conversions_status: conversionsStatus as unknown as ToolDef<unknown>,
   recent_alerts: recentAlerts as unknown as ToolDef<unknown>,
   creative_fatigue: creativeFatigue as unknown as ToolDef<unknown>,
+  explain_change: explainChange as unknown as ToolDef<unknown>,
+  creative_insights: creativeInsights as unknown as ToolDef<unknown>, // Creative analytics
+  competitor_ads: competitorAds as unknown as ToolDef<unknown>, // Competitor ads
 };
 
 const permissionOf = (name: CopilotToolName): Permission => COPILOT_TOOLS.find((t) => t.name === name)!.permission;

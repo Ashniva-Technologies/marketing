@@ -34,6 +34,7 @@ import { meteredAiCall, clip, type AiCaller, type AiJsonCall } from "./ai-metere
 import { assertAiTokens, chargeAiUsage } from "./ai-tokens";
 import { makeKey, putFile } from "./storage";
 import { fetchPageText } from "./page-text";
+import { creativeGuidance } from "./creative-insights";
 
 export class VariantError extends Error {
   constructor(
@@ -194,6 +195,8 @@ export async function generateAdVariants(caller: AiCaller, adId: string, req: Va
 
   const old = currentCopy(ad);
   const title = await landingTitle(caller.workspaceId, ad.finalUrl);
+  // Creative analytics winners and losers, where we're fairly sure; never blocks the variants.
+  const guidance = await creativeGuidance(caller.workspaceId).catch(() => [] as string[]);
   const describe = (role: VariantFieldLimit["role"], what: string) => {
     const l = limitFor(role);
     return l ? `${what}: at most ${l.maxLength} characters${l.recommendedLength ? `, ideally under ${l.recommendedLength}` : ""}.` : `${what}: this platform has no such field; return an empty string.`;
@@ -219,6 +222,7 @@ export async function generateAdVariants(caller: AiCaller, adId: string, req: Va
     `Landing page: ${ad.finalUrl ? clip(ad.finalUrl, 200) : "(unknown)"}${title ? `, titled "${title}"` : ""}.`,
     `Language: ${req.language}.`,
     req.angle ? `Direction from the advertiser: ${clip(req.angle, 300)}` : null,
+    guidance.length ? `What this advertiser's own tagged ads show (use it, don't copy it into the ad):\n${guidance.map((g) => `- ${g}`).join("\n")}` : null,
     `Write ${req.count} variants.`,
   ]
     .filter(Boolean)
@@ -244,7 +248,7 @@ export async function generateAdVariants(caller: AiCaller, adId: string, req: Va
     variants.push(out);
   }
   if (variants.length === 0) throw new VariantError(502, "The AI didn't return usable variants. Please try again.");
-  return { adId: ad.id, platform: spec.platform, limits, variants: variants.slice(0, VARIANT_COUNT_MAX), landingTitle: title, imageGeneration: Boolean(imageOverride) || aiImagesAvailable() };
+  return { adId: ad.id, platform: spec.platform, limits, variants: variants.slice(0, VARIANT_COUNT_MAX), landingTitle: title, imageGeneration: Boolean(imageOverride) || aiImagesAvailable(), guidance };
 }
 
 // ───────── Variant images (optional, platform switch) ─────────

@@ -6,11 +6,11 @@
 import { prisma } from "@ashniva/db";
 import { PRICING, planHasFeature, type AiFeatureKey, type PlanId } from "@ashniva/shared";
 import type { z } from "zod";
-import { AiError, aiAvailable, aiGenerateJson, type AiCallResult } from "./ai-client";
+import { AiError, aiAvailable, aiGenerateJson, type AiCallResult, type AiImage } from "./ai-client";
 import { assertAiTokens, chargeAiUsage } from "./ai-tokens";
 import { isOrgLocked } from "./entitlements";
 
-export type AiJsonCall = <S extends z.ZodType>(opts: { schema: S; system: string; prompt: string; maxTokens?: number }) => Promise<AiCallResult<z.infer<S>>>;
+export type AiJsonCall = <S extends z.ZodType>(opts: { schema: S; system: string; prompt: string; maxTokens?: number; images?: AiImage[] }) => Promise<AiCallResult<z.infer<S>>>;
 
 export interface AiCaller {
   orgId: string;
@@ -33,7 +33,7 @@ export async function meteredAiCall<S extends z.ZodType>(
   caller: AiCaller,
   feature: AiFeatureKey,
   override: AiJsonCall | null,
-  opts: { schema: S; system: string; prompt: string; maxTokens?: number },
+  opts: { schema: S; system: string; prompt: string; maxTokens?: number; images?: AiImage[] },
 ): Promise<AiCallResult<z.infer<S>>> {
   if (!override && !aiAvailable()) throw new AiError(503, "AI_NOT_CONFIGURED", "AI isn't available on this deployment yet. Ask the platform administrator to add an AI key.");
   await assertAiTokens(caller.orgId);

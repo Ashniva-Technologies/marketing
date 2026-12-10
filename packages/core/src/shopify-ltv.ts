@@ -52,6 +52,7 @@ import { isOrgLocked } from "./entitlements";
 import { fxContext } from "./fx";
 import { enqueueConversion } from "./queue";
 import { getConnectorAuth } from "./tokens";
+import { offlineLtvOrders } from "./offline-sales";
 
 export const SHOPIFY_WEBHOOK_PATH = "/api/webhooks/shopify";
 /** Re-read a little before the cursor: orders updated in the same second as the last one are not missed. */
@@ -729,10 +730,12 @@ export async function shopifyLtvReport(workspaceId: string, range: { from: strin
     }
     return { firsts, all: [...firsts, ...rest] };
   };
+  // Store / POS sales imported as offline sales count as customers and orders too (see offline-sales.ts).
+  const offlineOf = (fromAt: Date, toAt: Date, horizonDays: number) => offlineLtvOrders(workspaceId, fromAt, toAt, horizonDays, (c, at) => fx.factor(c, at));
 
   const fromAt = new Date(`${range.from}T00:00:00Z`);
   const toAt = new Date(Date.parse(`${range.to}T00:00:00Z`) + DAY);
-  const [inRange, cohortOrders, spendRows, campaigns] = await Promise.all([
+  const [inRange, cohortOrders, spendRows, campaigns, offlineInRange, offlineCohorts] = await Promise.all([
     ordersOf(fromAt, toAt, 181),
     ordersOf(cohortStart, new Date(now.getTime() + DAY), COHORT_MONTHS * 31),
     prisma.metricDaily.findMany({
@@ -740,11 +743,13 @@ export async function shopifyLtvReport(workspaceId: string, range: { from: strin
       select: { campaignId: true, adAccountId: true, platform: true, date: true, spend: true },
     }),
     prisma.campaign.findMany({ where: { adAccount: { workspaceId } }, select: { id: true, name: true } }),
+    offlineOf(fromAt, toAt, 181),
+    offlineOf(cohortStart, new Date(now.getTime() + DAY), COHORT_MONTHS * 31),
   ]);
 
   const spend: LtvSpend[] = spendRows.map((m) => ({ campaignId: m.campaignId, platform: m.platform, spend: num(m.spend) * fx.accountFactor(m.adAccountId, m.date) }));
   const result = computeLtv({
-    orders: inRange.all.filter((o) => o.customerKey).map(toLtv),
+    orders: [...inRange.all.filter((o) => o.customerKey).map(toLtv), ...offlineInRange.all],
     spend,
     campaignNames: new Map(campaigns.map((c) => [c.id, c.name])),
     platformName: (p) => PLATFORM_INFO[p].name,
@@ -761,9 +766,9 @@ export async function shopifyLtvReport(workspaceId: string, range: { from: strin
     currency: ws.currency,
     fxConversion: fx.info.conversion,
     stores,
-    orders: storeIds.length ? await prisma.shopifyOrder.count({ where: { ...realOrder, orderedAt: { gte: fromAt, lt: toAt } } }) : 0,
+    orders: (storeIds.length ? await prisma.shopifyOrder.count({ where: { ...realOrder, orderedAt: { gte: fromAt, lt: toAt } } }) : 0) + (await prisma.offlineSale.count({ where: { workspaceId, orderedAt: { gte: fromAt, lt: toAt } } })),
     ...result,
     attribution: attributionCounts,
-    cohorts: computeCohorts(cohortOrders.all.filter((o) => o.customerKey).map(toLtv), now),
+    cohorts: computeCohorts([...cohortOrders.all.filter((o) => o.customerKey).map(toLtv), ...offlineCohorts.all], now),
   };
 }

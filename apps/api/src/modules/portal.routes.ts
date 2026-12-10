@@ -37,6 +37,8 @@ import { ACCESS_COOKIE, clearSessionCookies, endSession, rotateSession, startSes
 import { leadRoiRouter } from "./lead-roi.routes";
 import { portalWorkRouter } from "./portal-work.routes";
 import { portalGoalsRouter } from "./portal-goals.routes"; // Client updates: monthly goals
+import { portalMediaPlanRouter } from "./portal-media-plan.routes"; // Media plan
+import { portalClientHealthRouter } from "./portal-client-health.routes"; // Feedback (NPS), change log, meeting decks
 import { siteAnalyticsRouter } from "./site-analytics.routes";
 import { SHARED_REPORTS } from "./site-share.routes";
 
@@ -354,6 +356,8 @@ portalRouter.use("/w/:workspaceId", requirePortalAuth, loadPortalWorkspace, ws);
 ws.use(portalBillingRouter); // Client billing: the client's invoices
 ws.use(portalWorkRouter); // Approvals, requests and tasks (portal-work.routes.ts)
 ws.use(portalGoalsRouter); // Monthly goals and progress (portal-goals.routes.ts)
+ws.use(portalMediaPlanRouter); // Shared media plan (portal-media-plan.routes.ts)
+ws.use(portalClientHealthRouter); // Feedback, change log and shared meeting decks (portal-client-health.routes.ts)
 
 /** Runs a signed-in report handler as a read-only client of this workspace. */
 function asClient(req: Request) {

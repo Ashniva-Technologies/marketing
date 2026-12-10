@@ -32,6 +32,15 @@ import {
   UserPlus,
   Receipt, // Client billing
   Timer, // Time log
+  Store, // Offline sales
+  QrCode, // Links & QR codes
+  Lightbulb, // Creative insights
+  HeartPulse, // Client health
+  ScrollText, // Change log
+  Presentation, // Meeting decks
+  BookCopy, // Playbooks
+  CalendarRange, // Media plan
+  UsersRound, // Team workload
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -82,6 +91,8 @@ const NAV_GROUPS = [
       { href: "site", label: "Site analytics", icon: Globe, permission: "data:view" },
       { href: "reports", label: "Reports", icon: FileText },
       { href: "ltv", label: "LTV & true ROAS", icon: ShoppingBag, permission: "data:view" },
+      { href: "creative-insights", label: "Creative insights", icon: Lightbulb, permission: "data:view" }, // Creative analytics + competitor ads
+      { href: "offline-sales", label: "Offline sales", icon: Store, permission: "data:view" }, // Offline sales import
       { href: "alerts", label: "Alerts", icon: Bell },
     ],
   },
@@ -92,6 +103,7 @@ const NAV_GROUPS = [
       { href: "formats", label: "Ad formats", icon: LayoutGrid, permission: "campaigns:edit" },
       { href: "leads", label: "Leads", icon: Contact },
       { href: "pages", label: "Landing pages", icon: LayoutTemplate, permission: "data:view" },
+      { href: "links", label: "Links & QR codes", icon: QrCode, permission: "data:view" }, // UTM builder, short links, QR codes
       { href: "conversions", label: "Conversions", icon: Radio },
       { href: "creatives", label: "Creatives", icon: FileImage },
       { href: "spend", label: "Spend & billing", icon: Wallet },
@@ -106,6 +118,12 @@ const NAV_GROUPS = [
       { href: "approvals", label: "Client approvals", icon: ClipboardCheck, permission: "tasks:manage" },
       { href: "billing", label: "Client billing", icon: Receipt, permission: "client_billing:manage" }, // Client billing
       { href: "time", label: "Time log", icon: Timer, permission: "campaigns:edit" }, // Client billing: hours per client
+      { href: "health", label: "Client health", icon: HeartPulse, permission: "client_health:view" }, // Client health
+      { href: "changes", label: "What we changed", icon: ScrollText, permission: "tasks:manage" }, // Change log
+      { href: "decks", label: "Meeting decks", icon: Presentation, permission: "client_health:view" }, // Meeting decks
+      { href: "media-plan", label: "Media plan", icon: CalendarRange, permission: "data:view" }, // Media plan and pacing
+      { href: "playbooks", label: "Playbooks", icon: BookCopy, permission: "workspaces:manage" }, // Playbooks
+      { href: "workload", label: "Team workload", icon: UsersRound, permission: "tasks:manage" }, // Team workload
     ],
   },
 ] as const satisfies readonly { label: string; items: readonly { href: string; label: string; icon: unknown; permission?: Permission }[] }[];

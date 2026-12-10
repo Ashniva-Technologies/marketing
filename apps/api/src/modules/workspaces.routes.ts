@@ -35,6 +35,7 @@ import { siteServerRouter } from "./site-server.routes";
 import { siteAiSummaryRouter } from "./site-ai-summary.routes";
 import { aiCopilotRouter } from "./ai-copilot.routes";
 import { creativeFatigueRouter } from "./creative-fatigue.routes";
+import { creativeInsightsRouter } from "./creative-insights.routes"; // Creative analytics + competitor ads
 import { replaySummaryRouter } from "./replay-summary.routes";
 import { siteCallsRouter } from "./site-calls.routes";
 import { siteExperimentsRouter } from "./site-experiments.routes";
@@ -56,6 +57,11 @@ import { clientWorkRouter } from "./client-work.routes";
 import { incrementalityRouter } from "./incrementality.routes";
 import { clientBillingRouter } from "./client-billing.routes"; // Client billing
 import { callTrackingRouter } from "./call-tracking.routes"; // Call tracking
+import { measurementRouter } from "./measurement.routes"; // GA4 + Search Console, root cause, MMM
+import { offlineSalesRouter } from "./offline-sales.routes"; // Offline sales import
+import { shortLinksRouter } from "./short-links.routes"; // UTM link builder, short links, QR codes
+import { mediaPlanRouter } from "./media-plan.routes"; // Media plan and pacing
+import { clientHealthRouter } from "./client-health.routes"; // Client health, feedback, change log, meeting decks
 import { toAuditDTO } from "../lib/serialize";
 import { loadWorkspace, requireActivePlanForWrites, requirePermission } from "../middleware/auth";
 import {
@@ -78,6 +84,7 @@ workspacesRouter.use(siteExperimentsRouter);
 workspacesRouter.use(landingPagesRouter); // Landing pages and forms
 workspacesRouter.use(siteAiSummaryRouter);
 workspacesRouter.use(aiCopilotRouter, creativeFatigueRouter, replaySummaryRouter); // AI copilot, tired ads + variants, recording summaries
+workspacesRouter.use(creativeInsightsRouter); // Creative analytics (tags, what works) + competitor ads
 workspacesRouter.use(creativesRouter, adMediaRouter, leadsRouter, builderRouter, reportsRouter, rulesRouter, alertsRouter, insightsRouter, aiRouter, spendRouter, conversionsRouter, audiencesRouter, leadSourcesRouter, siteAnalyticsRouter, siteCallsRouter, siteUtmRouter, leadRoiRouter);
 workspacesRouter.use(dataExportsRouter);
 workspacesRouter.use(crmRouter, leadScoringRouter);
@@ -89,6 +96,11 @@ workspacesRouter.use(clientBillingRouter); // Client billing: invoices, payments
 workspacesRouter.use(clientUpdatesRouter); // Client updates (AI summaries, milestones) and monthly goals
 workspacesRouter.use(clientWorkRouter); // Client approvals, requests and tasks
 workspacesRouter.use(callTrackingRouter); // Call tracking (Leads → Calls)
+workspacesRouter.use(measurementRouter); // GA4 + Search Console, why did this change?, marketing mix model
+workspacesRouter.use(offlineSalesRouter); // Offline sales import and report
+workspacesRouter.use(shortLinksRouter); // UTM link builder, short links, QR codes
+workspacesRouter.use(mediaPlanRouter); // Media plan and pacing
+workspacesRouter.use(clientHealthRouter); // Client health, feedback (NPS), change log, meeting decks
 
 const campaignInclude = { adAccount: { select: { id: true, name: true, currency: true } } } as const;
 

@@ -263,6 +263,7 @@ model Organization {
   agencyBilling       AgencyBillingProfile? // Client billing: the agency's invoicing details
   onboardingTemplates OnboardingTemplate[] // Client onboarding
   onboardingSettings  OnboardingSettings? // Client onboarding
+  playbooks           Playbook[] // Playbooks
 
   @@map("organizations")
 }
@@ -279,6 +280,7 @@ model Membership {
   org        Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
   workspaces MembershipWorkspace[]
   costRate   MemberCostRate? // Client billing: hourly cost for profit per client
+  capacity   MemberCapacity? // Team workload: weekly hours
 
   @@unique([userId, orgId])
   @@index([orgId])
@@ -382,6 +384,25 @@ model Workspace {
   clientCosts            ClientCost[] // Client billing: profit per client
   onboarding             ClientOnboarding? // Client onboarding
   businessProfile        ClientBusinessProfile? // Client onboarding: business and billing details
+  creativeInsights       CreativeInsightsSettings? // Creative analytics
+  competitors            Competitor[] // Competitor ads (Meta Ad Library)
+  mediaPlans             MediaPlan[] // Media plan and pacing
+  searchAnalyticsLink    SearchAnalyticsLink? // GA4 + Search Console import
+  ga4Daily               Ga4Daily[] // GA4 + Search Console import
+  gscDaily               GscDaily[] // GA4 + Search Console import
+  mmmOfflineSpend        MmmOfflineSpend[] // Marketing mix model: offline channels
+  mmmRuns                MmmRun[] // Marketing mix model
+  clientSuccess          ClientSuccessSettings? // Client health: account owner and feedback schedule
+  healthScores           ClientHealthScore[] // Client health: daily scores
+  clientFeedback         ClientFeedback[] // Client feedback (NPS)
+  changeLogEntries       ClientChangeLogEntry[] // Client-facing change log
+  meetingDecks           MeetingDeck[] // Meeting decks
+  offlineSales           OfflineSale[] // Offline sales import
+  offlineSaleImports     OfflineSaleImport[] // Offline sales import
+  offlineSaleMappings    OfflineSaleMapping[] // Offline sales import: saved column mappings, Google Sheet pulls
+  offlineSaleSettings    OfflineSaleSettings? // Offline sales import
+  utmSettings            UtmSettings? // UTM link builder: naming rules, templates, redirect allowlist
+  shortLinks             ShortLink[] // Short links and QR codes
 
   @@unique([orgId, slug])
   @@map("workspaces")
@@ -557,6 +578,7 @@ model Ad {
   campaign  Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   adGroup   AdGroup    @relation(fields: [adGroupId], references: [id], onDelete: Cascade)
   fatigue   AdFatigue?
+  tagging   CreativeTagging? // Creative analytics
 
   @@unique([adAccountId, externalId])
   @@index([adGroupId])
@@ -1715,6 +1737,8 @@ model SiteFilteredDay {
 /// What a data connection is for. Kept apart from ad-platform logins so their scopes never mix.
 enum DataConnectionKind {
   GOOGLE_EXPORT
+  /// Read-only Google Analytics 4 + Search Console sign-in (analytics.readonly, webmasters.readonly)
+  GOOGLE_ANALYTICS
 }
 
 /// A sign-in used only to write exports (Google Sheets / BigQuery), never to read ads
@@ -1739,6 +1763,7 @@ model DataConnection {
 
   org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   exports DataExport[]
+  searchLinks SearchAnalyticsLink[] // GA4 + Search Console import
 
   @@unique([orgId, kind, externalUserId])
   @@map("data_connections")
@@ -3663,4 +3688,695 @@ model ClientCost {
 
   @@index([workspaceId, month])
   @@map("client_costs")
+}
+
+// ───────────────────────── Playbooks, media plans, team workload ─────────────────────────
+
+/// An agency's reusable setup (campaign drafts, rules, lead routing, landing pages, settings) with placeholders.
+/// Each change is a new version; applying one creates everything as drafts or switched off.
+model Playbook {
+  id            String    @id @default(cuid())
+  orgId         String
+  name          String
+  description   String?
+  /// Latest version number (the first is 1)
+  latestVersion Int       @default(1)
+  createdById   String?
+  archivedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  org      Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  versions PlaybookVersion[]
+
+  @@index([orgId, archivedAt])
+  @@map("playbooks")
+}
+
+/// One saved version of a playbook: its content (see PlaybookContent in @ashniva/shared) and placeholder variables.
+model PlaybookVersion {
+  id                String   @id @default(cuid())
+  playbookId        String
+  version           Int
+  content           Json
+  /// PlaybookVariable[] in @ashniva/shared
+  variables         Json     @default("[]")
+  note              String?
+  /// The workspace it was saved from (plain id; kept when the workspace goes)
+  sourceWorkspaceId String?
+  createdById       String?
+  createdAt         DateTime @default(now())
+
+  playbook Playbook @relation(fields: [playbookId], references: [id], onDelete: Cascade)
+
+  @@unique([playbookId, version])
+  @@map("playbook_versions")
+}
+
+/// A workspace's media plan for one month: budget and planned results per platform / campaign / objective.
+/// Every save is a new version; pacing compares it with actual spend and results.
+model MediaPlan {
+  id             String    @id @default(cuid())
+  orgId          String
+  workspaceId    String
+  /// YYYY-MM
+  month          String
+  version        Int       @default(1)
+  /// MediaPlanLine[] in @ashniva/shared
+  lines          Json      @default("[]")
+  notes          String?
+  /// Shown on the client portal
+  sharedAt       DateTime?
+  /// The client approval it was last sent in (plain id)
+  approvalId     String?
+  /// Pacing alerts: on/off and how far off plan (percent) counts as under or over pacing
+  alertsEnabled  Boolean   @default(true)
+  alertThreshold Int       @default(15)
+  /// Last pacing check (local day) and the off-pace lines last alerted, so the same alert isn't sent every day
+  checkedDay     String?
+  alertedKeys    String[]  @default([])
+  alertedAt      DateTime?
+  updatedById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  versions  MediaPlanVersion[]
+
+  @@unique([workspaceId, month])
+  @@index([month, alertsEnabled])
+  @@map("media_plans")
+}
+
+/// A saved version of a media plan.
+model MediaPlanVersion {
+  id          String   @id @default(cuid())
+  planId      String
+  version     Int
+  lines       Json
+  notes       String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  plan MediaPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, version])
+  @@map("media_plan_versions")
+}
+
+/// A member's weekly capacity in hours (team workload). A missing row means the default (40).
+model MemberCapacity {
+  membershipId String   @id
+  orgId        String
+  weeklyHours  Decimal  @db.Decimal(5, 1)
+  updatedById  String?
+  updatedAt    DateTime @updatedAt
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@map("member_capacities")
+}
+
+// ───────────────────────── GA4 + Search Console import, marketing mix model ─────────────────────────
+
+/// A workspace's Google Analytics 4 property and Search Console site, read through a GOOGLE_ANALYTICS data connection.
+model SearchAnalyticsLink {
+  id              String    @id @default(cuid())
+  orgId           String
+  workspaceId     String    @unique
+  connectionId    String?
+  /// "properties/123456"
+  ga4Property     String?
+  ga4PropertyName String?
+  /// The property's reporting currency (revenue is stored in it)
+  ga4Currency     String?
+  /// "https://www.example.com/" or "sc-domain:example.com"
+  gscSiteUrl      String?
+  /// Words that make a search query "branded" (lowercase)
+  brandTerms      String[]  @default([])
+  /// idle, running, done, failed or rate_limited
+  syncStatus      String    @default("idle")
+  lastSyncedAt    DateTime?
+  lastError       String?
+  /// Oldest day imported so far (YYYY-MM-DD); the backfill walks back until its window is full
+  ga4OldestDay    String?
+  gscOldestDay    String?
+  /// No sync before this time (set after a quota or rate limit)
+  nextSyncAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  workspace  Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  connection DataConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+
+  @@index([syncStatus])
+  @@map("search_analytics_links")
+}
+
+/// GA4 Data API rows per day. kind: channel (channel group x source x medium x campaign), landing (landing page) or adsQuery (Google Ads search query).
+model Ga4Daily {
+  id              BigInt   @id @default(autoincrement())
+  workspaceId     String
+  date            DateTime @db.Date
+  kind            String
+  channelGroup    String   @default("")
+  source          String   @default("")
+  medium          String   @default("")
+  campaign        String   @default("")
+  landingPage     String   @default("")
+  adsQuery        String   @default("")
+  sessions        Int      @default(0)
+  totalUsers      Int      @default(0)
+  engagedSessions Int      @default(0)
+  keyEvents       Float    @default(0)
+  /// totalRevenue, in the property's currency
+  revenue         Float    @default(0)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, kind, date])
+  @@map("ga4_daily")
+}
+
+/// Search Console searchAnalytics rows per day (web search). kind: total (whole site), query or page.
+model GscDaily {
+  id          BigInt   @id @default(autoincrement())
+  workspaceId String
+  date        DateTime @db.Date
+  kind        String
+  key         String   @default("")
+  clicks      Int      @default(0)
+  impressions Int      @default(0)
+  /// Average position (1 = top)
+  position    Float    @default(0)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, kind, date])
+  @@map("gsc_daily")
+}
+
+/// Spend on a channel the app can't sync (TV, print, hoardings, radio), entered by the team for the marketing mix model.
+/// The amount is in the workspace currency and spread evenly over the days from startDate to endDate.
+model MmmOfflineSpend {
+  id          String   @id @default(cuid())
+  orgId       String
+  workspaceId String
+  channel     String
+  startDate   DateTime @db.Date
+  endDate     DateTime @db.Date
+  amount      Decimal  @db.Decimal(14, 2)
+  note        String?
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, startDate])
+  @@map("mmm_offline_spend")
+}
+
+/// One marketing mix model fit (run by the worker). status: queued, running, done, insufficient (not enough data) or failed.
+model MmmRun {
+  id          String    @id @default(cuid())
+  orgId       String
+  workspaceId String
+  /// leads or revenue
+  outcome     String    @default("leads")
+  status      String    @default("queued")
+  /// MmmSettings in @ashniva/shared
+  settings    Json      @default("{}")
+  /// MmmResultDTO in @ashniva/shared
+  result      Json?
+  error       String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  startedAt   DateTime?
+  finishedAt  DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@index([status])
+  @@map("mmm_runs")
+}
+
+// ───────────────────────── Creative analytics and competitor ads ─────────────────────────
+
+/// Per-workspace switches for creative analytics.
+model CreativeInsightsSettings {
+  workspaceId String   @id
+  orgId       String
+  /// The worker tags new ads (AI tokens) every few hours; off until someone turns it on or runs "Tag ads"
+  autoTag     Boolean  @default(false)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("creative_insights_settings")
+}
+
+/// Tags of one ad's creative, or of one competitor ad, in the fixed taxonomy (CreativeTags in @ashniva/shared).
+model CreativeTagging {
+  id              String        @id @default(cuid())
+  orgId           String
+  workspaceId     String
+  /// Exactly one of adId / competitorAdId is set
+  adId            String?       @unique
+  competitorAdId  String?       @unique
+  /// SHA-256 of the thumbnail URL and copy: unchanged means nothing to re-read
+  sourceKey       String
+  /// SHA-256 of what the AI saw (image bytes + copy): the same creative is tagged once per organization
+  contentHash     String?
+  taxonomyVersion Int
+  tags            Json?
+  /// PENDING | DONE | FAILED | SKIPPED
+  status          String        @default("PENDING")
+  /// AI | CACHE | MANUAL (a person's edit, kept until the creative changes)
+  source          String?
+  editedById      String?
+  editedAt        DateTime?
+  model           String?
+  tokensUsed      Int           @default(0)
+  attempts        Int           @default(0)
+  error           String?
+  taggedAt        DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  ad           Ad?           @relation(fields: [adId], references: [id], onDelete: Cascade)
+  competitorAd CompetitorAd? @relation(fields: [competitorAdId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, contentHash])
+  @@index([workspaceId, status])
+  @@map("creative_taggings")
+}
+
+/// A competitor whose Meta ads are tracked through the Ad Library API (EU countries) or linked to the public Ad Library.
+model Competitor {
+  id            String         @id @default(cuid())
+  orgId         String
+  workspaceId   String
+  name          String
+  website       String?
+  /// Facebook Page IDs searched in the Ad Library (up to 10)
+  pageIds       String[]       @default([])
+  /// Keywords searched when no Page ID is known (the name when empty)
+  searchTerms   String?
+  /// ISO country codes; only EU countries are searched through the API
+  countries     String[]       @default([])
+  /// ONBOARDING | MANUAL
+  source        String         @default("MANUAL")
+  active        Boolean        @default(true)
+  lastCheckedAt DateTime?
+  lastError     String?
+  createdById   String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  ads       CompetitorAd[]
+
+  @@unique([workspaceId, name])
+  @@map("competitors")
+}
+
+/// One ad a competitor ran, as the Ad Library API returned it (text only: the API gives no image or video files).
+model CompetitorAd {
+  id           String           @id @default(cuid())
+  competitorId String
+  workspaceId  String
+  /// Ad Library ID
+  libraryId    String
+  pageId       String?
+  pageName     String?
+  bodies       String[]         @default([])
+  titles       String[]         @default([])
+  descriptions String[]         @default([])
+  captions     String[]         @default([])
+  languages    String[]         @default([])
+  platforms    String[]         @default([])
+  startedAt    DateTime?
+  stoppedAt    DateTime?
+  adCreatedAt  DateTime?
+  active       Boolean          @default(true)
+  /// Countries searched when it was found
+  countries    String[]         @default([])
+  euReach      Int?
+  firstSeenAt  DateTime         @default(now())
+  lastSeenAt   DateTime         @default(now())
+  /// Set once a weekly digest included it (ads from a competitor's first check count as already seen)
+  digestedAt   DateTime?
+
+  competitor Competitor       @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  tagging    CreativeTagging?
+
+  @@unique([competitorId, libraryId])
+  @@index([workspaceId, firstSeenAt])
+  @@map("competitor_ads")
+}
+
+// ───────────────────────── Client health, feedback, change log, meeting decks ─────────────────────────
+
+/// Per client (workspace): who looks after it (health alerts, low-feedback tasks) and the feedback survey schedule.
+model ClientSuccessSettings {
+  workspaceId         String    @id
+  orgId               String
+  /// The account owner (an agency member); null = owners and admins get the alerts
+  ownerId             String?
+  feedbackEnabled     Boolean   @default(false)
+  /// Every 1, 2, 3 or 6 months
+  feedbackEveryMonths Int       @default(1)
+  /// Day of the month the survey goes out (1-28, 10:00 workspace time)
+  feedbackDay         Int       @default(5)
+  nextFeedbackAt      DateTime?
+  lastFeedbackAt      DateTime?
+  /// Last health alert (drops alert at most every few days)
+  lastAlertAt         DateTime?
+  updatedById         String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@index([feedbackEnabled, nextFeedbackAt])
+  @@map("client_success_settings")
+}
+
+/// One day's health score of a client (computed by the worker; weights in @ashniva/shared client-health.ts).
+model ClientHealthScore {
+  id          String   @id @default(cuid())
+  orgId       String
+  workspaceId String
+  /// YYYY-MM-DD, workspace time zone
+  day         String
+  score       Int
+  /// healthy, watch or at_risk
+  level       String
+  /// HealthComponentResult[] and reasons (HealthResult in @ashniva/shared)
+  components  Json
+  reasons     String[] @default([])
+  /// The raw HealthSignals it was computed from
+  signals     Json
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, day])
+  @@index([orgId, day])
+  @@map("client_health_scores")
+}
+
+/// One feedback (NPS) request to one client contact for one survey round, answered by a signed, expiring link or in the portal.
+model ClientFeedback {
+  id           String    @id @default(cuid())
+  orgId        String
+  workspaceId  String
+  /// YYYY-MM of the round
+  round        String
+  /// Lower-case email, or "user:<id>" for a portal-only client
+  recipientKey String
+  email        String?
+  name         String?
+  /// The portal user (Client role) this is for, when there is one
+  userId       String?
+  /// SHA-256 of the random part of the link token (the token is also HMAC-signed)
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  sentAt       DateTime?
+  /// 0-10
+  score        Int?
+  comment      String?
+  respondedAt  DateTime?
+  /// email or portal
+  channel      String?
+  /// The task made for a low score
+  taskId       String?
+  createdAt    DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, round, recipientKey])
+  @@index([orgId, respondedAt])
+  @@index([userId, expiresAt])
+  @@map("client_feedback")
+}
+
+/// A change the agency made for a client, as the client sees it (title + short reason). Pulled from the activity log
+/// and approvals (source + sourceId, once each) or written by hand; the agency edits or hides entries.
+model ClientChangeLogEntry {
+  id           String   @id @default(cuid())
+  orgId        String
+  workspaceId  String
+  /// audit, approval or manual
+  source       String
+  /// The audit log or approval id (manual: the entry's own id)
+  sourceId     String
+  /// budget, pause, resume, launch, creative, targeting, approval or other
+  kind         String
+  happenedAt   DateTime
+  /// YYYY-MM-DD, workspace time zone
+  day          String
+  /// ChangeLogData in @ashniva/shared (action, names, amounts, automation)
+  data         Json     @default("{}")
+  /// The team's own title; null = the automatic one in the client's language
+  title        String?
+  reason       String?
+  /// AI, EDITED or MANUAL
+  reasonSource String?
+  hidden       Boolean  @default(false)
+  createdById  String?
+  updatedById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, source, sourceId])
+  @@index([workspaceId, happenedAt])
+  @@map("client_change_log")
+}
+
+/// A monthly or quarterly review deck, generated by the worker as PPTX and PDF.
+model MeetingDeck {
+  id             String    @id @default(cuid())
+  orgId          String
+  workspaceId    String
+  /// monthly or quarterly
+  kind           String
+  periodStart    String
+  periodEnd      String
+  title          String
+  language       String    @default("en")
+  /// queued, generating, ready or failed
+  status         String    @default("queued")
+  error          String?
+  /// DeckData in @ashniva/shared (what the files were made from)
+  data           Json?
+  pptxKey        String?
+  pdfKey         String?
+  sharedInPortal Boolean   @default(false)
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  startedAt      DateTime?
+  readyAt        DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@index([status, createdAt])
+  @@map("meeting_decks")
+}
+
+// ───────────────────────── Offline sales, UTM links, QR codes ─────────────────────────
+
+/// A store / POS / offline sale, imported from a file, the Developer API or a Google Sheet. Contact details are kept only as SHA-256 hashes.
+model OfflineSale {
+  id                  String    @id @default(cuid())
+  orgId               String
+  workspaceId         String
+  importId            String?
+  /// The business's own order or bill number; importing the same one again is a duplicate
+  orderId             String
+  orderedAt           DateTime
+  amount              Decimal   @db.Decimal(14, 2)
+  currency            String
+  /// SHA-256 of the email trimmed and lower-cased (matches leads and site visitors; Meta's em)
+  emailHash           String?
+  /// SHA-256 of the email in Google's form (Gmail dots and +suffix removed)
+  googleEmailHash     String?
+  /// SHA-256 of the last 10 digits (matches leads and site visitors however typed)
+  phoneHash           String?
+  /// SHA-256 of the digits with the country code (Meta's ph), and of "+" and those digits (Google)
+  metaPhoneHash       String?
+  googlePhoneHash     String?
+  gclid               String?
+  fbclid              String?
+  couponCode          String?
+  /// Store, branch or till
+  location            String?
+  /// CSV, XLSX, API or SHEET
+  source              String
+  /// What tied it to a lead, visitor or campaign (order_id, gclid, fbclid, phone_email, phone, email, visitor, coupon); null = unmatched
+  matchedBy           String?
+  /// 0-100
+  matchConfidence     Int       @default(0)
+  leadId              String?
+  campaignId          String?
+  platform            Platform?
+  /// An ad platform id, or offline / unattributed
+  channel             String    @default("unattributed")
+  /// "e:<email hash>" or "p:<phone hash>", for repeat purchases and LTV
+  customerKey         String?
+  isFirstSale         Boolean   @default(false)
+  /// When its conversions were queued (or it was decided none go), so a sale is sent once
+  conversionsQueuedAt DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  import    OfflineSaleImport? @relation(fields: [importId], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, orderId])
+  @@index([workspaceId, orderedAt])
+  @@index([workspaceId, customerKey, orderedAt])
+  @@index([leadId])
+  @@map("offline_sales")
+}
+
+/// One import run of offline sales and what came of it
+model OfflineSaleImport {
+  id          String   @id @default(cuid())
+  orgId       String
+  workspaceId String
+  /// CSV, XLSX, API or SHEET
+  source      String
+  fileName    String?
+  mappingId   String?
+  rows        Int      @default(0)
+  created     Int      @default(0)
+  duplicates  Int      @default(0)
+  invalid     Int      @default(0)
+  matched     Int      @default(0)
+  /// The first problems: [{ row, message }]
+  errors      Json     @default("[]")
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  sales     OfflineSale[]
+
+  @@index([workspaceId, createdAt])
+  @@map("offline_sale_imports")
+}
+
+/// A saved column mapping for offline sale files; with a sheet address it also pulls that Google Sheet (CSV) on a schedule
+model OfflineSaleMapping {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  name            String
+  /// Field → column header
+  mapping         Json
+  /// auto, dmy, mdy or ymd
+  dateFormat      String    @default("auto")
+  sheetUrl        String?
+  /// 0 = no scheduled pull
+  sheetEveryHours Int       @default(0)
+  sheetNextAt     DateTime?
+  sheetLastAt     DateTime?
+  sheetLastError  String?
+  createdById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, name])
+  @@index([sheetNextAt])
+  @@map("offline_sale_mappings")
+}
+
+/// Per workspace: what matched offline sales change, whether they go to Meta and Google, and coupon codes linked to campaigns
+model OfflineSaleSettings {
+  workspaceId     String   @id
+  /// Mark the matched lead Won and add the sale to its value
+  updateLeads     Boolean  @default(true)
+  /// Send sales to the workspace's Meta and Google conversion destinations
+  sendConversions Boolean  @default(false)
+  /// Also send sales that matched nothing, by their hashed email / phone
+  sendUnmatched   Boolean  @default(false)
+  /// Coupon code (upper case) → our campaign id
+  couponCampaigns Json     @default("{}")
+  updatedAt       DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("offline_sale_settings")
+}
+
+/// Campaign tag (UTM) naming rules and templates, and the extra domains short links may redirect to
+model UtmSettings {
+  workspaceId    String   @id
+  /// Allowed values per tag: { source: [], medium: [], campaign: [], content: [], term: [] } ([] = any)
+  allowedValues  Json     @default("{}")
+  lowercase      Boolean  @default(true)
+  /// Word separator: "_", "-" or "."
+  separator      String   @default("_")
+  /// Saved templates: [{ id, name, platform, tags }]
+  templates      Json     @default("[]")
+  /// Hosts short links may redirect to besides the workspace's tracked sites and verified landing domains
+  allowedDomains String[] @default([])
+  updatedAt      DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("utm_settings")
+}
+
+/// A short link /l/<code> on the app's domain (or the agency's verified portal domain): counts clicks and redirects to a tagged address. QR codes are short links of kind QR.
+model ShortLink {
+  id          String    @id @default(cuid())
+  orgId       String
+  workspaceId String
+  code        String    @unique
+  /// LINK or QR
+  kind        String    @default("LINK")
+  name        String
+  /// The page address without tags, the tags, and the full address visitors are sent to
+  destination String
+  utm         Json      @default("{}")
+  targetUrl   String
+  /// Null = the app's own domain; else a verified portal domain of the org
+  domain      String?
+  /// QR codes: where it is placed (e.g. "Andheri station poster") and how it is drawn
+  location    String?
+  qrOptions   Json?
+  logoKey     String?
+  clicks      Int       @default(0)
+  lastClickAt DateTime?
+  createdById String?
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  daily     ShortLinkDaily[]
+
+  @@index([workspaceId, createdAt])
+  @@map("short_links")
+}
+
+/// Clicks (scans) of a short link per UTC day
+model ShortLinkDaily {
+  linkId String
+  date   DateTime @db.Date
+  clicks Int      @default(0)
+
+  link ShortLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@id([linkId, date])
+  @@map("short_link_daily")
 }

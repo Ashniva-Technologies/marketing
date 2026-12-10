@@ -12,6 +12,7 @@ import {
   getConnectorAuth,
   hasDataManagerScope,
   mappingsOf,
+  OFFLINE_EVENT_PREFIX,
   retryConversions,
   sendTestConversion,
   sweepConversions,
@@ -305,12 +306,14 @@ async function toEvents(rows: ConversionEvent[]): Promise<ConversionEventDTO[]> 
     const found = r.leadId ? byId.get(r.leadId) : undefined;
     const lead = found?.workspaceId === r.workspaceId ? found : undefined;
     const website = !r.leadId && !!r.propertyId;
+    // Offline sales import: the event id is "offline:<order number>".
+    const offline = r.eventId.startsWith(OFFLINE_EVENT_PREFIX);
     const check = googleRequestCheck(r.googleRequestState);
     return {
       id: r.id,
-      source: website ? "website" : "lead",
+      source: offline ? "offline" : website ? "website" : "lead",
       leadId: lead?.id ?? null,
-      leadName: website ? "Website visitor" : lead ? lead.name?.trim() || lead.email?.trim() || lead.phone?.trim() || "Unnamed lead" : "Removed lead",
+      leadName: offline && !lead ? `Store sale ${r.eventId.slice(OFFLINE_EVENT_PREFIX.length)}` : website ? "Website visitor" : lead ? lead.name?.trim() || lead.email?.trim() || lead.phone?.trim() || "Unnamed lead" : "Removed lead",
       campaignName: lead?.campaignName ?? null,
       stage: r.stage,
       eventName: r.eventName,

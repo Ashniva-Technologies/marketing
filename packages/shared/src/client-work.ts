@@ -18,6 +18,7 @@ export const APPROVAL_KINDS = [
   { key: "DRAFT", label: "Campaign draft", description: "A campaign builder draft, shown as the ads will look." },
   { key: "LANDING_PAGE", label: "Landing page", description: "A landing page as it will look when published." },
   { key: "BUDGET", label: "Budget change", description: "A budget change waiting in Automations → Waiting for your approval." },
+  { key: "MEDIA_PLAN", label: "Media plan", description: "A month's media plan, sent from Media plan." }, // Media plan
 ] as const;
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number]["key"];
 export const APPROVAL_KIND_KEYS = APPROVAL_KINDS.map((k) => k.key) as [ApprovalKind, ...ApprovalKind[]];
@@ -52,6 +53,7 @@ export const approvalContentSchema = z.object({
   draftId: z.string().min(1).max(40).optional(),
   landingPageId: z.string().min(1).max(40).optional(),
   suggestionId: z.string().min(1).max(40).optional(),
+  mediaPlanId: z.string().min(1).max(40).optional(), // Media plan
 });
 
 export const sendApprovalSchema = approvalContentSchema.extend({
@@ -107,6 +109,16 @@ export interface ApprovalSnapshot {
     platform: Platform;
     currency: string;
     changes: { campaignName: string; action: string; from: number | null; to: number | null }[];
+  };
+  /** Media plan: the month's lines as the client approves them */
+  mediaPlan?: {
+    planId: string;
+    month: string;
+    currency: string;
+    version: number;
+    notes: string | null;
+    lines: { label: string; platform: Platform | null; objective: string; budget: number; plannedLeads: number | null; plannedCpl: number | null; plannedRoas: number | null; flight: string }[];
+    totals: { budget: number; plannedLeads: number | null; plannedCpl: number | null; plannedRoas: number | null };
   };
 }
 
@@ -396,6 +408,7 @@ export function fieldLabel(path: string): string {
     .replace(/^copy › (\d+)/, "Copy $1")
     .replace(/^page › /, "Page › ")
     .replace(/^budget › (\d+)/, "Budget change $1")
+    .replace(/^mediaPlan › (lines › )?/, "Media plan › ")
     .replace(/adGroups › (\d+)/g, "Ad group $1")
     .replace(/ads › (\d+)/g, "Ad $1")
     .replace(/ › values/g, "")
@@ -408,7 +421,7 @@ export function diffSnapshots(prev: ApprovalSnapshot | null, next: ApprovalSnaps
   const changes: ApprovalChange[] = [];
   const a = new Map<string, unknown>();
   const b = new Map<string, unknown>();
-  const content = (s: ApprovalSnapshot) => ({ copy: s.copy, draft: s.draft ? { name: s.draft.name, ...s.draft.payload } : undefined, page: s.page ? { title: s.page.title, slug: s.page.slug } : undefined, budget: s.budget?.changes });
+  const content = (s: ApprovalSnapshot) => ({ copy: s.copy, draft: s.draft ? { name: s.draft.name, ...s.draft.payload } : undefined, page: s.page ? { title: s.page.title, slug: s.page.slug } : undefined, budget: s.budget?.changes, mediaPlan: s.mediaPlan ? { notes: s.mediaPlan.notes, lines: Object.fromEntries(s.mediaPlan.lines.map((l) => [l.label, l])) } : undefined });
   flatten(content(prev), "", a);
   flatten(content(next), "", b);
   for (const key of new Set([...a.keys(), ...b.keys()])) {

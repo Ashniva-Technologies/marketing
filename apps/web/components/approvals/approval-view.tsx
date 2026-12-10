@@ -12,6 +12,7 @@ import {
   builderSpec,
   isBuilderDraft,
   money,
+  monthLabel,
   type ApprovalChange,
   type ApprovalCommentDTO,
   type ApprovalSnapshot,
@@ -192,6 +193,56 @@ export function ApprovalSnapshotView({
           </table>
         </div>
       )}
+
+      {snapshot.mediaPlan && <MediaPlanSnapshot plan={snapshot.mediaPlan} />}
+    </div>
+  );
+}
+
+/** A month's media plan (kind MEDIA_PLAN): one row per line, then the totals. */
+function MediaPlanSnapshot({ plan }: { plan: NonNullable<ApprovalSnapshot["mediaPlan"]> }) {
+  const c = plan.currency;
+  const dash = (v: string | null) => v ?? "–";
+  return (
+    <div className="overflow-x-auto rounded-xl border">
+      <table className="w-full min-w-[640px] text-sm">
+        <caption className="px-4 pt-3 text-left text-xs font-semibold text-muted-foreground">
+          Media plan for {monthLabel(plan.month)} · version {plan.version}
+        </caption>
+        <thead className="bg-sunken text-left text-xs text-muted-foreground">
+          <tr>
+            <th className="px-4 py-2 font-semibold">Line</th>
+            <th className="px-3 py-2 font-semibold">Goal</th>
+            <th className="px-3 py-2 font-semibold">Dates</th>
+            <th className="px-3 py-2 text-right font-semibold">Budget</th>
+            <th className="px-3 py-2 text-right font-semibold">Leads</th>
+            <th className="px-4 py-2 text-right font-semibold">Cost / lead</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y">
+          {plan.lines.map((l, i) => (
+            <tr key={i}>
+              <td className="px-4 py-2.5 font-medium">{l.label}</td>
+              <td className="px-3 py-2.5">{l.objective}</td>
+              <td className="px-3 py-2.5 text-muted-foreground">{l.flight}</td>
+              <td className="px-3 py-2.5 text-right tabular-nums">{money(l.budget, c)}</td>
+              <td className="px-3 py-2.5 text-right tabular-nums">{dash(l.plannedLeads != null ? String(l.plannedLeads) : null)}</td>
+              <td className="px-4 py-2.5 text-right tabular-nums">{dash(l.plannedCpl != null ? money(l.plannedCpl, c) : null)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot className="border-t font-semibold">
+          <tr>
+            <td className="px-4 py-2.5" colSpan={3}>
+              Total{plan.totals.plannedRoas != null ? ` · ${plan.totals.plannedRoas}× return planned` : ""}
+            </td>
+            <td className="px-3 py-2.5 text-right tabular-nums">{money(plan.totals.budget, c)}</td>
+            <td className="px-3 py-2.5 text-right tabular-nums">{dash(plan.totals.plannedLeads != null ? String(plan.totals.plannedLeads) : null)}</td>
+            <td className="px-4 py-2.5 text-right tabular-nums">{dash(plan.totals.plannedCpl != null ? money(plan.totals.plannedCpl, c) : null)}</td>
+          </tr>
+        </tfoot>
+      </table>
+      {plan.notes && <p className="border-t px-4 py-3 text-sm whitespace-pre-wrap text-muted-foreground">{plan.notes}</p>}
     </div>
   );
 }

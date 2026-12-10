@@ -74,7 +74,8 @@ export default function LtvPage() {
   const data = report.data;
   if (!data) return <div className="space-y-6">{header}<Skeleton className="h-28 w-full" /><Skeleton className="h-72 w-full" /></div>;
 
-  if (data.stores.length === 0) {
+  // Offline sales (store / POS imports) count as orders too, so the report shows without a Shopify store.
+  if (data.stores.length === 0 && data.orders === 0) {
     return (
       <div className="space-y-6">
         {header}
@@ -103,7 +104,7 @@ export default function LtvPage() {
       <Headline data={data} />
       <Breakdown data={data} />
       <Cohorts cohorts={data.cohorts} currency={data.currency} />
-      <Stores stores={data.stores} onChanged={refresh} />
+      {data.stores.length > 0 && <Stores stores={data.stores} onChanged={refresh} />}
     </div>
   );
 }

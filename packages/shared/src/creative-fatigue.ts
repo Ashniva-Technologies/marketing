@@ -103,6 +103,8 @@ export interface AdVariantsDTO {
   landingTitle: string | null;
   /** The platform turned AI image generation on (AI_IMAGE_MODEL with a Gemini or OpenAI key); otherwise copy the prompt and upload an image. */
   imageGeneration?: boolean;
+  /** What this workspace's tagged ads say works (creative analytics), given to the AI as guidance */
+  guidance?: string[];
 }
 
 export const variantImageSchema = z.object({

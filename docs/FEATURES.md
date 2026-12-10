@@ -1,16 +1,24 @@
 # Ashniva Ads: har feature ki guide (product owner ke liye)
 
-Branch `feature/advanced-phase6` · 10 Dec 2026 tak ka kaam (phase 5 tracking + phase 6 advanced features + phase 7 agency operations).
+Branch `feature/advanced-phase6` · 10 Dec 2026 tak ka kaam (phase 5 tracking + phase 6 advanced features + phase 7 agency operations + phase 8 agency ops, creative/offline data aur measurement).
 Ye guide batati hai ki product mein kya bana hai, kahan milta hai, kaise kaam karta hai aur local copy par kaise test karein.
 Screen ke naam, button labels aur API ke naam English mein hi rakhe gaye hain, taaki app mein seedha dhoondh sakein.
 
 > Purani detailed list (API endpoints ke saath) `docs/FEATURES-AND-FLOWS.md` mein hai. Ye file usse nayi hai aur baad ke saare features (tracking, attribution, audiences, exports) bhi cover karti hai.
 
+### Naya kya hai (phase 8)
+- **Agency operations:** [J8 Playbooks](#j8-playbooks-agency-ke-campaign-templates) · [J9 Media plan + pacing](#j9-media-plan--pacing) · [J10 Team workload](#j10-team-workload) · [J11 Client health score](#j11-client-health-score) · [J12 Feedback (NPS)](#j12-feedback-nps) · [J13 Change log ("Humne kya badla")](#j13-client-facing-change-log-humne-kya-badla) · [J14 Meeting deck](#j14-meeting-deck-monthly--quarterly-review)
+- **Creatives:** [B11 Creative analytics](#b11-creative-analytics-ai-tags--what-works) · [B12 Competitor ads (Meta Ad Library, EU-only)](#b12-competitor-ads-meta-ad-library)
+- **Offline aur links:** [E6 Offline sales import](#e6-offline-sales-import-store--pos--phone-orders) · [F23 UTM link builder + short links](#f23-utm-link-builder-naming-rules-aur-short-links) · [F24 QR codes](#f24-qr-codes-offline-ads-ke-liye)
+- **Measurement:** [D11 GA4 + Search Console](#d11-ga4--google-search-console-import) · [D12 Why did this change?](#d12-why-did-this-change-root-cause-analysis) · [D13 Marketing mix model](#d13-marketing-mix-model-mmm-lightweight)
+- **Badle hue:** [A2 roles](#a2-organizations-workspaces-roles-permissions-invites) (`client_health:view`) · [B8 variants](#b8-tired-ads-creative-fatigue-aur-ai-variants) (creative-insights guidance) · [B9 LTV](#b9-shopify-ltv-aur-true-roas) (offline sales) · [D3 alerts](#d3-alerts-anomaly-delivery-channels) · [D7 copilot](#d7-ai-copilot-ask-ai) (3 naye tools) · [E4 Events log](#e4-google-request-status-checks-aur-events-log) ("Store sale") · [F site analytics](#f-site-analytics) (Offline channel) · [G4 portal](#g4-white-label-client-portal) (naya nav) · [H4 worker jobs](#h4-background-jobs-worker) · [J1 onboarding](#j1-client-onboarding-wizard-naya-client-ek-link) (competitors import) · [J2 client updates](#j2-client-updates-ai-narrative-milestone-alerts-aur-monthly-goals) (change log).
+- Naye env vars, OAuth redirect, Google APIs aur dependencies: [Setup / env vars](#setup--env-vars-naye-phase-6-7-aur-8).
+
 ### Naya kya hai (phase 7)
 - **Calls:** [C10 Call tracking + AI call scoring](#c10-call-tracking-aur-ai-call-scoring-exotel-twilio)
 - **Agency operations (naya area J):** [J1 Client onboarding](#j1-client-onboarding-wizard-naya-client-ek-link) · [J2 Client updates + goals](#j2-client-updates-ai-narrative-milestone-alerts-aur-monthly-goals) · [J3 Client approvals](#j3-client-approvals-creatives-copy-drafts-landing-pages-budget) · [J4 Publish gate](#j4-campaign-publish-par-client-approval-gate-override-ke-saath) · [J5 Requests + tasks](#j5-client-requests-aur-tasks-board-my-tasks-ke-saath) · [J6 Notifications + reminders](#j6-client-work-notifications-aur-reminders) · [J7 Client billing + profit](#j7-client-billing-retainer-invoices-aur-profit-per-client)
 - **Badle hue:** [A2 roles](#a2-organizations-workspaces-roles-permissions-invites) (naye permissions) · [B5 builder](#b5-ad-formats-aur-campaign-builder-ai-fill-ke-saath) (approval gate) · [C1 leads](#c1-leads-inbox-status-value-follow-up-csv-export) (calls) · [C2 Lead ROI](#c2-lead-roi) (calls by campaign) · [D3 notifications](#d3-alerts-anomaly-delivery-channels) · [G2 weekly email](#g2-weekly-client-email) · [G4 portal](#g4-white-label-client-portal) (naya nav).
-- Naye env vars aur webhooks: [Setup / env vars](#setup--env-vars-naye-phase-6-aur-7).
+- Naye env vars aur webhooks: [Setup / env vars](#setup--env-vars-naye-phase-6-7-aur-8).
 
 ### Naya kya hai (phase 6)
 - **Leads:** [C5 Speed to lead](#c5-speed-to-lead-routing-instant-reply-sla) · [C6 Spam lead detection](#c6-fake--spam-lead-detection) · [C7 WhatsApp inbox + CTWA](#c7-whatsapp-inbox-aur-click-to-whatsapp-ctwa-ads) · [C8 Two-way CRM sync](#c8-two-way-crm-sync-hubspot-zoho-salesforce-leadsquared) · [C9 Predicted lead value](#c9-predicted-lead-value-lead-scoring)
@@ -19,7 +27,7 @@ Screen ke naam, button labels aur API ke naam English mein hi rakhe gaye hain, t
 - **Landing pages, forms, consent:** [I1 Landing pages](#i1-landing-pages-aur-form-builder) · [I2 Phone OTP](#i2-phone-otp-verification) · [I3 Abandoned forms](#i3-abandoned-forms-partial-form-capture) · [I4 Consent Mode v2](#i4-google-consent-mode-v2)
 - **Commerce aur connectors:** [B9 Shopify LTV](#b9-shopify-ltv-aur-true-roas) · [B10 Reddit, Quora](#b10-reddit-ads-aur-quora-ads) · [H5 Looker Studio](#h5-looker-studio-connector) · [H6 Zapier / Make](#h6-zapier--make-rest-hooks-polling-actions)
 - **Client aur app:** [G4 White-label client portal](#g4-white-label-client-portal) · [D10 PWA + push](#d10-installable-app-pwa-aur-push-notifications)
-- Naye env vars: [Setup / env vars](#setup--env-vars-naye-phase-6-aur-7).
+- Naye env vars: [Setup / env vars](#setup--env-vars-naye-phase-6-7-aur-8).
 
 ---
 
@@ -85,6 +93,8 @@ Dhyan dein: web production mode mein chalta hai, yaani pehle se build hona chahi
 - [B8. Tired ads (creative fatigue) aur AI variants](#b8-tired-ads-creative-fatigue-aur-ai-variants)
 - [B9. Shopify LTV aur true ROAS](#b9-shopify-ltv-aur-true-roas)
 - [B10. Reddit Ads aur Quora Ads](#b10-reddit-ads-aur-quora-ads)
+- [B11. Creative analytics (AI tags + "What works")](#b11-creative-analytics-ai-tags--what-works)
+- [B12. Competitor ads (Meta Ad Library)](#b12-competitor-ads-meta-ad-library)
 
 **C. Leads**
 - [C1. Leads inbox, status, value, follow-up, CSV export](#c1-leads-inbox-status-value-follow-up-csv-export)
@@ -109,6 +119,9 @@ Dhyan dein: web production mode mein chalta hai, yaani pehle se build hona chahi
 - [D8. Budget optimizer](#d8-budget-optimizer)
 - [D9. Incrementality (geo holdout tests + conversion lift)](#d9-incrementality-geo-holdout-tests--conversion-lift)
 - [D10. Installable app (PWA) aur push notifications](#d10-installable-app-pwa-aur-push-notifications)
+- [D11. GA4 + Google Search Console import](#d11-ga4--google-search-console-import)
+- [D12. "Why did this change?" (root cause analysis)](#d12-why-did-this-change-root-cause-analysis)
+- [D13. Marketing mix model (MMM, lightweight)](#d13-marketing-mix-model-mmm-lightweight)
 
 **E. Conversions aur audiences**
 - [E1. Meta Conversions API (CAPI)](#e1-meta-conversions-api-capi)
@@ -116,6 +129,7 @@ Dhyan dein: web production mode mein chalta hai, yaani pehle se build hona chahi
 - [E3. Late values, restatements, value while queued](#e3-late-values-restatements-value-while-queued)
 - [E4. Google request status checks aur Events log](#e4-google-request-status-checks-aur-events-log)
 - [E5. Ad audiences (Meta Custom Audiences, Google Customer Match)](#e5-ad-audiences-meta-custom-audiences-google-customer-match)
+- [E6. Offline sales import (store / POS / phone orders)](#e6-offline-sales-import-store--pos--phone-orders)
 
 **F. Site analytics**
 - [F1. Website add karna aur tracker install](#f1-website-add-karna-aur-tracker-install)
@@ -140,6 +154,8 @@ Dhyan dein: web production mode mein chalta hai, yaani pehle se build hona chahi
 - [F20. AI weekly summary](#f20-ai-weekly-summary)
 - [F21. Recordings ka AI summary](#f21-recordings-ka-ai-summary)
 - [F22. Data-driven attribution (Markov, Shapley)](#f22-data-driven-attribution-markov-shapley)
+- [F23. UTM link builder, naming rules aur short links](#f23-utm-link-builder-naming-rules-aur-short-links)
+- [F24. QR codes (offline ads ke liye)](#f24-qr-codes-offline-ads-ke-liye)
 
 **G. Client aur paisa bachana**
 - [G1. Client share links (reports + lead feedback)](#g1-client-share-links-reports--lead-feedback)
@@ -169,8 +185,15 @@ Dhyan dein: web production mode mein chalta hai, yaani pehle se build hona chahi
 - [J5. Client requests aur tasks board (My tasks ke saath)](#j5-client-requests-aur-tasks-board-my-tasks-ke-saath)
 - [J6. Client work notifications aur reminders](#j6-client-work-notifications-aur-reminders)
 - [J7. Client billing (retainer invoices) aur profit per client](#j7-client-billing-retainer-invoices-aur-profit-per-client)
+- [J8. Playbooks (agency ke campaign templates)](#j8-playbooks-agency-ke-campaign-templates)
+- [J9. Media plan + pacing](#j9-media-plan--pacing)
+- [J10. Team workload](#j10-team-workload)
+- [J11. Client health score](#j11-client-health-score)
+- [J12. Feedback (NPS)](#j12-feedback-nps)
+- [J13. Client-facing change log ("Humne kya badla")](#j13-client-facing-change-log-humne-kya-badla)
+- [J14. Meeting deck (monthly / quarterly review)](#j14-meeting-deck-monthly--quarterly-review)
 
-[Setup / env vars (naye, phase 6 aur 7)](#setup--env-vars-naye-phase-6-aur-7) · [Kya asli account se verify nahi hua](#saari-baaton-ka-saar-kya-asli-account-se-verify-nahi-hua) · [Checklist: kaunse features bane](#kaunse-features-bane--checklist)
+[Setup / env vars (naye, phase 6, 7 aur 8)](#setup--env-vars-naye-phase-6-7-aur-8) · [Kya asli account se verify nahi hua](#saari-baaton-ka-saar-kya-asli-account-se-verify-nahi-hua) · [Checklist: kaunse features bane](#kaunse-features-bane--checklist)
 
 ---
 
@@ -195,6 +218,7 @@ Dhyan dein: web production mode mein chalta hai, yaani pehle se build hona chahi
 **Kaise kaam karta hai:**
 - Roles: **Owner** (sab, billing, org delete), **Admin** (team, integrations, workspaces, campaigns), **Manager** (assigned workspaces mein campaigns edit, leads manage/export), **Analyst** aur **Client** (sirf dekhna).
 - Phase 7 permissions: `tasks:manage` (Owner, Admin, Manager, Analyst — tasks board, J5), `approvals:send` (Owner, Admin, Manager — J3), `approvals:override` (Owner, Admin — bina approval publish, J4), `client_billing:manage` (Owner, Admin — J7; Manager sirf apna Time log). Client role main app mein board/approvals/billing par 403, par portal mein approve / request changes / requests sirf Client role karta hai.
+- Phase 8: `client_health:view` (Owner, Admin, Manager — Client health J11 aur Meeting decks J14; Manager sirf assigned clients, Analyst/Client 403). Baaki naye pages purane permissions par: Playbooks `workspaces:manage`, Media plan `data:view`/`campaigns:edit`, Team workload aur change log padhna `tasks:manage`, Offline sales `data:view`/`leads:manage`/`integrations:manage`, Links & QR / competitors `campaigns:edit`.
 - Manager/Analyst/Client sirf assigned workspaces dekhte hain. Owner ko koi manage nahi kar sakta; Admin ko sirf Owner.
 - Invite: 7 din valid, resend/revoke; member limit plan se. Ownership transfer, org leave, org delete (naam type karke).
 - Workspace: naam, currency, timezone; archive/restore.
@@ -326,6 +350,7 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 - **Variants:** AI ko purani copy + landing page title (tracked site ke events se, warna sirf tracked domain ka page fetch); lead data kabhi nahi. Builder spec ki limits (Google headline 30 / description 90, Meta 255 / 1024); lamba text word boundary par kaata, duplicates hatte. Language English / Hinglish / Hindi, optional direction. Feature key `creatives.variants`.
 - **Variant image (optional):** har "Image idea" ke neeche **Copy prompt**, **Upload your image** (library mein), aur sirf image generation on ho to **Generate image** (`POST /creatives/fatigue/:adId/variants/image`, `ai_assistant` + `campaigns:edit`; audit `creative.ai_image`; tokens feature key `creatives.variantImage`, default 10,000/image, `AI_IMAGE_TOKENS`). Image draft ke media field mein jaati hai (`imageCreativeId`, sirf isi workspace ki image, warna 422).
 - **Image switch:** `AI_IMAGE_MODEL` (env ya Admin → API keys → AI → "Image model (optional)"); khaali = off (default), koi paid call nahi. Wahi `AI_API_KEY`. Sirf **GEMINI** (Interactions API, model jaise `gemini-3.1-flash-image`) aur **OPENAI** (`/v1/images/generations`, jaise `gpt-image-2.5-flare`). ANTHROPIC / OPENAI_COMPATIBLE par sirf Copy prompt + Upload; off ho to API 503 `AI_IMAGES_OFF`.
+- **Creative insights guidance (phase 8):** prompt mein advertiser ke apne tagged ads ke high/medium confidence winners/losers (max 6, B11); response mein `guidance`. Data na ho to kuch nahi judta, variants nahi rukte.
 - **Builder draft:** chune variants ka naya `CampaignDraft` — Meta jaise platforms par har variant alag ad; Google/Microsoft search (responsive) par sab headlines ek ad mein. Account, objective, final URL purane ad se. **Kabhi auto-publish nahi.**
 **Setup chahiye:** AD-level daily data (sync). Variants: AI key + `ai_assistant` + `campaigns:edit`; draft: `campaign_builder`. Image: `AI_PROVIDER=GEMINI`/`OPENAI` + `AI_IMAGE_MODEL` (paid).
 **Kaise test karein:** Demo data ka gira hua ad (ya 10–12 din ka AD data jisme last din CTR gire) → Creatives → Tired ads → **Make new variants** → 4, Hinglish → Write variants → 2 chuno → **Upload your image** ek variant par → **Open in builder as draft** → draft mein text aur image. Tests: `test/integration/creative-fatigue.int.test.ts`, `packages/core/src/creative-fatigue.test.ts`, `packages/core/src/ai-images.test.ts`.
@@ -341,6 +366,7 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 - **Attribution (mazboot pehle):** (1) landing ke `utm_id`/`utm_campaign` campaign id/naam se; (2) click id (gclid/gbraid/wbraid, fbclid, msclkid, ttclid, li_fat_id, rdt_cid, twclid, epik, ScCid, qclid) — platform pakka, campaign tab jab tracked site ne wahi click id campaign tag ke saath dekha; (3) campaign se linked **discount code**; (4) order ka email hash tracked site par mila → us visitor ki 30 din ke andar aakhri paid visit; (5) sirf paid tags → sirf platform. Baaki organic / social / email / referral / direct. Data Shopify `customerJourneySummary` se, webhook mein `landing_site` / `referring_site`.
 - **First order:** har customer ka sabse pehla asli order (test/cancelled nahi); pehle wala baad mein aaye to recalculation. Range mein jinka pehla order = new customers; unke 30/90/180 din ke orders (net of refunds, FX ke saath) = LTV; spend `MetricDaily` se. Math `packages/shared/src/shopify-ltv.ts`.
 - **Purchase conversions (optional, default off):** har paid order Meta aur Google ko **Purchase** (value ke saath), lead stages wale outbox se. Event id = Shopify order id (pixel bhi order id bheje to Meta ek hi ginta). Google ko gclid chahiye; refund par same order id ka restatement (`adjust_order_id`); Meta ka bheja event badal nahi sakte. Sirf 7 din ke andar ke orders.
+- **Offline sales (phase 8):** E6 ki store / POS sales bhi orders aur cohorts mein judti hain (customer key hashed email ya phone, pehli sale `isFirstSale`); Shopify customer aur offline customer alag maane jaate hain.
 - **Sample store:** DEMO connection (`ashniva-retail.myshopify.com`), ~210 din ke orders (UTM, repeat customers, discount code, refunds); "Remove sample data" se hatta hai.
 **Setup chahiye:** `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET` (secret = webhook HMAC key); optional `SHOPIFY_WEBHOOK_URL` (public HTTPS; localhost par webhooks register nahi hote, sirf 30-min sync, card par "webhooks off"). Scopes ab `write_marketing_events,read_orders,read_customers` — **purane stores reconnect** (card par red message). `read_orders` sirf 60 din deta hai; purana data = Partner dashboard mein `read_all_orders` approval; email ke liye "protected customer data" (Level 1/2) approval. Worker chalna chahiye.
 **Kaise test karein:** Integrations → Load sample data → **LTV & true ROAS** → **Try a sample store** → range "Last 180 days" ya lamba → Campaigns/Platforms/Channels toggle, cohort table. Stores → Discount codes → `FESTIVE15` ko campaign se link → bina-tag orders us campaign par. Tests: `test/integration/shopify-ltv.int.test.ts`, `packages/connectors/test/unit/shopify-orders.test.ts`.
@@ -365,6 +391,71 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 - Reddit v3 Q3 2027 ke end tak (phir 410 Gone); v4 migration plan karna.
 - Quora: conversion value aur video views nahi; campaign dates sync nahi; sirf default (Generic) conversion type.
 - Dono par builder se campaign publish nahi.
+
+### B11. Creative analytics (AI tags + "What works")
+**Kya hai:** Har ad creative (thumbnail / video ka poster + headline + text) ko AI ek fixed list (taxonomy) se tag karta hai — hook, offer (discount / free / EMI / BOGO / free delivery / cashback / limited time / free consultation / none), format, log/chehra, product dikha ya nahi, dominant colors, image par kitna text, CTA, language (English / Hindi / Hinglish / regional), tone, UGC vs studio vs graphic. Phir har tag ka performance — spend-weighted CTR, cost per result (CPA), ROAS aur Meta video ka hook rate — confidence ke saath. Ye "what works" AI variants (B8) aur copilot (D7) dono ko milta hai.
+**Kahan milega:** Sidebar → Analyze → **Creative insights** (tabs **What works**, **Ads & tags**, **Competitors** — B12). Copilot tool `creative_insights`.
+**Kaise kaam karta hai:**
+- **Taxonomy** `packages/shared/src/creative-tags.ts`, version `CREATIVE_TAXONOMY_VERSION` (abhi 1). Version badhe to purane **AI** tags worker dobara banata hai; **manual** tags rehte hain (nayi list mein na ho wo value padhte waqt hat jaati hai).
+- **Tagging (worker):** **Tag ads** (`POST /creative-insights/tag`, `campaigns:edit` + plan `ai_assistant`) pichhle 180 din mein spend wale ads (aur competitor ads) queue karta hai → job `creative-tags`, 40-40 ke batch. **Tag new ads automatically** (`PUT /creative-insights/settings`, default off) → `creative-tags-tick` har 6 ghante naye/badle ads; jis workspace mein ads PENDING hain wo bhi tick mein.
+- **AI input:** thumbnail (apni storage se, ya https public host — private IP / redirect / 4 MB se bada / non-image mana) + headline + text + platform/objective. Email/phone jaisa text prompt se pehle mask. Model sirf allowed values de sakta hai (zod enum); galat values code mein hat jaati hain.
+- **Tokens:** `meteredAiCall` — feature key `creatives.tags` (~1,500), competitor ke liye `competitors.tags` (~800). Tokens kam → run ruk jaata hai, ads PENDING, kuch charge nahi.
+- **Cache (creative hash):** AI ne jo dekha (image bytes + copy) uska SHA-256; usi org mein wahi creative (duplicate ad, Meta ka re-signed thumbnail URL) → tags copy (`source: CACHE`, 0 tokens). Thumbnail URL ka query string ignore, isliye har sync par naya AI call nahi.
+- **Manual edit:** **Ads & tags** → **Edit tags** (`PATCH /creative-insights/ads/:adId/tags`, audit `creative.tags_edited` before/after). Ad ka picture/copy badle tab tak rehta hai; "retag" bhi nahi chhedta.
+- **Analysis** (`GET /creative-insights?from&to&minSpend&platform`, `data:view`): default 90 din, AD-level daily data, workspace currency (ECB). Har tag ka group vs baaki tagged ads:
+  - CTR spend-weighted (Σ spend×CTR ÷ Σ spend); CPA = spend ÷ results; ROAS = value ÷ spend; hook rate = Meta 3-second video plays ÷ impressions (sirf Meta video ads).
+  - **Confidence:** seeded **bootstrap** (400 resamples, ad = unit) → 90% interval + P(better than rest). ≥95% "Very likely", ≥80% "Likely", warna "Unclear".
+  - **Minimum:** har side 3+ ads aur tag ka spend ≥ `minSpend` (default tagged spend ka 3%), warna "Not enough data".
+  - Verdict metric: tagged ads mein 10+ results → CPA, warna CTR; value ho to ROAS insights bhi. Insights jaise "Ads with offer “Discount”: 38% lower cost per result than your other tagged ads (5 ads, 97% sure)" — max 6 winners, 4 losers.
+- **Compare:** `GET /creative-insights/compare?a=offer:discount&b=offer:free` (b na ho to "all other tagged ads").
+- **B8 mein feed:** **Make new variants** ke prompt mein "What this advertiser's own tagged ads show" — sirf high/medium confidence winners/losers (max 6); response mein `guidance`. Data na ho to kuch nahi judta, variants rukte nahi.
+- **Copilot:** `creative_insights` (`data:view`) — tag stats, insights, `compareA`/`compareB`.
+- **Audit:** `creative.tags_requested`, `creative.auto_tag_updated`, `creative.tags_edited`.
+**Setup chahiye:** Migration `20270115100000_creative_insights_competitors`. Worker. AI key (image padhne wala model — Gemini / OpenAI / Anthropic sab image lete hain) + plan mein AI assistant + tokens. AD-level metrics sync. Naye env vars nahi.
+**Kaise test karein:**
+1. Demo / sample data wala workspace (AD-level data) → **Creative insights** → **Tag ads** (worker chalu) → kuch minute baad **Ads & tags** mein chips.
+2. **Edit tags** → offer badlo → Save → Activity mein `creative.tags_edited`.
+3. **What works** → table, "Very likely" badges, **Compare two tags**.
+4. Creatives → Tired ads → **Make new variants** → (data kaafi ho to) prompt mein guidance.
+5. **Ask AI** → "Kaunsa offer sabse sasta result deta hai?" → `creative_insights` tool.
+- Tests: `test/integration/creative-insights.int.test.ts` (AI, thumbnails, Ad Library stub), `packages/core/src/creative-stats.test.ts`, `packages/shared/src/creative-tags.test.ts`.
+**Limits:**
+- **Hold rate nahi:** Meta sync sirf 3-second video plays (`video_view`) laata hai, ThruPlays nahi; isliye sirf hook rate, sirf Meta video ads par (doosre platforms ke "video views" ka matlab alag).
+- AI sirf video ka thumbnail/poster dekhta hai, poora video nahi; carousel ka pehla card.
+- "Can't tell" (unknown) wale ads us dimension ki analysis mein nahi.
+- Bootstrap ads ko independent maanta hai; ek campaign ke milte-julte ads par confidence thoda zyada dikh sakta hai. Correlation ≠ causation — winners A/B test (F13) se confirm karein.
+- Range ka spend per-din FX rate se; tagged ads list ki spend sorting range ke last din ke rate par (rough).
+- Browser mein UI chala kar nahi dekha (typecheck/lint + API tests).
+
+### B12. Competitor ads (Meta Ad Library)
+**Kya hai:** Competitors track karo (manually ya J1 onboarding list se). **EU countries** mein unke Meta ads Ad Library API se aate hain — text, start/stop date, platforms, running ya stopped, EU reach; naye ads detect, Monday ko **competitor digest** alert, aur ads par B11 wali taxonomy ke tags (sirf text se). EU ke bahar (India, UK, US…) har competitor ke liye public Ad Library ka **link** — scraping kabhi nahi.
+**Kahan milega:** **Creative insights** → **Competitors** tab. Alert type `creative.competitor_digest` (group "Tired ads (creative fatigue)" = prefix `creative.`). Copilot tool `competitor_ads`.
+**Kaise kaam karta hai:**
+- **EU-only (official docs):** `ads_archive` mein `ad_reached_countries` aur `ad_type` hain; docs ke mutabik EU mein na pahunche ads sirf social issues / elections / politics wale hon tabhi aate hain. Isliye competitor ke countries mein jo **EU** (27, `EU_COUNTRIES`) hain sirf unke liye API call; baaki par "Ad Library" link (`facebook.com/ads/library/?country=IN&view_all_page_id=…` ya `q=naam`).
+- **Fields:** `id, ad_creation_time, ad_creative_bodies, ad_creative_link_titles/descriptions/captions, ad_delivery_start_time, ad_delivery_stop_time, languages, page_id, page_name, publisher_platforms`, `eu_total_reach` (sirf EU). Spend/impressions/demographics sirf political/issue ads ke — hum nahi maangte. **Image/video URL API nahi deta** — sirf `ad_snapshot_url` (access token ke saath), isliye na store na dikhaya; har ad ka link `facebook.com/ads/library/?id=<id>`.
+- **Search:** Page ID (max 10; number ya Page/Ad Library link se) → `search_page_ids`; warna `search_terms` = keywords/naam (max 100 chars) aur sirf wahi ads jinka Page naam competitor naam se mile. `ad_active_status=ALL`, pichhle 90 din (`ad_delivery_date_min`), 3 pages × 100.
+- **Token:** workspace ke connected Meta login ka (LIVE pehle). Meta mana kare (permission / identity) → competitor par error + **setup steps** card. Sample (DEMO) login → sample ads (har hafte ek naya), koi call nahi.
+- **Naye ads:** pehli check = baseline (purane "new" nahi); baad mein pehli baar dikha ad = new (7 din badge). Running = stop time khaali ya future.
+- **Worker:** `competitors-tick` har 2 ghante (har competitor ~din mein ek baar, max 60/run, locked org skip). `competitors-digest` Monday 03:30 UTC (09:00 IST): har workspace ko ek alert "N new competitor ads this week" (Owner/Admin/Manager, Slack/webhook bhi), phir ads "digested". **Check now** (10 min mein ek baar per workspace).
+- **Tags:** competitor ads bhi `Tag ads` / auto-tag se — sirf text, visual dimensions "Can't tell", colors khaali; feature key `competitors.tags`. Manual edit `PATCH /competitors/ads/:id/tags`. Tab par "What competitors lean on" (sabse common tags).
+- **J1 import:** onboarding ke competitors jo track nahi → "Track them" (`POST /competitors/import-onboarding`); country client ke business profile se, warna IN.
+- **Permissions:** dekhna `data:view`; add/edit/delete/check/tag edit `campaigns:edit`. Max 25 per workspace, naam unique.
+- **Audit:** `competitor.created`, `competitor.updated`, `competitor.deleted`, `competitor.ad_tags_edited`.
+**Setup chahiye:** B11 wali migration. Worker. Workspace mein Meta login; us person ko facebook.com/ID par identity confirm + facebook.com/ads/library/api ek baar kholna. Naye env vars nahi (`META_API_VERSION`, default v26.0).
+**Kaise test karein:**
+1. Sample Meta login wala workspace → Competitors → **Add competitor** ("Rival Home", countries `DE, IN`) → **Check now** → 4 sample ads, IN par "Ad Library" link.
+2. Onboarding mein competitors bhare hon → "Track them".
+3. **Tag ads** → competitor chips; "What competitors lean on".
+4. Job `competitors-digest` manually chalao (ya agle hafte ka sample naya ad) → bell mein "new competitor ads".
+- Tests: `test/integration/creative-insights.int.test.ts` (Ad Library stub), `packages/connectors/test/unit/ad-library.test.ts` (query params, paging, token kabhi error/data mein nahi), `packages/shared/src/creative-tags.test.ts`.
+**Limits:**
+- **India/UK/US ke commercial ads API se nahi aate — sirf link (EU-only).** UK: docs mein UK targeting fields hain par `ads_archive` ka note sirf EU kehta hai, isliye UK link-only (**assumed**).
+- Creative (image/video) API se nahi — tags sirf text se; picture ke liye Ad Library link.
+- Asli Meta account se test nahi (fetch mock). Ad Library API access steps (identity confirmation, app permission) **assumed** — `facebook.com/ads/library/api` automation se 403; identity error subcodes (2332xxx) **assumed**; codes 10 / 200-299 / 190 standard Graph codes.
+- Keyword search mein doosre advertisers ke ads aa sakte hain (Page naam filter) — Page ID dena behtar.
+- Public Ad Library URL params (`active_status`, `ad_type`, `country`, `view_all_page_id`, `q`, `search_type`) documented nahi (website URLs se, **assumed**).
+- Per-ad `ad_active_status` field nahi; running/stopped stop time se.
+- **Docs (10 Dec 2026):** confirmed — [ads_archive](https://developers.facebook.com/docs/graph-api/reference/ads_archive/) (params, EU-only note), [ArchivedAd](https://developers.facebook.com/docs/graph-api/reference/archived-ad/) (fields, koi media URL nahi); assumed — [Ad Library API access](https://www.facebook.com/ads/library/api/).
 
 ---
 
@@ -527,7 +618,7 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 ### D1. Reports
 **Kya hai:** Custom report builder, PDF/CSV, schedule email, public share link.
 **Kahan milega:** Sidebar → **Reports** → New / report kholo.
-**Kaise kaam karta hai:** Metrics/breakdown/period/platform, period comparison, live preview; branded PDF (Hindi text bhi); schedule daily/weekly/monthly workspace timezone mein (worker har 5 min); Send now; share link `/r/<token>` bina login.
+**Kaise kaam karta hai:** Metrics/breakdown/period/platform, period comparison, live preview; branded PDF (Hindi text bhi); schedule daily/weekly/monthly workspace timezone mein (worker har 5 min); Send now; share link `/r/<token>` bina login. Reports page par cards: Incrementality (D9), **Search & GA4** (D11), **Why did this change?** (D12, preview par button bhi), **Marketing mix model** (D13).
 **Setup chahiye:** Growth+ (`scheduled_reports`), email.
 **Kaise test karein:** Seeded "Monthly performance summary" kholo → PDF download → share link on karke incognito mein kholo.
 **Limits:** Public link par viewer koi bhi date range maang sakta hai.
@@ -545,6 +636,7 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 **Kahan milega:** Notification bell (footer se **Alerts** page); Settings → General (anomaly settings); Settings → **Alerts** (channels); Settings → Notifications (email prefs).
 **Kaise kaam karta hai:** Anomaly har ghante; campaign mute (snooze); alert mein signed link → `/alert-action` → Pause ya 7 din mute. Channels: **Slack** (Add to Slack OAuth ya webhook URL paste), **WhatsApp** (Meta Cloud API template, +country numbers, Graph v27), **webhook** (signed); workspace aur alert type se limit, Test button, last error, max 5. Delivery SSRF-safe. **Push notifications** (D10) ek aur channel hai (per-type opt-in). Naye alert types: `creative.fatigue` (B8), `lead_sla.*` (C5), CRM sync paused (C8).
 - **Phase 7:** missed-call alert `lead_sla.missed_call` (C10, Speed to lead group ke channels par); "Client update … is ready for review" (J2, Slack/webhook bhi); `client_work.*` (J6) — Settings → Notifications mein email preference **`clientWork`** ("Client approvals, requests and tasks"), Settings → Alerts mein opt-in channel group. Client ko jaane wale **milestone alerts** (campaign live, 80% budget, goal reached, big sale/lead day) team alerts nahi, client updates (J2) ka hissa hain; Invoice draft ready (J7), onboarding finished (J1).
+- **Phase 8:** `spend.pacing` (J9 media plan, spend alerts group, email `spendAlerts`); `client_work.health_drop` (J11) aur `client_work.feedback_low` (J12) — `client_work.*` group; `creative.competitor_digest` (B12, Monday, "Tired ads" group). KPI alerts par **Why did this change?** button (D12): spend spike → CPA, lost conversions → conversions, fatigue / SLA / rules / pacing → CPL, site alerts → leads.
 **Setup chahiye:** Slack keys (one-click ke liye), WhatsApp Business number/token/template, email.
 **Kaise test karein:** Ek webhook channel banao (jaise webhook.site ya local listener) → Test → payload aaye.
 **Limits:** Asli WhatsApp account se test nahi hua. Saare recipients ek `To` mein jaate hain.
@@ -574,7 +666,7 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 **Kya hai:** Top bar ka **Ask AI** chat. English/Hinglish mein poochho ("Is hafte Meta ka CPL kyon badha?") — jawab workspace ke apne numbers se: chhota text, highlight numbers, chhota chart, aur suggested actions (campaign pause, **ek ad pause**, budget shift, alert banana) buttons.
 **Kahan milega:** Har workspace page → top bar **Ask AI** (sparkle). Sheet mein example sawaal, "What it can read for you", **New chat**, **History** (sirf apni chats, delete bhi).
 **Kaise kaam karta hai:**
-- **Tool calling, SQL nahi:** sirf 9 read-only tools — `list_campaigns`, `ad_metrics`, `leads_breakdown`, `recent_leads`, `lead_roi`, `site_analytics`, `conversions_status`, `recent_alerts`, `creative_fatigue`. Sab workspace ke andar (doosre workspace ka id → "No campaign with id … in this workspace"); args zod se check, galat args/unknown tool par error model ko, crash nahi. Max 4 rounds × 4 tool calls. Chart server tool ke numbers se banata hai.
+- **Tool calling, SQL nahi:** sirf 12 read-only tools — `list_campaigns`, `ad_metrics`, `leads_breakdown`, `recent_leads`, `lead_roi`, `site_analytics`, `conversions_status`, `recent_alerts`, `creative_fatigue`, aur phase 8 ke `creative_insights` (B11: tag stats, insights, compare), `competitor_ads` (B12: tracked competitors, naye ads, tags; EU-only API, baaki links), `explain_change` (D12: KPI change ke drivers). Sab workspace ke andar (doosre workspace ka id → "No campaign with id … in this workspace"); args zod se check, galat args/unknown tool par error model ko, crash nahi. Max 4 rounds × 4 tool calls. Chart server tool ke numbers se banata hai.
 - **Permissions:** sab tools `data:view`; `recent_leads` sirf `leads:manage` (Owner/Admin/Manager) ko, aur sirf first name, status, platform, campaign, date, value — email/phone/poora naam/form answers kabhi nahi. Error texts mein emails/lambe numbers mask. Alerts tool sirf poochne wale ki notifications.
 - **Actions (ask-first):** model sirf suggest karta hai; server check karta hai (campaign/ad isi workspace ka, ACTIVE; `pause_ad` sirf jab connector ek ad pause kar sake; budget shift dono campaign ek ad account par, dono par daily budget, 5–50%). Pause / ad pause / budget shift → **Automations → Suggestions** mein PENDING (chhupa rule "AI Copilot suggestions"); approve par hi badlav (D4). Ad pause `changeEntityStatus` → connector `setAdStatus`/`setAdGroupStatus`, audit `ad.paused` / `ad_group.paused`, campaign chalta rehta hai. Budget shift = balanced pair (D4). Create alert → NOTIFY-only rule (turant active). Sirf poochne wala, `campaigns:edit` + `automation_rules` ke saath. Audit `copilot.suggestion_queued`, `copilot.alert_created`.
 - **History:** har user ki alag (`AiConversation`/`AiMessage`); doosre user ko 404. Follow-up par pichhle 6 turns.
@@ -628,6 +720,69 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 **Kaise test karein:** Keys banao → tester env → API + worker restart → Chrome mein Install → Notifications → "Turn on for this device" → "Send a test" → click par app khule. CRM & website leads se lead → "New lead" push; switch off → push nahi. DevTools → Offline → reload → "You're offline"; Cache Storage mein koi `/api/` nahi.
 **Limits:** Asli phone par test nahi hua (unit tests RFC vectors, integration tests nakli push service). Push payload max ~3.9 KB. Client portal ke clients ke liye push nahi.
 
+### D11. GA4 + Google Search Console import
+**Kya hai:** Google Analytics 4 aur Search Console ka data ads ke saath, har workspace mein: organic vs paid sessions, top search queries aur pages, branded vs non-branded search (brand terms aap set karte ho), **paid–organic overlap** (jin queries par ad bhi chal raha aur organic ranking bhi), aur GA4 vs Ashniva tracker. Sab read-only — Ashniva Google mein kuch nahi likhta.
+**Kahan milega:** Reports → **Search & GA4** card (`/w/<id>/reports/search`); setup bhi isi page par. Page par "Why did this change?" (D12) button.
+**Kaise kaam karta hai:**
+- **Sign-in:** sirf `analytics.readonly` + `webmasters.readonly`. Google Ads login se alag (H1 exports jaisa); `include_granted_scopes` nahi bhejte, isliye Ads token mein analytics scopes nahi judte (ulta bhi nahi). `access_type=offline` + `prompt=consent` → har baar refresh token. Tokens AES-encrypted `data_connections` (kind `GOOGLE_ANALYTICS`). Callback par role (`integrations:manage`) aur plan lock dobara check; audit `data_connection.connected`.
+- **Property / site:** GA4 properties Admin API `accountSummaries.list` (pageSize 200, pageToken); Search Console `sites.list` (`siteUnverifiedUser` hatate hain). Save par server dobara check karta hai ki account padh sakta hai; currency `properties.get` se. Property/site badli to us source ka purana data delete. Audit `search_analytics.linked`.
+- **GA4 sync (Data API `runReport`, `returnPropertyQuota: true`):** (1) date × `sessionDefaultChannelGroup` / `sessionSource` / `sessionMedium` / `sessionCampaignName` — `sessions`, `totalUsers`, `engagedSessions`, `keyEvents` (GA4 mein "conversions" ab key events), `totalRevenue`; (2) date × `landingPage` (har din top 500); (3) date × `sessionGoogleAdsQuery` (overlap ke liye, `(not set)` hata kar). Paging `limit`/`offset` (max 250,000 rows/request).
+- **Search Console sync (`searchAnalytics.query`):** har window ka date total (`type: web`), phir har din ki queries aur pages alag (`rowLimit` 25,000 + `startRow`); har din max `GSC_ROWS_PER_DAY` rows (default 5,000; Google khud ek din / search type ke 50K tak deta hai). Dates Pacific Time mein, data 2–3 din der se.
+- **Schedule:** worker `measurement-tick` har 30 min — GA4 roz pichhle 4 din, Search Console pichhle 5 din refresh. Backfill har ghante peeche: GA4 60-din chunks ~13 mahine tak, Search Console 45 din/run ~16 mahine tak. Admin "Sync now" → job `search-analytics-sync`.
+- **Quota:** 429/5xx par exponential backoff (1s, 2s… 3 tries). GA4 `propertyQuota` mein hourly/daily tokens kam → backfill rukta hai (standard property: 200k tokens/day, 40k/hour, 14k per project per hour, 10 concurrent). Rate limit par link `rate_limited`: Search Console 15 min baad (Google ka short-term load rule), GA4 1 ghante baad. Search Console: 1,200 queries/min per site aur per user; query+page grouping sabse mehngi. Aa chuka data rehta hai.
+- **Reports:**
+  - **Organic vs paid:** GA4 channel group — Paid = Paid Search/Social/Video/Shopping/Other, Display, Cross-network, Audio; Organic = Organic Search/Social/Video/Shopping; baaki other. Daily chart, channel table, campaigns, landing pages; revenue workspace currency mein.
+  - **Top queries / pages** (Search Console): position impressions-weighted. "Hidden clicks" = site total − query rows (anonymized queries).
+  - **Branded vs non-branded:** brand terms (comma se) kisi query mein hon to branded; `campaigns:edit` wale badal sakte hain.
+  - **Paid–organic overlap:** GA4 `sessionGoogleAdsQuery` + tracker ke paid visits ka `utm_term` vs Search Console queries; hint jaise "branded query par top 3 rank + ad bhi chal raha → ad band karke test karo" (D9).
+  - **GA4 vs tracker:** roz GA4 sessions vs Ashniva tracker ke distinct sessions, fark %.
+**Setup chahiye:** `GOOGLE_ANALYTICS_CLIENT_ID` / `GOOGLE_ANALYTICS_CLIENT_SECRET` (khaali = `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`). Google Cloud mein **Google Analytics Data API**, **Google Analytics Admin API**, **Google Search Console API** enable; consent screen par `analytics.readonly` + `webmasters.readonly`; redirect `<web>/api/oauth/google-analytics/callback`. Optional `GSC_ROWS_PER_DAY`. Migration `20270116100000_ga4_search_console_mmm`. Worker.
+**Kaise test karein:** Reports → Search & GA4 → **Sign in with Google** → property + site → **Save and import** → kuch minute baad reports. Test (Google fetch mock): `pnpm exec vitest run --project integration test/integration/search-analytics.int.test.ts` — sign-in + encrypted tokens, kisi aur ka callback reject, accountSummaries paging, galat property reject, 429 retry, Search Console rate-limit state, GA4/GSC paging, report numbers, permissions.
+**Limits:**
+- Search Console ka "16 mahine" official docs mein seedha nahi mila; backfill ~16 mahine (486 din) try karta hai, Google jo de wahi. GA4 standard property ~14 mahine rakhti hai, isliye backfill ~13 mahine (400 din).
+- Har din sirf top N queries/pages; anonymized queries kabhi nahi.
+- Paid queries ke liye GA4 mein Google Ads link, ya paid links par `utm_term={keyword}`; Google Ads search terms report sync nahi hoti.
+- GA4 thresholding (Google signals) se chhote numbers chhup sakte hain.
+- Asli GA4 / Search Console account se test nahi (fetch mock).
+- **Docs:** [OAuth incremental auth](https://developers.google.com/identity/protocols/oauth2/web-server#incrementalAuth), [accountSummaries.list](https://developers.google.com/analytics/devguides/config/admin/v1/rest/v1beta/accountSummaries/list), [runReport](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runReport), [API schema](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema), [GA4 quotas](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas), [sites.list](https://developers.google.com/webmaster-tools/v1/sites/list), [searchanalytics.query](https://developers.google.com/webmaster-tools/v1/searchanalytics/query), [all your data](https://developers.google.com/webmaster-tools/v1/how-tos/all-your-data), [Search Console limits](https://developers.google.com/webmaster-tools/limits).
+
+### D12. "Why did this change?" (root cause analysis)
+**Kya hai:** Koi KPI hila (CPL/CPA badha, ROAS/leads gire) to app batata hai kis wajah se aur kitna. Saare numbers code compute karta hai; AI sirf shabdon mein likhta hai (optional).
+**Kahan milega:** Reports → **Why did this change?** (`/w/<id>/reports/why`, date range picker); har report preview par button (report ki compare range); Alerts page par KPI alerts ke saath (spend spike → CPA, lost conversions → conversions, fatigue / SLA / rules / pacing → CPL, site alerts → leads); Search & GA4 (D11) page; copilot tool `explain_change` (D7).
+**Kaise kaam karta hai:**
+- **KPIs:** CPL, CPA, ROAS, CPC, CTR, leads, conversions, revenue, spend, clicks. Default compare = pichhla barabar period (custom bhi). Har account ka spend fx se workspace currency.
+- **Decomposition (exact):** ratio KPI = Σ share × rate; har segment ka **rate effect** (apna rate badla) + **mix effect** (budget ek segment se doosre gaya). Inverse KPI (CPL/CPA/CPC) −1/(e₀·e₁) scaling se; volume KPI (leads/conversions) mein "spend effect" vs "efficiency". Effects + residual = poora change (unit tests). Bina spend ki leads (CRM, website, organic) "unpaid" segment.
+- **Levels:** platform → campaign → ad set → ad; lead form se state; tracker se device ke sessions. Ad set/ad sync na ho to coverage note. Sabse bade path ka "drill path".
+- **Doosre signals:** **Tired ads** (B8); **Changes** — audit log ke budget/status/location changes (changed campaigns ke driver par "changed during this period") + change log (J13) ki manual entries; **Tracking** — visits ka girna / din jinmein ek bhi event nahi, conversion uploads fail, campaigns jinke conversions record hona band hue, toote connections; **Seasonality** — weekday mix effect (weekend kitne) aur pichhle saal (−364 din) usi period ka change.
+- **Ranking:** drivers |contribution| se, har ek ka "% of change".
+- **AI narrative ("Explain in words"):** `meteredAiCall` (feature `rca.narrative`, tokens), sirf computed facts. Jawab `unknownNumbers` (J2 wala) check se; facts se bahar ka number → template text + wajah. AI off / tokens khatam → bhi template.
+**Setup chahiye:** Kuch nahi. Synced ads data; tracker aur leads ho to aur achha.
+**Kaise test karein:** Alerts par kisi anomaly alert mein **Why did this change?** dabao. Tests: `pnpm exec vitest run --project unit packages/shared/src/root-cause.test.ts` (math, sums = change); `pnpm exec vitest run --project integration test/integration/root-cause.int.test.ts` (CPL ₹100 → ₹150 mein Diwali campaign sabse upar, audit signal, AI stub: sahi numbers par AI text / galat par template, copilot tool).
+**Limits:**
+- Correlation hai, causation nahi: mix/rate split exact hai, "kyun" wale signals sirf hints.
+- Region aur device breakdown mein spend nahi, sirf counts.
+- Last-year comparison ke liye utna purana data synced hona chahiye.
+
+### D13. Marketing mix model (MMM, lightweight)
+**Kya hai:** Statistical model jo **andaaza** lagata hai ki har channel (Meta, Google… aur TV, print, hoardings jaise offline channels jo aap khud enter karte ho) kitni leads ya revenue laata hai: contribution, ROI / cost per result uncertainty range ke saath, response curves, aur min/max ke andar budget split ka suggestion. Har jagah **"Model estimate"** label.
+**Kahan milega:** Reports → **Marketing mix model** (`/w/<id>/reports/mmm`).
+**Kaise kaam karta hai:**
+- **Input:** history (90–730 din, default 365) ka daily spend per platform (fx converted). Offline entries apne dino par barabar baant di jaati hain.
+- **Outcome:** leads (spam/partial nahi) **ya** revenue = Shopify net (B9) + unmatched offline sales (E6) + Won leads ki value.
+- **Transforms:** geometric adstock (carry-over) → Hill saturation (diminishing returns); decay/half/shape coordinate-descent grid se; offline channels ko lamba carry-over.
+- **Fit:** TypeScript ridge regression (standardized, non-negative media coefficients), lambda 14 din ke holdout se. Controls: trend, day-of-week, 365+ din par yearly Fourier seasonality.
+- **Uncertainty:** 7-day moving-block residual bootstrap (200×) → contribution aur ROI ki 80% range (p10–p90).
+- **Minimum data:** 90+ din, outcome kam se kam 30 din mein, har channel 14+ active din aur spend variation (CV ≥ 0.15). Warna status "insufficient" saaf wajah ke saath; bahar kiye channels listed.
+- **Budget split:** response curves par greedy allocation (400 steps), har channel ke min/max ke andar (default aaj ke spend ka 50%–150%).
+- **Comparison:** MMM share vs attributed share (leads ka platform, ya platform value + Won value), aur jahan ho D9 ka measured lift (lift study / geo test).
+- **Run:** `POST /mmm/run` → job `mmm-run`, result run par cache. `measurement-tick` atke runs dobara chalata hai aur har model hafte mein ek baar refresh. Audit `mmm.run_requested`, `mmm.offline_spend_added/removed`.
+**Setup chahiye:** Kuch nahi (migration D11 wali). 90+ din ka spend + leads/revenue. Offline spend `campaigns:edit` wale add karte hain.
+**Kaise test karein:** Reports → Marketing mix model → **Run model**. Tests: `pnpm exec vitest run --project unit packages/shared/src/mmm.test.ts` (synthetic data, known effects: recovery 25% ke andar, ranges, determinism, allocation, bekaar TV ko ~0 credit); `pnpm exec vitest run --project integration test/integration/mmm.int.test.ts` (not-enough-data, 150 din fit, Meta > Google, split bounds ke andar, offline CRUD + permissions).
+**Limits:**
+- **Model estimate hai, measurement nahi.** Channels saath upar-neeche jaayein to effect alag nahi hota — geo test (D9) se confirm karein.
+- Proper Bayesian MMM (priors, full posterior) nahi; bootstrap ranges approximate.
+- Har platform ek channel; campaign level par model nahi.
+
 ---
 
 ## E. Conversions aur audiences
@@ -663,6 +818,7 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 **Kahan milega:** Conversions → Events (status badge, Google ka reason); Conversions → Ad audiences → sync log.
 **Kaise kaam karta hai:** Worker `data-manager-tick` (15 min): upload ke ~30 min baad check, phir 1.3x backoff (max 1 ghanta gap), zyada se zyada 24 ghante. Confirm hua to failure count reset; reject to conversion Failed + Google ka reason + pause/alert. Har accepted request check hoti hai, chahe sync baad mein fail hua ho. Google request ko na jaane (NOT_FOUND) to turant band. Failed ko Retry / "Retry failed".
 - **Events log mein naye row types (phase 6):** **Predicted value** events (label + badge, C9); `<order id>-x` **(retraction)** rows jab predicted lead Lost/spam ho (Google value 0 restatement ya legacy RETRACTION, Meta par SKIPPED); CTWA events `business_messaging` (C7); Shopify **Purchase** events aur refund restatements (B9). Spam leads (C6) aur abandoned forms (I3) ke events kabhi nahi jaate.
+- **Phase 8:** **"Store sale"** rows — offline sales (E6) ke Meta `Purchase` (`physical_store`) / Google `IN_STORE` uploads, event id `offline:<order>`.
 **Setup chahiye:** E2 jaisa.
 **Kaise test karein:** Sample par status simulated; Events mein Failed row par Retry dabao.
 **Limits:** Google status kitne din rakhta hai, documented nahi; hum max 24h poll karte hain (Google ka documented max) aur NOT_FOUND turant close karte hain.
@@ -684,11 +840,67 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 - Count-only rejected removals: poora batch retry hota hai; jis member ka removal pehle hi ho gaya tha, uski bhi ek try lagti hai.
 - Asli Meta/Google account par sync nahi hua.
 
+### E6. Offline sales import (store / POS / phone orders)
+**Kya hai:** Dukaan, POS, billing software ya phone orders ki sales file, API ya Google Sheet se app mein. Har sale lead, ad click ya campaign se match hoti hai (match kitna pakka — confidence save). Matched sale par lead **Won** aur value mein sale amount judta hai. Ye sales Lead ROI, attribution aur LTV (B9) mein gini jaati hain, aur Meta/Google ko offline conversion ke roop mein bhi ja sakti hain. Report: campaign-wise offline revenue, online vs offline split, match rate.
+**Kahan milega:** Sidebar → Analyze → **Offline sales** (`/w/<id>/offline-sales`). Developer API `POST /api/v1/workspaces/:workspaceId/offline-sales`. Zapier action **Record Offline Sale** (H6).
+**Kaise kaam karta hai:**
+- **File import (wizard):** CSV ya XLSX (pehli sheet; papaparse / exceljs), 20,000 rows ya 10 MB tak. (1) `POST /offline-sales/parse` → headers, 5 sample rows, mapping suggestion ("Bill No" → Order number, "Mobile" → Phone). (2) `POST /offline-sales/preview` → saari rows validate (amount, date, future date, negative = return import nahi, duplicates) + pehli 50 ka match; kuch save nahi. (3) `POST /offline-sales/import` → save; "Save this mapping as" — agli file ke columns saved mapping se milein to wahi apne aap.
+- **Fields:** Order number, date, amount (zaroori); currency, email, phone, gclid, fbclid, coupon code, store/location (optional). Date Detect / D/M/Y / M/D/Y / Y-M-D; bina timezone = workspace timezone; Excel serial dates bhi. Amount mein ₹, Rs, `1,00,000`, `2.499,50` sab.
+- **Dedupe:** order number per workspace unique; wahi file dobara → kuch nahi badalta, lead value do baar nahi judti.
+- **Privacy:** raw email/phone save nahi, sirf hashes — matching (lowercase email, phone ke last 10 digits); Meta (phone country code ke saath); Google (Gmail dots aur `+suffix` hata kar email, `+91…` phone).
+- **Matching (sabse pakka jeetta hai):**
+
+  | Signal | Confidence |
+  |---|---|
+  | Order number = lead ka CRM id / external id | 100% |
+  | Phone + email dono | 98% |
+  | gclid / fbclid | 95% |
+  | Sirf email | 90% |
+  | Sirf phone | 85% |
+  | Website visitor: same hashed email/phone, 30 din mein paid ad se aaya (us visit ka gclid/fbclid bhi) | 70% |
+  | Coupon code → campaign | 60% |
+
+  Click id hamesha platform batata hai; tracked site ne wo click utm ke saath dekha ho to campaign bhi. Kai leads milein to sale se pehle ki sabse nayi lead.
+- **Coupon codes:** Offline sales → "What happens to matched sales" → Coupon codes → code → campaign. Shopify discount-code links (B9) bhi gine jaate hain.
+- **Lead update (default on):** `changeLead` se WON + value += amount (workspace currency); Activity, CRM write-back (C8) aur lead ka Won conversion purane raste se; audit mein "Offline sales import". Off = lead ko koi nahi chhedta.
+- **Meta / Google ko bhejna** ("Send sales to Meta and Google", default off; Conversions destination on; plan `conversions_api`):
+  - **Meta:** `Purchase`, `action_source: physical_store`, value + currency + `order_id`, hashed em/ph, fbclid ho to `fbc`. 62 din se purani sale nahi (Meta offline limit).
+  - **Google:** gclid ho to click conversion; warna hashed email/phone sirf ad-data consent (`adConsentAt`, E2) ke saath. Data Manager: `eventSource: IN_STORE`, `encoding: HEX`, `userData.userIdentifiers`; legacy: `userIdentifiers` (hashedEmail / hashedPhoneNumber).
+  - **Double count nahi:** sale lead se match hokar lead Won hui to Google ko alag sale nahi (lead ka Won hi conversion); Meta ko alag `Purchase` (store) event (naam lead stage se alag).
+  - Har upload ki Conversions log (E4) mein row: event id `offline:<order>`, source **"Store sale"**.
+  - **Unmatched sales** sirf "Also send sales that matched nothing" on ho to (Meta hashed ids se; Google sirf consent ke saath).
+- **Google Sheet:** "Add a Google Sheet" → link → Read columns → mapping → schedule (6 / 12 / 24 ghante ya sirf haath se). Sheet "Anyone with the link can view"; sirf `docs.google.com`, redirect sirf Google hosts par. Worker `offline-sheets-tick` har 30 min; sirf naye order numbers; error mapping par ("isn't shared").
+- **Developer API:** ek sale ya `{ "sales": [...] }` (500 tak), snake_case (`order_id`, `ordered_at`, `amount`, `email`, `phone`, `gclid`, `fbclid`, `coupon_code`, `location`) → `201 { import_id, created, duplicates, invalid, matched, leads_won, conversions_queued, errors: [{ index, message }] }`. Agency / API key wala plan (A5).
+- **Report** (`GET /offline-sales/report?from&to`): offline revenue, match rate, ads se judi revenue, online revenue, offline share, average sale; online vs offline split; campaign-wise offline revenue + spend + offline ROAS; "How sales were matched", "By store", latest sales.
+- **LTV:** offline sales LTV & true ROAS (B9) ke orders/cohorts mein; customer key hashed email ya phone; pehli sale `isFirstSale`. MMM (D13) revenue mein unmatched offline sales.
+- **Permissions:** dekhna `data:view`; import/mappings/sheets `leads:manage`; settings `integrations:manage` (audit `offline_sales.settings_changed`). Har import par `offline_sales.imported`.
+**Setup chahiye:** Migration `20270114100000_offline_sales_utm_qr`, worker. Bhejne ke liye Conversions par Meta dataset / Google destination on; Google mein hashed data ke liye consent confirm. Naye env vars nahi.
+**Kaise test karein:**
+1. Offline sales → Choose a file → CSV:
+   ```
+   Bill No,Date,Amount,Mobile,Email,Store
+   B-1,2026-12-05,2500,<kisi lead ka phone>,,Andheri
+   B-2,2026-12-05,abc,,,Andheri
+   ```
+   Mapping → Check the rows → B-1 "Phone · 85%", B-2 "is not an amount".
+2. Import → lead Won, value badhi (Leads). Wahi file dobara → "Skipped 2".
+3. "Send sales to Meta and Google" on (destination on) → nayi sale → Conversions log mein "Store sale" row.
+4. API: `curl -X POST $API/api/v1/workspaces/<ws>/offline-sales -H "Authorization: Bearer ak_live_…" -H "Content-Type: application/json" -d '{"order_id":"API-1","ordered_at":"2026-12-05","amount":999}'`
+- Tests: `test/integration/offline-sales.int.test.ts`; unit `packages/shared/src/offline-sales.test.ts`, `packages/core/src/offline-sales.test.ts`, `packages/connectors/src/offline-store-conversions.test.ts`.
+**Limits:**
+- Returns/refunds import nahi (negative amount reject).
+- Meta 62 din se purani sales nahi leta; 7 din se purane offline events "Retry failed" se dobara nahi jaate (Conversions log mein dekhein).
+- Google par sale sirf gclid ya consent ke saath; Store Sales Direct (alag Google product) use nahi — ye Enhanced conversions for leads / offline click conversions wala raasta hai.
+- LTV mein Shopify customer aur offline customer ek nahi maane jaate (alag keys).
+- Private Sheet nahi padhi jaati (OAuth nahi); sirf pehli tab ya link ke `gid` wali.
+- Asli Meta/Google account par upload nahi hua.
+- **Docs:** [Meta offline events](https://developers.facebook.com/docs/marketing-api/conversions-api/offline-events) (`physical_store`, 62 din), [Data Manager events:ingest](https://developers.google.com/data-manager/api/reference/rest/v1/events/ingest), [Data Manager offline events](https://developers.google.com/data-manager/api/devguides/events/google-ads/offline/send-events), [Google Ads upload offline](https://developers.google.com/google-ads/api/docs/conversions/upload-offline).
+
 ---
 
 ## F. Site analytics
 
-Sidebar → **Site analytics** (`data:view`). Tabs: Overview · Live · Funnels · Clicks & scroll · Problems & speed · Ads & leads · Returning · Forms · Recordings · Experiments · Install & goals. Upar website selector aur date range.
+Sidebar → **Site analytics** (`data:view`). Tabs: Overview · Live · Funnels · Clicks & scroll · Problems & speed · Ads & leads · Returning · Forms · Recordings · Experiments · Install & goals. Upar website selector aur date range. Phase 8: channels mein naya **Offline (QR codes, print)** — click id nahi aur `utm_medium` qr / offline / print / ooh / poster / flyer / hoarding ho to visit Paid nahi, Offline mein (F24). Links & QR codes (F23, F24) alag page (Manage) par.
 
 ### F1. Website add karna aur tracker install
 **Kya hai:** Apni website par script lagakar visitors track karna.
@@ -754,6 +966,7 @@ Sidebar → **Site analytics** (`data:view`). Tabs: Overview · Live · Funnels 
 **Kahan milega:** Ads & leads → **Tag your ads** ("Live ads that need tags" / "Every live ad is tagged"); Install & goals → **Tag builder**.
 **Kaise kaam karta hai:** Paid visits jinme UTM nahi, tooti tags wale live ads; platform macros (LinkedIn, Snapchat ke macros docs ke hisaab se).
 **Kaise test karein:** Tag builder se URL banao, copy karke page kholo → campaign column mein dikhe.
+**Limits:** Naming rules, ValueTrack templates, short links aur live ads ke final URL ka check F23 (Links & QR codes) mein.
 
 ### F12. Call aur WhatsApp tracking
 **Kya hai:** Call/WhatsApp link taps aur asli calls ko visits aur leads se jodna.
@@ -848,6 +1061,52 @@ Sidebar → **Site analytics** (`data:view`). Tabs: Overview · Live · Funnels 
 **Kaise test karein:** Ads & leads → "Data-driven (Markov)" → 20 se kam leads par message; zyada par "Learned from X paths that ended in a lead and Y that didn't" + table.
 **Limits:** Non-converting paths sirf chosen date range ke visitors se (max 150,000 page views padhe jaate hain). Lead journey (F10) mein data-driven credit nahi, sirf rule-based.
 
+### F23. UTM link builder, naming rules aur short links
+**Kya hai:** Workspace ke naming rules (har field ki allowed values, sirf lowercase, separator `_` / `-` / `.`) aur platform templates (Meta `{{campaign.name}}`, Google ValueTrack `{campaignid}` / `{keyword}` / `{lpurl}`) se tagged link, Google tracking template aur final URL suffix. Live ads ke final URLs ka check. Short links (`/l/<code>`) clicks ginte hain aur sirf workspace ki apni sites par redirect karte hain. Bulk CSV bhi. (F11 ka purana Tag builder / untagged ads card bhi rehta hai.)
+**Kahan milega:** Sidebar → Manage → **Links & QR codes** (`/w/<id>/links`): tabs Builder, Short links, QR codes (F24), Check ads, Naming rules.
+**Kaise kaam karta hai:**
+- **Builder:** page address → template (built-in UTM presets ya saved) → utm fields. Blur par rules se saaf ("Diwali Sale" → `diwali_sale`); placeholders (`{…}`, `{{…}}`) nahi chhede. Rule todne wali values laal (not allowed, capitals, wrong separator, required missing). Output: tagged address, Google/Microsoft tracking template (`{lpurl}?utm_…`), final URL suffix — copy buttons. "Save as template" workspace settings mein.
+- **Naming rules** (`PUT /utm/settings`, `campaigns:edit`; audit `utm.settings_changed`).
+- **Redirect allowlist (open redirect nahi):** destination sirf workspace ki tracked sites (F1 domain + F15 linked domains), verified landing domains (I1), app ka apna host, aur "Also allowed" domains (sirf Owner/Admin, `integrations:manage`); subdomains bhi. Sirf http/https; `user@host`, `javascript:`, `acme.com.evil.com` reject. Check banate waqt **aur har visit par** — site hatayi to link 410.
+- **Redirect:** web `/l/<code>` → API `/api/public/l/<code>` (browser host ke saath) → `302`, `Cache-Control: no-store`, `noindex`; archived `410`, galat code `404`. Bots aur link previews (WhatsApp, facebookexternalhit, Slack…) nahi gine jaate; daily ginti `short_link_daily`. Portal host guard se pehle mount, isliye agency ke verified **portal domain** (G4) par bhi — wahan sirf usi org ke links.
+- **Check ads** (`GET /utm/audit`): active ads ka final URL — missing, invalid, http, utm galtiyan, naming rule tode, ya page tracked site par nahi.
+- **Bulk CSV** (`POST /links/bulk`, 500 rows): `name, destination, source, medium, campaign, content, term, kind (LINK/QR), location, code`; errors row number ke saath.
+- Permissions: dekhna `data:view`, banana/badalna `campaigns:edit`. Audit `short_link.created`, `short_link.updated`, `short_link.bulk_created`.
+**Setup chahiye:** Migration `20270114100000_offline_sales_utm_qr`. Optional `SHORT_LINK_BASE_URL` (jaise `https://go.example.com`, web app par point; khaali = `WEB_URL`). Portal domain par link ke liye "domain" chuno.
+**Kaise test karein:**
+1. Site analytics mein `acme.com` site → Links & QR codes → Builder → `https://acme.com/offer` + Meta template → **Make short link**.
+2. Short links → address browser mein → acme.com, clicks 1.
+3. Destination `https://evil.com` → error.
+4. Naming rules: medium allowed `cpc, qr` → builder mein `banner` → laal issue.
+- Tests: `test/integration/short-links.int.test.ts`, `packages/shared/src/short-links.test.ts`.
+**Limits:**
+- Destination sirf allowlist mein ho tabhi badalta hai.
+- Clicks mein unique visitors alag nahi (har asli click gina).
+- Custom short domain ka DNS / hosting khud.
+- Audit sirf synced `finalUrl` dekhta hai; account/campaign level tracking templates platform se nahi padhe jaate.
+- **Docs:** [Google Ads ValueTrack](https://support.google.com/google-ads/answer/6305348).
+
+### F24. QR codes (offline ads ke liye)
+**Kya hai:** Har QR ek tracked short link (F23, UTM ke saath) par point karta hai; SVG ya print-size PNG, beech mein optional logo, error correction L/M/Q/H. Scans har QR aur jagah (location label) ke hisaab se, aur Site analytics mein naya **Offline** channel.
+**Kahan milega:** Links & QR codes → Builder → "QR place" bharo → **Make QR code**; **QR codes** tab → Open.
+**Kaise kaam karta hai:**
+- Default tags: `utm_medium=qr`, `utm_source=offline`, `utm_content=<place>` (naming rules se saaf); khud bhare tags upar.
+- **Offline channel (Site analytics):** click id nahi aur `utm_medium` qr / offline / print / ooh / poster / flyer / hoarding → visit **Offline (QR codes, print)** mein, Paid mein nahi.
+- **Drawing:** `qrcode` se SVG; PNG `sharp` se 300 dpi. Print sizes: sticker 2.5 cm, flyer 4 cm, poster 10 cm, standee 20 cm, hoarding 60 cm (150 dpi). SVG kisi bhi size.
+- **Logo:** PNG/JPG, 512 KB, apni storage mein. Logo ~22% beech dhakta hai, isliye error correction apne aap **H** (30%).
+- Rang (dark/light) aur error correction QR panel se; panel mein pichhle 90 din ke scans ka chart.
+- Downloads: `GET /links/:id/qr.svg?download=1`, `GET /links/:id/qr.png?size=flyer&download=1`.
+**Setup chahiye:** F23 jaisa; logo ke liye file storage (local disk ya S3).
+**Kaise test karein:**
+1. Builder → QR place "Andheri station" → Make QR code.
+2. QR codes → Open → Print size "Poster" → PNG download.
+3. Phone se scan (local par `SHORT_LINK_BASE_URL` LAN IP par) → Scans 1; Site analytics → Channels mein **Offline**.
+4. Logo upload → error correction H, beech mein logo.
+**Limits:**
+- Sirf asli browser user-agent gine jaate hain; kuch scanner apps pehle preview kholte hain (bot maane jaate).
+- PNG max hoarding (60 cm, 150 dpi); bade print ke liye SVG.
+- Logo SVG format mein nahi.
+
 ---
 
 ## G. Client aur paisa bachana
@@ -887,6 +1146,7 @@ Agency ke client kaam — onboarding, updates, approvals, tasks, billing — [J.
 - **Emails** agency ke naam (address wahi `EMAIL_FROM`), logo, colour se.
 - **Plan:** `white_label` (Agency, Trial). "Powered by Ashniva Ads" hatana **sirf Agency** par. Lock / trial khatam → "isn't available".
 - **Phase 7 nav:** Dashboard ke saath **Approvals** (`/approvals`, J3), **Requests** (`/requests`, J5), **This month's goals** card (J2), **Invoices** card (J7, agency "Show invoices in the client portal" on kare to). Onboarding link (J1) bhi portal domain par `https://<domain>/onboard/<token>` (bina login; `/api/portal/onboarding/*`). Approvals aur requests bhejne/dikhane ke liye workspace portal mein on hona zaroori.
+- **Phase 8 nav:** **What we changed** (`/changes`, J13), **Reviews** (`/reviews` — feedback survey J12 + shared meeting decks J14), home par **Media plan · <month>** card (J9, sirf current month, widgets mein spend / cpl / leadRoi ho to); media plan approvals bhi **Approvals** mein. Feedback links `https://<domain>/feedback/<token>` aur short links `/l/<code>` (F23) bhi portal domain par (sirf usi org ke).
 - **TLS:** `GET /api/portal/tls-ask?domain=` sirf verified portal (aur landing, I1) domains ke liye 200 — Caddy on-demand TLS (`deploy/Caddyfile`); nginx par certbot (DEPLOY.md → "Client portal custom domains").
 **Setup chahiye:** Agency/Trial; Branding; DNS (TXT + CNAME); HTTPS (Caddy ya nginx + certbot); clients ko Team se **Client** role + workspace assign. Email (warna link API log mein). Optional `APP_HOSTS` (app ke apne hosts jo kabhi portal na maane jaayein).
 **Kaise test karein:** Demo (Agency) → Settings → **Client portal** → "Portal is on" → domain `acme.localhost` → **Check DNS** (local par `.localhost` bina DNS verify; production mein nahi) → "What each client sees" mein "Ashniva Retail" + cards → Team se Client invite + assign → `http://acme.localhost:3300` → branded login → sirf chuna workspace. "Email me a sign-in link" → log mein `/magic?token=...`. Isolation: `http://acme.localhost:3300/w/<id>/overview` → portal 404; `http://localhost:3300` par portal session nahi chalta.
@@ -936,6 +1196,12 @@ Agency ke client kaam — onboarding, updates, approvals, tasks, billing — [J.
 | anomaly-tick, optimization-tick (D8 optimizers + reports, D9 geo tests start/end), billing-tick (J7) | 60 min |
 | site-retention, fx-refresh, fatigue-tick (B8) | 6 ghante |
 | lead-scoring-train (C9) | roz 02:30 (server time) |
+| **Phase 8:** measurement-tick (D11 GA4/Search Console sync + backfill, D13 MMM stuck runs + weekly refresh), offline-sheets-tick (E6) | 30 min |
+| media-plan-tick (J9 pacing alerts), client-health-tick (J11 scores, J12 surveys, J14 atke decks) | 60 min |
+| competitors-tick (B12) | 2 ghante |
+| creative-tags-tick (B11 auto-tag) | 6 ghante |
+| competitors-digest (B12) | Monday 03:30 UTC (09:00 IST) |
+| On-demand jobs: `creative-tags` (B11), `search-analytics-sync` (D11), `mmm-run` (D13), `meeting-deck` (J14) | jab queue ho |
 
 ### H5. Looker Studio connector
 **Kya hai:** Looker Studio mein Ashniva data source: campaigns by day, leads, website traffic by day, Lead ROI.
@@ -946,7 +1212,7 @@ Agency ke client kaam — onboarding, updates, approvals, tasks, billing — [J.
 **Limits:** `site_daily` ke visitors sirf ek din mein unique. Connector Google Partner gallery mein publish nahi (apna deployment banana padta hai).
 
 ### H6. Zapier / Make (REST hooks, polling, actions)
-**Kya hai:** Zapier/Make ko events bhejna aur unse leads banwana/badalwana. Events: `lead.created`, `lead.status_changed`, `lead.won`, `conversion.sent`, `alert.fired`. Actions: **Create lead**, **Update lead status**.
+**Kya hai:** Zapier/Make ko events bhejna aur unse leads banwana/badalwana. Events: `lead.created`, `lead.status_changed`, `lead.won`, `conversion.sent`, `alert.fired`. Actions: **Create lead**, **Update lead status**, **Record Offline Sale** (phase 8, E6).
 **Kahan milega:** API `/api/v1/hooks` (POST subscribe, GET, DELETE `/hooks/:id`), `/api/v1/events/:event` (polling), `POST /api/v1/workspaces/:id/leads`, `PATCH /api/v1/leads/:id/status`, `GET /api/v1/me`. Zapier app `integrations/zapier/` (`zapier-platform-core` 19.3.0), Make guide `integrations/make/README.md`.
 **Kaise kaam karta hai:**
 - **Subscribe:** `{target_url, event, workspace_id?, source?}`; URL https + public (private IP/localhost mana), encrypted save; signing **secret ek baar**. Org mein max 100 active.
@@ -1026,7 +1292,7 @@ Agency ke client kaam — onboarding, updates, approvals, tasks, billing — [J.
 
 ## J. Agency operations
 
-Agency ke roz ke client kaam: naya client onboard karna, client ko updates, approvals, requests/tasks aur client ko bill karna. Zyadatar cheezein client portal (G4) par client ko dikhti hain. Sidebar group **Client work** (Client approvals, Tasks, Client billing) + **Client onboarding** + **Time log**.
+Agency ke roz ke client kaam: naya client onboard karna, client ko updates, approvals, requests/tasks aur client ko bill karna. Zyadatar cheezein client portal (G4) par client ko dikhti hain. Sidebar group **Client work** (Client approvals, Tasks, Client billing; phase 8: Playbooks, Media plan, Team workload, Client health, What we changed, Meeting decks) + **Client onboarding** + **Time log**.
 
 ### J1. Client onboarding wizard (naya client, ek link)
 **Kya hai:** Agency naya client add kare → app uska **workspace** aur **onboarding checklist** banata hai, client ko **ek branded link** (email ya WhatsApp) milta hai. Client bina account banaye steps bharta hai: business details, goals, brand kit, competitors, ad account access, website tracking aur (agar hain) agency ke terms. Agency har client ka progress aur kya kiski wajah se atka hai ek jagah dekhti hai.
@@ -1038,7 +1304,7 @@ Agency ke roz ke client kaam: naya client onboard karna, client ko updates, appr
 - **Business details:** `ClientBusinessProfile` (business/legal name, website, industry, city, country, time zone, currency, **GSTIN** optional + format check, billing address, billing email) — J7 billing yahin se prefill karta hai. Workspace time zone + currency bhi update.
 - **Goals:** monthly budget, leads/month, target CPL, target ROAS, notes → `saveGoals` (`workspace-goals.ts`) se is mahine se **workspace monthly goals** (J2; pehle set revenue nahi hatta).
 - **Brand kit:** logo (PNG/JPG/WebP/SVG, 5 MB, max 3), product photos (PNG/JPG/WebP, 15 MB, max 30), guidelines (PDF/PNG/JPG, 20 MB, max 3), fonts (TTF/OTF/WOFF/WOFF2, 5 MB, max 6) — type **bytes** se check. PNG/JPG/WebP logo aur photos **Creatives** (B6) mein tag `brand-kit`. Colours (max 8), font naam, guidelines text. Non-image download hamesha `attachment`, CSP `default-src 'none'`.
-- **Competitors:** max 20 (naam, website, notes); khali = skipped.
+- **Competitors:** max 20 (naam, website, notes); khali = skipped. Phase 8: Creative insights → Competitors par "Track them" (`POST /competitors/import-onboarding`) inhe B12 mein track karta hai (country business profile se, warna IN).
 - **Ad account access:**
   - **Google Ads:** client customer ID → agency **MCC** se `CustomerClientLinkService` invitation (PENDING) (Access & terms mein Google login + MCC ID ho to). Client: Google Ads → Admin → Access and security → Managers → **Accept**. Worker har 15 min `customer_client_link.status`; ACTIVE → accounts refresh → client workspace mein **auto-attach** + sync. REFUSED/CANCELED/INACTIVE → "Declined".
   - **Meta:** ad account ID (act_…, number ya Ads Manager URL) + optional Page ID → agency Business se `POST /{business_id}/client_ad_accounts` (ADVERTISE, ANALYZE) aur `client_pages`. Client Business settings → Requests mein accept. Worker `GET /{business_id}/client_ad_accounts` mein dikhte hi attach. API error → "failed" + client ko manual steps (Business settings → Partners → Add → agency **Business ID** (copy button) → ad account + Page).
@@ -1071,7 +1337,7 @@ Agency ke roz ke client kaam: naya client onboard karna, client ko updates, appr
 **Kya hai:** Har client (workspace) ko schedule par chhota update — "kya hua, kyun hua, aage kya karenge" — English, Hindi ya Hinglish mein, email aur/ya WhatsApp par. Numbers app khud nikalti hai; AI sirf shabd likhta hai, aur AI ne data se bahar ka number likha to template text jaata hai. Saath mein **milestone alerts** (campaign live, 80% budget, goal poora, bada sale/lead din) aur workspace ke **monthly goals** (leads, CPL, ROAS, revenue, spend) jo update aur portal dono mein dikhte hain. Email on ho to G2 wala Monday email us workspace mein band (double nahi).
 **Kahan milega:** Settings → **Client updates** (`/w/<id>/settings/client-updates`, `campaigns:edit`): **Waiting for your review**, **Client updates** (contacts, channels, PDF, WhatsApp, schedule, language, review mode, milestone switches), **Monthly goals**, **Preview and test**, **History** (har update/alert/test aur message status). Portal (G4) par **This month's goals** card. Bell "Client update for … is ready for review".
 **Kaise kaam karta hai:**
-- **Fact sheet (code mein):** period (weekly 7 din, fortnightly 14, monthly = pichhla poora calendar month) vs pichhla utna hi period. Spend, conversions, sales value (platform ki; na ho to Won leads ki value), leads (spam/abandoned nahi), qualified, CPL, ROAS — har ek ka previous, % change aur exact `display` text (workspace currency). Best/worst campaigns cost per result se (5% se kam spend wale nahi; worst = bina result ka sabse bada spender ya average se 1.5× mehenga). **Humne kya badla:** Activity log se pause/on, budget X → Y, naya campaign, ad pause (8 tak). **Goals + pacing** (spend goal par budget pacing). Website ho to visitors.
+- **Fact sheet (code mein):** period (weekly 7 din, fortnightly 14, monthly = pichhla poora calendar month) vs pichhla utna hi period. Spend, conversions, sales value (platform ki; na ho to Won leads ki value), leads (spam/abandoned nahi), qualified, CPL, ROAS — har ek ka previous, % change aur exact `display` text (workspace currency). Best/worst campaigns cost per result se (5% se kam spend wale nahi; worst = bina result ka sabse bada spender ya average se 1.5× mehenga). **Humne kya badla:** phase 8 se curated change log (J13) se — hidden entries nahi, har badlav ka reason saath; email mein "What we changed" list. **Goals + pacing** (spend goal par budget pacing). Website ho to visitors.
 - **AI narrative:** feature key `client.update` (tokens, plan `ai_assistant`). Model ko sirf fact sheet JSON (koi lead naam/phone/email nahi); 3 hisse happened / why / next. **Check:** har number (Devanagari digits bhi) fact sheet mein (rounded chalega, "12k"/"1.2L" nahi); Hindi = Devanagari zaroori, English/Hinglish mein nahi; koi hissa khali nahi. Fail / AI off / tokens khatam / AI error → **template text** (teeno languages) + reason ("The AI text was not used because …").
 - **Schedule:** frequency + din (weekly/fortnightly: weekday; monthly 1–28) + time (15 min steps), workspace timezone. Worker `client-updates-tick` har 15 min, row "claim" karke `nextRunAt` aage (duplicate nahi). Fortnightly pichhle run se ≥ 13 din.
 - **Review mode:** **Review first** (default) = queue (`pending_review`) + Owner/Admin/Manager ko notification (+ Slack/webhook); subject + text edit, live warning "These numbers aren't in this period's data: …" (rokta nahi), **Send to client** / **Discard**. Naya summary purane pending ko "Replaced by a newer summary". Do log saath approve → ek hi baar (dusre ko 409). **Send automatically** = turant.
@@ -1204,9 +1470,158 @@ Agency ke roz ke client kaam: naya client onboard karna, client ko updates, appr
 - PDF mein UPI QR nahi. Devanagari naam/address Noto Sans Devanagari se.
 - Asli SMTP/portal domain par test nahi.
 
+### J8. Playbooks (agency ke campaign templates)
+**Kya hai:** Ek client ka setup jaisa agency ko pasand hai, "playbook" ke roop mein save; naye client par kuch clicks mein apply. Client ka naam, city, website aur budget placeholders bante hain jo apply par bharte hain. Jo banta hai wo **draft ya switched off** — kuch live nahi.
+**Kahan milega:** Sidebar → Client work → **Playbooks** (`/w/<id>/playbooks`; library poori agency ki, kisi bhi workspace se). API `/api/orgs/:orgId/playbooks`.
+**Kaise kaam karta hai:**
+- **Kya save hota hai** ("Save from <workspace>"): builder drafts (ad account, images/videos ids, live campaign ids nahi), automation rules (campaign picks ke bina), lead routing + SLA steps + instant reply texts (C5), landing pages + forms (I1), conversion settings (stage → event name / value), alert settings (unusual spend, morning summaries), onboarding template (J1), client update settings (J2, contacts ke bina).
+- **Placeholders:** save par client naam, city, website, landing URL, monthly budget (workspace se suggest); text mein ye `{{client_name}}`, `{{city}}`, `{{website_url}}`, `{{landing_url}}` bante hain (lambe words pehle; 3 letters se chhote chhode). Draft budgets monthly ka hissa, jaise `{{monthly_budget*0.016666667}}`; `{{daily_budget}}` = monthly ÷ 30. Apni variables (text / number / url, required ya default). Instant reply ka `{{name}}` lead ka naam (routing bharta hai), wahi rehta hai.
+- **Versions:** har save naya version ("New version of …", ya Details → items hata kar "Remove as a new version"); apply par koi bhi version. Delete = archive.
+- **Starters (built-in, edit nahi — "Copy to library"):** "Local lead gen – Meta + Google" (Meta lead draft 40% daily budget, Google search 60%, 3 rules, routing/SLA, lead landing page, conversion mapping) aur "Ecommerce sales".
+- **Apply (wizard):** (1) client workspace + version; (2) variables (khaali = workspace se: naam, business profile ki city/website, is mahine ka spend goal); (3) **Preview** (`POST /:id/preview`) — har item Create / Skip / Replace / Can't add + kyun, kuch save nahi; (4) tick hata kar item chhodo; (5) naam pehle se ho to conflict: lists (drafts, rules, pages, routing rules) par skip ya "Add with a new name" (`Name (2)`, slug `offer-2`), settings par skip ya replace (routing replace par workspace ke on/off switches wahi); (6) **Apply** (`POST /:id/apply`) — ek transaction, har cheez ka "Open" link.
+- **Kaise banta hai:** drafts usi platform ke ad account par DRAFT (platform connect nahi → "Can't add"); rules `isActive: false`, saare campaigns; routing rules + LeadSettings mein routing, SLA, auto-replies off, sirf workspace access wale users; landing pages `status: draft`; conversions sirf mapping aur sirf jab target mein us platform ka destination bana ho; alerts workspace fields mein (defaults badle hon to conflict); onboarding agency template (same naam = conflict); client updates `enabled: false`, contacts khaali. Automation rules wale plan ke bina rules "Can't add".
+- **Audit:** `playbook.created`, `.updated`, `.version_saved`, `.deleted`, `.applied` (target workspace par, version + bane items + skipped + unfilled placeholders; Details ka "Applied to" isi se).
+**Setup chahiye:** Migration `20270112100000_playbooks_media_plan_workload`. Sirf Owner/Admin (`workspaces:manage`). Naye env vars nahi.
+**Kaise test karein:**
+1. Workspace A: builder draft, rule, routing settings, landing page.
+2. Playbooks → "Save from A" → items → client name/city → Save.
+3. Workspace B (Meta connected) → Apply → variables → Preview → Apply.
+4. B mein draft (DRAFT), rule (off), landing page (draft), routing (off); naam/ad text mein B ka naam.
+5. Dobara apply → Preview mein conflicts → "Add with a new name" se `(2)` items.
+6. Activity mein `playbook.applied`.
+- Tests: `packages/shared/src/playbooks.test.ts`, `test/integration/playbooks.int.test.ts`.
+**Limits:**
+- Library 50 playbooks aur 50 versions tak.
+- Images/videos copy nahi (draft mein dobara chuno); conversion destination (dataset id, token) copy nahi; rules ke picked campaigns copy nahi.
+
+### J9. Media plan + pacing
+**Kya hai:** Har workspace ka monthly media plan: har line mein platform / campaigns / objective, budget, planned leads, CPL, ROAS, flight dates, notes. Pacing view: spend plan ke against kahan hai, month-end projection, under/over flag, aur plan tak pahunchne ke liye roz kitna chahiye. Client ko portal par dikha sakte ho ya approval (J3) ke liye bhej sakte ho.
+**Kahan milega:** Sidebar → Client work → **Media plan** (`/w/<id>/media-plan`, tabs Pacing / Plan). Portal home par "Media plan · <month>" card. API `/api/workspaces/:id/media-plan`.
+**Kaise kaam karta hai:**
+- **Lines:** label, platform (ya Any), objective, budget, planned leads, CPL, ROAS, flight dates. Leads ya CPL mein se ek do to doosra khud (ROAS / revenue bhi). Campaigns pick kar sakte ho; bina pick wali line ko us platform ke un-picked campaigns milte hain — sirf platform ki pehli aisi line ko, baaki par warning.
+- **Versions:** har save (`PUT /media-plan/:month`) naya version; purana dekh kar "Restore as a new version"; "Copy last month"; delete. Audit `media_plan.created/updated/restored/shared/deleted`.
+- **Goals (J2):** plan workspace monthly goals reuse karta hai (duplicate nahi). "Also set this month's goals from the plan" ya Pacing par "Set goals from the plan" → spend, leads, CPL, ROAS goals. Alag hon to Pacing par mismatch.
+- **Pacing:** sirf poore din (kal tak, workspace timezone). Spend campaign-level metrics se (workspace currency); leads mein SPAM / partial nahi. Expected = budget × (flight ke beete din ÷ kul din); pace % = actual ÷ expected; threshold (10–30%, default 15%) se kam → Under-pacing, zyada → Over-pacing. Pehle 2 din "Too early to tell"; "Not started" / "Flight ended". "Needed / day" = bacha budget ÷ bache din. Leads threshold se peeche → "Behind". Kisi line mein na gina spend → "Not in any line".
+- **Alerts:** worker `media-plan-tick` har ghante, har workspace din mein ek baar local 09:00 ke baad. Type `spend.pacing` (spend alerts group, Owner/Admin/Manager, email `spendAlerts` preference). Wahi off-pace lines 3 din baad hi dobara; lines badlein to turant. Plan par "Pacing alerts" off; locked orgs skip.
+- **Client:** "Show on the client portal" → portal card (budget, spend so far, har line ka pace; campaign names/ids nahi), sirf current month aur sirf jab portal widgets mein spend / cpl / leadRoi ho. "Send for approval" → `MEDIA_PLAN` kind ki ClientApproval (snapshot: lines + totals); badla to naya version, changes "Media plan › Line › budget" jaise; client portal mein approve. Approvals page ke kind picker mein Media plan nahi — sirf Media plan page se.
+**Setup chahiye:** Ad account connected + synced. Approval / portal card ke liye G4 portal. Permissions: dekhna `data:view`, badalna `campaigns:edit`, approval `approvals:send`.
+**Kaise test karein:**
+1. Demo workspace → Media plan → Meta aur Google ki ek-ek line (budget, CPL) → Save.
+2. Pacing: spend, pace %, month end, needed/day.
+3. Worker `media-plan-tick` (ya `checkMediaPlanPacing(new Date())`) → notification.
+4. Portal on → "Show on the client portal" → portal home card; "Send for approval" → portal mein approve.
+- Tests: `packages/shared/src/media-plan.test.ts`, `test/integration/media-plan.int.test.ts`, `apps/web/components/media-plan/pacing-ui.test.tsx`.
+**Limits:**
+- Ek mahine ek plan (versions ke saath).
+- Pacing even daily pace maanta hai; weekend/festival weighting nahi.
+- Lead pacing sirf campaign wali leads ki.
+- Portal card sirf current month.
+
+### J10. Team workload
+**Kya hai:** Saare clients mein har team member ka kaam: open aur overdue tasks (J5), is hafte due, done, kitne clients, aur time log (J7) ke hours vs weekly capacity. "People" table, "By client" heatmap, aur overloaded insaan ke tasks kisi aur ko dene ka shortcut.
+**Kahan milega:** Sidebar → Client work → **Team workload** (`/w/<id>/workload`). API `/api/orgs/:orgId/workload`.
+**Kaise kaam karta hai:**
+- Range 1, 2, 4 ya 8 hafte (Monday–Sunday), arrows se hafte.
+- **Load:** hours hon to utilization (hours ÷ capacity): >110% Overloaded, >90% Busy, >50% Healthy. Warna tasks se: 3 overdue ya 20 open = Overloaded, 12 open = Busy.
+- **Capacity:** default 40 ghante/hafte; Owner/Admin pencil se 0–80 (`MemberCapacity`, audit `capacity.updated`).
+- **Heatmap:** member × client; gehra rang = zyada open tasks, laal number = overdue; neeche "Unassigned".
+- **Reassign:** "Tasks" sheet mein member ke open tasks; dropdown mein sabse kam load wale pehle. Badlav task board ke `PATCH /api/workspaces/:id/tasks/:taskId` se, isliye wahi checks, notifications aur `task.updated` audit.
+- **Kaun kya dekhe:** hours, capacity, cost (hours × hourly cost) sirf `client_billing:manage` (Owner/Admin). Manager sirf apne workspaces ke tasks. Client ko access nahi.
+**Setup chahiye:** `tasks:manage`. Tasks aur Time log mein entries. Migration J8 wali.
+**Kaise test karein:**
+1. Do workspaces mein alag members ko tasks (kuch purani due date).
+2. Time log mein hours.
+3. Team workload → open/overdue/hours/load; 4 weeks.
+4. Pencil se capacity 20 → load badle.
+5. "Tasks" → kisi aur ko assign → counts badle.
+6. Manager login: hours/cost nahi, sirf apne clients.
+- Tests: `packages/shared/src/media-plan.test.ts` (workload helpers), `test/integration/workload.int.test.ts`.
+**Limits:**
+- Hours sirf time log se; calendar / leave ka pata nahi — capacity haath se kam karo.
+- Tasks ka effort estimate nahi, sirf count.
+
+### J11. Client health score
+**Kya hai:** Har client (workspace) ka 0–100 score reasons ke saath, roz worker banata hai. Level **Healthy** (70+), **Watch** (45–69), **At risk** (<45). Score gire to account owner ko alert. Agency ke liye "Client health" table — saare clients ek jagah.
+**Kahan milega:** Sidebar → Client work → **Client health** (`/w/<id>/health`): "All clients" tab (agency-wide, sabse kharab pehle, level counts, NPS trend) aur "This client" tab (score, reasons, 90 din chart, settings, feedback results). API `GET /api/orgs/:orgId/client-health`; `GET /api/workspaces/:id/client-health`, `POST …/refresh`, `PUT …/settings`. Permission `client_health:view` (Owner, Admin, Manager — Manager sirf assigned clients; Analyst/Client 403).
+**Kaise kaam karta hai:**
+- **Weights** (`packages/shared/src/client-health.ts`, `HEALTH_COMPONENTS`; page par bhi):
+
+  | Signal | Weight | Kya dekhta hai |
+  |---|---|---|
+  | Results | 25 | Goals on track (60%) + pichhle 30 din vs usse pehle ke 30 din (leads, CPL, ROAS) |
+  | Pacing | 10 | Mahine ka spend budget pace par (±10% full marks, ±50% zero) |
+  | Responsiveness | 15 | Approval mein kitne din, overdue approvals, client par atke tasks, portal logins, client ki aakhri activity |
+  | Invoices | 15 | Overdue invoices (J7), kitne din |
+  | Feedback (NPS) | 15 | Recent ratings ka average (J12) |
+  | Overdue tasks | 5 | Due date nikal chuke tasks |
+  | Onboarding | 5 | Onboarding adhoora to kitne din se (J1) |
+  | Connections | 10 | Expired / error connections, 2 din se sync nahi hue accounts |
+
+- Jo signal lagu nahi (koi invoice / rating nahi) wo hatta hai, baaki weights 100 par scale. Reasons kate points se sorted, jaise `Invoices: 1 invoice overdue, the oldest by 40 days (−14)`.
+- **Worker `client-health-tick` (har ghante):** har client din mein ek baar, client ke local subah 5 baje ke baad; history `client_health_scores` (ek row/din); locked orgs skip. Isi tick mein feedback surveys (J12) aur atke decks (J14).
+- **Alert** `client_work.health_drop` (bell, push, Slack, wahi preferences): level kharab hua (Healthy → Watch, Watch → At risk) to turant; hafte mein 10+ points gire to bhi, par 3 din mein ek se zyada nahi. Account owner chuna ho to sirf usko, warna Owners + Admins.
+- **Account owner:** "This client" → Account owner (sirf is workspace ka member); audit `client_success.settings_updated`.
+- **Refresh now** turant score banata hai, us par alert nahi.
+**Setup chahiye:** Migration `20270113100000_client_health_feedback_decks`. Worker. Goals (J2), invoices (J7), feedback (J12) hon to score zyada matlab ka.
+**Kaise test karein:** Client health → This client → **Refresh now** → ek task ki due date kal, ya invoice OVERDUE, ya connection EXPIRED → Refresh → score gira, reason upar. "All clients" mein table + trend. Tests: `test/integration/client-health.int.test.ts`, `packages/shared/src/client-health.test.ts`.
+**Limits:**
+- Weights code mein fixed; UI se nahi badalte.
+- "Replies to updates" seedha nahi gina; client ki aakhri activity (portal login, approval, request, comment) uski jagah.
+- Score din mein ek baar; beech ke badlav kal (ya Refresh se).
+
+### J12. Feedback (NPS)
+**Kya hai:** Client se har mahine (ya 2/3/6 mahine) ek sawaal: "0–10, hume recommend karoge?" + comment. Email mein one-click number links, portal mein bhi jawab. Kam score par account owner ke liye task aur alert.
+**Kahan milega:** Client health → This client → **Feedback survey** (on/off, kitne mahine mein, mahine ka din 1–28, **Send survey now**, recipients; results: NPS, average, round-wise table, recent jawab). Email link `https://<portal ya app>/feedback/<token>?score=N`. Portal → **Reviews** (`/reviews`). Agency NPS trend (12 mahine) "All clients" tab mein.
+**Kaise kaam karta hai:**
+- **Recipients:** Client updates (J2) ke email wale contacts + workspace ke Client role users, email se dedupe.
+- **Round** = mahina (`YYYY-MM`), har insaan ka ek jawab. Dobara bhejne par jawab de chuke skip; baaki ko naya link, purana band.
+- **Token:** random + HMAC (`TOKEN_ENCRYPTION_KEY` se derived), DB mein sirf hash, 21 din (phir 410). Portal domain par sirf usi agency ke links; `no-store`, `noindex`, rate limit.
+- **One-click:** link page kholta hai aur page score POST karta hai (link scanners vote nahi kar sakte); phir comment. Expire tak jawab badal sakte ho.
+- **Schedule:** `client-health-tick` feedbackDay ko local 10 baje bhejta hai; phir agla round set.
+- **Kam score (≤6):** WorkTask "Low feedback score 4/10 from …" — HIGH (≤3 par URGENT), owner ko, 2 din mein due, client ko nahi dikhta; alert `client_work.feedback_low`. Jawab badalne par naya task nahi.
+- NPS = % promoters (9–10) − % detractors (0–6). Audit `feedback.sent`, `feedback.received`.
+**Setup chahiye:** Email (warna log mein `[email not sent …] link=…`). Portal ho to links portal domain par, warna `WEB_URL`.
+**Kaise test karein:** Settings → Client updates mein contact → Client health → Feedback survey → **Send survey now** → log se link → number → comment. 6 ya kam → Tasks board par task + bell alert. Portal mein Client user → Reviews → jawab.
+**Limits:**
+- Sirf email aur portal; WhatsApp survey nahi.
+- Ek round per mahina, chahe "Send now" do baar.
+- Agency member portal preview mein survey dekh sakta hai, jawab nahi (403).
+
+### J13. Client-facing change log ("Humne kya badla")
+**Kya hai:** Agency ne client ke ads mein kya badla — budget, pause/resume, naya campaign, creative, targeting, approval ke baad kaam — har badlav ke saath chhota reason. Client portal mein dikhta hai aur client updates (J2) ke "What we changed / Humne kya badla" section mein jaata hai.
+**Kahan milega:** Sidebar → Client work → **What we changed** (`/w/<id>/changes`; padhna `tasks:manage`, edit `campaigns:edit`). Portal → **What we changed** (`/changes`). API `GET/POST /api/workspaces/:id/change-log`, `PATCH/DELETE …/:entryId`, `POST …/:entryId/suggest-reason`.
+**Kaise kaam karta hai:**
+- **Source:** audit log ke campaign/ad/ad group pause, activate, create, budget change, location exclude/restore (automation rules ke actions bhi — "via" mein rule naam, portal mein "Automated" badge) + APPROVED client approvals (J3). Sync page kholte waqt aur client update banate waqt; har source row ek baar.
+- **Title** client ki language (en / hinglish / hi) mein khud, jaise "Raised the daily budget of Diwali Sale from ₹1,000 to ₹1,500".
+- **Agency:** title/reason edit; **Hide** (portal aur client updates mein nahi); "Add a change" (manual). Delete sirf manual; baaki hide.
+- **AI reason ("Suggest with AI"):** facts = change se 7 din pehle aur baad ka spend, results, cost per result. AI text ke numbers `unknownNumbers` se check; facts se bahar → template reason (`fallbackReason` mein wajah). Feature `client.change_reason` (metered tokens). Save tak kuch save nahi; unchanged AI text → `reasonSource` AI, edit karke → EDITED.
+- Audit `change_log.created`, `.updated`, `.deleted`.
+- Client updates ka `facts.changes` ab isi curated log se (reason ke saath); email mein "What we changed" list.
+**Setup chahiye:** Kuch nahi; AI suggestion ke liye AI key + tokens (warna template reason).
+**Kaise test karein:** Campaign pause / budget badlo → What we changed → entry → **Suggest with AI** → Save → ek entry Hide → portal mein sirf visible → Settings → Client updates → Preview mein "Humne kya badla".
+**Limits:**
+- Sirf app ke andar ke badlav; Meta/Google par seedhe kiye nahi aate (manual entry add karo).
+- Creative swap tabhi jab ad pause/activate ya approval ke roop mein hua.
+
+### J14. Meeting deck (monthly / quarterly review)
+**Kya hai:** Ek click mein client review meeting ka deck, PPTX aur PDF: cover par agency logo/rang, KPIs (pichhle period + goals se comparison), spend aur leads charts, channel aur campaign breakdown, top ads (thumbnail), change log (J13), aur "What happened / Why / What's next" (J2 ke fact sheet se).
+**Kahan milega:** Sidebar → Client work → **Meeting decks** (`/w/<id>/decks`, `client_health:view`). Portal → **Reviews** mein shared decks. API `GET/POST /api/workspaces/:id/meeting-decks`, `PATCH …/:deckId` (share), `DELETE`, `GET …/:deckId/download?format=pptx|pdf`.
+**Kaise kaam karta hai:**
+- "New deck" → Monthly / Quarterly (default pichhla poora mahina / quarter; koi din chuno to uska period) + language.
+- Worker job `meeting-deck`: data `writeClientUpdate` ke facts + narrative, daily metrics, channels, top 8 campaigns, top 4 ads, change log. PPTX `pptxgenjs` (core package, native charts — PowerPoint mein editable). PDF pdfkit (reports wala engine), 16:9, vector charts, Hindi font.
+- Files storage mein `decks/<org>/<id>.pptx|pdf`. Same period dobara → wahi deck. `client-health-tick` atke decks dobara (5 min se queued ya 30 min se generating).
+- **Share in portal:** sirf ready deck; client Reviews se PDF/PPTX download. Downloads hamesha attachment, sandbox CSP + nosniff.
+- Audit `meeting_deck.created`, `shared`, `unshared`, `deleted`.
+**Setup chahiye:** Worker. AI key ho to narrative AI se, warna template. Storage (local / S3) reports wala.
+**Kaise test karein:** Meeting decks → New deck → Monthly → Create → kuch second mein "Ready" → PowerPoint aur PDF kholo → "In portal" on → portal → Reviews. Tests: `test/integration/client-health.int.test.ts` (decks), `packages/core/src/deck-render.test.ts`.
+**Limits:**
+- Design fixed; slides UI se edit nahi (PPTX PowerPoint mein edit karo).
+- Top ads thumbnail sirf jab image URL khule.
+- Data baad mein badle to naya deck banana padta hai.
+
 ---
 
-## Setup / env vars (naye, phase 6 aur 7)
+## Setup / env vars (naye, phase 6, 7 aur 8)
 Sab optional hain — jo feature chahiye uske hi. Platform/CRM keys Admin → API keys se bhi daal sakte hain (jahan wo option hai). `<web>` = `OAUTH_REDIRECT_BASE`, warna `WEB_URL`.
 
 | Var | Kahan | Kaam |
@@ -1227,12 +1642,23 @@ Sab optional hain — jo feature chahiye uske hi. Platform/CRM keys Admin → AP
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` (ya `TWILIO_API_KEY`, `TWILIO_API_SECRET`), `TWILIO_VERIFY_SERVICE_SID` | API | Twilio Verify OTP (I2) |
 | `AI_TRANSCRIBE_MODEL` (phase 7) | API + worker | Call recordings ka speech-to-text model (C10); Gemini par `AI_MODEL`, OpenAI par default `gpt-transcribe` |
 | `TELEPHONY_WEBHOOK_BASE` (phase 7) | API | Public https base jise Twilio / Exotel call karte hain (Twilio poore URL par sign karta hai) (C10); khaali = `OAUTH_REDIRECT_BASE` ya `WEB_URL` |
+| `GOOGLE_ANALYTICS_CLIENT_ID`, `GOOGLE_ANALYTICS_CLIENT_SECRET` (phase 8) | API + worker | GA4 + Search Console import (D11); khaali = `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` |
+| `GSC_ROWS_PER_DAY` (phase 8) | API + worker | Search Console query/page rows per din (default 5000, max 50000) (D11) |
+| `SHORT_LINK_BASE_URL` (phase 8) | API + web | Short links / QR ka domain (jaise `https://go.example.com`, web app par point) (F23, F24); khaali = `WEB_URL` |
 
 OTP ki expiry (10 min) code constant `OTP_TTL_MINUTES` hai, env var nahi. Pinterest (`PINTEREST_APP_ID`/`_SECRET`) aur X (`X_CONSUMER_KEY`/`_SECRET`) pehle se the. Phase 7 ke J1–J7 mein naye env vars nahi (J7 bank/UPI encryption pehle wale `TOKEN_ENCRYPTION_KEY` se).
 
 Naye OAuth redirect URLs: `<web>/api/oauth/crm/{hubspot,zoho,salesforce}/callback`, `<web>/api/oauth/reddit/callback`, `<web>/api/oauth/quora/callback`. Webhook addresses: `<web>/api/inbound/crm/hubspot`, `<web>/api/webhooks/shopify`. Migrations: `20261231100000_landing_pages`, `20270103100000_crm_write_back` (aur baaki phase 6 migrations `pnpm db:deploy` se).
 
 **Phase 7 addresses:** call tracking webhooks (provider mein paste, C10) `<TELEPHONY_WEBHOOK_BASE>/api/inbound/telephony/ct_live_…/voice` (Twilio "A call comes in" / Exotel Connect Dynamic URL) aur `<TELEPHONY_WEBHOOK_BASE>/api/inbound/telephony/ct_live_…` (Twilio status callback / Exotel Passthru ya StatusCallback) — dono connect par ek baar dikhte hain. Client onboarding link `<web>/onboard/<token>` ya `https://<portal domain>/onboard/<token>` (J1). Portal ke naye pages `/approvals`, `/requests` (J3, J5). Migrations: `20270107150000_call_tracking`, `20270108120000_client_updates`, `20270109130000_client_approvals_tasks`, `20270110100000_client_onboarding`, `20270111100000_client_billing`. WhatsApp template `client_update` (J2) Meta mein approve karwana.
+
+**Phase 8:** naye env vars sirf upar wale (`GOOGLE_ANALYTICS_CLIENT_ID`/`_SECRET`, `GSC_ROWS_PER_DAY`, `SHORT_LINK_BASE_URL`); B11/B12, E6, J8–J14 mein koi nahi.
+- **OAuth redirect:** `<web>/api/oauth/google-analytics/callback` (D11).
+- **Google Cloud APIs enable (D11):** Google Analytics Data API, Google Analytics Admin API, Google Search Console API; consent screen par `analytics.readonly` + `webmasters.readonly`.
+- **Meta Ad Library (B12):** Meta login wale person ka identity confirm + facebook.com/ads/library/api ek baar; commercial ads sirf EU countries ke.
+- **Public addresses:** short links `<SHORT_LINK_BASE_URL ya WEB_URL>/l/<code>` (API `/api/public/l/<code>`), feedback `/feedback/<token>`, portal pages `/changes`, `/reviews`; Developer API `POST /api/v1/workspaces/:id/offline-sales`.
+- **Nayi dependencies (`packages/core`):** `pptxgenjs` (J14 PPTX), `papaparse` + `exceljs` (E6 CSV/XLSX), `qrcode` + `sharp` (F24 SVG/PNG). Install ke liye `pnpm install` (sharp native binary download karta hai).
+- **Migrations:** `20270112100000_playbooks_media_plan_workload`, `20270113100000_client_health_feedback_decks`, `20270114100000_offline_sales_utm_qr`, `20270115100000_creative_insights_competitors`, `20270116100000_ga4_search_console_mmm`.
 
 ---
 
@@ -1255,6 +1681,12 @@ Naye OAuth redirect URLs: `<web>/api/oauth/crm/{hubspot,zoho,salesforce}/callbac
   - Onboarding ad account access (J1) — Google MCC link aur Meta `client_ad_accounts` mocked fetch; Meta ka endpoint limited access wala hai (manual fallback).
   - Client billing (J7) — GST/SAC logic CA se confirm karna; asli SMTP/portal domain par emails/invoices nahi gaye.
   - Approvals, requests, tasks, reminders (J3–J6) — sirf integration tests; client emails log mein.
+- **Phase 8 mein bhi koi asli account use nahi hua:**
+  - Meta Ad Library (B12) — fetch mock; commercial ads sirf EU (India/UK/US sirf link, UK **assumed**); access steps, identity error subcodes aur public Ad Library URL params **assumed**.
+  - GA4 + Search Console (D11) — fetch mock; Analytics/Search Console APIs enable + scopes + redirect chahiye; Search Console "16 mahine" docs mein seedha nahi mila.
+  - Offline sales to Meta/Google (E6) — Meta `physical_store` aur Google `IN_STORE` formats docs se; asli upload nahi.
+  - Creative tagging, change-log reasons, RCA narrative, deck narrative — AI stub; asli AI key se nahi chalaye. Creative insights aur competitors UI browser mein nahi dekha.
+  - Feedback emails, meeting decks, QR scans — local log/tests; asli SMTP ya phone scan nahi. MMM sirf synthetic data par (**model estimate**).
 
 ---
 
@@ -1357,3 +1789,20 @@ Naye OAuth redirect URLs: `<web>/api/oauth/crm/{hubspot,zoho,salesforce}/callbac
 | Client work notifications + reminders (J6) | Ready (email/push setup) |
 | Client billing: invoices, GST, PDF, payments, credit notes, reminders (J7) | Partly verified (logic tests pass; GST/SAC CA se confirm, asli SMTP nahi) |
 | Profit per client + time log (J7) | Ready |
+| **Phase 8** | |
+| Creative analytics: AI tags, what works, compare, B8 guidance (B11) | Needs real-account setup (AI key + tokens) |
+| Competitor ads, Meta Ad Library EU-only + links + Monday digest (B12) | Needs real-account setup (Meta identity confirm; fetch mock) |
+| GA4 + Search Console import + reports (D11) | Needs real-account setup (Google APIs + OAuth client) |
+| "Why did this change?" decomposition + signals (D12) | Ready (AI narrative ke liye key) |
+| Marketing mix model (D13) | Partly verified (synthetic data tests; model estimate) |
+| Offline sales import: file, Sheet, API, matching, report, LTV (E6) | Ready |
+| Offline sales to Meta/Google (E6) | Needs real-account setup |
+| UTM link builder, naming rules, short links, ads check (F23) | Ready (custom short domain ke liye DNS) |
+| QR codes + Offline channel (F24) | Partly verified (asli phone scan nahi) |
+| Playbooks (J8) | Ready |
+| Media plan + pacing + alerts + portal/approval (J9) | Ready |
+| Team workload (J10) | Ready |
+| Client health score + alerts (J11) | Ready |
+| Feedback / NPS surveys (J12) | Ready (email setup) |
+| Client-facing change log + AI reason (J13) | Ready (AI reason ke liye key) |
+| Meeting deck PPTX + PDF (J14) | Ready |

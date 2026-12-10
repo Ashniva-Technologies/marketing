@@ -44,6 +44,12 @@ import { myTasksRouter } from "./modules/client-work.routes";
 import { pushRouter } from "./modules/push.routes";
 import { loadOrg } from "./middleware/auth";
 import { agencyBillingRouter } from "./modules/agency-billing.routes"; // Client billing
+import { googleAnalyticsCallbackRouter } from "./modules/measurement.routes"; // GA4 + Search Console sign-in
+import { offlineSalesApiRouter } from "./modules/offline-sales-api.routes"; // Offline sales: Developer API
+import { shortLinkPublicRouter } from "./modules/short-links.routes"; // Short links / QR codes: public redirect
+import { playbooksRouter } from "./modules/playbooks.routes"; // Playbooks
+import { workloadRouter } from "./modules/workload.routes"; // Team workload
+import { clientHealthOrgRouter, feedbackPublicRouter } from "./modules/client-health.routes"; // Client health overview, feedback survey links
 
 export function createApp() {
   const app = express();
@@ -57,6 +63,9 @@ export function createApp() {
     next();
   });
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
+  // Short links (/l/<code>) also work on agency portal domains, so the redirect comes before the portal-host guard
+  // (it checks the host itself: a portal domain resolves only its own organization's links).
+  app.use("/api/public/l", shortLinkPublicRouter);
   // On an agency's verified client-portal domain only /api/portal/* is served (tenant isolation).
   app.use(portalHostGuard);
   // Any website may send analytics events, so those two routes come before the app-only CORS rule.
@@ -97,14 +106,17 @@ export function createApp() {
   app.use("/api/oauth/slack", slackCallbackRouter);
   app.use("/api/oauth/google-export", googleExportCallbackRouter);
   app.use("/api/oauth/crm", crmCallbackRouter);
+  app.use("/api/oauth/google-analytics", googleAnalyticsCallbackRouter); // GA4 + Search Console (before the ad-platform callback)
   app.use("/api/oauth", oauthRouter);
   app.use("/api/files", filesRouter);
   mountSiteShare(app);
   app.use("/api/portal/onboarding", onboardingPublicRouter); // Client onboarding link (app host and portal domains)
+  app.use("/api/portal/feedback", feedbackPublicRouter); // Feedback (NPS) survey links (app host and portal domains)
   app.use("/api/portal", portalRouter);
   app.use("/api/public/reports", publicReportsRouter);
   app.use("/api/public/pages", landingPublicRouter); // Landing pages: render, form submits, phone codes
   app.use("/api/v1", integrationsApiRouter); // Looker Studio, Zapier / Make (own key check per route)
+  app.use("/api/v1", offlineSalesApiRouter); // Offline sales via the Developer API (own key check)
   app.use("/api/v1", publicApiRouter);
   app.use("/api/inbound/calls", callLogRouter);
   app.use("/api/inbound/telephony", telephonyWebhookRouter); // Call tracking: Exotel / Twilio webhooks
@@ -117,6 +129,9 @@ export function createApp() {
   app.use("/api/orgs/:orgId/onboarding", requireAuth, loadOrg, onboardingAdminRouter); // Client onboarding
   app.use("/api/orgs/:orgId/tasks", requireAuth, loadOrg, myTasksRouter); // My tasks across workspaces
   app.use("/api/orgs/:orgId/client-billing", requireAuth, loadOrg, agencyBillingRouter); // Client billing: agency details, cost rates, profitability
+  app.use("/api/orgs/:orgId/playbooks", requireAuth, loadOrg, playbooksRouter); // Playbooks (agency templates)
+  app.use("/api/orgs/:orgId/workload", requireAuth, loadOrg, workloadRouter); // Team workload
+  app.use("/api/orgs/:orgId/client-health", requireAuth, loadOrg, clientHealthOrgRouter); // Client health: agency-wide table and NPS trend
   app.use("/api/orgs", requireAuth, orgsRouter);
   app.use("/api/workspaces/:workspaceId", requireAuth, workspacesRouter);
 

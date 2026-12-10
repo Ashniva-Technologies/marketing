@@ -142,6 +142,9 @@ describe("copilot tools: tenant isolation for every tool", () => {
     conversions_status: {},
     recent_alerts: {},
     creative_fatigue: {},
+    creative_insights: {}, // Creative analytics
+    competitor_ads: {}, // Competitor ads
+    explain_change: { metric: "cpl" }, // Why a KPI changed
   };
 
   it("covers every registered tool", () => {

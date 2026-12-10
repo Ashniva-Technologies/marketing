@@ -19,6 +19,9 @@ import { GOOGLE_ADJUST_MAX_AGE_MS, GOOGLE_ADJUST_MIN_AGE_MS, RETRACT_EVENT_SUFFI
 
 /** Meta rejects events older than this. */
 export const CONVERSION_MAX_AGE_MS = 7 * 86_400_000;
+/** Offline sales (event id prefix below): Meta takes physical_store events up to 62 days after the sale. */
+export const OFFLINE_EVENT_PREFIX = "offline:";
+export const OFFLINE_CONVERSION_MAX_AGE_MS = 62 * 86_400_000;
 /**
  * A website event the page gave no id for (an automatic form submit) waits this long before it goes, so the page's
  * own event with the pixel's id, arriving later in the same visit, can take its place instead of being a second one.
@@ -378,7 +381,10 @@ export async function deliverConversion(eventRowId: string, opts: { finalAttempt
   const retraction = row.eventId.endsWith(RETRACT_EVENT_SUFFIX);
   // A retraction changes a conversion Google already has: up to 54 days after it, not the 7 days of a new one.
   if (retraction && Date.now() - row.eventTime.getTime() > GOOGLE_ADJUST_MAX_AGE_MS) return skip("Google takes changes only to conversions up to 54 days old.");
-  if (!retraction && Date.now() - row.eventTime.getTime() > CONVERSION_MAX_AGE_MS) return skip(`Too old to send: ${destination.platform === "GOOGLE" ? "Google" : "Meta"} accepts events up to 7 days old.`);
+  const offline = row.eventId.startsWith(OFFLINE_EVENT_PREFIX);
+  if (!retraction && Date.now() - row.eventTime.getTime() > (offline ? OFFLINE_CONVERSION_MAX_AGE_MS : CONVERSION_MAX_AGE_MS)) {
+    return skip(`Too old to send: ${destination.platform === "GOOGLE" ? "Google" : "Meta"} accepts ${offline ? "store sales up to 62" : "events up to 7"} days old.`);
+  }
   // Paused events wait; resuming queues them again.
   if (destination.pausedAt) return "QUEUED";
   // An automatic website event waits out its hold; the sweep sends it afterwards.

@@ -174,7 +174,7 @@ export interface ClientUpdateFacts {
   topCampaigns: FactCampaign[];
   bottomCampaigns: FactCampaign[];
   /** What the team changed in the period (activity log and approved suggestions) */
-  changes: { date: string; change: string }[];
+  changes: { date: string; change: string; reason?: string | null }[];
   campaignsRunning: number;
   website: { visitors: number; previous: number; changePct: number | null } | null;
 }

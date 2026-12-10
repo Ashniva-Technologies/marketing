@@ -49,6 +49,11 @@ const { clientUpdatesTick } = await import("@ashniva/core"); // Client updates
 const { checkClientWorkReminders } = await import("@ashniva/core"); // Client approvals and tasks
 const { onboardingTick } = await import("@ashniva/core"); // Client onboarding
 const { runBillingTick } = await import("@ashniva/core"); // Client billing
+const { syncSearchAnalytics, syncDueSearchAnalytics, releaseStuckSearchSyncs, runMmm, mmmTick } = await import("@ashniva/core"); // GA4 + Search Console import, marketing mix model
+const { pullDueOfflineSheets } = await import("@ashniva/core"); // Offline sales: Google Sheet pulls
+const { checkMediaPlanPacing } = await import("@ashniva/core"); // Media plan pacing alerts
+const { scoreDueClients, sendDueFeedback, sweepMeetingDecks, generateMeetingDeck } = await import("@ashniva/core"); // Client health, feedback, meeting decks
+const { tagWorkspaceCreatives, creativeTagsTick, competitorsTick, sendCompetitorDigests } = await import("@ashniva/core"); // Creative analytics + competitor ads
 
 const log = (msg: string, extra?: unknown) =>
   console.log(`[${new Date().toISOString().slice(11, 19)}] ${msg}`, extra ?? "");
@@ -281,11 +286,86 @@ const automationWorker = new Worker(
         if (run.drafted || run.reminders || run.failed) log("client billing", run);
         return run;
       }
+      case "media-plan-tick": {
+        // Media plan: once a day per plan (after 09:00 workspace time), alert when lines are under- or over-pacing.
+        const run = await checkMediaPlanPacing(now);
+        if (run.alerted) log("media plan pacing", run);
+        return run;
+      }
       case "onboarding-tick": {
         // Client onboarding: Google / Meta access accepted (then the account is attached), tracking live, reminders, completion.
         const run = await onboardingTick(now);
         if (run.reminded || run.completed || run.failed) log("onboarding", run);
         return run;
+      }
+      case "creative-tags": {
+        // Creative analytics: AI tags for one workspace's ads and competitor ads ("Tag ads"), a batch at a time.
+        const run = await tagWorkspaceCreatives(job.data.workspaceId, { userId: job.data.userId ?? null, retag: Boolean(job.data.retag) });
+        log(`creative tags ${job.data.workspaceId}`, run);
+        // More waiting and AI still available: queue the next batch.
+        if (run.pending > 0 && !run.stopped && run.tagged + run.cached + run.failed > 0) {
+          await queue.add("creative-tags", { workspaceId: job.data.workspaceId, userId: job.data.userId ?? null }, { jobId: `creative-tags-${job.data.workspaceId}-next-${Date.now()}`, removeOnComplete: true, removeOnFail: 50 });
+        }
+        return run;
+      }
+      case "creative-tags-tick": {
+        // Workspaces with auto-tagging on, or with ads waiting for tags.
+        const run = await creativeTagsTick(now);
+        if (run.tagged || run.failed) log("creative tags", run);
+        return run;
+      }
+      case "competitors-tick": {
+        // Competitor ads from the Meta Ad Library (EU countries), each competitor about once a day.
+        const run = await competitorsTick(now);
+        if (run.checked) log("competitors", run);
+        return run;
+      }
+      case "competitors-digest": {
+        // Monday: one alert per workspace with the competitor ads first seen since the last digest.
+        const run = await sendCompetitorDigests(now);
+        if (run.sent) log("competitor digests", run);
+        return run;
+      }
+      case "client-health-tick": {
+        // Client health: each client scored once a day (alerts on a drop), feedback surveys that are due, decks left queued.
+        const health = await scoreDueClients(now);
+        const feedback = await sendDueFeedback(now);
+        const decks = await sweepMeetingDecks(now);
+        if (health.scored || health.failed || feedback.sent || decks.made) log("client health", { health, feedback, decks });
+        return { health, feedback, decks };
+      }
+      case "meeting-deck": {
+        // A monthly / quarterly review deck: PPTX and PDF.
+        const deck = await generateMeetingDeck(job.data.deckId);
+        if (deck) log(`meeting deck ${deck.id}: ${deck.status}${deck.error ? ` (${deck.error})` : ""}`);
+        return { status: deck?.status ?? "skipped" };
+      }
+      case "offline-sheets-tick": {
+        // Offline sales: Google Sheets pulled on their schedule (every 6, 12 or 24 hours each).
+        const run = await pullDueOfflineSheets(now);
+        if (run.pulled || run.failed) log("offline sales sheets", run);
+        return run;
+      }
+      case "search-analytics-sync": {
+        // GA4 + Search Console: "Sync now" or a new property / site (the tick below runs the daily ones).
+        const run = await syncSearchAnalytics(job.data.workspaceId, { now });
+        log(`search analytics ${job.data.workspaceId}`, run);
+        return run;
+      }
+      case "measurement-tick": {
+        // GA4 + Search Console daily syncs and backfill (paced by Google's quotas), then marketing mix model runs
+        // that lost their job and the weekly refresh of each workspace's model.
+        await releaseStuckSearchSyncs(now);
+        const search = await syncDueSearchAnalytics(now);
+        const mmm = await mmmTick(now);
+        if (search.synced || search.failed || mmm.ran || mmm.refreshed) log("measurement", { search, mmm });
+        return { search, mmm };
+      }
+      case "mmm-run": {
+        // Marketing mix model: fit one queued run (cached on the run).
+        const status = await runMmm(job.data.runId, now);
+        log(`mmm ${job.data.runId}: ${status}`);
+        return { status };
       }
       case "fx-refresh": {
         // ECB reference rates for currency conversion in workspace totals.
@@ -348,9 +428,16 @@ await getAutomationQueue().upsertJobScheduler("fx-refresh", { every: 6 * 60 * 60
 await getAutomationQueue().upsertJobScheduler("optimization-tick", { every: 60 * 60_000 }, { name: "optimization-tick" });
 await getAutomationQueue().upsertJobScheduler("billing-tick", { every: 60 * 60_000 }, { name: "billing-tick" }); // Client billing
 await getAutomationQueue().upsertJobScheduler("onboarding-tick", { every: 15 * 60_000 }, { name: "onboarding-tick" }); // Client onboarding
+await getAutomationQueue().upsertJobScheduler("media-plan-tick", { every: 60 * 60_000 }, { name: "media-plan-tick" }); // Media plan pacing alerts
 await getAutomationQueue().upsertJobScheduler("calls-tick", { every: 10 * 60_000 }, { name: "calls-tick" }); // Call tracking
 await getAutomationQueue().upsertJobScheduler("client-updates-tick", { every: 15 * 60_000 }, { name: "client-updates-tick" });
 await getAutomationQueue().upsertJobScheduler("client-work-tick", { every: 30 * 60_000 }, { name: "client-work-tick" });
+await getAutomationQueue().upsertJobScheduler("measurement-tick", { every: 30 * 60_000 }, { name: "measurement-tick" }); // GA4 + Search Console, marketing mix model
+await getAutomationQueue().upsertJobScheduler("offline-sheets-tick", { every: 30 * 60_000 }, { name: "offline-sheets-tick" }); // Offline sales
+await getAutomationQueue().upsertJobScheduler("client-health-tick", { every: 60 * 60_000 }, { name: "client-health-tick" }); // Client health, feedback, decks
+await getAutomationQueue().upsertJobScheduler("creative-tags-tick", { every: 6 * 60 * 60_000 }, { name: "creative-tags-tick" }); // Creative analytics
+await getAutomationQueue().upsertJobScheduler("competitors-tick", { every: 2 * 60 * 60_000 }, { name: "competitors-tick" }); // Competitor ads
+await getAutomationQueue().upsertJobScheduler("competitors-digest", { pattern: "30 3 * * 1" }, { name: "competitors-digest" }); // Competitor ads: Monday 03:30 UTC (09:00 IST)
 log(`worker ready · re-syncing every ${intervalMin} min (running campaigns every ${activeIntervalMin || "-"} min) · rules & reports checked every 5 min`);
 
 async function shutdown() {

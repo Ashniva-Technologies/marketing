@@ -155,8 +155,8 @@ export interface ConversionOverviewDTO {
 
 export interface ConversionEventDTO {
   id: string;
-  /** "website": a lead, purchase or contact seen on a tracked site (no lead stage); "lead": a lead's stage */
-  source: "lead" | "website";
+  /** "website": a lead, purchase or contact seen on a tracked site (no lead stage); "lead": a lead's stage; "offline": an imported store sale */
+  source: "lead" | "website" | "offline";
   leadId: string | null;
   leadName: string;
   campaignName: string | null;

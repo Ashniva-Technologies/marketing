@@ -186,7 +186,8 @@ export interface ConversionPayload {
   event_id: string;
   /** "website": an action seen on the tracked site, sent server-side (deduplicated with the browser pixel on event_id) */
   /** "business_messaging": a click-to-WhatsApp chat (Conversions API for business messaging; needs messaging_channel) */
-  action_source: "system_generated" | "website" | "business_messaging";
+  /** "physical_store": a store / POS / offline sale (offline sales import); Meta takes these up to 62 days old, Google gets eventSource IN_STORE */
+  action_source: "system_generated" | "website" | "business_messaging" | "physical_store";
   /** Business messaging only: the channel the chat happened on */
   messaging_channel?: "whatsapp";
   /** Website events: the page the action happened on */
@@ -220,7 +221,12 @@ export interface ConversionPayload {
     ctwa_clid?: string;
     whatsapp_business_account_id?: string;
   };
-  custom_data: { event_source?: "crm"; lead_event_source?: string; value?: number; currency?: string };
+  /**
+   * order_id: Meta's de-duplication key for offline (physical_store) events. For Google, a physical_store event without a
+   * gclid is matched on user_data.em / user_data.ph, which then hold Google-normalised hashes (SHA-256 of the email in
+   * Google's form and of "+" with the full number), not Meta's.
+   */
+  custom_data: { event_source?: "crm"; lead_event_source?: string; value?: number; currency?: string; order_id?: string };
 }
 
 /** One person in a customer list: lowercase hex SHA-256 of the normalised email and/or phone. */

@@ -112,15 +112,17 @@ const timestamp = (unix: number) => new Date(unix * 1000).toISOString();
  */
 export async function dataManagerConversions(accessToken: string, target: DataManagerTarget, events: ConversionPayload[], consentGranted: boolean): Promise<ConversionResult> {
   const out = events
-    .filter((e) => e.gclid && (!e.adjust_order_id || e.custom_data.value != null))
+    .filter((e) => (e.gclid || storeIdentifiers(e).length) && (!e.adjust_order_id || e.custom_data.value != null))
     .map((e) => ({
-      adIdentifiers: { gclid: e.gclid },
+      ...(e.gclid ? { adIdentifiers: { gclid: e.gclid } } : { userData: { userIdentifiers: storeIdentifiers(e) } }),
       transactionId: e.adjust_order_id ?? e.event_id,
       eventTimestamp: timestamp(e.event_time),
       ...(e.custom_data.value != null ? { conversionValue: e.custom_data.value, currency: e.custom_data.currency } : {}),
-      ...(e.action_source === "website" ? { eventSource: "WEB" } : {}),
+      ...(e.action_source === "website" ? { eventSource: "WEB" } : e.action_source === "physical_store" ? { eventSource: "IN_STORE" } : {}),
     }));
   if (!out.length) return { received: 0, response: { skipped: "no click id" } };
+  // Hashed user identifiers (offline sales without a click id) need the encoding of the hashes.
+  const encoding = out.some((e) => "userData" in e) ? { encoding: "HEX" } : {};
 
   const requestIds: string[] = [];
   const fieldWarnings: unknown[] = [];
@@ -128,6 +130,7 @@ export async function dataManagerConversions(accessToken: string, target: DataMa
     const res = await post(accessToken, "events:ingest", {
       destinations: [dataManagerDestination(target)],
       ...(consentGranted ? { consent: grantedConsent } : {}),
+      ...encoding,
       events: out.slice(i, i + DATA_MANAGER_EVENT_BATCH),
       validateOnly: false,
     });
@@ -138,6 +141,17 @@ export async function dataManagerConversions(accessToken: string, target: DataMa
     received: out.length,
     response: { api: "DATA_MANAGER", requestIds, ...(fieldWarnings.length ? { fieldWarnings } : {}), ...(events.some((e) => e.adjust_order_id) ? { adjustment: true } : {}) },
   };
+}
+
+/**
+ * Offline sales without a gclid are matched on the customer's hashed email and phone (SHA-256 hex, Google's
+ * normalisation: email lower-cased with Gmail dots / +suffix removed, phone in E.164 with "+"), as userData
+ * userIdentifiers with encoding HEX: https://developers.google.com/data-manager/api/devguides/events/google-ads/offline/send-events
+ * Only physical_store events carry these; lead and website events go on their click id alone.
+ */
+export function storeIdentifiers(e: ConversionPayload): ({ emailAddress: string } | { phoneNumber: string })[] {
+  if (e.action_source !== "physical_store" || e.gclid) return [];
+  return [...(e.user_data.em ?? []).slice(0, 1).map((emailAddress) => ({ emailAddress })), ...(e.user_data.ph ?? []).slice(0, 1).map((phoneNumber) => ({ phoneNumber }))];
 }
 
 /**

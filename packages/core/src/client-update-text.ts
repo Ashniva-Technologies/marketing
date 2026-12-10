@@ -198,8 +198,16 @@ export function updateEmailBody(opts: { text: string; facts: ClientUpdateFacts |
         })
         .join("")}`
     : "";
-  return `${narrative}${table}${goals}`;
+  // "What we changed" (Humne kya badla): the visible entries of the client-facing change log, with their reasons.
+  const changes = f.changes?.length
+    ? `<p style="margin:18px 0 6px;font-weight:600">${esc(CHANGES_TITLE[opts.lang])}</p><ul style="margin:0 0 10px;padding-left:18px">${f.changes
+        .map((c) => `<li style="margin:0 0 6px;font-size:13px"><span style="color:#868e96">${esc(c.date)}</span> ${esc(c.change)}${c.reason ? `<br><span style="color:#495057">${esc(c.reason)}</span>` : ""}</li>`)
+        .join("")}</ul>`
+    : "";
+  return `${narrative}${table}${goals}${changes}`;
 }
+
+export const CHANGES_TITLE: Record<Lang, string> = { en: "What we changed", hinglish: "Humne kya badla", hi: "हमने क्या बदला" };
 
 // ───────── Milestones ─────────
 

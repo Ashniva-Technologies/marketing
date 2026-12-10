@@ -11,6 +11,8 @@ const GATED = (path: string) => path === "/app" || path === "/admin" || path ===
  *    The API still verifies every request; this only checks a session cookie exists.
  */
 export async function proxy(request: NextRequest) {
+  // Short links and QR codes (/l/<code>) redirect on every host, portal domains included (app/l/[code]/route.ts).
+  if (request.nextUrl.pathname.startsWith("/l/")) return NextResponse.next();
   const portal = await portalRewrite(request);
   if (portal) return portal;
   // Landing pages on a client's verified custom domain (see lib/landing-proxy.ts).

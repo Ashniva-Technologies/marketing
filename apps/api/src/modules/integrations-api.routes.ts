@@ -52,7 +52,7 @@ interface ApiCaller {
   key: Pick<ApiKey, "id" | "name">;
 }
 const callers = new WeakMap<Request, ApiCaller>();
-const caller = (req: Request) => callers.get(req)!;
+export const caller = (req: Request) => callers.get(req)!;
 
 const limiter = rateLimit({
   windowMs: 60_000,
@@ -79,14 +79,14 @@ async function keyAuth(req: Request, _res: Response, next: NextFunction) {
   next();
 }
 
-const authed = [limiter, keyAuth] as const;
+export const authed = [limiter, keyAuth] as const;
 
 function hookError(err: unknown): never {
   if (err instanceof HookError) throw new HttpError(err.status, err.status === 404 ? "NOT_FOUND" : err.status === 409 ? "CONFLICT" : err.status === 422 ? "VALIDATION_ERROR" : "BAD_REQUEST", err.message);
   throw err;
 }
 
-async function workspaceOf(req: Request) {
+export async function workspaceOf(req: Request) {
   const ws = await prisma.workspace.findFirst({ where: { id: String(req.params.workspaceId), orgId: caller(req).org.id, archivedAt: null } });
   if (!ws) throw notFound("Workspace");
   return ws;

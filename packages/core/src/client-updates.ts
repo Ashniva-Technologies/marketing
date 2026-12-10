@@ -53,6 +53,7 @@ import {
   type MilestoneData,
   type NarrativeParts,
 } from "./client-update-text";
+import { changesForPeriod } from "./change-log"; // Client-facing change log ("What we changed")
 import { dayStartIn } from "./crm-sync";
 import { dayIn, periodTotals } from "./digest";
 import { isOrgLocked } from "./entitlements";
@@ -353,10 +354,17 @@ export async function buildClientUpdateFacts(ws: Ws, org: Pick<Organization, "na
     roas: x.roas == null || x.roas <= 0 ? null : multiple(x.roas),
   });
 
-  const changes = auditRows.flatMap((a) => {
-    const t = changeText(a, lang, cur);
-    return t ? [{ date: shortDate(a.createdAt, ws.timezone), change: t }] : [];
-  }).slice(0, 8);
+  // "What we changed": the curated change log (visible entries, with their reasons); the raw activity log only if it can't be read.
+  const curated = await changesForPeriod(ws, period, lang, { take: 8 }).catch((err) => {
+    console.error("[client updates] change log failed", ws.id, err);
+    return null;
+  });
+  const changes = curated
+    ? curated.map((c) => ({ date: shortDate(new Date(`${c.day}T12:00:00Z`), "UTC"), change: c.title, ...(c.reason ? { reason: c.reason } : {}) }))
+    : auditRows.flatMap((a) => {
+        const t = changeText(a, lang, cur);
+        return t ? [{ date: shortDate(a.createdAt, ws.timezone), change: t }] : [];
+      }).slice(0, 8);
 
   // Goals and pacing for the month the period ends in, as of its last day.
   const month = monthOf(period.to);

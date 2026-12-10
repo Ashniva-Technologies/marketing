@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { qk2 } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+import { WhyChangedButton, rcaParamsForAlert } from "@/components/measurement/root-cause";
 
 const groupLabel = (type: string) => ALERT_GROUPS.find((g) => g.key === alertGroupOf(type))?.label ?? "Other";
 
@@ -76,6 +77,11 @@ export default function AlertsPage() {
                   <div className="mt-1 flex gap-3 text-[0.8125rem] *:py-1.5 sm:mt-2 sm:*:py-0">
                     {n.link && <Link href={n.link} onClick={() => !n.readAt && void markRead(n.id)} className="font-semibold text-primary underline-offset-4 hover:underline">Open</Link>}
                     {!n.readAt && <button type="button" onClick={() => void markRead(n.id)} className="font-medium text-muted-foreground transition-colors hover:text-foreground">Mark as seen</button>}
+                    {(() => {
+                      // KPI alerts get the root cause analysis for the days before the alert.
+                      const why = rcaParamsForAlert(n.type, n.createdAt);
+                      return why && <WhyChangedButton params={why} size="xs" variant="ghost" className="-my-1 ml-auto" />;
+                    })()}
                   </div>
                 </li>
               ))}

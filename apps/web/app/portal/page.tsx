@@ -22,6 +22,7 @@ import { PortalLeads } from "@/components/portal/portal-leads";
 import { PortalNav, usePortalWorkspaceChoice } from "@/components/portal/portal-nav"; // Approvals and requests
 import { PortalInvoices } from "@/components/portal/portal-invoices"; // Client billing
 import { PortalGoals } from "@/components/portal/portal-goals"; // Client updates: monthly goals
+import { PortalMediaPlan } from "@/components/portal/portal-media-plan"; // Media plan and pacing
 import { PortalBrand, PortalFooter, usePortalInfo } from "@/components/portal/portal-shell";
 import { ExperienceView } from "@/components/site/behaviour-views";
 import { FormsView } from "@/components/site/forms-replay-views";
@@ -139,6 +140,7 @@ function Dashboard({ ws, from, to, name }: { ws: PortalMeDTO["workspaces"][numbe
         </section>
       )}
       {wantsSummary && <PortalGoals workspaceId={ws.id} />}
+      {wantsSummary && <PortalMediaPlan workspaceId={ws.id} />}
       {s?.leadRoi && (
         <SectionCard rise flush title="Lead ROI by campaign" description="What each campaign spent and the leads and revenue it brought.">
           {s.leadRoi.campaigns.length === 0 ? (

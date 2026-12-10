@@ -12,7 +12,7 @@ import { googleBuilderOptions, googleCreateCampaign, googleSearchTargeting, type
 import { googleCreateUserList, googleUserListMembers } from "./audiences";
 import { googleExcludeLocations, googleRestoreLocations, type GoogleLocationApi } from "./locations";
 import { clientLinkStatus, inviteClientLink, type ManagerLinkApi } from "./manager-link";
-import { dataManagerAudienceMembers, dataManagerConversions, dataManagerRequestStatus } from "./data-manager";
+import { dataManagerAudienceMembers, dataManagerConversions, dataManagerRequestStatus, storeIdentifiers } from "./data-manager";
 import { ConnectorError, expiredGrant } from "../errors";
 import { allPages, codeFromStatus, requestJson, type RequestOptions } from "../http";
 import type {
@@ -126,7 +126,9 @@ export class GoogleAdsConnector implements AdPlatformConnector {
     }
     const consent = options.consentGranted ? { consent: { adUserData: "GRANTED" } } : {};
     const conversionAction = `customers/${customerId}/conversionActions/${actionId}`;
-    const withClick = events.filter((e) => e.gclid);
+    // Offline sales without a click id go with hashed user identifiers (enhanced conversions for leads):
+    // https://developers.google.com/google-ads/api/docs/conversions/upload-offline#user_identifiers
+    const withClick = events.filter((e) => e.gclid || storeIdentifiers(e).length);
     const adjustments = withClick.filter((e) => e.adjust_order_id && e.custom_data.value != null).map((e) => ({
       conversionAction,
       adjustmentType: e.retract ? "RETRACTION" : "RESTATEMENT",
@@ -137,7 +139,9 @@ export class GoogleAdsConnector implements AdPlatformConnector {
       ...(e.retract ? {} : { restatementValue: { adjustedValue: e.custom_data.value, currencyCode: e.custom_data.currency } }),
     }));
     const conversions = withClick.filter((e) => !e.adjust_order_id).map((e) => ({
-      gclid: e.gclid,
+      ...(e.gclid
+        ? { gclid: e.gclid }
+        : { userIdentifiers: storeIdentifiers(e).map((id) => ("emailAddress" in id ? { hashedEmail: id.emailAddress, userIdentifierSource: "FIRST_PARTY" } : { hashedPhoneNumber: id.phoneNumber, userIdentifierSource: "FIRST_PARTY" })) }),
       conversionAction,
       conversionDateTime: googleDateTime(e.event_time),
       orderId: e.event_id,

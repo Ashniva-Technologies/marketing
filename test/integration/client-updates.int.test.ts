@@ -179,7 +179,7 @@ describe("the fact sheet and the AI text", () => {
     expect(f.metrics.roas).toMatchObject({ value: 4.29, display: "4.29×" });
     expect(f.topCampaigns[0]).toMatchObject({ name: "Diwali Sale", leads: 14 });
     expect(f.bottomCampaigns[0]).toMatchObject({ name: "Brand Search", leads: 0, spend: "₹2,800" });
-    expect(f.changes).toEqual([expect.objectContaining({ change: "paused Old Promo" })]);
+    expect(f.changes).toEqual([expect.objectContaining({ change: "Paused Old Promo" })]); // From the client-facing change log
     expect(res.body.shortText).toMatch(/₹9,800 spent, 14 leads, ₹700.00 per lead, ROAS 4.29×\.$/);
     const ledger = await prisma.aiTokenLedger.findFirstOrThrow({ where: { orgId: org.id, feature: "client.update" } });
     expect(ledger.tokens).toBe(-1200);

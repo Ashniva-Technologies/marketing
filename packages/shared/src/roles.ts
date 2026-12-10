@@ -30,7 +30,9 @@ export type Permission =
   /** Launch a campaign draft without the client's approval (audit-logged). */
   | "approvals:override"
   /** Client billing: invoices, fees, payments, team cost rates and profit per client (the agency billing its clients; not "billing:manage"). */
-  | "client_billing:manage";
+  | "client_billing:manage"
+  /** Client health scores, feedback (NPS), the client-facing change log and meeting decks. */
+  | "client_health:view";
 
 const PERMISSIONS: Record<Role, readonly Permission[]> = {
   OWNER: [
@@ -49,6 +51,7 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     "approvals:send",
     "approvals:override",
     "client_billing:manage",
+    "client_health:view",
   ],
   ADMIN: [
     "org:update",
@@ -64,8 +67,9 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     "approvals:send",
     "approvals:override",
     "client_billing:manage",
+    "client_health:view",
   ],
-  MANAGER: ["campaigns:edit", "data:view", "leads:export", "leads:manage", "tasks:manage", "approvals:send"],
+  MANAGER: ["campaigns:edit", "data:view", "leads:export", "leads:manage", "tasks:manage", "approvals:send", "client_health:view"],
   ANALYST: ["data:view", "tasks:manage"],
   CLIENT: ["data:view"],
 };

@@ -168,7 +168,7 @@ clientWorkRouter.post("/approvals/:approvalId/versions", requirePermission("appr
   const content =
     a.kind === "CREATIVE" || a.kind === "AD_COPY"
       ? { creativeIds: input.creativeIds ?? prevSnap?.media?.map((m) => m.id) ?? [], copy: input.copy ?? prevSnap?.copy }
-      : { draftId: a.draftId ?? undefined, landingPageId: a.landingPageId ?? undefined, suggestionId: a.suggestionId ?? undefined };
+      : { draftId: a.draftId ?? undefined, landingPageId: a.landingPageId ?? undefined, suggestionId: a.suggestionId ?? undefined, mediaPlanId: prevSnap?.mediaPlan?.planId };
   const { snapshot, hash } = await buildSnapshot(req.workspace!, a.kind as ApprovalSnapshot["kind"], content, input.note ?? null);
   const changes = changesBetween(prev?.snapshot, snapshot);
   const version = a.version + 1;
