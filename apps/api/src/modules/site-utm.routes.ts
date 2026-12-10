@@ -61,7 +61,7 @@ siteUtmRouter.get("/site/properties/:propertyId/untagged", requirePermission("da
   const host = p.domain.replace(/:\d+$/, "");
   const found = await prisma.ad.findMany({
     where: { status: "ACTIVE", finalUrl: { contains: host }, campaign: { adAccount: { workspaceId: req.workspace!.id } } },
-    select: { id: true, name: true, finalUrl: true, campaign: { select: { name: true, platform: true } } },
+    select: { id: true, name: true, finalUrl: true, campaign: { select: { name: true, platform: true } }, adGroup: { select: { name: true } } },
     orderBy: { createdAt: "desc" },
     take: 300,
   });
@@ -80,7 +80,7 @@ siteUtmRouter.get("/site/properties/:propertyId/untagged", requirePermission("da
     const issues = checkUtm(a.finalUrl!);
     if (!issues.length) continue;
     const preset = presetForPlatform(a.campaign.platform);
-    ads.push({ adId: a.id, adName: a.name, campaignName: a.campaign.name, platform: a.campaign.platform, finalUrl: a.finalUrl!, path: u.pathname || "/", issues, suggestedUrl: preset ? buildTaggedUrl(a.finalUrl!, preset.tags) : null });
+    ads.push({ adId: a.id, adName: a.name, campaignName: a.campaign.name, adGroupName: a.adGroup.name, platform: a.campaign.platform, finalUrl: a.finalUrl!, path: u.pathname || "/", issues, suggestedUrl: preset ? buildTaggedUrl(a.finalUrl!, preset.tags) : null });
   }
   ads.sort((x, y) => y.issues.filter((i) => i.severity === "error").length - x.issues.filter((i) => i.severity === "error").length);
 

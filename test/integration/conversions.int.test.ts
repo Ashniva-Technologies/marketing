@@ -2,7 +2,7 @@
  * Conversions API: lead stages recorded and delivered, nothing sent unless turned on,
  * no raw contact details in what leaves, and who may change what.
  */
-import { connectors, deliverConversion, hashEmail, hashPhone, sha256 } from "@ashniva/core";
+import { connectors, deliverConversion, hashEmail, hashPhone, retryConversions, sha256 } from "@ashniva/core";
 import { ConnectorError, type AdPlatformConnector } from "@ashniva/connectors";
 import { DEFAULT_CONVERSION_MAPPINGS, type Platform } from "@ashniva/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -210,5 +210,68 @@ describe("conversions", () => {
     expect(rows[0]!.payload).toMatchObject({ gclid: "Cj0KCQ-gclid", user_data: {} });
     expect(rows[0]!.matchKeys).toEqual(["gclid"]);
     expect(await deliverConversion(rows[0]!.id)).toBe("SENT");
+  });
+
+  it("sends a value entered after the stage went out once to Meta, under its own event id, and never twice", async () => {
+    const s = await setup();
+    const client = await turnOn(s);
+    const lead = `/api/workspaces/${s.workspace.id}/leads/${s.lead.id}`;
+    await move(s, "WON");
+    const first = await prisma.conversionEvent.findFirstOrThrow();
+    expect(await deliverConversion(first.id)).toBe("SENT");
+
+    expect((await client.patch(lead).send({ value: 5000 })).status).toBe(200);
+    const late = await prisma.conversionEvent.findFirstOrThrow({ where: { eventId: `${s.lead.id}-WON-v` } });
+    expect(late).toMatchObject({ status: "QUEUED", stage: "WON", eventName: first.eventName, matchKeys: first.matchKeys });
+    expect(late.eventTime).toEqual(first.eventTime);
+    expect(late.payload).toMatchObject({ event_id: `${s.lead.id}-WON-v`, custom_data: { value: 5000, currency: s.workspace.currency } });
+    expect(await deliverConversion(late.id)).toBe("SENT");
+
+    // A second change, or the same again, sends nothing more.
+    expect((await client.patch(lead).send({ value: 6000 })).status).toBe(200);
+    expect((await client.patch(lead).send({ value: null })).status).toBe(200);
+    expect((await client.patch(lead).send({ value: 7000 })).status).toBe(200);
+    expect(await prisma.conversionEvent.count()).toBe(2);
+
+    // A stage first sent with the value carries it already.
+    await move(s, "LOST");
+    const lost = await prisma.conversionEvent.findFirstOrThrow({ where: { stage: "LOST" } });
+    expect(lost.payload).toMatchObject({ custom_data: { value: 7000 } });
+    expect(await deliverConversion(lost.id)).toBe("SENT");
+    expect((await client.patch(lead).send({ value: 8000 })).status).toBe(200);
+    expect(await prisma.conversionEvent.count()).toBe(3);
+  });
+
+  it("does not send a late value while the stage is unsent or has a fixed value", async () => {
+    const s = await setup();
+    const client = await turnOn(s, { mappings: { ...DEFAULT_CONVERSION_MAPPINGS, QUALIFIED: { send: true, event: "Qualified", value: 100 } } });
+    const lead = `/api/workspaces/${s.workspace.id}/leads/${s.lead.id}`;
+    await move(s, "CONTACTED");
+    // Still queued: the value is not sent on its own.
+    expect((await client.patch(lead).send({ value: 50 })).status).toBe(200);
+    await move(s, "QUALIFIED");
+    const fixed = await prisma.conversionEvent.findFirstOrThrow({ where: { stage: "QUALIFIED" } });
+    expect(await deliverConversion(fixed.id)).toBe("SENT");
+    expect((await client.patch(lead).send({ value: 900 })).status).toBe(200);
+    expect(await prisma.conversionEvent.count({ where: { eventId: { endsWith: "-v" } } })).toBe(0);
+  });
+
+  it("records a late value for Google as skipped, with the reason, and never sends it", async () => {
+    const s = await setup();
+    const conn = await prisma.platformConnection.create({ data: { orgId: s.org.id, platform: "GOOGLE", mode: "DEMO", externalUserId: "sample-google", accessTokenEnc: "x" } });
+    const account = await prisma.adAccount.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, connectionId: conn.id, platform: "GOOGLE", externalId: "1234567890", name: "Google", currency: "INR", status: "ACTIVE" } });
+    const client = await as(s.owner);
+    expect((await client.put(`${s.base}/google`).send({ adAccountId: account.id, conversionActionId: "987654321", mappings: DEFAULT_CONVERSION_MAPPINGS, enabled: true, privacyAccepted: true })).status).toBe(200);
+    const known = await prisma.lead.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, externalId: "crm:g1", platform: null, gclid: "Cj0KCQ-form", fields: {}, createdTime: new Date() } });
+    const lead = `/api/workspaces/${s.workspace.id}/leads/${known.id}`;
+    expect((await client.patch(lead).send({ status: "WON" })).status).toBe(200);
+    const first = await prisma.conversionEvent.findFirstOrThrow();
+    expect(await deliverConversion(first.id)).toBe("SENT");
+
+    expect((await client.patch(lead).send({ value: 25000 })).status).toBe(200);
+    const late = await prisma.conversionEvent.findFirstOrThrow({ where: { eventId: `${known.id}-WON-v` } });
+    expect(late).toMatchObject({ status: "SKIPPED", error: "Google cannot take a value after the conversion was sent.", matchKeys: [] });
+    expect(await retryConversions(s.workspace.id, [late.id])).toBe(0);
+    expect((await client.get(`${s.base}/events?status=SKIPPED`)).body).toHaveLength(1);
   });
 });

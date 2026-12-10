@@ -179,6 +179,41 @@ describe("the call log webhook", () => {
     expect(await prisma.lead.count()).toBe(1);
   });
 
+  it("sends a caller's new lead to Meta and Google, tied to the ad click of the visit that made the call", async () => {
+    const s = await setup();
+    const c = await configure(s);
+    const k = s.site.publicKey;
+    const meta = await prisma.platformConnection.create({ data: { orgId: s.org.id, platform: "META", mode: "DEMO", externalUserId: "sample-meta", accessTokenEnc: "x" } });
+    const google = await prisma.platformConnection.create({ data: { orgId: s.org.id, platform: "GOOGLE", mode: "DEMO", externalUserId: "sample-google", accessTokenEnc: "x" } });
+    const dest = (platform: "META" | "GOOGLE", connectionId: string) =>
+      prisma.conversionDestination.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, platform, connectionId, datasetId: "123456789", mappings: {}, enabled: true, privacyAckAt: new Date() } });
+    await dest("META", meta.id);
+    await dest("GOOGLE", google.id);
+
+    await send(k, [{ t: "pageview", ...visitOf(1), p: "/", us: "google", um: "cpc", ci: "gclid", cv: "Cj0-call-gclid", r: "" }]);
+    await showNumber(k, { ...visitOf(1), us: "google", um: "cpc", ci: "gclid" });
+    await send(k, [{ t: "pageview", ...visitOf(2), p: "/", us: "facebook", um: "paid", ci: "fbclid", cv: "IwAR-call", r: "" }]);
+    await showNumber(k, { ...visitOf(2), us: "facebook", um: "paid", ci: "fbclid" });
+    const at = new Date(Date.now() - 60_000);
+    const ring = (id: string, from: string, to: string) => anon().then((x) => x.post(calls(c.token)).send({ CallSid: id, From: from, To: to, CallStatus: "completed", CallDuration: 30, StartTime: at.toISOString() }));
+    expect((await ring("g-1", "+91 98111 22222", c.google.number)).body).toMatchObject({ matched: true });
+    expect((await ring("m-1", "098222 33333", c.meta.number)).body).toMatchObject({ matched: true });
+    // No visit, so no ad click to tie it to: nothing is sent.
+    expect((await ring("x-1", "+91 98333 44444", "+91 80 4000 1111")).body).toMatchObject({ matched: false });
+
+    const rows = await prisma.conversionEvent.findMany({ include: { destination: true } });
+    expect(rows).toHaveLength(2);
+    const g = rows.find((r) => r.destination.platform === "GOOGLE")!;
+    const m = rows.find((r) => r.destination.platform === "META")!;
+    const leadOf = async (phone: string) => (await prisma.lead.findFirstOrThrow({ where: { phone } })).id;
+    expect(g).toMatchObject({ leadId: await leadOf("+91 98111 22222"), stage: "NEW", status: "QUEUED", matchKeys: ["gclid"] });
+    expect(g.payload).toMatchObject({ gclid: "Cj0-call-gclid" });
+    expect(Math.abs(g.eventTime.getTime() - at.getTime())).toBeLessThan(1000);
+    expect(m).toMatchObject({ leadId: await leadOf("098222 33333"), stage: "NEW", status: "QUEUED" });
+    expect(m.matchKeys).toEqual(expect.arrayContaining(["phone", "fbc"]));
+    expect((m.payload as { user_data: { fbc?: string } }).user_data.fbc).toMatch(/^fb\.1\.\d+\.IwAR-call$/);
+  });
+
   it("understands JSON from other providers, and links a caller who is already a lead", async () => {
     const s = await setup();
     const c = await configure(s);

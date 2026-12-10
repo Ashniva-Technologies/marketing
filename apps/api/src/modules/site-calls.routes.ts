@@ -5,7 +5,7 @@
  *    similar JSON or form posts) and ties the call to the visit that was shown the number.
  *  - Workspace: manage the numbers and read the Calls & WhatsApp report.
  */
-import { audit, randomToken, sha256 } from "@ashniva/core";
+import { audit, CONVERSION_MAX_AGE_MS, queueLeadConversions, randomToken, sha256 } from "@ashniva/core";
 import { prisma, Prisma, type SiteCallNumber, type SiteProperty } from "@ashniva/db";
 import {
   CHANNEL_LABELS,
@@ -277,6 +277,7 @@ callLogRouter.post("/:token", async (req, res) => {
     : null;
 
   let leadId: string | null = null;
+  let newLead = false;
   if (fromKey && call.from) {
     const near = await prisma.lead.findMany({ where: { workspaceId: property.workspaceId, phone: { contains: fromKey.slice(-4) } }, select: { id: true, phone: true }, take: 100 });
     leadId = near.find((l) => l.phone && phoneKey(l.phone) === fromKey)?.id ?? null;
@@ -295,6 +296,7 @@ callLogRouter.post("/:token", async (req, res) => {
         },
       });
       leadId = lead.id;
+      newLead = true;
     }
   }
   if (seen) {
@@ -308,6 +310,10 @@ callLogRouter.post("/:token", async (req, res) => {
     });
   }
   await prisma.siteCall.update({ where: { id: row.id }, data: { visitorId: seen?.visitorId ?? null, sessionId: seen?.sessionId ?? null, leadId } });
+  // After the visit's identity is saved: that phone hash is how the lead finds the visit's ad click (fbclid or gclid).
+  if (newLead && leadId && Date.now() - call.calledAt.getTime() < CONVERSION_MAX_AGE_MS) {
+    await queueLeadConversions([leadId], call.calledAt).catch((err) => console.error("[conversions] call lead not queued", leadId, err));
+  }
   res.status(201).json({ status: "logged", matched: !!seen, leadId });
 });
 

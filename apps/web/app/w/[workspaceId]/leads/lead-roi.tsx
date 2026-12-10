@@ -1,6 +1,6 @@
 "use client";
 
-import { PLATFORM_INFO, type LeadRoiRow } from "@ashniva/shared";
+import { PLATFORM_INFO, type LeadPlatform, type LeadRoiRow } from "@ashniva/shared";
 import { Lightbulb } from "lucide-react";
 import { useState } from "react";
 import { ErrorState } from "@/components/app/states";
@@ -13,10 +13,12 @@ import { roiInsights } from "./lead-roi-insights";
 
 const dash = "—";
 
-/** Lead ROI: what each campaign's spend turned into, worst first. */
-export function LeadRoi({ workspaceId }: { workspaceId: string }) {
-  const roi = useLeadRoi(workspaceId);
-  const [by, setBy] = useState<"campaign" | "platform">("campaign");
+/** Lead ROI: what each campaign's spend turned into, worst first. With `platform`, only that platform's spend, campaigns and leads. */
+export function LeadRoi({ workspaceId, platform }: { workspaceId: string; platform?: LeadPlatform }) {
+  const roi = useLeadRoi(workspaceId, platform);
+  const [groupBy, setBy] = useState<"campaign" | "platform">("campaign");
+  // One platform selected: a per-platform split would be a single row, so it is not offered.
+  const by = platform ? "campaign" : groupBy;
   if (roi.isError) return <SectionCard title="Lead ROI"><ErrorState message="Couldn't load Lead ROI." onRetry={() => roi.refetch()} /></SectionCard>;
   const data = roi.data;
   if (!data) return <SectionCard title="Lead ROI"><Skeleton className="h-32 w-full" /></SectionCard>;
@@ -37,7 +39,7 @@ export function LeadRoi({ workspaceId }: { workspaceId: string }) {
       title="Lead ROI"
       description={`What your ad spend turned into, worst first. Revenue is the value of won leads${showProfit ? `; profit uses your ${data.marginPct}% margin` : ""}.`}
       action={
-        <div className="flex gap-1.5" role="group" aria-label="Group by">
+        !platform && <div className="flex gap-1.5" role="group" aria-label="Group by">
           {(["campaign", "platform"] as const).map((k) => (
             <button key={k} type="button" aria-pressed={by === k} onClick={() => setBy(k)} className={cn("h-8 cursor-pointer rounded-full border px-3 text-xs font-semibold", by === k ? "border-foreground bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>
               {k === "campaign" ? "Campaigns" : "Platforms"}

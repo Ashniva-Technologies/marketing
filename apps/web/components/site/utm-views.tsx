@@ -154,7 +154,7 @@ export function TagYourAdsCard({ data }: { data: SiteUntaggedDTO }) {
             <TableBody>
               {data.ads.map((a) => (
                 <TableRow key={a.adId} className="align-top">
-                  <TableCell className="max-w-56"><div className="truncate font-medium">{a.adName}</div><div className="truncate text-xs text-muted-foreground">{a.campaignName}</div><div className="truncate text-xs text-muted-foreground">{a.path}</div></TableCell>
+                  <TableCell className="max-w-56"><div className="truncate font-medium">{a.adName}</div><div className="truncate text-xs text-muted-foreground" title={a.campaignName}>Campaign: {a.campaignName}</div><div className="truncate text-xs text-muted-foreground" title={a.adGroupName}>Ad group: {a.adGroupName}</div><div className="truncate text-xs text-muted-foreground">{a.path}</div></TableCell>
                   <TableCell><IssueList issues={a.issues} />{fixing === a.adId && a.suggestedUrl && <pre className="surface-sunken mt-2 overflow-x-auto p-2.5 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{a.suggestedUrl}</pre>}</TableCell>
                   <TableCell className="text-right">
                     {a.suggestedUrl ? (

@@ -11,6 +11,7 @@ import type {
   EntityStatus,
   InvitationDTO,
   LeadDTO,
+  LeadPlatform,
   LeadQuery,
   LeadRoiResponse,
   LeadsResponse,
@@ -125,11 +126,12 @@ export function useLeads(workspaceId: string, filters: LeadFilters, options?: { 
 }
 
 /** Lead ROI: spend, leads, won revenue and ROAS per campaign for the chosen dates. */
-export function useLeadRoi(workspaceId: string) {
+/** `platform` limits the report to one platform ("CRM" = CRM and website leads); none = every platform. */
+export function useLeadRoi(workspaceId: string, platform?: LeadPlatform) {
   const { from, to, ready } = useDateRange();
   return useQuery({
-    queryKey: ["lead-roi", workspaceId, from, to],
-    queryFn: () => api<LeadRoiResponse>(`/workspaces/${workspaceId}/lead-roi`, { query: { from, to } }),
+    queryKey: ["lead-roi", workspaceId, from, to, platform ?? null],
+    queryFn: () => api<LeadRoiResponse>(`/workspaces/${workspaceId}/lead-roi`, { query: { from, to, platform } }),
     enabled: ready,
     placeholderData: keepPreviousData,
   });

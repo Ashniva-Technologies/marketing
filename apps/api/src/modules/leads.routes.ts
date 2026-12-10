@@ -1,4 +1,4 @@
-import { audit, contactOf, fxContext, queueLeadConversions } from "@ashniva/core";
+import { audit, contactOf, fxContext, queueLeadConversions, queueLeadValueUpdate } from "@ashniva/core";
 import { prisma, num, type Lead, type Prisma } from "@ashniva/db";
 import {
   CRM_LEADS,
@@ -328,7 +328,7 @@ leadsRouter.get("/leads/export", requirePermission("leads:export"), async (req, 
   // Name, email and phone already have their own columns.
   const shown = new Set(["full_name", "email", "phone_number"]);
   const fieldKeys = [...new Set(leads.flatMap((l) => Object.keys(l.fields as object)))].filter((k) => !shown.has(k)).sort();
-  const head = ["Date", "Time", "Name", "Email", "Phone", "Source", "Campaign", "Ad set", "Ad", "Form", `Est. cost (${currency})`, "Status", "Note", ...fieldKeys];
+  const head = ["Date", "Time", "Name", "Email", "Phone", "Source", "Campaign", "Ad set", "Ad", "Form", `Est. cost (${currency})`, "Status", `Value (${currency})`, "Note", ...fieldKeys];
   const lines = [head.map(csvCell).join(",")];
   const timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
   leads.forEach((l, i) => {
@@ -351,6 +351,7 @@ leadsRouter.get("/leads/export", requirePermission("leads:export"), async (req, 
         l.formName,
         cost == null ? "" : cost.toFixed(2),
         LEAD_STATUS_LABELS[l.status],
+        l.value == null ? "" : num(l.value).toFixed(2),
         l.note,
         ...fieldKeys.map((k) => (Object.hasOwn(f, k) ? f[k]! : []).join("; ")),
       ]
@@ -413,6 +414,8 @@ leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (re
   }
   // After the save, so a problem here can never undo or block the user's change.
   if (changes.status) await queueLeadConversions([saved.id]).catch((err) => console.error("[conversions] status change not queued", saved.id, err));
+  // A value entered after the stage was already sent without one goes once, on its own (see queueLeadValueUpdate).
+  if (changes.value) await queueLeadValueUpdate(saved.id).catch((err) => console.error("[conversions] value not queued", saved.id, err));
   const users = await updaters([saved]);
   // The cost estimate belongs to the list view; it is not recomputed for one lead.
   const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: req.workspace!.id }, select: { currency: true } });

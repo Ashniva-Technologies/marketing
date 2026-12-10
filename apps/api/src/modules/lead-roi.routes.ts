@@ -1,7 +1,7 @@
 /** Lead ROI: what each campaign's spend turned into, down to won leads and the money they brought. Mounted under the workspace router. */
 import { fxContext } from "@ashniva/core";
 import { prisma, num } from "@ashniva/db";
-import { breakEvenRoas, profitAfterAds, type LeadRoiResponse, type LeadRoiRow, type Platform } from "@ashniva/shared";
+import { CRM_LEADS, PLATFORMS, breakEvenRoas, profitAfterAds, type LeadRoiResponse, type LeadRoiRow, type Platform } from "@ashniva/shared";
 import { Router } from "express";
 import { z } from "zod";
 import { parse } from "../lib/errors";
@@ -14,7 +14,8 @@ export const leadRoiRouter = Router({ mergeParams: true });
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const MAX_RANGE_DAYS = 366;
 const query = z
-  .object({ from: isoDate, to: isoDate })
+  // `platform` limits spend, campaigns and leads to one platform; "CRM" = leads from a CRM or website (no ad spend).
+  .object({ from: isoDate, to: isoDate, platform: z.enum([...PLATFORMS, CRM_LEADS]).optional() })
   .refine((v) => v.from <= v.to && (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= MAX_RANGE_DAYS, {
     message: `Choose a date range of up to ${MAX_RANGE_DAYS} days.`,
     path: ["from"],
@@ -65,14 +66,17 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
   const workspaceId = req.workspace!.id;
   const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { timezone: true, currency: true, profitMarginPct: true } });
   const createdTime = { gte: dayStart(q.from, ws.timezone), lt: dayStart(nextDay(q.to), ws.timezone) };
-  const accounts = await workspaceAccounts(workspaceId);
+  const allAccounts = await workspaceAccounts(workspaceId);
+  // CRM and website leads have no ad account, so they carry no spend.
+  const accounts = q.platform ? (q.platform === CRM_LEADS ? [] : allAccounts.filter((a) => a.platform === q.platform)) : allAccounts;
+  const leadPlatform = q.platform ? { platform: q.platform === CRM_LEADS ? null : q.platform } : {};
   const accountIds = accounts.map((a) => a.id);
   const fx = await fxContext(ws.currency, accounts, { from: q.from, to: q.to });
 
   const [leadRows, spendRows] = await Promise.all([
     prisma.lead.groupBy({
       by: ["campaignId", "campaignName", "platform", "status"],
-      where: { workspaceId, createdTime },
+      where: { workspaceId, createdTime, ...leadPlatform },
       _count: { _all: true },
       _sum: { value: true },
     }),
@@ -114,7 +118,7 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
     }
   }
   // Won leads with no value yet, counted exactly (a lead valued at 0 has been valued).
-  const unvalued = await prisma.lead.groupBy({ by: ["campaignId", "campaignName", "platform"], where: { workspaceId, createdTime, status: "WON", value: null }, _count: { _all: true } });
+  const unvalued = await prisma.lead.groupBy({ by: ["campaignId", "campaignName", "platform"], where: { workspaceId, createdTime, ...leadPlatform, status: "WON", value: null }, _count: { _all: true } });
   for (const u of unvalued) rowFor(u.campaignId, u.campaignName, u.platform).wonWithoutValue += u._count._all;
 
   const margin = ws.profitMarginPct;

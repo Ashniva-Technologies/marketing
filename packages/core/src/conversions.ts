@@ -184,6 +184,78 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
   return queued;
 }
 
+/** Event id suffix of the one late value for a stage. */
+export const VALUE_EVENT_SUFFIX = "-v";
+
+/**
+ * A lead's value entered after its current stage was already sent without one. Each platform gets it at most once
+ * per lead and stage, under the event id `${lead.id}-${stage}-v`:
+ *  - Meta has no way to add a value to an event it already received: an event with the same event_id is dropped as
+ *    a duplicate, value and all. So the value goes as one more event of the same name with its own id, at the
+ *    stage's original time. It is sent only when the first event carried no value, so the value is never counted
+ *    twice (the stage's event count does go up by one for this lead, which is the price of the value arriving).
+ *  - Google's click conversion upload has no value restatement (that is the separate adjustment upload, which this
+ *    app does not use), and a second upload for the same click would count the conversion twice. So nothing is sent:
+ *    a SKIPPED row says why, with no match keys, so "retry" can never send it either.
+ * Changing the value again later sends nothing: whatever reached the platform first stays.
+ */
+export async function queueLeadValueUpdate(leadId: string): Promise<number> {
+  const lead = await prisma.lead.findUnique({ where: { id: leadId } });
+  const value = lead?.value != null ? Number(lead.value) : 0;
+  if (!lead || !(value > 0)) return 0;
+  const stageEventId = `${lead.id}-${lead.status}`;
+  const prior = await prisma.conversionEvent.findMany({
+    where: { leadId: lead.id, eventId: stageEventId, status: "SENT", eventTime: { gte: new Date(Date.now() - CONVERSION_MAX_AGE_MS) } },
+    include: { destination: { include: { workspace: { select: { currency: true, org: { select: orgSelect } } } } } },
+  });
+
+  let queued = 0;
+  for (const sent of prior) {
+    const { destination } = sent;
+    if (!destination.enabled || !mayUse(destination.workspace.org)) continue;
+    const mapping = mappingsOf(destination)[lead.status];
+    // A fixed value for the stage was already sent with it.
+    if (!mapping.send || mapping.value != null) continue;
+    const before = sent.payload as unknown as ConversionPayload | null;
+    if (!before || before.custom_data?.value != null) continue;
+
+    const google = destination.platform === "GOOGLE";
+    const eventId = `${stageEventId}${VALUE_EVENT_SUFFIX}`;
+    const payload: ConversionPayload = {
+      ...before,
+      event_id: eventId,
+      custom_data: { ...before.custom_data, value, currency: destination.workspace.currency },
+    };
+    try {
+      const row = await prisma.conversionEvent.create({
+        data: {
+          destinationId: destination.id,
+          workspaceId: lead.workspaceId,
+          leadId: lead.id,
+          stage: lead.status,
+          eventId,
+          eventName: sent.eventName,
+          eventTime: sent.eventTime,
+          payload: payload as unknown as Prisma.InputJsonValue,
+          matchKeys: google ? [] : sent.matchKeys,
+          simulated: sent.simulated,
+          status: google ? "SKIPPED" : "QUEUED",
+          error: google ? "Google cannot take a value after the conversion was sent." : null,
+        },
+      });
+      if (row.status === "QUEUED") {
+        dispatch(row.id);
+        queued++;
+      }
+    } catch (err) {
+      // Already recorded once (or by a change at the same moment): never a second value.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") continue;
+      throw err;
+    }
+  }
+  return queued;
+}
+
 /** The current stage of leads that arrived or changed in the last 7 days, for the first turn-on. */
 export async function backfillConversions(workspaceId: string) {
   const since = new Date(Date.now() - CONVERSION_MAX_AGE_MS);

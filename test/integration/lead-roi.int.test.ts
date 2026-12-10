@@ -149,6 +149,44 @@ describe("GET /lead-roi", () => {
     expect(withMargin.body.byCampaign.find((r: { name: string }) => r.name === "Bad").profit).toBe(-4000);
   });
 
+  it("limits spend, campaigns and leads to one platform when asked", async () => {
+    const s = await setup();
+    const metaC = await s.campaign("Meta camp", 1000);
+    await s.lead({ campaignId: metaC.id, campaignName: metaC.name, status: "WON", value: 3000 });
+    // A Google account and campaign in the same workspace.
+    const { adAccount: gAcc, connection: gConn } = await createConnection(s.org.id, { platform: "GOOGLE", workspaceId: s.workspace.id });
+    const gC = await prisma.campaign.create({ data: { adAccountId: gAcc.id, platform: "GOOGLE", externalId: "g-1", name: "Google camp", status: "ACTIVE" } });
+    await prisma.metricDaily.create({ data: { date: new Date(`${DAY}T00:00:00Z`), level: "CAMPAIGN", entityId: gC.id, adAccountId: gAcc.id, campaignId: gC.id, platform: "GOOGLE", spend: 2000 } });
+    await s.lead({ connectionId: gConn.id, platform: "GOOGLE", campaignId: gC.id, campaignName: gC.name, status: "WON", value: null });
+    await s.lead({ platform: null, connectionId: null, status: "WON", value: 700 });
+
+    const api = await as(s.owner);
+    const get = async (p?: string) => (await api.get(`${s.base}/lead-roi?from=${DAY}&to=${DAY}${p ? `&platform=${p}` : ""}`)).body;
+    const names = (b: { byCampaign: { name: string }[] }) => b.byCampaign.map((r) => r.name).sort();
+
+    const all = await get();
+    expect(names(all)).toEqual(["Google camp", "Meta camp", "No campaign"]);
+    expect(all.totals).toMatchObject({ spend: 3000, leads: 3, won: 3, revenue: 3700 });
+    expect(all.wonWithoutValue).toBe(1);
+
+    const meta = await get("META");
+    expect(names(meta)).toEqual(["Meta camp"]);
+    expect(meta.totals).toMatchObject({ spend: 1000, leads: 1, won: 1, revenue: 3000, roas: 3 });
+    expect(meta.wonWithoutValue).toBe(0);
+    expect(meta.byPlatform.map((r: { name: string }) => r.name)).toEqual(["META"]);
+
+    const google = await get("GOOGLE");
+    expect(names(google)).toEqual(["Google camp"]);
+    expect(google.totals).toMatchObject({ spend: 2000, leads: 1, won: 1, revenue: 0, wonWithoutValue: 1 });
+
+    // CRM and website leads: no ad spend, only leads with no platform.
+    const crm = await get("CRM");
+    expect(names(crm)).toEqual(["No campaign"]);
+    expect(crm.totals).toMatchObject({ spend: 0, leads: 1, won: 1, revenue: 700, roas: null });
+
+    expect((await api.get(`${s.base}/lead-roi?from=${DAY}&to=${DAY}&platform=MYSPACE`)).status).toBe(422);
+  });
+
   it("is limited to data viewers of that workspace and a sane date range", async () => {
     const s = await setup();
     const api = await as(s.owner);

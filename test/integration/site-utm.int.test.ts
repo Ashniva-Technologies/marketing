@@ -32,7 +32,7 @@ async function addAd(s: Awaited<ReturnType<typeof setup>>, finalUrl: string, pla
   const conn = await prisma.platformConnection.create({ data: { orgId: s.org.id, platform, mode: "DEMO", externalUserId: `sample-${platform}-${i++}`, accessTokenEnc: "x" } });
   const account = await prisma.adAccount.create({ data: { orgId: s.org.id, connectionId: conn.id, platform, externalId: `acc-${i}`, name: "Acc", currency: s.workspace.currency, status: "ACTIVE", workspaceId: s.workspace.id } });
   const campaign = await prisma.campaign.create({ data: { adAccountId: account.id, platform, externalId: `c${i}`, name: `Camp ${i}`, status: "ACTIVE" } });
-  const group = await prisma.adGroup.create({ data: { adAccountId: account.id, campaignId: campaign.id, externalId: `g${i}`, name: "G", status: "ACTIVE" } });
+  const group = await prisma.adGroup.create({ data: { adAccountId: account.id, campaignId: campaign.id, externalId: `g${i}`, name: `Group ${i}`, status: "ACTIVE" } });
   return prisma.ad.create({ data: { adAccountId: account.id, campaignId: campaign.id, adGroupId: group.id, externalId: `a${i}`, name: `Ad ${i}`, status, finalUrl } });
 }
 
@@ -84,6 +84,10 @@ describe("untagged paid visits", () => {
     expect(res.body.ads).toHaveLength(2);
     const bare = res.body.ads.find((a: { finalUrl: string }) => a.finalUrl.endsWith("/offer"));
     expect(bare.issues.map((x: { code: string }) => x.code)).toEqual(["missing_source", "missing_medium", "missing_campaign"]);
+    // The campaign's own name, never the ad group's (they differ here)
+    const ad = await prisma.ad.findUniqueOrThrow({ where: { id: bare.adId }, include: { campaign: true, adGroup: true } });
+    expect(ad.campaign.name).not.toBe(ad.adGroup.name);
+    expect(bare).toMatchObject({ adName: ad.name, campaignName: ad.campaign.name, adGroupName: ad.adGroup.name });
     expect(bare.suggestedUrl).toBe("https://www.acme.com/offer?utm_source=facebook&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_content={{ad.name}}");
     expect(res.body.ads[0].finalUrl).toBe("https://www.acme.com/offer"); // errors first
   });

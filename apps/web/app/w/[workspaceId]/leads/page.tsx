@@ -487,7 +487,7 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
             </SectionCard>
           )}
 
-          <LeadRoi workspaceId={workspace.id} />
+          <LeadRoi workspaceId={workspace.id} platform={platform} />
 
           <div className="space-y-2.5 animate-rise" style={vars({ "--i": 6 })}>
             <div className="flex flex-wrap items-center gap-2.5">

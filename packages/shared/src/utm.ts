@@ -200,6 +200,6 @@ export interface SiteUntaggedDTO {
   /** Naming that splits one source or medium in two */
   inconsistent: { source: string; spellings: string[]; mediums: string[]; visits: number }[];
   /** Live ads on this site, with what is wrong with their address */
-  ads: { adId: string; adName: string; campaignName: string; platform: string; finalUrl: string; path: string; issues: UtmIssue[]; suggestedUrl: string | null }[];
+  ads: { adId: string; adName: string; /** The campaign's own name (from the campaign record) */ campaignName: string; /** The ad group / ad set the ad sits in */ adGroupName: string; platform: string; finalUrl: string; path: string; issues: UtmIssue[]; suggestedUrl: string | null }[];
   adsChecked: number;
 }
