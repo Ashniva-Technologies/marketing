@@ -283,6 +283,24 @@ export async function syncAudience(audienceId: string): Promise<AudienceSyncOutc
   }
 }
 
+/**
+ * Holds the same claim a sync takes (lastSyncStatus RUNNING), for other work that sends to the list, so it never runs
+ * during a sync of the same audience (nor a sync during it). Null when a sync (or other holder) has it. release()
+ * puts back the status it found. A RUNNING claim, even a stale one, is left for the sync to take over.
+ */
+export async function lockAudience(audienceId: string): Promise<{ release: () => Promise<void> } | null> {
+  const found = await prisma.adAudience.findUnique({ where: { id: audienceId }, select: { lastSyncStatus: true } });
+  if (!found || found.lastSyncStatus === "RUNNING") return null;
+  const previous = found.lastSyncStatus;
+  const claimed = await prisma.adAudience.updateMany({ where: { id: audienceId, lastSyncStatus: previous }, data: { lastSyncStatus: "RUNNING" } });
+  if (claimed.count === 0) return null;
+  return {
+    release: async () => {
+      await prisma.adAudience.updateMany({ where: { id: audienceId, lastSyncStatus: "RUNNING" }, data: { lastSyncStatus: previous } });
+    },
+  };
+}
+
 export async function pauseAudience(audience: Pick<AdAudience, "id" | "orgId" | "workspaceId" | "name">, message: string) {
   // Only the call that actually pauses sends the alert.
   const paused = await prisma.adAudience.updateMany({ where: { id: audience.id, pausedAt: null }, data: { pausedAt: new Date(), pauseReason: message } });

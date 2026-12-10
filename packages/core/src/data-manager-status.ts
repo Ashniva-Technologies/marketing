@@ -15,6 +15,7 @@
  */
 import { isConnectorError, type ConnectorAuth, type DataManagerRequestStatus } from "@ashniva/connectors";
 import { prisma, Prisma } from "@ashniva/db";
+import { beginSearch, sendAudienceVerifications, syncNote, verifyAnswered } from "./audience-verify";
 import { hashesOfKey, notRejected, pauseAudience, AUDIENCE_PAUSE_AFTER, AUDIENCE_REMOVAL_TRIES } from "./audiences";
 import { connectors } from "./connectors";
 import { destinationAuth, recordFailure } from "./conversions";
@@ -160,14 +161,13 @@ const OPEN_REQUEST = { state: { in: OPEN } };
  * toward the failure count as before (all rejected: a failure; all confirmed: clears it); a failed sync already did.
  */
 async function settleSync(syncId: string, now: Date) {
-  if (await prisma.adAudienceRequest.count({ where: { syncId, ...OPEN_REQUEST } })) {
+  const own = { syncId, op: { not: "VERIFY" } };
+  if (await prisma.adAudienceRequest.count({ where: { ...own, ...OPEN_REQUEST } })) {
     await prisma.adAudienceSync.updateMany({ where: { id: syncId, googleRequestState: "PENDING" }, data: { googleRequestState: "PROCESSING", googleStatusCheckedAt: now } });
     return;
   }
-  const requests = await prisma.adAudienceRequest.findMany({ where: { syncId }, orderBy: { rejected: { sort: "desc", nulls: "last" } } });
-  const answered = requests.filter((r) => r.state !== "EXPIRED");
-  const rejected = answered.reduce((n, r) => n + (r.rejected ?? 0), 0);
-  const records = answered.reduce((n, r) => n + (r.recordCount ?? r.memberKeys.length), 0);
+  const requests = await prisma.adAudienceRequest.findMany({ where: own, orderBy: { rejected: { sort: "desc", nulls: "last" } } });
+  const { rejected, records, googleError } = syncNote(requests);
   const state = requests.every((r) => r.state === "SUCCESS")
     ? "SUCCESS"
     : requests.every((r) => r.state === "FAILED")
@@ -177,8 +177,6 @@ async function settleSync(syncId: string, now: Date) {
         : requests.some((r) => r.state === "EXPIRED")
           ? "EXPIRED"
           : "SUCCESS";
-  const notes = [...new Set(requests.filter((r) => r.rejected && r.error).map((r) => r.error!))];
-  const googleError = rejected ? `Google rejected ${rejected} of ${records}${notes.length ? `: ${notes.join("; ")}` : ""}`.slice(0, 500) : null;
   // Only one worker settles a sync (the one that moves it out of the open states).
   const settled = await prisma.adAudienceSync.updateMany({
     where: { id: syncId, googleRequestState: { in: OPEN } },
@@ -210,8 +208,9 @@ async function settleSync(syncId: string, now: Date) {
 /**
  * Every Data Manager request an audience sync sent, checked on its own (also those of a sync that failed later).
  * Rejected additions are marked on the member (left out of the size and not sent again unless their details change);
- * a rejected removal puts the member back, so the next sync removes it again. When Google gives a count but not which
- * records, only the count is kept, and the log says so.
+ * a rejected removal puts the member back, so the next sync removes it again (up to AUDIENCE_REMOVAL_TRIES).
+ * When Google gives a count but not which records: an addition starts a search (audience-verify: halves sent again
+ * until the rejected members are named), a removal is tried again whole (every member put back, under the same cap).
  */
 export async function checkAudienceRequests(now = new Date()) {
   const rows = await prisma.adAudienceRequest.findMany({
@@ -229,6 +228,7 @@ export async function checkAudienceRequests(now = new Date()) {
     if (claimed.count === 0) continue;
     counts.checked++;
     const { audience } = row.sync;
+    const verify = row.op === "VERIFY";
     const auth = async () => {
       const account = await prisma.adAccount.findFirst({ where: { id: audience.adAccountId, workspaceId: audience.workspaceId }, include: { connection: true } });
       if (!account) throw new Error("The ad account was removed from this workspace.");
@@ -243,26 +243,34 @@ export async function checkAudienceRequests(now = new Date()) {
         where: { id: row.id },
         data: { state: "EXPIRED", error: "Google doesn't know this request (it may be past Google's retention).", checkedAt: now, nextAt: null },
       });
+      if (verify) await verifyAnswered(row, { kind: "unanswered", note: "Google didn't know a check's request" });
       counts.expired++;
     } else if (status && (status.state === "SUCCESS" || status.state === "FAILED" || status.state === "PARTIAL_SUCCESS")) {
+      const sent = row.op === "UNKNOWN" ? 0 : row.memberKeys.length;
       const records = status.recordCount ?? row.memberKeys.length;
       const rejected = status.state === "FAILED" ? Math.max(status.failedCount, records) : status.failedCount;
-      const keys = rejectedKeys(status, row.memberKeys);
+      const mainReason = describeReason(status.errors[0]?.reason ?? "");
+      // Members of an older upload (UNKNOWN) weren't recorded in order: Google's indices can't name them.
+      let keys = row.op === "UNKNOWN" ? null : rejectedKeys(status, row.memberKeys);
+      const countOnly = rejected > 0 && keys === null;
+      // A count as large as what was sent names everyone; a removal with a count only is tried again whole.
+      if (countOnly && row.op !== "UNKNOWN" && (row.op === "REMOVE" || rejected >= sent)) keys = new Map(row.memberKeys.map((k) => [k, mainReason]));
       let error: string | null = null;
       if (rejected) {
-        const why = reasonsOf(status);
-        const unnamed = keys ? rejected - keys.size : rejected;
-        // A count without the indices: nothing to mark, so the members stay as they are; the log says so.
-        error = (unnamed > 0 ? `${why} (Google gave the count only, not which ${unnamed === 1 ? "one" : "ones"}, so ${row.op === "REMOVE" ? "they may still be on Google's list" : "they still count in the list"})` : why).slice(0, 500);
+        error = reasonsOf(status);
+        if (countOnly && row.op === "REMOVE") error = `${error} (Google gave the count only, so ${sent === 1 ? "the removal is" : `all ${sent} removals are`} sent again)`;
+        error = error.slice(0, 500);
       }
-      if (keys?.size && row.op === "ADD") {
+      let marked = 0;
+      if (keys?.size && (row.op === "ADD" || verify)) {
         const byReason = new Map<string, string[]>();
         for (const [key, reason] of keys) byReason.set(reason, [...(byReason.get(reason) ?? []), key]);
         for (const [reason, list] of byReason) {
-          await prisma.adAudienceMember.updateMany({
+          const done = await prisma.adAudienceMember.updateMany({
             where: { audienceId: audience.id, key: { in: list }, rejectedAt: null },
             data: { rejectedAt: now, rejectReason: reason.slice(0, 200) },
           });
+          marked += done.count;
         }
       } else if (keys?.size && row.op === "REMOVE") {
         // Still in the list on Google's side: back in ad_audience_members, so the next sync removes them again, up to
@@ -290,9 +298,17 @@ export async function checkAudienceRequests(now = new Date()) {
         where: { id: row.id },
         data: { state: status.state, recordCount: records, rejected, error, checkedAt: now, nextAt: null },
       });
+      if (verify) {
+        // A check that gives no counts can't clear anyone: the search stops rather than guess.
+        const noCounts = status.recordCount == null && status.state !== "FAILED";
+        await verifyAnswered(row, { kind: "answered", rejected, marked, countOnly: countOnly && !keys?.size, noCounts });
+      } else if ((row.op === "ADD" && countOnly && !keys?.size) || (row.op === "UNKNOWN" && rejected)) {
+        await beginSearch(row, { rejected, recordCount: status.recordCount, reason: mainReason }, now);
+      }
       counts[rejected ? "rejected" : "confirmed"]++;
     } else if (now.getTime() - row.sentAt.getTime() >= DATA_MANAGER_GIVE_UP_MS) {
       await prisma.adAudienceRequest.update({ where: { id: row.id }, data: { state: "EXPIRED", checkedAt: now, nextAt: null } });
+      if (verify) await verifyAnswered(row, { kind: "unanswered", note: "Google didn't answer a check within 24 hours" });
       counts.expired++;
     } else {
       // Still processing, or the check itself failed: again later, until the 24 hours are up.
@@ -307,14 +323,16 @@ export async function checkAudienceRequests(now = new Date()) {
       });
       counts.processing++;
     }
-    await settleSync(row.syncId, now);
+    if (!verify) await settleSync(row.syncId, now);
   }
   return counts;
 }
 
-/** The worker's tick: both kinds of request. */
+/** The worker's tick: both kinds of request, then the halves of searches for rejected members. */
 export async function checkDataManagerRequests(now = new Date()) {
   const conversions = await checkConversionRequests(now);
   const audiences = await checkAudienceRequests(now);
-  return { conversions, audiences };
+  const verifications = await sendAudienceVerifications(now);
+  return { conversions, audiences, verifications };
 }
+

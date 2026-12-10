@@ -827,9 +827,10 @@ model AdAudienceRequest {
   id              String    @id @default(cuid())
   syncId          String
   requestId       String
-  /// ADD or REMOVE (UNKNOWN: carried over from before members were recorded)
+  /// ADD or REMOVE (UNKNOWN: carried over from before members were recorded; VERIFY: part of an addition sent again
+  /// to find which members Google rejected when it gave a count only)
   op              String
-  /// ad_audience_members keys in the order they were sent
+  /// ad_audience_members keys in the order they were sent (UNKNOWN: rebuilt from the sync's time, once rejections came)
   memberKeys      String[]
   /// REMOVE: each member's earlier rejected removals (removalRejections), in the same order, carried over if rejected again
   priorRejections Int[]
@@ -843,11 +844,25 @@ model AdAudienceRequest {
   checkedAt       DateTime?
   /// When to check next; moved ahead while a worker checks, so two workers never check the same request at once
   nextAt          DateTime?
+  /// Finding which members Google rejected (count only), by sending halves again (VERIFY): the request a VERIFY one
+  /// is half of, the request the search started from (its own id on that one), and how many halvings deep
+  parentId        String?
+  rootId          String?
+  depth           Int       @default(0)
+  /// WAITING (to be halved and sent), SPLIT (halves sent), CLEAR (none rejected), FOUND (marked), STOPPED; on the
+  /// request the search started from: DONE, STOPPED or CANNOT_ATTRIBUTE once over
+  search          String?
+  /// Members marked rejected: by this VERIFY request, or (on the first request) by the whole search once over
+  found           Int?
+  /// Why the search stopped, or why it couldn't start
+  searchNote      String?
 
   sync AdAudienceSync @relation(fields: [syncId], references: [id], onDelete: Cascade)
 
   @@index([state, nextAt])
   @@index([syncId])
+  @@index([rootId])
+  @@index([search])
   @@map("ad_audience_requests")
 }
 

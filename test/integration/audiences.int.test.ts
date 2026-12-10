@@ -2,7 +2,7 @@
  * Ad audiences: lists built from lead stages and site visits, synced to Meta and Google as hashes only,
  * sending just the changes, pausing after repeated failures, behind the same plan and privacy gate as conversions.
  */
-import { AUDIENCE_PAUSE_AFTER, AUDIENCE_REMOVAL_TRIES, checkAudienceRequests, connectors, googleAudienceHashes, metaAudienceHashes, metaPhoneHash, sha256, syncAudience, syncDueAudiences } from "@ashniva/core";
+import { AUDIENCE_PAUSE_AFTER, AUDIENCE_REMOVAL_TRIES, checkAudienceRequests, checkDataManagerRequests, connectors, VERIFY_DAILY_CAP, googleAudienceHashes, metaAudienceHashes, metaPhoneHash, sha256, syncAudience, syncDueAudiences } from "@ashniva/core";
 import { ConnectorError, setDemoRequestStatus, type AdPlatformConnector, type AudienceMember, type DataManagerRequestStatus } from "@ashniva/connectors";
 import type { Platform } from "@ashniva/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -339,12 +339,12 @@ describe("audiences", () => {
       expect((await g.log()).at(-1)).toMatchObject({ status: "SUCCESS", error: "Google rejected 2 of 2: invalid format", google: { check: "REJECTED", confirmed: 0, rejected: 2 } });
     });
 
-    it("records a partial success in the log without counting it as a failed sync; a count without indices marks no one", async () => {
+    it("records a partial success in the log without counting it as a failed sync; a count without indices starts a search", async () => {
       const g = await googleList();
       answer("PARTIAL_SUCCESS", () => 1);
       const row = await g.sync();
       expect(await checkAudienceRequests(after(row, 31 * MIN))).toMatchObject({ rejected: 1 });
-      const error = "Google rejected 1 of 2: invalid format (Google gave the count only, not which one, so they still count in the list)";
+      const error = "Google rejected 1 of 2: invalid format. Finding which of 2 Google rejected…";
       expect((await g.log())[0]).toMatchObject({ error, google: { check: "REJECTED", confirmed: 1, rejected: 1, message: error } });
       expect(await g.audience()).toMatchObject({ failuresInRow: 0, pausedAt: null, size: 2 });
       expect(await prisma.adAudienceMember.count({ where: { audienceId: g.id, rejectedAt: { not: null } } })).toBe(0);
@@ -496,6 +496,193 @@ describe("audiences", () => {
       expect(await checkAudienceRequests(after(row, 25 * 60 * MIN))).toMatchObject({ expired: 1 });
       expect((await g.log())[0]).toMatchObject({ google: { check: "UNCONFIRMED", confirmed: null, rejected: null } });
       expect(await g.audience()).toMatchObject({ failuresInRow: 0, pausedAt: null });
+    });
+
+    describe("finding which members Google rejected when it gave a count only", () => {
+      const countOnly = (records: number, rejected: number, extra: Partial<DataManagerRequestStatus> = {}): DataManagerRequestStatus => ({
+        state: rejected ? (rejected >= records ? "FAILED" : "PARTIAL_SUCCESS") : "SUCCESS",
+        recordCount: records,
+        failedCount: rejected,
+        errors: rejected ? [{ reason: "PROCESSING_ERROR_REASON_INVALID_FORMAT", recordCount: rejected }] : [],
+        warnings: [],
+        ...extra,
+      });
+      /** Google's answers: a count only, for every request carrying the bad member (old uploads: always). */
+      const rejectsOnly = (bad: string) =>
+        setDemoRequestStatus(async (requestId, records) => {
+          const row = await prisma.adAudienceRequest.findFirstOrThrow({ where: { requestId } });
+          return countOnly(records, row.op === "UNKNOWN" || row.memberKeys.includes(bad) ? 1 : 0);
+        });
+      const verifies = (where: Record<string, unknown> = {}) => prisma.adAudienceRequest.findMany({ where: { op: "VERIFY", ...where }, orderBy: [{ depth: "asc" }, { sentAt: "asc" }] });
+      const rejectedMembers = (id: string) => prisma.adAudienceMember.findMany({ where: { audienceId: id, rejectedAt: { not: null } }, select: { key: true, rejectReason: true } });
+      /** A Google list of 8 (asha, ravi and six more). */
+      async function eight() {
+        const g = await googleList();
+        for (let i = 1; i <= 6; i++) await g.lead("WON", `p${i}@example.com`);
+        return g;
+      }
+      const ticks = async (from: Date, n: number, step = 31 * MIN) => {
+        for (let i = 1; i <= n; i++) await checkDataManagerRequests(new Date(from.getTime() + i * step));
+      };
+
+      it("pinpoints the 1 of 8 Google rejected by sending halves again, clearing the halves with no rejections", async () => {
+        const g = await eight();
+        const bad = googleKey("p4@example.com");
+        rejectsOnly(bad);
+        const row = await g.sync();
+        expect(row.added).toBe(8);
+
+        // First check: the count only, so the search starts and the first halves go out.
+        const first = await checkDataManagerRequests(after(row, 31 * MIN));
+        expect(first.audiences).toMatchObject({ checked: 1, rejected: 1 });
+        expect(first.verifications).toMatchObject({ audiences: 1, sent: 2 });
+        expect((await g.log())[0]).toMatchObject({ error: "Google rejected 1 of 8: invalid format. Finding which of 8 Google rejected…", google: { check: "REJECTED", rejected: 1 } });
+        const root = await prisma.adAudienceRequest.findFirstOrThrow({ where: { syncId: row.id, op: "ADD" } });
+        const halves = await verifies();
+        expect(halves.map((h) => h.memberKeys.length)).toEqual([4, 4]);
+        expect([...halves[0]!.memberKeys, ...halves[1]!.memberKeys].sort()).toEqual([...root.memberKeys].sort());
+        expect(halves.every((h) => h.parentId === root.id && h.rootId === root.id && h.depth === 1 && h.syncId === row.id)).toBe(true);
+        expect((await g.audience()).lastSyncStatus).toBe("SUCCESS");
+
+        await ticks(after(row, 31 * MIN), 3);
+        expect(await rejectedMembers(g.id)).toEqual([{ key: bad, rejectReason: "invalid format" }]);
+        const all = await verifies();
+        // 2 halves, 2 quarters, 2 single members; each half without the bad member is cleared, not split.
+        expect(all.map((v) => v.depth)).toEqual([1, 1, 2, 2, 3, 3]);
+        expect(all.filter((v) => v.search === "CLEAR")).toHaveLength(3);
+        expect(all.filter((v) => v.search === "FOUND")).toEqual([expect.objectContaining({ memberKeys: [bad], found: 1 })]);
+        expect(await prisma.adAudienceRequest.findUniqueOrThrow({ where: { id: root.id } })).toMatchObject({ search: "DONE", found: 1 });
+        expect(await g.audience()).toMatchObject({ size: 7, failuresInRow: 0, lastSyncStatus: "SUCCESS" });
+        expect((await g.log())[0]).toMatchObject({ error: "Google rejected 1 of 8: invalid format. Found the one Google rejected by sending again; left out of the list" });
+        // Nothing more is sent, and the next sync doesn't send the rejected member again.
+        await ticks(after(row, 5 * 60 * MIN), 2);
+        expect(await verifies()).toHaveLength(6);
+        expect(await syncAudience(g.id)).toMatchObject({ status: "SUCCESS", added: 0, removed: 0, size: 7 });
+      });
+
+      it("keeps to the daily cap of checks per audience, and goes on the next day", async () => {
+        const g = await eight();
+        for (let i = 7; i <= 14; i++) await g.lead("WON", `p${i}@example.com`);
+        // Every request reports one rejection: the search can only end at single members.
+        setDemoRequestStatus((_id, records) => countOnly(records, 1));
+        const row = await g.sync();
+        expect(row.added).toBe(16);
+        await ticks(after(row, 0), 8);
+        expect(await verifies()).toHaveLength(VERIFY_DAILY_CAP);
+        expect((await g.log())[0].error).toBe("Google rejected 1 of 16: invalid format. Finding which of 16 Google rejected…");
+        // A day after the first checks went out, the rest are sent.
+        await ticks(after(row, 26 * 60 * MIN), 3);
+        expect((await verifies()).length).toBeGreaterThan(VERIFY_DAILY_CAP);
+        expect((await verifies()).length).toBeLessThanOrEqual(2 + 4 + 8 + 16);
+      });
+
+      it("stops at the most halvings, and when a check comes back without counts", async () => {
+        const g = await eight();
+        const bad = googleKey("asha@example.com");
+        rejectsOnly(bad);
+        const row = await g.sync();
+        await checkDataManagerRequests(after(row, 31 * MIN));
+        // As if the halves were already as deep as a list of 8 may go (log2(8) + 1).
+        await prisma.adAudienceRequest.updateMany({ where: { op: "VERIFY" }, data: { depth: 4 } });
+        await ticks(after(row, 31 * MIN), 3);
+        expect(await verifies()).toHaveLength(2);
+        expect((await verifies()).map((v) => v.search).sort()).toEqual(["CLEAR", "STOPPED"]);
+        expect(await rejectedMembers(g.id)).toEqual([]);
+        expect((await g.log())[0].error).toBe("Google rejected 1 of 8: invalid format. Found 0 of the 1 Google rejected, then stopped: reached 4 halvings");
+        expect(await g.audience()).toMatchObject({ size: 8 });
+
+        // A check answered without counts: nothing is guessed, the search stops.
+        await g.lead("WON", "q1@example.com");
+        await g.lead("WON", "q2@example.com");
+        const next = await g.sync();
+        setDemoRequestStatus(async (requestId, records) => {
+          const r = await prisma.adAudienceRequest.findFirstOrThrow({ where: { requestId } });
+          return r.op === "VERIFY" ? countOnly(records, 0, { recordCount: null }) : countOnly(records, 1);
+        });
+        await ticks(after(next, 0), 4);
+        const root = await prisma.adAudienceRequest.findFirstOrThrow({ where: { syncId: next.id, op: "ADD" } });
+        expect(root).toMatchObject({ search: "STOPPED", searchNote: "Google gave no counts for a check" });
+        expect(await verifies({ rootId: root.id })).toHaveLength(2);
+      });
+
+      it("waits while the audience is paused or another sync holds it", async () => {
+        const g = await eight();
+        rejectsOnly(googleKey("ravi@example.com"));
+        const row = await g.sync();
+        expect(await checkAudienceRequests(after(row, 31 * MIN))).toMatchObject({ rejected: 1 });
+
+        await prisma.adAudience.update({ where: { id: g.id }, data: { pausedAt: new Date(), pauseReason: "test" } });
+        expect((await checkDataManagerRequests(after(row, 32 * MIN))).verifications).toMatchObject({ sent: 0, skipped: 1 });
+        await prisma.adAudience.update({ where: { id: g.id }, data: { pausedAt: null, lastSyncStatus: "RUNNING" } });
+        expect((await checkDataManagerRequests(after(row, 33 * MIN))).verifications).toMatchObject({ sent: 0, skipped: 1 });
+        expect(await verifies()).toHaveLength(0);
+
+        await prisma.adAudience.update({ where: { id: g.id }, data: { lastSyncStatus: "SUCCESS" } });
+        expect((await checkDataManagerRequests(after(row, 34 * MIN))).verifications).toMatchObject({ sent: 2 });
+        // The claim is given back as it was found.
+        expect((await g.audience()).lastSyncStatus).toBe("SUCCESS");
+      });
+
+      it("tries a removal Google rejected with a count only again whole, under the 3-try cap", async () => {
+        const g = await googleList();
+        expect(await checkAudienceRequests(after(await g.sync(), 31 * MIN))).toMatchObject({ confirmed: 1 });
+        await setEmail(g, "asha@example.com", { status: "LOST" });
+        await setEmail(g, "ravi@example.com", { status: "LOST" });
+        for (let i = 1; i <= AUDIENCE_REMOVAL_TRIES; i++) {
+          setDemoRequestStatus(null);
+          const row = await g.sync();
+          expect(row).toMatchObject({ removed: 2, size: 0 });
+          setDemoRequestStatus((_id, records) => countOnly(records, 1));
+          expect((await checkDataManagerRequests(after(row, 31 * MIN))).verifications).toMatchObject({ sent: 0 });
+          const members = await prisma.adAudienceMember.findMany({ where: { audienceId: g.id } });
+          expect(members.map((m) => m.removalRejections)).toEqual([i, i]);
+          expect(members.every((m) => (i < AUDIENCE_REMOVAL_TRIES ? m.rejectedAt === null : m.rejectReason === "removal given up: invalid format"))).toBe(true);
+        }
+        expect((await g.log())[0].error).toBe("Google rejected 1 of 2: invalid format (Google gave the count only, so all 2 removals are sent again); 2 removals given up after 3 rejections");
+        expect(await verifies()).toHaveLength(0);
+        setDemoRequestStatus(null);
+        expect(await syncAudience(g.id)).toMatchObject({ status: "SUCCESS", removed: 0, size: 0 });
+      });
+
+      it("rebuilds an older upload's members from its sync's time and pinpoints the rejected one", async () => {
+        const g = await googleList();
+        expect(await checkAudienceRequests(after(await g.sync(), 31 * MIN))).toMatchObject({ confirmed: 1 });
+        for (let i = 1; i <= 6; i++) await g.lead("WON", `p${i}@example.com`);
+        const row = await g.sync();
+        expect(row.added).toBe(6);
+        // As carried over by the migration: which members it sent wasn't kept.
+        await prisma.adAudienceRequest.updateMany({ where: { syncId: row.id }, data: { op: "UNKNOWN", memberKeys: [] } });
+        const bad = googleKey("p2@example.com");
+        rejectsOnly(bad);
+
+        await checkDataManagerRequests(after(row, 31 * MIN));
+        const root = await prisma.adAudienceRequest.findFirstOrThrow({ where: { syncId: row.id, op: "UNKNOWN" } });
+        // Only the six that sync added, not the two from before.
+        expect([...root.memberKeys].sort()).toEqual([1, 2, 3, 4, 5, 6].map((i) => googleKey(`p${i}@example.com`)).sort());
+        expect((await g.log())[0].error).toBe("Google rejected 1 of 6: invalid format. Finding which of 6 Google rejected…");
+        await ticks(after(row, 31 * MIN), 4);
+        expect(await rejectedMembers(g.id)).toEqual([{ key: bad, rejectReason: "invalid format" }]);
+        expect(await prisma.adAudienceRequest.findUniqueOrThrow({ where: { id: root.id } })).toMatchObject({ search: "DONE", found: 1 });
+        expect((await g.log())[0].error).toBe("Google rejected 1 of 6: invalid format. Found the one Google rejected by sending again; left out of the list");
+        expect(await g.audience()).toMatchObject({ size: 7 });
+      });
+
+      it("says once that an older upload can't be attributed when its sync's members can't be told apart", async () => {
+        const g = await eight();
+        const row = await g.sync();
+        // Two requests in one old sync: which members each carried can't be told.
+        await prisma.adAudienceRequest.updateMany({ where: { syncId: row.id }, data: { op: "UNKNOWN", memberKeys: [] } });
+        await prisma.adAudienceRequest.create({ data: { syncId: row.id, requestId: "sample-0-old", op: "UNKNOWN", memberKeys: [], priorRejections: [], simulated: true, sentAt: row.finishedAt!, nextAt: row.finishedAt! } });
+        setDemoRequestStatus((_id, records) => countOnly(records, records ? 1 : 0));
+        await ticks(after(row, 0), 3);
+        expect(await verifies()).toHaveLength(0);
+        const request = await prisma.adAudienceRequest.findFirstOrThrow({ where: { syncId: row.id, rejected: 1 } });
+        expect(request).toMatchObject({ search: "CANNOT_ATTRIBUTE", searchNote: "that sync sent 2 requests, and which members each carried wasn't kept" });
+        const error = (await g.log())[0].error as string;
+        expect(error).toBe("Google rejected 1 of 8: invalid format. Cannot attribute: that sync sent 2 requests, and which members each carried wasn't kept");
+        expect(error.match(/Cannot attribute/g)).toHaveLength(1);
+        expect(await rejectedMembers(g.id)).toEqual([]);
+      });
     });
   });
 });

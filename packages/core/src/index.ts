@@ -37,6 +37,7 @@ export * from "./delivery-alerts";
 export * from "./today";
 export * from "./conversions";
 export * from "./audiences";
+export * from "./audience-verify";
 export * from "./site-retention";
 export * from "./site-alerts";
 export * from "./site-weekly";

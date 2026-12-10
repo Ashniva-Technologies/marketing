@@ -160,9 +160,10 @@ const automationWorker = new Worker(
         return sweepConversions();
       }
       case "data-manager-tick": {
-        // Google processes Data Manager uploads after the 200: confirm or record the rejections (30 min to 24 h later).
+        // Google processes Data Manager uploads after the 200: confirm or record the rejections (30 min to 24 h later),
+        // and send halves again to find which members it rejected when it gave a count only.
         const run = await checkDataManagerRequests(now);
-        if (run.conversions.checked || run.audiences.checked) log("data manager checks", run);
+        if (run.conversions.checked || run.audiences.checked || run.verifications.sent) log("data manager checks", run);
         return run;
       }
       case "digest-tick": {
