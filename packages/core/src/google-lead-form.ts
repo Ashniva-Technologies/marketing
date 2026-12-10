@@ -37,5 +37,5 @@ export function googleLeadToIntake(body: Record<string, unknown>): Record<string
     const v = str(body[k], 100);
     if (v) fields[k] = [v];
   }
-  return { id: str(body.lead_id, 100), ...mapped, gclid: str(body.gcl_id ?? body.gclid, 200), source: "google", fields };
+  return { id: str(body.lead_id, 100), ...mapped, gclid: str(body.gcl_id ?? body.gclid, 200), source: "google", ...(body.value != null ? { value: str(body.value, 40) } : {}), fields };
 }

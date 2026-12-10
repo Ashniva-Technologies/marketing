@@ -3,6 +3,7 @@ import { audit, fetchPageText, pageTextForMatch, randomToken, sha256, type PageT
 import { prisma, Prisma, type SiteProperty } from "@ashniva/db";
 import {
   CHANNELS,
+  SITE_CALL_EVENTS,
   SITE_PROPERTIES_MAX,
   createSitePropertySchema,
   dateRangeQuery,
@@ -493,7 +494,7 @@ siteAnalyticsRouter.get("/site/properties/:propertyId/replays", requirePermissio
       channel: (first?.channel as Channel | null | undefined) ?? null,
       campaign: first?.utmCampaign ?? null,
       frustrated: ev.some((e) => e.name === "rage_click" || e.name === "js_error"),
-      converted: ev.some((e) => e.name === "form_submit" || (e.name != null && goals.has(e.name))),
+      converted: ev.some((e) => e.name === "form_submit" || (e.name != null && ((SITE_CALL_EVENTS as readonly string[]).includes(e.name) || goals.has(e.name)))),
     };
   });
   res.json(list);
@@ -632,7 +633,7 @@ siteAnalyticsRouter.get("/site/properties/:propertyId/insights", requirePermissi
         WHERE ${w} AND type = 'event' AND name IN ('form_start', 'form_submit') AND props->>'form' IS NOT NULL AND path IS NOT NULL GROUP BY 1, 2, 3)
       SELECT path, form, count(*) AS starts, count(*) FILTER (WHERE sent) AS sent FROM per GROUP BY 1, 2 HAVING count(*) >= 5 ORDER BY (count(*) FILTER (WHERE sent))::float / count(*) ASC LIMIT 1`,
     prisma.$queryRaw<{ device: string; s: bigint; conv: bigint }[]>`
-      WITH per AS (SELECT "sessionId", max(device) AS device, bool_or(name = 'form_submit') AS conv FROM site_events WHERE ${w} AND device IS NOT NULL GROUP BY 1)
+      WITH per AS (SELECT "sessionId", max(device) AS device, bool_or(name IN ('form_submit', 'call_click', 'whatsapp_click', 'call')) AS conv FROM site_events WHERE ${w} AND device IS NOT NULL GROUP BY 1)
       SELECT device, count(*) AS s, count(*) FILTER (WHERE conv) AS conv FROM per GROUP BY 1`,
   ]);
   const out: SiteInsightDTO[] = [];
@@ -720,7 +721,7 @@ siteAnalyticsRouter.get("/site/properties/:propertyId/leak", requirePermission("
         bool_or(channel = 'paid') AS paid,
         bool_or(name IN ('rage_click', 'js_error')) AS frus,
         bool_or(name = 'form_start') AS fstart,
-        bool_or(name = 'form_submit') AS fsub,
+        bool_or(name IN ('form_submit', 'call_click', 'whatsapp_click', 'call')) AS fsub,
         bool_or(name = 'web_vitals' AND CASE WHEN props->>'lcp' ~ '^[0-9.]+$' THEN (props->>'lcp')::float ELSE 0 END > 4000) AS slow
       FROM site_events WHERE ${where(p.id)} GROUP BY 1),
     t AS (SELECT *, (fstart AND NOT fsub) AS aband, (frus OR (fstart AND NOT fsub) OR slow) AS bad FROM s WHERE paid)

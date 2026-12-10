@@ -28,6 +28,9 @@ import { conversionsRouter } from "./conversions.routes";
 import { leadsRouter } from "./leads.routes";
 import { leadSourcesRouter } from "./lead-sources.routes";
 import { siteAnalyticsRouter } from "./site-analytics.routes";
+import { siteCallsRouter } from "./site-calls.routes";
+import { leadRoiRouter } from "./lead-roi.routes";
+import { siteUtmRouter } from "./site-utm.routes";
 import { reportsRouter } from "./reports.routes";
 import { alertsRouter } from "./alerts.routes";
 import { insightsRouter } from "./insights.routes";
@@ -51,7 +54,7 @@ import {
 
 export const workspacesRouter = Router({ mergeParams: true });
 workspacesRouter.use(loadWorkspace, requireActivePlanForWrites);
-workspacesRouter.use(creativesRouter, adMediaRouter, leadsRouter, builderRouter, reportsRouter, rulesRouter, alertsRouter, insightsRouter, aiRouter, spendRouter, conversionsRouter, leadSourcesRouter, siteAnalyticsRouter);
+workspacesRouter.use(creativesRouter, adMediaRouter, leadsRouter, builderRouter, reportsRouter, rulesRouter, alertsRouter, insightsRouter, aiRouter, spendRouter, conversionsRouter, leadSourcesRouter, siteAnalyticsRouter, siteCallsRouter, siteUtmRouter, leadRoiRouter);
 
 const campaignInclude = { adAccount: { select: { id: true, name: true, currency: true } } } as const;
 

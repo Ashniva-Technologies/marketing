@@ -7,6 +7,7 @@ import {
   LEAD_STATUS_LABELS,
   CRM_LEADS,
   PLATFORMS,
+  parseLeadValue,
   type LeadPlatform,
   PLATFORM_INFO,
   isPlatform,
@@ -28,6 +29,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { PlatformIcon } from "@/components/platform-icon";
 import { LeadJourney } from "@/components/site/lead-journey";
+import { LeadRoi } from "./lead-roi";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -485,6 +487,8 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
             </SectionCard>
           )}
 
+          <LeadRoi workspaceId={workspace.id} />
+
           <div className="space-y-2.5 animate-rise" style={vars({ "--i": 6 })}>
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="relative min-w-0 flex-[1_1_100%] sm:max-w-[360px] sm:flex-[1_1_240px]">
@@ -630,6 +634,9 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                     </dl>
                   </div>
                 )}
+                <div className="animate-rise" style={vars({ "--i": 2 })}>
+                  <LeadValue key={`${open.id}-${open.value ?? ""}`} lead={open} canManage={canManage} saving={update.isPending} onSave={(value, done) => update.mutate({ id: open.id, value }, { onSuccess: () => { toast.success("Value saved"); done(); }, onError: (err) => toast.error("Couldn't save the value", { description: errorMessage(err) }) })} />
+                </div>
                 <div className="animate-rise" style={vars({ "--i": 3 })}>
                   <LeadNote key={open.id} lead={open} canManage={canManage} saving={update.isPending} onSave={(note, done) => update.mutate({ id: open.id, note }, { onSuccess: () => { toast.success("Note saved"); done(); }, onError: (err) => toast.error("Couldn't save the note", { description: errorMessage(err) }) })} />
                 </div>
@@ -666,6 +673,28 @@ function Chip({ pressed, onClick, children }: { pressed: boolean; onClick: () =>
     >
       {children}
     </button>
+  );
+}
+
+/** What a lead is worth. A Won lead without one is nudged for it, since true ROAS needs it. */
+function LeadValue({ lead, canManage, saving, onSave }: { lead: LeadDTO; canManage: boolean; saving: boolean; onSave: (value: number | null, done: () => void) => void }) {
+  const [draft, setDraft] = useState(lead.value == null ? "" : String(lead.value));
+  const { workspace } = useWorkspace();
+  const nudge = lead.status === "WON" && lead.value == null;
+  if (!canManage) return lead.value == null ? null : <div className="flex justify-between"><span className="text-muted-foreground">Value</span><span className="font-medium">{money(lead.value, lead.currency)}</span></div>;
+  const parsed = draft.trim() === "" ? null : parseLeadValue(draft);
+  const invalid = draft.trim() !== "" && parsed === null;
+  const changed = parsed !== lead.value && !invalid;
+  return (
+    <div className={cn("space-y-1.5", nudge && "rounded-lg border border-warning/30 bg-warning-soft p-3")}>
+      <label htmlFor={`value-${lead.id}`} className="text-muted-foreground">Value ({workspace.currency})</label>
+      {nudge && <p className="text-xs">This lead is won. Add what it was worth so your ROAS and profit are real.</p>}
+      <div className="flex items-center gap-2">
+        <Input id={`value-${lead.id}`} inputMode="decimal" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="e.g. 25000" aria-invalid={invalid} />
+        <Button size="sm" disabled={!changed || saving} onClick={() => onSave(parsed, () => undefined)}>Save value</Button>
+      </div>
+      {invalid && <p className="text-xs text-destructive">Enter a number, zero or more.</p>}
+    </div>
   );
 }
 

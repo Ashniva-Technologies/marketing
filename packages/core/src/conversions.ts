@@ -136,6 +136,8 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
       matchKeys.push("gclid");
     }
     const eventId = `${lead.id}-${lead.status}`;
+    // The mapping's fixed value wins; otherwise what the lead is worth, once someone has entered it.
+    const conversionValue = mapping.value ?? (lead.value != null && Number(lead.value) > 0 ? Number(lead.value) : null);
     const payload: ConversionPayload = {
       event_name: mapping.event,
       event_time: Math.floor(eventTime.getTime() / 1000),
@@ -146,7 +148,7 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
       custom_data: {
         event_source: "crm",
         lead_event_source: LEAD_EVENT_SOURCE,
-        ...(mapping.value != null ? { value: mapping.value, currency: destination.workspace.currency } : {}),
+        ...(conversionValue != null ? { value: conversionValue, currency: destination.workspace.currency } : {}),
       },
     };
     const data = {

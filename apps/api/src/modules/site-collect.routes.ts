@@ -122,6 +122,12 @@ export function propsAreValid(type: string, name: string | null | undefined, pr:
       return (p.form == null || isStr(p.form)) && (p.field == null || isStr(p.field));
     case "form_field":
       return isStr(p.form) && isStr(p.field) && isNum(p.i) && isNum(p.ms) && isNum(p.fix) && isBool(p.blank) && isBool(p.err);
+    case "call_click":
+    case "whatsapp_click":
+      return (p.num == null || (isStr(p.num) && p.num.length <= 20)) && (p.host == null || isStr(p.host));
+    case "call":
+      // Phone calls are recorded by the call-log webhook only, so a visitor's browser cannot make one up.
+      return false;
     default:
       return true;
   }
@@ -254,7 +260,7 @@ async function collectReplay(req: Request, res: Response) {
 
 /** Mounted before the app-wide CORS rule, since any website may call these. */
 export function mountSiteCollector(app: express.Express) {
-  app.options(["/api/collect", "/api/collect/config", "/api/collect/replay", "/api/a.js", "/api/r.js"], anyOrigin as RequestHandler);
+  app.options(["/api/collect", "/api/collect/config", "/api/collect/replay", "/api/collect/calls", "/api/a.js", "/api/r.js"], anyOrigin as RequestHandler);
   app.get("/api/r.js", anyOrigin, (_req, res) => {
     res.type("application/javascript").set("Cache-Control", "public, max-age=86400").send(recorderScript());
   });

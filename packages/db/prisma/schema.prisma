@@ -600,6 +600,8 @@ model Lead {
   /// Last time the status or note changed, and who changed it (a user id; kept when that user is deleted)
   statusUpdatedAt   DateTime?
   statusUpdatedById String?
+  /// What this lead is worth (or earned), in the workspace currency. Null until someone enters it.
+  value             Decimal?   @db.Decimal(14, 2)
 
   workspace  Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   connection PlatformConnection? @relation(fields: [connectionId], references: [id], onDelete: Cascade)
@@ -1199,6 +1201,11 @@ model SiteProperty {
   /// Clients who get the weekly summary email on Monday morning, and when it last went out
   weeklyEmailTo   String[] @default([])
   weeklyEmailAt   DateTime?
+  /// The number shown on the website that tracking numbers replace, and an optional CSS selector for where it appears
+  callMainNumber  String?
+  callSelector    String?
+  /// SHA-256 of the secret in the call-provider webhook address; the address itself is shown once
+  callTokenHash   String?   @unique
   createdById String?
   createdAt   DateTime  @default(now())
   lastEventAt DateTime?
@@ -1209,6 +1216,9 @@ model SiteProperty {
   identities SiteIdentity[]
   replays    SiteReplayChunk[]
   shares     SiteShare[]
+  callNumbers     SiteCallNumber[]
+  callAssignments SiteCallAssignment[]
+  calls           SiteCall[]
 
   @@index([workspaceId])
   @@map("site_properties")
@@ -1309,4 +1319,68 @@ model SiteShare {
 
   @@index([propertyId])
   @@map("site_shares")
+}
+
+/// A tracking phone number a site's visitors are shown instead of its main number
+model SiteCallNumber {
+  id            String    @id @default(cuid())
+  propertyId    String
+  number        String
+  label         String?
+  /// Only visitors from this utm_source or channel (e.g. "google", "facebook", "paid") are shown it. Empty = anyone.
+  matchSource   String?
+  /// Only visitors whose utm_campaign contains this text are shown it. Empty = any campaign.
+  matchCampaign String?
+  createdAt     DateTime  @default(now())
+  archivedAt    DateTime?
+
+  property    SiteProperty         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  assignments SiteCallAssignment[]
+
+  @@index([propertyId])
+  @@map("site_call_numbers")
+}
+
+/// Which visit was shown which tracking number, so a call to that number can be traced back. Kept a few days.
+model SiteCallAssignment {
+  id         String   @id @default(cuid())
+  propertyId String
+  numberId   String
+  visitorId  String
+  sessionId  String
+  createdAt  DateTime @default(now())
+
+  property SiteProperty   @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  number   SiteCallNumber @relation(fields: [numberId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, sessionId])
+  @@index([numberId, createdAt])
+  @@index([createdAt])
+  @@map("site_call_assignments")
+}
+
+/// A phone call reported by a call-tracking provider's webhook
+model SiteCall {
+  id          String   @id @default(cuid())
+  propertyId  String
+  /// The provider's call id, or a hash of caller, number and time, so a retried webhook is stored once
+  externalId  String
+  createdAt   DateTime @default(now())
+  /// When the call happened
+  calledAt    DateTime
+  /// The caller's number with all but the last digits hidden
+  fromMasked  String?
+  toNumber    String?
+  durationSec Int      @default(0)
+  answered    Boolean  @default(false)
+  /// The visit that was shown the called number, when one was found
+  visitorId   String?
+  sessionId   String?
+  leadId      String?
+
+  property SiteProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, externalId])
+  @@index([propertyId, calledAt])
+  @@map("site_calls")
 }

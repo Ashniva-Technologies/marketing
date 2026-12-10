@@ -3,7 +3,7 @@
  * lead the platform sync already brought in is updated rather than added again.
  */
 import { prisma, Prisma, type Lead, type LeadSource, type LeadStatus } from "@ashniva/db";
-import { LEAD_NOTE_MAX, LEAD_STATUSES, type LeadIntakeResult } from "@ashniva/shared";
+import { LEAD_NOTE_MAX, LEAD_STATUSES, parseLeadValue, type LeadIntakeResult } from "@ashniva/shared";
 import { CONVERSION_MAX_AGE_MS, queueLeadConversions } from "./conversions";
 import { sha256 } from "./crypto";
 
@@ -29,6 +29,7 @@ const ALIASES = {
   createdAt: ["createdat", "createdtime", "date"],
   metaLeadId: ["metaleadid", "facebookleadid", "leadgenid"],
   gclid: ["gclid"],
+  value: ["value", "leadvalue", "dealvalue", "revenue", "dealamount"],
 } as const;
 
 const plain = (k: string) => k.toLowerCase().replace(/[\s_-]/g, "");
@@ -53,6 +54,8 @@ interface IncomingLead {
   createdTime: Date | null;
   metaLeadId: string | null;
   gclid: string | null;
+  /** What the lead is worth, in the workspace currency */
+  value: number | null;
   fields: Record<string, string[]>;
 }
 
@@ -102,6 +105,9 @@ export function readLead(raw: unknown): IncomingLead {
   const source = take("source", 20)?.toLowerCase() ?? null;
   const campaignName = take("campaignName", 200);
   const gclid = take("gclid", 200);
+  const rawValue = take("value", 40);
+  const value = rawValue ? parseLeadValue(rawValue) : null;
+  if (rawValue && value === null) throw new Rejected("value must be a number of zero or more, like 12500.");
 
   const fields: Record<string, string[]> = {};
   const addField = (key: string, value: unknown) => {
@@ -121,7 +127,7 @@ export function readLead(raw: unknown): IncomingLead {
   // A lead first sent with only a phone number must still be found once its email arrives too.
   const phoneDigits = phone?.replace(/\D/g, "");
   const phoneCrmId = !reference && email && phoneDigits ? `auto:${sha256(phoneDigits).slice(0, 32)}` : null;
-  return { crmId, phoneCrmId, reference, name, email, phone, status, note, source, campaignName, createdTime, metaLeadId, gclid, fields };
+  return { crmId, phoneCrmId, reference, name, email, phone, status, note, source, campaignName, createdTime, metaLeadId, gclid, value, fields };
 }
 
 /** The lead this one is a newer copy of: sent before by this source, or already synced from Meta. */
@@ -142,9 +148,11 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
   if (current) {
     const stageChanged = input.status !== null && input.status !== current.status;
     const noteChanged = input.note !== null && input.note !== current.note;
+    const valueChanged = input.value !== null && input.value !== (current.value == null ? null : Number(current.value));
     const lead = await prisma.lead.update({
       where: { id: current.id },
       data: {
+        ...(valueChanged ? { value: input.value } : {}),
         // Remember the sender's id on a synced lead, so later updates without metaLeadId still find it.
         ...(!current.leadSourceId ? { leadSourceId: source.id, crmId: input.crmId } : {}),
         // Only what was sent changes; a missing value never wipes one.
@@ -177,6 +185,7 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
       email: input.email,
       phone: input.phone,
       gclid: input.gclid,
+      value: input.value,
       fields: input.fields,
       createdTime: input.createdTime ?? new Date(),
       status: input.status ?? "NEW",

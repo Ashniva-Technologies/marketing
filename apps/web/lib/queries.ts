@@ -12,6 +12,7 @@ import type {
   InvitationDTO,
   LeadDTO,
   LeadQuery,
+  LeadRoiResponse,
   LeadsResponse,
   MeResponse,
   MemberDTO,
@@ -123,8 +124,19 @@ export function useLeads(workspaceId: string, filters: LeadFilters, options?: { 
   });
 }
 
+/** Lead ROI: spend, leads, won revenue and ROAS per campaign for the chosen dates. */
+export function useLeadRoi(workspaceId: string) {
+  const { from, to, ready } = useDateRange();
+  return useQuery({
+    queryKey: ["lead-roi", workspaceId, from, to],
+    queryFn: () => api<LeadRoiResponse>(`/workspaces/${workspaceId}/lead-roi`, { query: { from, to } }),
+    enabled: ready,
+    placeholderData: keepPreviousData,
+  });
+}
+
 /**
- * Sets a lead's status and/or note. The lead changes in every cached list right away;
+ * Sets a lead's status, note and/or value. The lead changes in every cached list right away;
  * on failure the lists are put back. Counts and filtered lists refresh afterwards.
  */
 export function useUpdateLead(workspaceId: string) {
@@ -143,13 +155,20 @@ export function useUpdateLead(workspaceId: string) {
       api<LeadDTO>(`/workspaces/${workspaceId}/leads/${id}`, { method: "PATCH", body }),
     onMutate: async ({ id, ...body }) => {
       await queryClient.cancelQueries({ queryKey: ["leads", workspaceId] });
-      return patchLists(id, body.note === undefined ? { status: body.status } : { ...body, note: body.note?.trim() || null });
+      const patch: Partial<LeadDTO> = {};
+      if (body.status !== undefined) patch.status = body.status;
+      if (body.note !== undefined) patch.note = body.note?.trim() || null;
+      if (body.value !== undefined) patch.value = body.value;
+      return patchLists(id, patch);
     },
     onError: (_err, _vars, snapshot) => snapshot?.forEach(([key, data]) => queryClient.setQueryData(key, data)),
     // Only the workflow fields: the list keeps its own cost estimate.
     onSuccess: (saved) =>
-      void patchLists(saved.id, { status: saved.status, note: saved.note, statusUpdatedAt: saved.statusUpdatedAt, statusUpdatedBy: saved.statusUpdatedBy }),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ["leads", workspaceId] }),
+      void patchLists(saved.id, { status: saved.status, note: saved.note, value: saved.value, statusUpdatedAt: saved.statusUpdatedAt, statusUpdatedBy: saved.statusUpdatedBy }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ["lead-roi", workspaceId] });
+      return queryClient.invalidateQueries({ queryKey: ["leads", workspaceId] });
+    },
   });
 }
 

@@ -1,4 +1,4 @@
-import type { SiteLeakDTO, SiteMismatchDTO, SiteShareDTO, SiteAttributionDTO, SiteCohortsDTO, SiteInsightDTO, SiteExperienceDTO, SiteFormsDTO, SiteReplayDTO, SiteReplayListItemDTO, SiteFunnelDTO, SiteHeatmapDTO, SiteGoal, SiteJourneyDTO, SiteOverviewDTO, SitePropertyDTO, SiteRealtimeDTO } from "@ashniva/shared";
+import type { SiteLeakDTO, SiteUntaggedDTO, SiteMismatchDTO, SiteShareDTO, SiteAttributionDTO, SiteCohortsDTO, SiteInsightDTO, SiteExperienceDTO, SiteFormsDTO, SiteReplayDTO, SiteReplayListItemDTO, SiteFunnelDTO, SiteHeatmapDTO, SiteGoal, SiteJourneyDTO, SiteOverviewDTO, SitePropertyDTO, SiteRealtimeDTO } from "@ashniva/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
 import { useDateRange } from "./date-range";
@@ -121,6 +121,7 @@ export const useSiteInsights = (ws: string, id: string | undefined) => useRanged
 
 export const useSiteLeak = (ws: string, id: string | undefined) => useRanged<SiteLeakDTO>("site-leak", ws, id, "leak");
 export const useSiteMismatch = (ws: string, id: string | undefined) => useRanged<SiteMismatchDTO>("site-mismatch", ws, id, "mismatch");
+export const useSiteUntagged = (ws: string, id: string | undefined) => useRanged<SiteUntaggedDTO>("site-untagged", ws, id, "untagged");
 
 export function useSiteShares(ws: string, propertyId: string | undefined, enabled: boolean) {
   return useQuery({ queryKey: ["site-shares", ws, propertyId], queryFn: () => api<SiteShareDTO[]>(`${base(ws)}/properties/${propertyId}/shares`), enabled: enabled && !!propertyId });

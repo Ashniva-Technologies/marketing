@@ -6,6 +6,7 @@ import {
   LEAD_SORTS,
   LEAD_STATUSES,
   LEAD_STATUS_LABELS,
+  LEAD_VALUE_MAX,
   PLATFORMS,
   type LeadDTO,
   type LeadFacet,
@@ -91,13 +92,13 @@ function parts(date: Date, tz: string) {
 }
 
 /** The instant a calendar day starts in `tz`. */
-function dayStart(day: string, tz: string) {
+export function dayStart(day: string, tz: string) {
   const guess = new Date(`${day}T00:00:00Z`);
   const p = parts(guess, tz);
   const local = new Date(`${p.day}T${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}:00Z`);
   return new Date(guess.getTime() - (local.getTime() - guess.getTime()));
 }
-const nextDay = (day: string) => new Date(new Date(`${day}T00:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10);
+export const nextDay = (day: string) => new Date(new Date(`${day}T00:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10);
 
 async function load(req: { workspace?: { id: string }; query: unknown }) {
   const q = parse(query, req.query);
@@ -209,6 +210,7 @@ const toDTO = (l: Lead, estCost: number | null, currency: string, users: Map<str
   fields: l.fields as Record<string, string[]>,
   status: l.status,
   note: l.note,
+  value: l.value == null ? null : num(l.value),
   statusUpdatedAt: l.statusUpdatedAt?.toISOString() ?? null,
   statusUpdatedBy: l.statusUpdatedById ? { id: l.statusUpdatedById, name: users.get(l.statusUpdatedById) ?? "Former member" } : null,
 });
@@ -365,9 +367,10 @@ const updateLead = z
   .object({
     status: z.enum(LEAD_STATUSES, { error: "Choose a status." }).optional(),
     note: z.string().trim().max(LEAD_NOTE_MAX, `Keep the note under ${LEAD_NOTE_MAX.toLocaleString("en-IN")} characters.`).nullable().optional(),
+    value: z.number({ error: "Enter the value as a number." }).min(0, "The value can't be negative.").max(LEAD_VALUE_MAX, "That value is too large.").nullable().optional(),
   })
   .strict()
-  .refine((v) => v.status !== undefined || v.note !== undefined, { message: "Send a status or a note.", path: ["status"] });
+  .refine((v) => v.status !== undefined || v.note !== undefined || v.value !== undefined, { message: "Send a status, a note or a value.", path: ["status"] });
 
 /** Moves a lead through the follow-up workflow and/or edits its note. Analysts and clients only read. */
 leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (req, res) => {
@@ -380,20 +383,23 @@ leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (re
   const changes: Record<string, { from: unknown; to: unknown }> = {};
   if (status !== lead.status) changes.status = { from: lead.status, to: status };
   if (note !== lead.note) changes.note = { from: lead.note, to: note };
+  const was = lead.value == null ? null : num(lead.value);
+  const value = input.value === undefined ? was : input.value == null ? null : Math.round(input.value * 100) / 100;
+  if (value !== was) changes.value = { from: was, to: value };
 
   let saved = lead;
   if (Object.keys(changes).length) {
     saved = await prisma.$transaction(async (tx) => {
       const row = await tx.lead.update({
         where: { id: lead.id },
-        data: { status, note, statusUpdatedAt: new Date(), statusUpdatedById: req.userId! },
+        data: { status, note, value, statusUpdatedAt: new Date(), statusUpdatedById: req.userId! },
       });
       await audit(
         {
           orgId: req.org!.id,
           workspaceId: req.workspace!.id,
           userId: req.userId,
-          action: changes.status ? "lead.status_changed" : "lead.note_changed",
+          action: changes.status ? "lead.status_changed" : changes.note ? "lead.note_changed" : "lead.value_changed",
           entityType: "lead",
           entityId: lead.id,
           entityName: lead.name?.trim() || lead.email?.trim() || lead.phone?.trim() || "Unnamed lead",

@@ -160,6 +160,7 @@ export const makeLead = (o: Partial<LeadDTO> = {}): LeadDTO => ({
   fields: { full_name: ["Ravi Kumar"], city: ["Pune"] },
   status: "NEW",
   note: null,
+  value: null,
   statusUpdatedAt: null,
   statusUpdatedBy: null,
   ...o,

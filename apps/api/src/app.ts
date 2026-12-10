@@ -23,6 +23,7 @@ import { catalogRouter } from "./modules/catalog.routes";
 import { oauthRouter } from "./modules/integrations.routes";
 import { orgsRouter } from "./modules/orgs.routes";
 import { mountSiteCollector } from "./modules/site-collect.routes";
+import { callLogRouter, mountSiteCalls } from "./modules/site-calls.routes";
 import { mountSiteShare } from "./modules/site-share.routes";
 import { workspacesRouter } from "./modules/workspaces.routes";
 
@@ -40,6 +41,7 @@ export function createApp() {
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
   // Any website may send analytics events, so those two routes come before the app-only CORS rule.
   mountSiteCollector(app);
+  mountSiteCalls(app);
   app.use(cors({ origin: config().WEB_URL, credentials: true }));
   // Picks up keys and prices the owner changed in the admin console (cached for a few seconds).
   app.use((_req, _res, next) => {
@@ -55,7 +57,7 @@ export function createApp() {
       logger,
       autoLogging: { ignore: (req) => req.url === "/api/health" },
       customLogLevel: (_req, res, err) => (err || res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info"),
-      serializers: { req: (req) => ({ method: req.method, url: req.url.replace(/lk_live_[\w-]+/g, "lk_live_…") }), res: (res) => ({ status: res.statusCode }) },
+      serializers: { req: (req) => ({ method: req.method, url: req.url.replace(/(lk|cw)_live_[\w-]+/g, "$1_live_…") }), res: (res) => ({ status: res.statusCode }) },
     }),
   );
 
@@ -73,6 +75,7 @@ export function createApp() {
   mountSiteShare(app);
   app.use("/api/public/reports", publicReportsRouter);
   app.use("/api/v1", publicApiRouter);
+  app.use("/api/inbound/calls", callLogRouter);
   app.use("/api/inbound", leadIntakeRouter);
   app.use("/api/notifications", requireAuth, notificationsRouter);
   app.use("/api/alert-actions", requireAuth, alertActionsRouter);

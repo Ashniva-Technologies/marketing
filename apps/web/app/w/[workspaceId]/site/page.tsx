@@ -8,15 +8,18 @@ import { PageHeader } from "@/components/app/page-header";
 import { ErrorState, LoadingState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { ExperienceView, HeatmapView } from "@/components/site/behaviour-views";
+import { CallsCard } from "@/components/site/calls-views";
 import { AttributionView, CohortsView, InsightsCard, LeakCard, MismatchCard } from "@/components/site/insight-views";
 import { FormsView, ReplaysView } from "@/components/site/forms-replay-views";
 import { FunnelView, InstallView, OverviewView, RealtimeView } from "@/components/site/site-views";
+import { TagYourAdsCard } from "@/components/site/utm-views";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toastError } from "@/lib/forms";
-import { useSiteAttribution, useSiteCohorts, useSiteExperience, useSiteForms, useSiteInsights, useSiteLeak, useSiteMismatch, useSiteHeatmap, useSiteReplays, useSiteMutations, useSiteOverview, useSiteProperties, useSiteRealtime } from "@/lib/site-queries";
+import { useSiteCallsReport } from "@/lib/site-calls-queries";
+import { useSiteAttribution, useSiteCohorts, useSiteExperience, useSiteForms, useSiteInsights, useSiteLeak, useSiteMismatch, useSiteUntagged, useSiteHeatmap, useSiteReplays, useSiteMutations, useSiteOverview, useSiteProperties, useSiteRealtime } from "@/lib/site-queries";
 
 const TABS = [
   { id: "overview", label: "Overview" },
@@ -49,7 +52,9 @@ export default function SitePage() {
   const insights = useSiteInsights(workspace.id, tab === "overview" ? property?.id : undefined);
   const leak = useSiteLeak(workspace.id, tab === "attribution" ? property?.id : undefined);
   const mismatch = useSiteMismatch(workspace.id, tab === "attribution" ? property?.id : undefined);
+  const untagged = useSiteUntagged(workspace.id, tab === "attribution" ? property?.id : undefined);
   const attribution = useSiteAttribution(workspace.id, tab === "attribution" ? property?.id : undefined);
+  const callsReport = useSiteCallsReport(workspace.id, tab === "attribution" ? property?.id : undefined);
   const cohorts = useSiteCohorts(workspace.id, tab === "cohorts" ? property?.id : undefined);
   const realtime = useSiteRealtime(workspace.id, tab === "realtime" ? property?.id : undefined);
   const canManage = can("integrations:manage");
@@ -78,7 +83,7 @@ export default function SitePage() {
         <TabsList>{TABS.map((t) => <TabsTrigger key={t.id} value={t.id}>{t.label}</TabsTrigger>)}</TabsList>
       </Tabs>
       {tab === "overview" && insights.data && <InsightsCard items={insights.data} onOpen={(t) => setTab(t)} />}
-      {tab === "attribution" && (attribution.isError ? <Card><ErrorState message={attribution.error.message} onRetry={() => attribution.refetch()} /></Card> : attribution.data ? <div className="space-y-5">{leak.data && <LeakCard data={leak.data} />}{mismatch.data && <MismatchCard data={mismatch.data} />}<AttributionView data={attribution.data} /></div> : <LoadingState label="Matching leads to visits" />)}
+      {tab === "attribution" && (attribution.isError ? <Card><ErrorState message={attribution.error.message} onRetry={() => attribution.refetch()} /></Card> : attribution.data ? <div className="space-y-5">{leak.data && <LeakCard data={leak.data} />}{mismatch.data && <MismatchCard data={mismatch.data} />}{untagged.data && <TagYourAdsCard data={untagged.data} />}{callsReport.data && <CallsCard data={callsReport.data} />}<AttributionView data={attribution.data} /></div> : <LoadingState label="Matching leads to visits" />)}
       {tab === "cohorts" && (cohorts.isError ? <Card><ErrorState message={cohorts.error.message} onRetry={() => cohorts.refetch()} /></Card> : cohorts.data ? <CohortsView data={cohorts.data} /> : <LoadingState label="Loading visitors" />)}
       {tab === "overview" && (overview.isError ? <Card><ErrorState message={overview.error.message} onRetry={() => overview.refetch()} /></Card> : overview.data ? <OverviewView data={overview.data} /> : <LoadingState label="Loading visits" />)}
       {tab === "realtime" && <RealtimeView data={realtime.data} />}

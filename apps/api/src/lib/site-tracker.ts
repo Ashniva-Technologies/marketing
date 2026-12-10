@@ -44,7 +44,7 @@ var cur=null;
 function maxScroll(){var h=Math.max(d.documentElement.scrollHeight,d.body?d.body.scrollHeight:0),v=w.innerHeight||1;if(h<=v)return 100;return Math.min(100,Math.round(((w.pageYOffset||d.documentElement.scrollTop||0)+v)/h*100))}
 function pageview(){
  var ss=session(),first=ss.n===0;ss.n++;set("_ash_s",JSON.stringify(ss));
- clicks=0;errs=0;cur={path:location.pathname,start:Date.now(),active:0,since:d.hidden?0:Date.now(),scroll:maxScroll()};
+ clicks=0;errs=0;callN=0;cur={path:location.pathname,start:Date.now(),active:0,since:d.hidden?0:Date.now(),scroll:maxScroll()};
  var ev={t:"pageview",p:location.pathname,ti:d.title};
  if(first){ev.r=ss.r;var q=ss.q||{};ev.us=q.utm_source;ev.um=q.utm_medium;ev.uc=q.utm_campaign;ev.ut=q.utm_term;ev.ucn=q.utm_content;
   var ids=["gclid","fbclid","msclkid","ttclid","li_fat_id"];for(var i=0;i<ids.length;i++)if(q[ids[i]]){ev.ci=ids[i];ev.cv=q[ids[i]];break}}
@@ -92,7 +92,7 @@ d.addEventListener("visibilitychange",function(){
  else if(!cur){cur={path:location.pathname,start:Date.now(),active:0,since:Date.now(),scroll:maxScroll(),resumed:1};clicks=0;errs=0}
 });
 w.addEventListener("pagehide",function(){leave();flush()});
-function navigated(){if(cur&&cur.path===location.pathname)return;leave();pageview()}
+function navigated(){if(cur&&cur.path===location.pathname)return;leave();pageview();swapN=0;swapSoon()}
 ["pushState","replaceState"].forEach(function(m){var o=history[m];history[m]=function(){var r=o.apply(this,arguments);setTimeout(navigated,0);return r}});
 w.addEventListener("popstate",navigated);
 /* Forms: which field people reach, how long they stay, where they give up. Never the values. */
@@ -141,7 +141,7 @@ if(pre)for(var i=0;i<pre.length;i++)api2.apply(null,pre[i]);
 /* Consent banner (only when data-require-consent and data-banner are set) */
 function choose(yes){
  set("_ash_c",yes?"1":"0");
- if(yes){consent=true;flush();startReplay()}else{denied=true;consent=false;batch=[];stopReplay()}
+ if(yes){consent=true;flush();startReplay();loadCalls()}else{denied=true;consent=false;batch=[];stopReplay()}
 }
 function banner(){
  if(!needConsent||saved!==null||!s.hasAttribute("data-banner"))return;
@@ -153,6 +153,62 @@ function banner(){
  b.appendChild(btn(s.getAttribute("data-banner-no")||"No thanks",false,false));b.appendChild(btn(s.getAttribute("data-banner-yes")||"Accept",true,true));
  d.body.appendChild(b)}
 if(d.body)banner();else d.addEventListener("DOMContentLoaded",banner);
+/* Calls and WhatsApp: taps on phone and WhatsApp links. Only the number in the link is sent, never anything the visitor typed. */
+var callN=0;
+function waNum(u){var m=/(?:wa\.me\/|[?&]phone=)\+?(\d{7,15})/i.exec(u);return m?m[1]:null}
+d.addEventListener("click",function(e){
+ var t=e.target,a=t&&t.closest?t.closest("a[href]"):null;if(!a||callN>=10)return;
+ var h=String(a.getAttribute("href")||"").trim(),l=h.toLowerCase(),kind=null,num=null,host=null;
+ if(l.indexOf("tel:")===0){kind="call_click";num=h.slice(4).replace(/[^\d+]/g,"").slice(0,20)||null}
+ else if(l.indexOf("whatsapp:")===0){kind="whatsapp_click";host="whatsapp";num=waNum(h)}
+ else{try{var u=new URL(h,location.href),hn=u.hostname.toLowerCase();if(/^(wa\.me|wa\.link|api\.whatsapp\.com|web\.whatsapp\.com|chat\.whatsapp\.com|whatsapp\.com)$/.test(hn)){kind="whatsapp_click";host=hn;num=waNum(u.href)}}catch(x){}}
+ if(!kind)return;callN++;
+ var ss=session(),q=ss.q||{},ci=null,ids=["gclid","fbclid","msclkid","ttclid","li_fat_id"];
+ for(var i=0;i<ids.length;i++)if(q[ids[i]]){ci=ids[i];break}
+ queue({t:"event",n:kind,p:location.pathname,us:q.utm_source,um:q.utm_medium,uc:q.utm_campaign,ci:ci,pr:{num:num,host:host}});
+ flush();
+},true);
+/* Call tracking: when the site owner has set up tracking numbers, this visit sees its own number in place of the main one */
+var cn=null,callsAsked=false,swapT=null,swapN=0,swapObs=null;
+function dg(x){return String(x||"").replace(/\D/g,"")}
+function samePhone(x,main){var a=dg(x);return a.length>=7&&a.slice(-10)===main}
+function swapIn(root,main,num,sel){
+ var tel=num.replace(/[^\d+]/g,""),links=root.querySelectorAll?root.querySelectorAll("a[href]"):[],i,x;
+ for(i=0;i<links.length;i++){x=links[i];var hr=String(x.getAttribute("href")||"");if(hr.toLowerCase().indexOf("tel:")===0&&(sel||samePhone(hr.slice(4),main)))x.setAttribute("href","tel:"+tel)}
+ if(root.nodeType===1&&root.tagName==="A"&&sel&&String(root.getAttribute("href")||"").toLowerCase().indexOf("tel:")===0)root.setAttribute("href","tel:"+tel);
+ var w2=d.createTreeWalker(root,4,null,false),nodes=[],n2,hit=false;
+ while((n2=w2.nextNode())){var pe=n2.parentNode;if(pe&&/^(script|style|textarea|noscript)$/i.test(pe.tagName||"")||pe&&pe.isContentEditable)continue;if(/\d{7}|\d[\d\s().-]{5,}\d/.test(n2.nodeValue))nodes.push(n2)}
+ for(i=0;i<nodes.length;i++){
+  var v=nodes[i].nodeValue,nv=v.replace(/\+?\d[\d\s().-]{5,}\d/g,function(m){if(samePhone(m,main)){hit=true;return num}return m});
+  if(nv!==v)nodes[i].nodeValue=nv}
+ if(sel&&!hit&&root.nodeType===1&&!root.children.length&&dg(root.textContent).length>=7)root.textContent=num;
+}
+function swapNow(){
+ if(!cn||!cn.num||!cn.main||!d.body)return;
+ var main=dg(cn.main).slice(-10);if(main.length<7||main===dg(cn.num).slice(-10))return;
+ swapN++;
+ if(cn.sel){var els=[];try{els=d.querySelectorAll(cn.sel)}catch(e){}for(var i=0;i<els.length;i++)swapIn(els[i],main,cn.num,true)}
+ else swapIn(d.body,main,cn.num,false);
+ if(swapObs)try{swapObs.takeRecords()}catch(e){}
+}
+function swapSoon(){if(!cn||swapN>40)return;clearTimeout(swapT);swapT=setTimeout(swapNow,d.readyState==="loading"?300:80)}
+function loadCalls(){
+ if(!consent||denied||!w.fetch||callsAsked)return;
+ var ss=session();
+ if(ss.cn!==undefined){cn=ss.cn||null;callsAsked=true;if(cn)startSwap();return}
+ callsAsked=true;
+ var q=ss.q||{},ci=null,ids=["gclid","fbclid","msclkid","ttclid","li_fat_id"];
+ for(var i=0;i<ids.length;i++)if(q[ids[i]]){ci=ids[i];break}
+ fetch(rurl("collect/calls"),{method:"POST",body:JSON.stringify({k:key,v:vid,s:ss.id,us:q.utm_source,um:q.utm_medium,uc:q.utm_campaign,ci:ci,r:ss.r}),headers:{"Content-Type":"text/plain"},mode:"cors",credentials:"omit"})
+ .then(function(r){return r.json()}).then(function(c){
+  var s2=session();s2.cn=c&&c.num&&c.main?{num:c.num,main:c.main,sel:c.sel||""}:0;set("_ash_s",JSON.stringify(s2));
+  cn=s2.cn||null;if(cn)startSwap();
+ }).catch(function(){});
+}
+function startSwap(){
+ swapSoon();d.addEventListener("DOMContentLoaded",swapSoon);w.addEventListener("load",swapSoon);
+ try{swapObs=new MutationObserver(swapSoon);swapObs.observe(d.documentElement,{childList:true,subtree:true})}catch(e){}
+}
 /* Session replay: the recorder is fetched only when the site owner has switched it on, and inputs are always masked */
 var rb=[],rt=null,rstop=null,replayAsked=false;
 function rurl(p){return api.replace(/collect$/,p)}
@@ -183,5 +239,6 @@ function startReplay(){
 w.addEventListener("pagehide",function(){rflush(true)});
 d.addEventListener("visibilitychange",function(){if(d.hidden)rflush(true)});
 startReplay();
+loadCalls();
 pageview();
 })();`;
