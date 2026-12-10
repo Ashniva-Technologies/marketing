@@ -6,7 +6,7 @@
  *    query string works too, since Exotel's Passthru applet sends its call details that way.
  *  - Workspace: manage the numbers and read the Calls & WhatsApp report.
  */
-import { audit, CONVERSION_MAX_AGE_MS, queueLeadConversions, randomToken, sha256 } from "@ashniva/core";
+import { audit, CONVERSION_MAX_AGE_MS, markFirstContact, onLeadsArrived, queueLeadConversions, randomToken, sha256 } from "@ashniva/core";
 import { prisma, Prisma, type SiteCallNumber, type SiteProperty } from "@ashniva/db";
 import {
   CHANNEL_LABELS,
@@ -339,6 +339,9 @@ async function logCall(property: Awaited<ReturnType<typeof propertyByToken>>, bo
   }
   await prisma.siteCall.update({ where: { id: row.id }, data: { visitorId: seen?.visitorId ?? null, sessionId: seen?.sessionId ?? null, leadId } });
   // After the visit's identity is saved: that phone hash is how the lead finds the visit's ad click (fbclid or gclid).
+  // Speed to lead: a new caller is checked, routed and timed; an answered call from a known lead is a first contact.
+  if (newLead && leadId) await onLeadsArrived([leadId]);
+  else if (leadId && call.answered) await markFirstContact(leadId, "call", call.calledAt).catch((err) => console.error("[leads] first contact not saved", leadId, err));
   if (newLead && leadId && Date.now() - call.calledAt.getTime() < CONVERSION_MAX_AGE_MS) {
     await queueLeadConversions([leadId], call.calledAt).catch((err) => console.error("[conversions] call lead not queued", leadId, err));
   }

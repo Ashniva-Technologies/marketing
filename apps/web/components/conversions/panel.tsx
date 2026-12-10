@@ -359,7 +359,7 @@ export function ConversionsPanel({ overview, onSettings }: { overview: Conversio
                   <button type="button" className="min-w-0 flex-1 rounded-md text-left outline-none after:absolute after:inset-0 focus-visible:ring-3 focus-visible:ring-ring/45" onClick={() => setOpen(e.id)}>
                     <span className="block truncate text-sm font-semibold">{e.leadName}</span>
                     <span className="flex min-w-0 items-center gap-1 truncate text-[0.8125rem] text-muted-foreground">
-                      <span className="shrink-0">{e.source === "website" ? "Website" : LEAD_STATUS_LABELS[e.stage]}</span>
+                      <span className="shrink-0">{e.source === "website" ? "Website" : e.predicted ? "Predicted value" : LEAD_STATUS_LABELS[e.stage]}</span>
                       <ArrowRight className="size-3 shrink-0" aria-hidden />
                       <span className="truncate">{e.eventName} · {timeAgo(e.createdAt)}{e.campaignName ? ` · ${e.campaignName}` : ""}</span>
                     </span>

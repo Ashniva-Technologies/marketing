@@ -38,14 +38,15 @@ alertsRouter.get("/rule-suggestions", async (req, res) => {
     where: { workspaceId: req.workspace!.id, status: "PENDING", createdAt: { gte: new Date(Date.now() - SUGGESTION_TTL_MS) } },
     orderBy: { createdAt: "desc" },
     take: 100,
-    include: { rule: { select: { name: true } } },
+    include: { rule: { select: { name: true } }, proposal: { select: { optimizer: { select: { name: true } } } } },
   });
   res.json(
     rows.map(
       (s): RuleSuggestionDTO => ({
         id: s.id,
         ruleId: s.ruleId,
-        ruleName: s.rule.name,
+        proposalId: s.proposalId,
+        ruleName: s.rule?.name ?? (s.proposal ? `Budget optimizer: ${s.proposal.optimizer.name}` : "Budget optimizer"),
         campaignId: s.campaignId,
         campaignName: s.campaignName,
         platform: s.platform,

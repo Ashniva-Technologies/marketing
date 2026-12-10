@@ -76,7 +76,8 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
   const [leadRows, spendRows] = await Promise.all([
     prisma.lead.groupBy({
       by: ["campaignId", "campaignName", "platform", "status"],
-      where: { workspaceId, createdTime, ...leadPlatform },
+      // Spam (see lead-quality.ts) is no lead: it never counts toward cost per lead or revenue.
+      where: { workspaceId, createdTime, ...leadPlatform, quality: { not: "SPAM" }, isPartial: false /* abandoned-form leads are left out */ },
       _count: { _all: true },
       _sum: { value: true },
     }),
@@ -118,7 +119,7 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
     }
   }
   // Won leads with no value yet, counted exactly (a lead valued at 0 has been valued).
-  const unvalued = await prisma.lead.groupBy({ by: ["campaignId", "campaignName", "platform"], where: { workspaceId, createdTime, ...leadPlatform, status: "WON", value: null }, _count: { _all: true } });
+  const unvalued = await prisma.lead.groupBy({ by: ["campaignId", "campaignName", "platform"], where: { workspaceId, createdTime, ...leadPlatform, quality: { not: "SPAM" }, isPartial: false /* abandoned-form leads are left out */, status: "WON", value: null }, _count: { _all: true } });
   for (const u of unvalued) rowFor(u.campaignId, u.campaignName, u.platform).wonWithoutValue += u._count._all;
 
   const margin = ws.profitMarginPct;

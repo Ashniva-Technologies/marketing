@@ -167,6 +167,8 @@ export interface ConversionEventDTO {
   attempts: number;
   durationMs: number | null;
   simulated: boolean;
+  /** An early conversion with the lead's predicted value (lead scoring), not a stage the team set */
+  predicted?: boolean;
   createdAt: string;
   sentAt: string | null;
   /**

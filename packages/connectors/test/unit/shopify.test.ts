@@ -90,7 +90,7 @@ describe("Shopify OAuth", () => {
   it("getAuthUrl goes to the store from the signed state with the marketing-events scope", () => {
     const url = new URL(shopify().getAuthUrl({ state: shopState(), redirectUri: REDIRECT }));
     expect(url.origin + url.pathname).toBe(`https://${SHOP}/admin/oauth/authorize`);
-    expect(queryOf(url.toString())).toEqual({ client_id: "shp-client", scope: "write_marketing_events", redirect_uri: REDIRECT, state: shopState() });
+    expect(queryOf(url.toString())).toEqual({ client_id: "shp-client", scope: "write_marketing_events,read_orders,read_customers", redirect_uri: REDIRECT, state: shopState() });
   });
 
   it.each([["no payload", "just-a-string"], ["bad base64", "a.%%%.c"], ["no shop", shopState("")], ["foreign host", shopState("evil.com")], ["metadata IP", shopState("169.254.169.254")]])(

@@ -30,6 +30,8 @@ export const SPEND_COLORS: Partial<Record<Platform, string>> = {
   TRADEDESK: "#0D9488",
   YAHOO: "#6001D2",
   SHOPIFY: "#004C3F",
+  REDDIT: "#FF4500",
+  QUORA: "#B92B27",
 };
 
 export const spendColor = (platform: Platform) => SPEND_COLORS[platform] ?? PLATFORM_INFO[platform].color;

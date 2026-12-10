@@ -11,6 +11,7 @@ import { useWorkspace } from "@/components/app/workspace-context";
 import { AdPreviews } from "@/components/campaigns/ad-previews";
 import { BudgetDialog } from "@/components/campaigns/budget-dialog";
 import { CampaignInsights } from "@/components/campaigns/campaign-insights";
+import { FatiguedAds } from "@/components/creatives/fatigued-ads";
 import { useSetCampaignStatus } from "@/components/campaigns/use-campaign-actions";
 import { PerformanceChart } from "@/components/dashboard/performance-chart";
 import { StatusDot } from "@/components/metrics";
@@ -156,6 +157,7 @@ export default function CampaignDetailPage() {
       <PerformanceChart series={timeseries} currency={c.currency} />
 
       <CampaignInsights campaignId={c.id} />
+      <FatiguedAds campaignId={c.id} />
 
       <Tabs value={tab} onValueChange={setTab} className="gap-4 animate-rise">
         <div className="max-w-full overflow-x-auto [scrollbar-width:none]">

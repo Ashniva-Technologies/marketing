@@ -24,7 +24,7 @@ describe("visibility", () => {
     for (const p of ["TIKTOK", "SWIGGY", "ZEPTO", "NAUKRI"] as const) expect(isPlatformShown(p)).toBe(false);
     expect(VISIBLE_PLATFORMS).toEqual([
       "META", "GOOGLE", "LINKEDIN", "MICROSOFT", "SNAPCHAT", "PINTEREST", "AMAZON", "X", "APPLE", "SPOTIFY",
-      "CRITEO", "TABOOLA", "OUTBRAIN", "TRADEDESK", "YAHOO", "SHOPIFY",
+      "CRITEO", "TABOOLA", "OUTBRAIN", "TRADEDESK", "YAHOO", "SHOPIFY", "REDDIT", "QUORA",
     ]);
   });
   it("keeps PLATFORMS order and contains only shown platforms", () => {

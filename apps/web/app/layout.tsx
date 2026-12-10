@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import Script from "next/script";
 import { Providers } from "@/components/providers";
+import { RegisterServiceWorker } from "@/components/pwa/register-sw";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -18,6 +19,9 @@ export const metadata: Metadata = {
   description:
     "Run and measure Meta, Google, YouTube and LinkedIn ads from one dashboard. Built for marketing teams and agencies.",
   applicationName: BRAND.name,
+  // Installable app (PWA); client portals override this with their own branded manifest.
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: BRAND.shortName, statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
@@ -41,6 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${jakarta.variable} ${geistMono.variable} h-full`} suppressHydrationWarning>
       <body className="min-h-full">
         <Providers>{children}</Providers>
+        <RegisterServiceWorker />
         {CONTROL_INSTALLATION && (
           <Script
             src={`https://control.ashniva.com/api/v1/public/loader.js?i=${CONTROL_INSTALLATION}`}

@@ -11,6 +11,7 @@ import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/s
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/lib/queries";
 import { AppSidebar } from "./app-sidebar";
+import { CopilotButton } from "@/components/copilot/copilot-panel";
 import { CommandMenu } from "./command-menu";
 import { NotificationsBell } from "./notifications-bell";
 import { EmptyState, ErrorState } from "./states";
@@ -76,6 +77,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
               <CommandMenu />
+              <CopilotButton />
               <NotificationsBell />
             </div>
           </header>

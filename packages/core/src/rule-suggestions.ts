@@ -15,8 +15,9 @@ const actionsOf = (s: Pick<RuleSuggestion, "actions">): RuleAction[] => z.array(
 
 /** Approves a suggestion: applies its actions to the campaign now, as that person. */
 export async function approveSuggestion(workspaceId: string, suggestionId: string, userId: string) {
-  const s = await prisma.ruleSuggestion.findFirst({ where: { id: suggestionId, workspaceId }, include: { rule: true } });
+  const s = await prisma.ruleSuggestion.findFirst({ where: { id: suggestionId, workspaceId }, include: { rule: true, proposal: { include: { optimizer: { select: { name: true } } } } } });
   if (!s) throw new SuggestionError("That suggestion no longer exists.");
+  const source = s.rule ? `Rule: ${s.rule.name}` : `Budget optimizer: ${s.proposal?.optimizer.name ?? "removed"}`;
   if (s.status !== "PENDING") throw new SuggestionError(s.status === "APPLIED" ? "This suggestion was already applied." : "This suggestion is no longer open.");
   if (s.createdAt.getTime() < Date.now() - SUGGESTION_TTL_MS) {
     await prisma.ruleSuggestion.updateMany({ where: { id: s.id, status: "PENDING" }, data: { status: "EXPIRED" } });
@@ -35,7 +36,7 @@ export async function approveSuggestion(workspaceId: string, suggestionId: strin
   const claimed = await prisma.ruleSuggestion.updateMany({ where: { id: s.id, status: "PENDING" }, data: { status: "APPLIED", resolvedAt: new Date(), resolvedById: userId } });
   if (claimed.count === 0) throw new SuggestionError("This suggestion is no longer open.");
 
-  const actor = { orgId: s.orgId, workspaceId: s.workspaceId, userId, via: `Rule: ${s.rule.name} (approved)` };
+  const actor = { orgId: s.orgId, workspaceId: s.workspaceId, userId, via: `${source} (approved)` };
   const done: string[] = [];
   try {
     for (const action of actionsOf(s)) {
@@ -47,7 +48,9 @@ export async function approveSuggestion(workspaceId: string, suggestionId: strin
     await prisma.ruleSuggestion.update({ where: { id: s.id }, data: { status: "FAILED", error: message.slice(0, 500), resolvedAt: new Date(), resolvedById: userId } });
     throw new SuggestionError(message);
   }
-  await audit({ orgId: s.orgId, workspaceId: s.workspaceId, userId, action: "rule_suggestion.approved", entityType: "campaign", entityId: s.campaignId, entityName: s.campaignName, changes: { actions: { from: null, to: done }, rule: { from: null, to: s.rule.name } } });
+  // A budget optimizer proposal gets its before/after report a week after its first move is applied.
+  if (s.proposalId) await prisma.budgetProposal.updateMany({ where: { id: s.proposalId, appliedAt: null }, data: { appliedAt: new Date(), reportDueAt: new Date(Date.now() + 7 * 86_400_000) } });
+  await audit({ orgId: s.orgId, workspaceId: s.workspaceId, userId, action: "rule_suggestion.approved", entityType: "campaign", entityId: s.campaignId, entityName: s.campaignName, changes: { actions: { from: null, to: done }, rule: { from: null, to: s.rule?.name ?? source } } });
   return { applied: done };
 }
 

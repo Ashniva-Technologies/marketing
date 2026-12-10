@@ -88,6 +88,8 @@ export interface ExternalMetricRow {
   conversions: number;
   conversionValue: number;
   videoViews: number;
+  /** People reached that day, where the platform reports it (Meta); used for frequency */
+  reach?: number | null;
 }
 
 /** A customer's own API keys for a platform without a sign-in (field keys from CONNECT_CREDENTIALS). */
@@ -168,7 +170,10 @@ export interface ConversionPayload {
   /** The platform deduplicates on this */
   event_id: string;
   /** "website": an action seen on the tracked site, sent server-side (deduplicated with the browser pixel on event_id) */
-  action_source: "system_generated" | "website";
+  /** "business_messaging": a click-to-WhatsApp chat (Conversions API for business messaging; needs messaging_channel) */
+  action_source: "system_generated" | "website" | "business_messaging";
+  /** Business messaging only: the channel the chat happened on */
+  messaging_channel?: "whatsapp";
   /** Website events: the page the action happened on */
   event_source_url?: string;
   /** Google: the click id the lead came in with */
@@ -190,6 +195,9 @@ export interface ConversionPayload {
     client_user_agent?: string;
     /** SHA-256 of the site's visitor id */
     external_id?: string[];
+    /** Business messaging: the click-to-WhatsApp ad click id and the WhatsApp Business Account the chat was on */
+    ctwa_clid?: string;
+    whatsapp_business_account_id?: string;
   };
   custom_data: { event_source?: "crm"; lead_event_source?: string; value?: number; currency?: string };
 }
@@ -310,6 +318,16 @@ export interface AdPlatformConnector {
     account: AccountRef & { currency: string },
     campaign: CampaignRef,
     amount: number,
+  ): Promise<void>;
+  /**
+   * Geo holdout tests: keeps a campaign from serving in these places (countries, states or cities by name),
+   * or, with null, removes the places this app excluded earlier. Optional: platforms without it get manual steps.
+   */
+  setCampaignLocationExclusions?(
+    auth: ConnectorAuth,
+    account: AccountRef,
+    campaign: CampaignRef,
+    exclusions: { level: "country" | "state" | "city"; names: string[] } | null,
   ): Promise<void>;
 
   /** Fresh creative media for one ad (image/video files, carousel cards), for in-app viewing and download. */

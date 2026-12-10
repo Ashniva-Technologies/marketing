@@ -16,6 +16,7 @@ const {
   SYNC_QUEUE,
   activeSyncConnectionIds,
   checkAnomalies,
+  checkCreativeFatigue,
   checkDataManagerRequests,
   checkSpendBudgets,
   deliverConversion,
@@ -39,6 +40,10 @@ const {
   syncDueAudiences,
 } = await import("@ashniva/core");
 const { queueDueExports, runDataExport } = await import("@ashniva/core");
+const { runDueOptimizers, runDueGeoTests } = await import("@ashniva/core");
+const { crmTick, runCrmSync, scoreNewLeads, retrainAllModels } = await import("@ashniva/core");
+const { checkLeadSla } = await import("@ashniva/core");
+const { syncDueShopifyStores, runHooksTick } = await import("@ashniva/core");
 
 const log = (msg: string, extra?: unknown) =>
   console.log(`[${new Date().toISOString().slice(11, 19)}] ${msg}`, extra ?? "");
@@ -146,6 +151,12 @@ const automationWorker = new Worker(
         if (site.alerts) log(`site alerts: ${site.checked} sites checked, ${site.alerts} alerts`);
         return { ...run, site };
       }
+      case "fatigue-tick": {
+        // Ads whose click rate wore out against their first days; one alert per workspace for new ones.
+        const run = await checkCreativeFatigue(now);
+        if (run.alerts) log(`creative fatigue: ${run.checked} ads checked, ${run.alerts} alerts`);
+        return run;
+      }
       case "audiences-tick": {
         // Customer lists on Meta and Google, brought up to date every 6 hours (only the changes are sent).
         const run = await syncDueAudiences(now);
@@ -190,6 +201,50 @@ const automationWorker = new Worker(
         const run = await runDataExport(job.data.exportId, "schedule");
         log(`export ${job.data.exportId}: ${run.status}${run.error ? ` (${run.error})` : ""}`);
         return { status: run.status };
+      }
+      case "lead-sla-tick": {
+        // Speed to lead: alerts for new leads nobody has contacted within the workspace's SLA steps.
+        const run = await checkLeadSla(now);
+        if (run.alerts) log(`lead SLA: ${run.alerts} alerts`);
+        return run;
+      }
+      case "crm-tick": {
+        // Two-way CRM sync: push new leads every 5 minutes; pull CRM changes every 15 (sooner after a CRM webhook).
+        return crmTick(now);
+      }
+      case "crm-sync": {
+        const run = await runCrmSync(job.data.connectionId, { forcePull: Boolean(job.data.forcePull) });
+        if (!run.ok || run.pushed?.created || run.pulled?.updated) log(`crm ${job.data.connectionId}`, run);
+        return run;
+      }
+      case "lead-scoring-tick": {
+        // Predicted lead value for leads that just arrived (and the early conversion, where a workspace turned it on).
+        return scoreNewLeads();
+      }
+      case "lead-scoring-train": {
+        // Nightly: each workspace's model is retrained on its labeled leads, then open leads are rescored.
+        const run = await retrainAllModels();
+        log("lead scoring retrained", run);
+        return run;
+      }
+      case "optimization-tick": {
+        // Budget optimizers (daily plans, 7-day before/after reports) and geo holdout tests starting or ending today.
+        const budgets = await runDueOptimizers(now);
+        const geo = await runDueGeoTests(now);
+        if (budgets.ran || budgets.failed || budgets.reported || geo.started || geo.ended) log("optimization", { budgets, geo });
+        return { budgets, geo };
+      }
+      case "shopify-tick": {
+        // Shopify orders for LTV and true ROAS (webhooks keep them current in between).
+        const run = await syncDueShopifyStores(now);
+        if (run.failed) log("shopify orders", run);
+        return run;
+      }
+      case "hooks-tick": {
+        // Zapier / Make REST hooks: pick up new events, deliver and retry.
+        const run = await runHooksTick(now);
+        if (run.created || run.failed) log("hooks", run);
+        return run;
       }
       case "fx-refresh": {
         // ECB reference rates for currency conversion in workspace totals.
@@ -237,11 +292,19 @@ await getAutomationQueue().upsertJobScheduler("conversions-tick", { every: 5 * 6
 await getAutomationQueue().upsertJobScheduler("data-manager-tick", { every: 15 * 60_000 }, { name: "data-manager-tick" });
 await getAutomationQueue().upsertJobScheduler("digest-tick", { every: 30 * 60_000 }, { name: "digest-tick" });
 await getAutomationQueue().upsertJobScheduler("anomaly-tick", { every: 60 * 60_000 }, { name: "anomaly-tick" });
+await getAutomationQueue().upsertJobScheduler("fatigue-tick", { every: 6 * 60 * 60_000 }, { name: "fatigue-tick" });
 // The ECB publishes once a weekday around 16:00 CET; checking every 6 hours keeps the cache current.
 await getAutomationQueue().upsertJobScheduler("site-weekly", { every: 30 * 60_000 }, { name: "site-weekly" });
 await getAutomationQueue().upsertJobScheduler("site-retention", { every: 6 * 60 * 60_000 }, { name: "site-retention" });
 await getAutomationQueue().upsertJobScheduler("exports-tick", { every: 15 * 60_000 }, { name: "exports-tick" });
+await getAutomationQueue().upsertJobScheduler("lead-sla-tick", { every: 60_000 }, { name: "lead-sla-tick" });
+await getAutomationQueue().upsertJobScheduler("crm-tick", { every: 5 * 60_000 }, { name: "crm-tick" });
+await getAutomationQueue().upsertJobScheduler("lead-scoring-tick", { every: 10 * 60_000 }, { name: "lead-scoring-tick" });
+await getAutomationQueue().upsertJobScheduler("lead-scoring-train", { pattern: "30 2 * * *" }, { name: "lead-scoring-train" });
+await getAutomationQueue().upsertJobScheduler("shopify-tick", { every: 30 * 60_000 }, { name: "shopify-tick" });
+await getAutomationQueue().upsertJobScheduler("hooks-tick", { every: 60_000 }, { name: "hooks-tick" });
 await getAutomationQueue().upsertJobScheduler("fx-refresh", { every: 6 * 60 * 60_000 }, { name: "fx-refresh" });
+await getAutomationQueue().upsertJobScheduler("optimization-tick", { every: 60 * 60_000 }, { name: "optimization-tick" });
 log(`worker ready · re-syncing every ${intervalMin} min (running campaigns every ${activeIntervalMin || "-"} min) · rules & reports checked every 5 min`);
 
 async function shutdown() {

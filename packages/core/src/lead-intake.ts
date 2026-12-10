@@ -6,6 +6,8 @@ import { prisma, Prisma, type Lead, type LeadSource, type LeadStatus } from "@as
 import { LEAD_NOTE_MAX, LEAD_STATUSES, parseLeadValue, type LeadIntakeResult } from "@ashniva/shared";
 import { CONVERSION_MAX_AGE_MS, queueLeadConversions } from "./conversions";
 import { sha256 } from "./crypto";
+import { markFirstContact, onLeadsArrived } from "./lead-routing";
+import { pushNewLeads } from "./push-notifications";
 
 /** Request history kept per source. */
 const LOG_KEEP = 200;
@@ -199,6 +201,8 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
 export async function ingestLeads(source: LeadSource, items: unknown[]): Promise<LeadIntakeResult> {
   const results: LeadIntakeResult["results"] = [];
   const changed: { id: string; at: Date }[] = [];
+  /** Leads whose stage the CRM moved on: CRM activity counts as the first contact */
+  const contacted: string[] = [];
   for (const item of items) {
     try {
       let stored;
@@ -211,6 +215,7 @@ export async function ingestLeads(source: LeadSource, items: unknown[]): Promise
       }
       const { lead, outcome, stageChanged, reference } = stored;
       results.push({ reference, outcome, leadId: lead.id, message: null });
+      if (outcome === "UPDATED" && stageChanged && lead.status !== "NEW") contacted.push(lead.id);
       if (stageChanged) {
         const at = outcome === "CREATED" ? lead.createdTime : new Date();
         if (Date.now() - at.getTime() < CONVERSION_MAX_AGE_MS) changed.push({ id: lead.id, at });
@@ -228,8 +233,13 @@ export async function ingestLeads(source: LeadSource, items: unknown[]): Promise
   const old = await prisma.leadSourceRequest.findMany({ where: { sourceId: source.id }, orderBy: { createdAt: "desc" }, skip: LOG_KEEP, select: { id: true } });
   if (old.length) await prisma.leadSourceRequest.deleteMany({ where: { id: { in: old.map((r) => r.id) } } });
 
-  // After the save, so a problem here never loses a lead.
+  // After the save, so a problem here never loses a lead. Spam check, routing and instant replies come before
+  // conversions, so spam is never sent. Neither throws.
+  await onLeadsArrived(results.flatMap((r) => (r.outcome === "CREATED" && r.leadId ? [r.leadId] : [])));
+  for (const id of contacted) await markFirstContact(id, "crm").catch((err) => console.error("[leads] first contact not saved", id, err));
   for (const { id, at } of changed) await queueLeadConversions([id], at).catch((err) => console.error("[conversions] CRM lead not queued", id, err));
+  const fresh = results.filter((r) => r.outcome === "CREATED").length;
+  if (fresh > 0) await pushNewLeads({ orgId: source.orgId, workspaceId: source.workspaceId }, fresh);
 
   const count = (o: string) => results.filter((r) => r.outcome === o).length;
   return { received: results.length, created: count("CREATED"), updated: count("UPDATED"), rejected: count("REJECTED"), results };

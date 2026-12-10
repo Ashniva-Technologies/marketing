@@ -73,6 +73,8 @@ export const PLATFORM_BILLING: Partial<Record<Platform, PlatformBillingInfo>> = 
     readsBilling: false,
   },
   AMAZON: { billingUrl: () => "https://advertising.amazon.com/billing", accountLimit: null, readsBilling: false },
+  REDDIT: { billingUrl: () => "https://ads.reddit.com/billing", accountLimit: null, readsBilling: false },
+  QUORA: { billingUrl: () => "https://www.quora.com/ads/billing", accountLimit: null, readsBilling: false },
   X: { billingUrl: (id) => `https://ads.x.com/accounts/${encodeURIComponent(id)}/billing`, accountLimit: null, readsBilling: false },
   APPLE: { billingUrl: () => "https://app-ads.apple.com/cm/app/billing", accountLimit: null, readsBilling: false },
   SPOTIFY: { billingUrl: () => "https://adstudio.spotify.com/", accountLimit: null, readsBilling: false },

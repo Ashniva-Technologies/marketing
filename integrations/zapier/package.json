@@ -1,0 +1,16 @@
+{
+  "name": "ashniva-ads-zapier",
+  "version": "1.0.0",
+  "description": "Zapier integration for Ashniva Ads: lead and conversion triggers (REST hooks), create lead, update lead status.",
+  "main": "index.js",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "zapier-platform-core": "19.3.0"
+  }
+}

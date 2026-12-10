@@ -19,6 +19,8 @@ export const PLATFORMS = [
   "SWIGGY",
   "ZEPTO",
   "NAUKRI",
+  "REDDIT",
+  "QUORA",
 ] as const;
 
 export type Platform = (typeof PLATFORMS)[number];
@@ -219,6 +221,24 @@ export const PLATFORM_INFO: Record<Platform, PlatformInfo> = {
     color: "#1B4F9C",
     availability: "coming_soon",
     terms: { campaign: "Job", adGroup: "Location", ad: "Posting" },
+  },
+  REDDIT: {
+    id: "REDDIT",
+    name: "Reddit Ads",
+    description: "Promoted posts in Reddit feeds, conversations and communities. Syncs campaigns, ad groups, ads and daily stats; pause, resume and budgets.",
+    channels: ["Feed", "Conversations", "Communities"],
+    color: "#FF4500",
+    availability: "live",
+    terms: { campaign: "Campaign", adGroup: "Ad group", ad: "Ad" },
+  },
+  QUORA: {
+    id: "QUORA",
+    name: "Quora Ads",
+    description: "Read-only: campaigns, ad sets, ads and daily stats through Quora's Ads API, which Quora opens to approved partners only. Quora has no public API to pause campaigns or change budgets.",
+    channels: ["Questions", "Answers", "Feed"],
+    color: "#B92B27",
+    availability: "live",
+    terms: { campaign: "Campaign", adGroup: "Ad set", ad: "Ad" },
   },
 };
 

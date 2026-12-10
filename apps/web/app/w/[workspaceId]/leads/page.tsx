@@ -43,6 +43,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/api";
 import { useDateRange, useDateRangeStore } from "@/lib/date-range";
 import { money } from "@/lib/format";
+import { LeadScorePanel, ScorePill } from "@/components/leads/lead-score";
+import { LeadFollowUp, LeadToolCards, QualityBadge, SpeedToLead } from "@/components/leads/lead-automation";
+import { useLeadDetail, useLeadRouting } from "@/lib/lead-automation-queries";
 import { useLeads, useUpdateLead } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import {
@@ -60,7 +63,7 @@ import {
 } from "./filters";
 
 const GROUPS: { label: string; ids: Platform[] }[] = [
-  { label: "Social", ids: ["META", "SNAPCHAT", "X", "LINKEDIN", "PINTEREST"] },
+  { label: "Social", ids: ["META", "SNAPCHAT", "X", "LINKEDIN", "PINTEREST", "REDDIT", "QUORA"] },
   { label: "Search and shopping", ids: ["GOOGLE", "MICROSOFT", "AMAZON", "APPLE"] },
   { label: "Native", ids: ["TABOOLA", "OUTBRAIN"] },
   { label: "Audio and programmatic", ids: ["SPOTIFY", "CRITEO", "YAHOO", "TRADEDESK"] },
@@ -208,6 +211,7 @@ function PlatformGallery() {
           </div>
         </section>
       )}
+      <LeadToolCards workspaceId={workspace.id} />
       {comingSoon.length > 0 && (
         <section className="space-y-3 animate-rise" style={{ "--i": 3 } as React.CSSProperties}>
           <div>
@@ -286,7 +290,11 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
   const { from, to } = range;
   const canManage = can("leads:manage");
   const [filters, setFilters] = useState<LeadViewFilters>(() => filtersFromParams(params));
-  const [openId, setOpenId] = useState<string | null>(null);
+  // A link to one lead (?lead=…, from an alert or the speed report) opens it, even outside the list's dates.
+  const [linkLead] = useState(() => params.get("lead"));
+  const [openId, setOpenId] = useState<string | null>(linkLead);
+  const linked = useLeadDetail(workspace.id, openId && openId === linkLead ? linkLead : null);
+  const routing = useLeadRouting(workspace.id);
   const [openSnapshot, setOpenSnapshot] = useState<LeadDTO | null>(null);
   const update = useUpdateLead(workspace.id);
 
@@ -346,7 +354,7 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
   const { page } = filters;
   const narrowing = activeFilterCount(filters);
   const statusTotal = data?.byStatus.reduce((a, s) => a + s.count, 0) ?? 0;
-  const open = openId ? (data?.leads.find((l) => l.id === openId) ?? openSnapshot) : null;
+  const open = openId ? (data?.leads.find((l) => l.id === openId) ?? (openId === linkLead ? linked.data : null) ?? openSnapshot) : null;
 
   const clearFilters = () => setFilters((f) => ({ ...EMPTY_FILTERS, sort: f.sort, pageSize: f.pageSize }));
   const vars = (v: Record<string, number>) => v as React.CSSProperties;
@@ -489,6 +497,8 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
 
           <LeadRoi workspaceId={workspace.id} platform={platform} />
 
+          <SpeedToLead workspaceId={workspace.id} />
+
           <div className="space-y-2.5 animate-rise" style={vars({ "--i": 6 })}>
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="relative min-w-0 flex-[1_1_100%] sm:max-w-[360px] sm:flex-[1_1_240px]">
@@ -530,6 +540,20 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                 <option value="paid">Paid (from ads)</option>
                 <option value="organic">Organic</option>
               </NativeSelect>
+              <NativeSelect aria-label="Quality" value={filters.quality ?? ""} onChange={(e) => set({ quality: (e.target.value || undefined) as LeadViewFilters["quality"] })} wrapperClassName={filterWrap}>
+                <option value="">Valid and suspicious</option>
+                <option value="VALID">Valid only</option>
+                <option value="SUSPICIOUS">Suspicious only</option>
+                <option value="SPAM">Spam only</option>
+                <option value="all">Everything, spam too</option>
+              </NativeSelect>
+              {(routing.data?.members.length ?? 0) > 0 && (
+                <NativeSelect aria-label="Owner" value={filters.assignee ?? ""} onChange={(e) => set({ assignee: e.target.value || undefined })} wrapperClassName={filterWrap}>
+                  <option value="">Any owner</option>
+                  <option value="unassigned">Nobody yet</option>
+                  {routing.data!.members.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
+                </NativeSelect>
+              )}
               {narrowing > 0 && (
                 <Button variant="ghost" className="text-muted-foreground animate-rise" onClick={clearFilters}>
                   <X /> Clear filters ({narrowing})
@@ -537,6 +561,13 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
               )}
             </div>
           </div>
+
+          {!filters.quality && (data.hiddenSpam ?? 0) > 0 && (
+            <p className="text-[0.8125rem] text-muted-foreground">
+              {data.hiddenSpam} spam lead{data.hiddenSpam === 1 ? " is" : "s are"} hidden.{" "}
+              <button type="button" className="cursor-pointer font-semibold text-foreground underline-offset-2 hover:underline" onClick={() => set({ quality: "SPAM" })}>Show spam</button>
+            </p>
+          )}
 
           {data.total === 0 ? (
             <Card className="animate-rise"><EmptyState icon={Contact} title={`No leads from ${info.name}`} description={narrowing > 0 ? "No leads match these filters. Clear a filter or widen the date range." : platform === CRM_LEADS ? "Leads your CRM or website sends show up here. Create a connection under Integrations → CRM & website leads." : platform === "META" ? "Facebook and Instagram Instant Form leads show up here after a sync. Try a wider date range, or reconnect Meta if lead access was not granted." : LEAD_SYNC_PLATFORMS.includes(platform) ? `${info.name} leads for this date range show up here after they sync.` : `Lead sync for ${info.name} is coming soon. Use ${info.name}'s own lead export for now.`} /></Card>
@@ -560,14 +591,17 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                       <TableRow key={l.id} className="cursor-pointer" onClick={() => { setOpenId(l.id); setOpenSnapshot(l); }}>
                         <TableCell className="stack-lead py-3 pl-5" data-label="Lead">
                           <div className="font-medium font-semibold!">{leadName(l)}</div>
-                          <div className="text-[0.8125rem] text-muted-foreground">{[filled(l.phone), filled(l.email)].filter(Boolean).join(" · ") || "—"}</div>
+                          <div className="text-[0.8125rem] text-muted-foreground [overflow-wrap:anywhere]">{[filled(l.phone), filled(l.email)].filter(Boolean).join(" · ") || "—"}</div>
+                          {l.assignedTo && <div className="text-xs text-muted-foreground">Owner: {l.assignedTo.name}</div>}
                         </TableCell>
                         <TableCell className="whitespace-nowrap" data-label="Received"><div><div>{t.date}</div><div className="text-[0.8125rem] text-muted-foreground">{t.time}</div></div></TableCell>
                         <TableCell data-label="Source"><div><Badge variant="secondary">{sourceName(l.source)}</Badge>{l.isOrganic && <div className="mt-1 text-xs text-muted-foreground">Organic</div>}</div></TableCell>
-                        <TableCell className="max-w-72" data-label="Campaign / ad"><div className="min-w-0"><div className="truncate">{filled(l.campaignName) ?? "—"}</div><div className="truncate text-[0.8125rem] text-muted-foreground">{filled(l.adName) ?? filled(l.formName) ?? "—"}</div></div></TableCell>
+                        <TableCell className="sm:max-w-72" data-label="Campaign / ad"><div className="min-w-0"><div className="truncate">{filled(l.campaignName) ?? "—"}</div><div className="truncate text-[0.8125rem] text-muted-foreground">{filled(l.adName) ?? filled(l.formName) ?? "—"}</div></div></TableCell>
                         <TableCell data-label="Status">
                           <div>
                             <StatusControl lead={l} canManage={canManage} label={`Status of ${leadName(l)}`} onChange={(s) => setStatus(l, s)} />
+                            <ScorePill lead={l} className="mt-1" />
+                            {l.quality && l.quality !== "VALID" && <div className="mt-1"><QualityBadge lead={l} /></div>}
                             {l.note && <div className="mt-1 flex max-w-40 items-center gap-1 truncate text-xs text-muted-foreground" title={l.note}><StickyNote className="size-3 shrink-0" />{l.note}</div>}
                           </div>
                         </TableCell>
@@ -616,6 +650,9 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                     )}
                   </div>
                 </div>
+                <div className="animate-rise" style={vars({ "--i": 1 })}>
+                  <LeadFollowUp lead={open} canManage={canManage} workspaceId={workspace.id} timezone={data.timezone} />
+                </div>
                 <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 animate-rise" style={vars({ "--i": 1 })}>
                   <dt className="flex items-center gap-1.5 text-muted-foreground"><Phone className="size-3.5" aria-hidden />Phone</dt>
                   <dd className="text-right font-medium [overflow-wrap:anywhere]">{filled(open.phone) ?? "—"}</dd>
@@ -636,6 +673,9 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                 )}
                 <div className="animate-rise" style={vars({ "--i": 2 })}>
                   <LeadValue key={`${open.id}-${open.value ?? ""}`} lead={open} canManage={canManage} saving={update.isPending} onSave={(value, done) => update.mutate({ id: open.id, value }, { onSuccess: () => { toast.success("Value saved"); done(); }, onError: (err) => toast.error("Couldn't save the value", { description: errorMessage(err) }) })} />
+                </div>
+                <div className="animate-rise" style={vars({ "--i": 2 })}>
+                  <LeadScorePanel lead={open} />
                 </div>
                 <div className="animate-rise" style={vars({ "--i": 3 })}>
                   <LeadNote key={open.id} lead={open} canManage={canManage} saving={update.isPending} onSave={(note, done) => update.mutate({ id: open.id, note }, { onSuccess: () => { toast.success("Note saved"); done(); }, onError: (err) => toast.error("Couldn't save the note", { description: errorMessage(err) }) })} />

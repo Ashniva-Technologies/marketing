@@ -1,0 +1,21 @@
+{
+  "timeZone": "Etc/UTC",
+  "exceptionLogging": "STACKDRIVER",
+  "runtimeVersion": "V8",
+  "oauthScopes": ["https://www.googleapis.com/auth/script.external_request"],
+  "urlFetchWhitelist": ["https://api.ashniva.com/"],
+  "dataStudio": {
+    "name": "Ashniva Ads",
+    "company": "Ashniva",
+    "companyUrl": "https://ashniva.com",
+    "logoUrl": "https://ashniva.com/icon-192.png",
+    "addonUrl": "https://ashniva.com/docs/looker-studio",
+    "supportUrl": "https://ashniva.com/support",
+    "description": "Campaign spend and results, leads, website traffic and Lead ROI from Ashniva Ads. Uses a Developer API key (Agency plan).",
+    "sources": ["ASHNIVA_ADS"],
+    "authType": ["KEY"],
+    "feeType": ["FREE"],
+    "privacyPolicyUrl": "https://ashniva.com/privacy",
+    "termsOfServiceUrl": "https://ashniva.com/terms"
+  }
+}

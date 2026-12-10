@@ -320,6 +320,7 @@ async function toEvents(rows: ConversionEvent[]): Promise<ConversionEventDTO[]> 
       attempts: r.attempts,
       durationMs: r.durationMs,
       simulated: r.simulated,
+      predicted: r.predicted,
       createdAt: r.createdAt.toISOString(),
       sentAt: r.sentAt?.toISOString() ?? null,
       // Only while the row still holds that outcome: a rejected event put back in the queue waits for a new answer.

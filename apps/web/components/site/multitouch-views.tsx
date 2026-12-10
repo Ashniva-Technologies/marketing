@@ -1,6 +1,6 @@
 "use client";
 
-import { ATTRIBUTION_MODEL_INFO, ATTRIBUTION_MODELS, CHANNEL_LABELS, money, type AttributionModel, type SiteMultiTouchDTO } from "@ashniva/shared";
+import { ATTRIBUTION_MODEL_INFO, ATTRIBUTION_MODELS, CHANNEL_LABELS, MULTI_TOUCH_MODELS, MULTI_TOUCH_MODEL_INFO, money, type AttributionModel, type MultiTouchModel, type SiteMultiTouchDTO } from "@ashniva/shared";
 import { format, parseISO } from "date-fns";
 import { ArrowRight, Route } from "lucide-react";
 import { useState } from "react";
@@ -28,11 +28,11 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
   );
 }
 
-const MODEL_OPTIONS = ATTRIBUTION_MODELS.map((id) => ({ id, label: ATTRIBUTION_MODEL_INFO[id].label }));
+const MODEL_OPTIONS = MULTI_TOUCH_MODELS.map((id) => ({ id, label: MULTI_TOUCH_MODEL_INFO[id].label }));
 const BY_OPTIONS = [{ id: "campaign", label: "Campaigns" }, { id: "channel", label: "Channels" }] as const;
 
 /** Leads, qualified and won leads and won value shared across every visit before the lead, under the picked model. */
-export function MultiTouchView({ data, model, by, onModel, onBy }: { data: SiteMultiTouchDTO | undefined; model: AttributionModel; by: MultiTouchBy; onModel: (m: AttributionModel) => void; onBy: (b: MultiTouchBy) => void }) {
+export function MultiTouchView({ data, model, by, onModel, onBy }: { data: SiteMultiTouchDTO | undefined; model: MultiTouchModel; by: MultiTouchBy; onModel: (m: MultiTouchModel) => void; onBy: (b: MultiTouchBy) => void }) {
   const t = data?.totals;
   return (
     <div className="space-y-5">
@@ -42,7 +42,8 @@ export function MultiTouchView({ data, model, by, onModel, onBy }: { data: SiteM
             <Segmented label="Attribution model" value={model} options={MODEL_OPTIONS} onChange={onModel} />
             <Segmented label="Group by" value={by} options={BY_OPTIONS} onChange={onBy} />
           </div>
-          <p className="text-[0.8125rem] text-muted-foreground"><span className="font-semibold text-foreground">{ATTRIBUTION_MODEL_INFO[model].label}:</span> {ATTRIBUTION_MODEL_INFO[model].explain}</p>
+          <p className="text-[0.8125rem] text-muted-foreground"><span className="font-semibold text-foreground">{MULTI_TOUCH_MODEL_INFO[model].label}:</span> {MULTI_TOUCH_MODEL_INFO[model].explain}</p>
+          {data?.dataDriven && <DataDrivenNote info={data.dataDriven} />}
           {data && t && t.matched > 0 && (
             <dl className="grid grid-cols-2 gap-3 pt-1 sm:grid-cols-4">
               {([
@@ -61,7 +62,7 @@ export function MultiTouchView({ data, model, by, onModel, onBy }: { data: SiteM
         </div>
         {!data ? (
           <div className="px-5 pb-4"><Skeleton className="h-40 rounded-xl" /></div>
-        ) : !data.rows.length ? (
+        ) : !data.rows.length && data.dataDriven && !data.dataDriven.ready ? null : !data.rows.length ? (
           <EmptyState icon={Route} title="Nothing to credit yet" description="Once visitors fill a form with their email or phone and the lead reaches Leads, each of their visits shares the credit here." />
         ) : (
           <Table>
@@ -92,6 +93,18 @@ export function MultiTouchView({ data, model, by, onModel, onBy }: { data: SiteM
       </SectionCard>
       {data && data.paths.length > 0 && <PathsCard paths={data.paths} />}
     </div>
+  );
+}
+
+/** What a data-driven model learned from, or why it can't be shown yet. */
+function DataDrivenNote({ info }: { info: NonNullable<SiteMultiTouchDTO["dataDriven"]> }) {
+  if (!info.ready) return <p className="rounded-lg bg-warning-soft px-3 py-2 text-[0.8125rem] text-warning">{info.message}</p>;
+  const how = info.method === "markov" ? "removal effect" : info.method === "exact" ? "exact Shapley values" : "Shapley values estimated from random orders";
+  return (
+    <p className="text-xs text-muted-foreground">
+      Learned from {info.converting} {info.converting === 1 ? "path" : "paths"} that ended in a lead and {info.nonConverting} that didn&apos;t, across {info.labels} {info.labels === 1 ? "source" : "sources"} ({how}).
+      {info.message ? ` ${info.message}` : ""}
+    </p>
   );
 }
 
@@ -131,7 +144,7 @@ function PathsCard({ paths }: { paths: SiteMultiTouchDTO["paths"] }) {
 
 /** For the signed-in Ads & leads tab. */
 export function WorkspaceMultiTouch({ workspaceId, propertyId }: { workspaceId: string; propertyId: string }) {
-  const [model, setModel] = useState<AttributionModel>("linear");
+  const [model, setModel] = useState<MultiTouchModel>("linear");
   const [by, setBy] = useState<MultiTouchBy>("campaign");
   const q = useSiteMultiTouch(workspaceId, propertyId, model, by);
   if (q.isError) return null;
@@ -140,7 +153,7 @@ export function WorkspaceMultiTouch({ workspaceId, propertyId }: { workspaceId: 
 
 /** For a client's share link. */
 export function SharedMultiTouch({ token, from, to }: { token: string; from: string; to: string }) {
-  const [model, setModel] = useState<AttributionModel>("linear");
+  const [model, setModel] = useState<MultiTouchModel>("linear");
   const [by, setBy] = useState<MultiTouchBy>("campaign");
   const q = useSharedMultiTouch(token, from, to, model, by, true);
   if (q.isError) return null;
@@ -160,7 +173,7 @@ export function LeadTouches({ leadId }: { leadId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-xs font-semibold text-muted-foreground">{d.touches.length} {d.touches.length === 1 ? "visit" : "visits"} before the lead</div>
         <select aria-label="Credit model" value={model} onChange={(e) => setModel(e.target.value as AttributionModel)} className="h-7 rounded-md border border-input bg-card px-1.5 text-xs">
-          {MODEL_OPTIONS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          {ATTRIBUTION_MODELS.map((id) => <option key={id} value={id}>{ATTRIBUTION_MODEL_INFO[id].label}</option>)}
         </select>
       </div>
       <Steps steps={d.path} />

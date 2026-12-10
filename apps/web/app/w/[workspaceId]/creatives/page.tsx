@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { EmptyState, ErrorState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { CreativeThumb, fileSize, formatLabel } from "@/components/creatives/creative-card";
+import { FatiguedAds } from "@/components/creatives/fatigued-ads";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -112,6 +113,7 @@ export default function CreativesPage() {
           )
         }
       />
+      <FatiguedAds />
       <input
         ref={inputRef}
         type="file"

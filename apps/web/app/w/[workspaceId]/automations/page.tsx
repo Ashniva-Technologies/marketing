@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { describeAction, describeConditions } from "@/components/automations/rule-text";
 import { SuggestionsPanel } from "@/components/automations/suggestions-panel";
+import { BudgetOptimizerCard } from "@/components/optimization/budget-optimizer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -49,6 +50,8 @@ export default function AutomationsPage() {
       />
 
       <SuggestionsPanel />
+
+      {can("data:view") && <BudgetOptimizerCard />}
 
       {rules.isError ? (
         <Card><ErrorState message={rules.error.message} onRetry={() => rules.refetch()} /></Card>

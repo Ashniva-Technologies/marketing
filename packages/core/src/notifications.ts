@@ -2,6 +2,7 @@ import { prisma, type Role } from "@ashniva/db";
 import type { NotificationPrefKey } from "@ashniva/shared";
 import { esc, sendMail } from "./mailer";
 import { deliverToWebhooks } from "./webhooks";
+import { deliverPush } from "./push-notifications";
 
 /** Of these users, the ones who have turned the given email off. */
 export async function emailOptOuts(userIds: string[], pref: NotificationPrefKey) {
@@ -64,6 +65,11 @@ export async function notify(input: NotificationInput) {
       link: input.link ?? null,
     })),
   });
+  // Phones and browsers that turned push on for this kind of alert (see PUSH_TYPES).
+  await deliverPush(
+    members.map((m) => m.userId),
+    { type: input.type, title: input.title, body: input.body, link: input.link, workspaceId: input.workspaceId },
+  );
 
   const optedOut = input.email && input.emailPref ? await emailOptOuts(members.map((m) => m.userId), input.emailPref) : new Set<string>();
   const to = members.filter((m) => !optedOut.has(m.userId)).map((m) => m.user.email);

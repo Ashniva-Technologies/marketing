@@ -16,7 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceAdAccounts } from "@/lib/queries";
 
 const GROUPS: { label: string; ids: Platform[] }[] = [
-  { label: "Social", ids: ["META", "SNAPCHAT", "X", "LINKEDIN", "PINTEREST"] },
+  { label: "Social", ids: ["META", "SNAPCHAT", "X", "LINKEDIN", "PINTEREST", "REDDIT", "QUORA"] },
   { label: "Search and shopping", ids: ["GOOGLE", "MICROSOFT", "AMAZON", "APPLE"] },
   { label: "Native", ids: ["TABOOLA", "OUTBRAIN"] },
   { label: "Audio and programmatic", ids: ["SPOTIFY", "CRITEO", "YAHOO", "TRADEDESK"] },

@@ -1,8 +1,9 @@
-import { audit, contactOf, fxContext, queueLeadConversions, queueLeadValueUpdate } from "@ashniva/core";
+import { audit, changeLead, contactOf, fxContext, markFirstContact } from "@ashniva/core";
 import { prisma, num, type Lead, type Prisma } from "@ashniva/db";
 import {
   CRM_LEADS,
   LEAD_NOTE_MAX,
+  LEAD_QUALITIES,
   LEAD_SORTS,
   LEAD_STATUSES,
   LEAD_STATUS_LABELS,
@@ -44,6 +45,10 @@ const query = z.object({
   hasEmail: yesNo,
   origin: z.enum(["paid", "organic"]).optional(),
   search: z.string().trim().max(100).optional(),
+  /** Spam is hidden unless asked for: SPAM shows only spam, "all" everything */
+  quality: z.enum([...LEAD_QUALITIES, "all"]).optional(),
+  /** A member's user id, or "unassigned" */
+  assignee: id.optional(),
   sort: z.enum(LEAD_SORTS).default("newest"),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
@@ -76,6 +81,8 @@ function leadWhere(q: LeadsQuery, workspaceId: string, createdTime: Prisma.DateT
     ...(q.formId ? { formId: q.formId } : {}),
     ...(q.origin ? { isOrganic: q.origin === "organic" } : {}),
     ...(q.status && !opts.withoutStatus ? { status: q.status } : {}),
+    ...(q.quality === "all" ? {} : q.quality ? { quality: q.quality } : { quality: { not: "SPAM" as const } }),
+    ...(q.assignee ? { assignedToId: q.assignee === "unassigned" ? null : q.assignee } : {}),
     ...(and.length ? { AND: and } : {}),
   };
 }
@@ -188,7 +195,7 @@ function facets(leads: Lead[], idOf: (l: Lead) => string | null, nameOf: (l: Lea
 
 const blank = (v: string | null) => !v?.trim();
 
-const toDTO = (l: Lead, estCost: number | null, currency: string, users: Map<string, string>): LeadDTO => ({
+export const toDTO = (l: Lead, estCost: number | null, currency: string, users: Map<string, string>): LeadDTO => ({
   id: l.id,
   platform: l.platform ?? CRM_LEADS,
   source: l.source,
@@ -211,13 +218,29 @@ const toDTO = (l: Lead, estCost: number | null, currency: string, users: Map<str
   status: l.status,
   note: l.note,
   value: l.value == null ? null : num(l.value),
+  score: l.score,
+  predictedValue: l.predictedValue == null ? null : num(l.predictedValue),
+  scoreReasons: Array.isArray(l.scoreReasons) ? (l.scoreReasons as { label: string; impact: number }[]) : [],
+  scoreSource: l.scoreSource === "model" || l.scoreSource === "rules" ? l.scoreSource : null,
   statusUpdatedAt: l.statusUpdatedAt?.toISOString() ?? null,
   statusUpdatedBy: l.statusUpdatedById ? { id: l.statusUpdatedById, name: users.get(l.statusUpdatedById) ?? "Former member" } : null,
+  quality: l.quality,
+  qualityScore: l.qualityScore,
+  qualityReasons: l.qualityReasons,
+  qualityOverride: l.qualityOverride,
+  verifiedPhoneAt: l.verifiedPhoneAt?.toISOString() ?? null,
+  assignedTo: l.assignedToId ? { id: l.assignedToId, name: users.get(l.assignedToId) ?? "Former member" } : null,
+  slaStartAt: l.slaStartAt?.toISOString() ?? null,
+  firstContactedAt: l.firstContactedAt?.toISOString() ?? null,
+  firstContactVia: l.firstContactVia,
+  whatsappAutoReplyAt: l.whatsappAutoReplyAt?.toISOString() ?? null,
+  emailAutoReplyAt: l.emailAutoReplyAt?.toISOString() ?? null,
+  autoReplyError: l.autoReplyError,
 });
 
 /** Names of the people who last changed these leads' status or note. */
-async function updaters(leads: Lead[]) {
-  const ids = [...new Set(leads.flatMap((l) => (l.statusUpdatedById ? [l.statusUpdatedById] : [])))];
+export async function updaters(leads: Lead[]) {
+  const ids = [...new Set(leads.flatMap((l) => [l.statusUpdatedById, l.assignedToId].filter((v): v is string => !!v)))];
   if (!ids.length) return new Map<string, string>();
   const users = await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
   return new Map(users.map((u) => [u.id, u.name]));
@@ -251,6 +274,7 @@ leadsRouter.get("/leads", async (req, res) => {
   // Status counts ignore the status filter, so every status tab keeps its number.
   const statusRows = await prisma.lead.groupBy({ by: ["status"], where: leadWhere(q, req.workspace!.id, createdTime, { withoutStatus: true }), _count: { _all: true } });
   const statusCount = new Map(statusRows.map((r) => [r.status, r._count._all]));
+  const hiddenSpam = q.quality ? 0 : await prisma.lead.count({ where: leadWhere({ ...q, quality: "SPAM" }, req.workspace!.id, createdTime) });
 
   const priced = costs.filter((c): c is number => c != null);
   const qualifiedTotal = leads.filter((l) => isQualified(l.status)).length;
@@ -301,6 +325,7 @@ leadsRouter.get("/leads", async (req, res) => {
     byForm: facets(leads, (l) => l.formId, (l) => l.formName, "Unnamed form"),
     leadsError,
     timezone: tz,
+    hiddenSpam,
   };
   res.json(body);
 });
@@ -379,43 +404,12 @@ leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (re
   const lead = await prisma.lead.findFirst({ where: { id: String(req.params.leadId), workspaceId: req.workspace!.id } });
   if (!lead) throw notFound("Lead");
 
-  const note = input.note === undefined ? lead.note : input.note || null;
-  const status = input.status ?? lead.status;
-  const changes: Record<string, { from: unknown; to: unknown }> = {};
-  if (status !== lead.status) changes.status = { from: lead.status, to: status };
-  if (note !== lead.note) changes.note = { from: lead.note, to: note };
-  const was = lead.value == null ? null : num(lead.value);
-  const value = input.value === undefined ? was : input.value == null ? null : Math.round(input.value * 100) / 100;
-  if (value !== was) changes.value = { from: was, to: value };
-
-  let saved = lead;
-  if (Object.keys(changes).length) {
-    saved = await prisma.$transaction(async (tx) => {
-      const row = await tx.lead.update({
-        where: { id: lead.id },
-        data: { status, note, value, statusUpdatedAt: new Date(), statusUpdatedById: req.userId! },
-      });
-      await audit(
-        {
-          orgId: req.org!.id,
-          workspaceId: req.workspace!.id,
-          userId: req.userId,
-          action: changes.status ? "lead.status_changed" : changes.note ? "lead.note_changed" : "lead.value_changed",
-          entityType: "lead",
-          entityId: lead.id,
-          entityName: lead.name?.trim() || lead.email?.trim() || lead.phone?.trim() || "Unnamed lead",
-          changes,
-          ip: req.ip,
-        },
-        tx,
-      );
-      return row;
-    });
-  }
+  // The same path as a change a CRM sync brings in: audit log, conversions, late values (lead-workflow.ts in @ashniva/core).
+  const { lead: saved, changes } = await changeLead(lead, input, { orgId: req.org!.id, userId: req.userId!, ip: req.ip });
+  const status = saved.status;
   // After the save, so a problem here can never undo or block the user's change.
-  if (changes.status) await queueLeadConversions([saved.id]).catch((err) => console.error("[conversions] status change not queued", saved.id, err));
-  // A value joins the stage's event while it is still queued, or goes once on its own after it was sent (see queueLeadValueUpdate).
-  if (changes.value) await queueLeadValueUpdate(saved.id).catch((err) => console.error("[conversions] value not queued", saved.id, err));
+  // Speed to lead: moving a lead on from New is the first contact.
+  if (changes.status && status !== "NEW") await markFirstContact(saved.id, "status").catch((err) => console.error("[leads] first contact not saved", saved.id, err));
   const users = await updaters([saved]);
   // The cost estimate belongs to the list view; it is not recomputed for one lead.
   const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: req.workspace!.id }, select: { currency: true } });

@@ -10,8 +10,14 @@ import { prisma } from "@ashniva/db";
 import {
   ATTRIBUTION_MODELS,
   CHANNEL_LABELS,
+  capLabels,
+  creditByWeights,
+  dataDrivenGuard,
   dateRangeQuery,
+  isDataDrivenModel,
+  markovAttribution,
   multiTouchQuery,
+  shapleyAttribution,
   normalizeEmail,
   phoneKey,
   siteLinkedDomainsSchema,
@@ -26,6 +32,7 @@ import {
 import { Router, type Request } from "express";
 import { badRequest, notFound, parse } from "../lib/errors";
 import { requirePermission } from "../middleware/auth";
+import { nonConvertingPaths, type PathTouch } from "../lib/attribution-paths";
 import { forgetSiteProperty } from "./site-collect.routes";
 
 export const siteAttributionRouter = Router({ mergeParams: true });
@@ -68,7 +75,7 @@ const keysOf = (l: { email: string | null; phone: string | null }) => {
  * first page view (where its source, campaign and click id are kept). Matched across all of the
  * workspace's sites by the email or phone the person typed into a form.
  */
-async function touchesOf(workspaceId: string, leads: LeadLike[]): Promise<Map<string, Touch[]>> {
+async function touchesOf(workspaceId: string, leads: LeadLike[], visitorsOut?: Set<string>): Promise<Map<string, Touch[]>> {
   const out = new Map<string, Touch[]>();
   const sites = await prisma.siteProperty.findMany({ where: { workspaceId }, select: { id: true } });
   const keys = leads.map(keysOf);
@@ -81,6 +88,7 @@ async function touchesOf(workspaceId: string, leads: LeadLike[]): Promise<Map<st
   });
   const byHash = new Map<string, Set<string>>();
   for (const i of idents) {
+    visitorsOut?.add(`${i.propertyId}|${i.visitorId}`);
     for (const h of [i.emailHash, i.phoneHash]) if (h) byHash.set(h, (byHash.get(h) ?? new Set()).add(`${i.propertyId}|${i.visitorId}`));
   }
   const visitorIds = [...new Set(idents.map((i) => i.visitorId))];
@@ -128,6 +136,8 @@ async function touchesOf(workspaceId: string, leads: LeadLike[]): Promise<Map<st
   return out;
 }
 
+/** Campaigns beyond this many (by visits) are grouped as "Other" for the data-driven models. */
+const DATA_DRIVEN_MAX_LABELS = 24;
 const isDirect = (t: Touch) => !t.channel || t.channel === "direct";
 const round = (v: number, places = 2) => Math.round(v * 10 ** places) / 10 ** places;
 
@@ -143,7 +153,40 @@ siteAttributionRouter.get("/site/properties/:propertyId/multitouch", requirePerm
     orderBy: { createdAt: "desc" },
     take: 3000,
   });
-  const touchesBy = await touchesOf(ws.id, leads);
+  const converted = new Set<string>();
+  const touchesBy = await touchesOf(ws.id, leads, converted);
+  const labelOf = (t: PathTouch) => (by === "channel" ? (t.channel ? CHANNEL_LABELS[t.channel] : CHANNEL_LABELS.direct) : t.campaign || t.label);
+
+  // Data-driven models learn one weight per channel (or campaign) from every path, with and without a lead.
+  let weights: Map<string, number> | null = null;
+  let folded: (label: string) => string = (l) => l;
+  let dataDriven: SiteMultiTouchDTO["dataDriven"] = null;
+  if (isDataDrivenModel(model)) {
+    const converting = leads.flatMap((l) => {
+      const ts = touchesBy.get(l.id);
+      return ts?.length ? [{ steps: ts.map(labelOf), conversions: 1, nulls: 0 }] : [];
+    });
+    const rangeEnd = new Date(Date.parse(`${range.to}T00:00:00Z`) + DAY);
+    const nonConverting = await nonConvertingPaths(ws.id, { from: new Date(`${range.from}T00:00:00Z`), to: rangeEnd }, converted, labelOf);
+    const all = capLabels([...converting, ...nonConverting], DATA_DRIVEN_MAX_LABELS);
+    const kept = new Set(all.flatMap((p) => p.steps));
+    folded = (l) => (kept.has(l) ? l : "Other");
+    const guard = dataDrivenGuard(all);
+    const base = { converting: converting.length, nonConverting: nonConverting.length, labels: kept.size };
+    if (guard) {
+      dataDriven = { ready: false, message: guard, ...base, method: model === "markov" ? "markov" : "exact", weights: [] };
+    } else {
+      const learned = model === "markov" ? { ...markovAttribution(all), method: "markov" as const } : shapleyAttribution(all);
+      weights = new Map(learned.weights.map((w) => [w.label, w.share]));
+      dataDriven = {
+        ready: true,
+        message: nonConverting.length ? null : "No visits without a lead were found in this period, so the model learned only from paths that ended in a lead.",
+        ...base,
+        method: learned.method,
+        weights: learned.weights.map((w) => ({ label: w.label, share: round(w.share, 4) })),
+      };
+    }
+  }
 
   type Row = SiteMultiTouchDTO["rows"][number];
   const rows = new Map<string, Row>();
@@ -164,9 +207,13 @@ siteAttributionRouter.get("/site/properties/:propertyId/multitouch", requirePerm
     const won = lead.status === "WON";
     const value = won && lead.value != null ? Number(lead.value) : 0;
     wonValue += value;
-    const credits = touchCredits(touches.map((t) => ({ at: t.at, direct: isDirect(t) })), model, leadAt);
-    touches.forEach((t, i) => {
-      const label = by === "channel" ? (t.channel ? CHANNEL_LABELS[t.channel] : CHANNEL_LABELS.direct) : t.campaign || t.label;
+    const credits = isDataDrivenModel(model)
+      ? weights
+        ? creditByWeights(touches.map((t) => folded(labelOf(t))), weights)
+        : null
+      : touchCredits(touches.map((t) => ({ at: t.at, direct: isDirect(t) })), model, leadAt);
+    if (credits) touches.forEach((t, i) => {
+      const label = labelOf(t);
       let r = rows.get(label);
       if (!r) rows.set(label, (r = { label, channel: by === "channel" ? (t.channel ?? "direct") : t.channel, touches: 0, leads: 0, qualified: 0, won: 0, wonValue: 0 }));
       const c = credits[i] ?? 0;
@@ -200,6 +247,7 @@ siteAttributionRouter.get("/site/properties/:propertyId/multitouch", requirePerm
       .slice(0, 15)
       .map((p) => ({ steps: p.steps, leads: p.leads, avgDaysToLead: round(p.days / p.leads, 1), avgTouches: round(p.touches / p.leads, 1) })),
     totals: { leads: leads.length, matched, avgTouches: matched ? round(touchSum / matched, 1) : 0, avgDaysToLead: matched ? round(daySum / matched, 1) : 0, wonValue: round(wonValue) },
+    dataDriven,
   };
   res.json(dto);
 });

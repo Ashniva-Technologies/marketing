@@ -17,6 +17,7 @@ import { issueLinker, verifyLinker } from "../lib/site-linker"; // Cross-domain 
 import { TRACKER_JS, trackerWithInlineConfig } from "../lib/site-tracker";
 import { forwardBrowserConversions, identityHashes, screenCollect } from "../lib/site-server-side"; // Server-side tracking
 import { activeExperiments } from "./site-experiments.routes"; // A/B tests
+import { landingOriginAllowed } from "../lib/landing"; // Landing pages: events from our hosted pages and custom domains
 
 const anyOrigin = cors({ origin: "*", methods: ["GET", "POST", "OPTIONS"], maxAge: 86_400 });
 
@@ -158,7 +159,8 @@ async function collect(req: Request, res: Response) {
   if (!property) return void res.status(404).json({ error: { code: "UNKNOWN_KEY", message: "This site key is not recognised." } });
   const ua = req.get("user-agent") ?? "";
   // Wrong site or a crawler: accepted quietly, so nobody can probe which keys exist.
-  if (!originAllowed(req.get("origin"), property.domain, property.linkedDomains)) return void res.status(204).end();
+  // Landing pages: the site's hosted landing pages (our pages host or a verified custom domain) count as the site.
+  if (!originAllowed(req.get("origin"), property.domain, property.linkedDomains) && !(await landingOriginAllowed(req.get("origin"), property))) return void res.status(204).end();
   // Server-side tracking: first-party visitor cookie; bots, spam and excluded visitors are counted and left out.
   const screen = await screenCollect(req, property, parsed.data.e);
   if (screen.drop) return void res.status(204).end();
@@ -322,18 +324,22 @@ export function mountSiteCollector(app: express.Express) {
   app.get("/api/collect/config", anyOrigin, limiter, async (req, res, next) => {
     try {
       const property = await propertyOf(String(req.query.k ?? ""));
-      const on = !!property && property.replayEnabled && originAllowed(req.get("origin"), property.domain, property.linkedDomains);
+      // ── Landing pages: a page we host for the site is the site too ──
+      const own = !!property && (originAllowed(req.get("origin"), property.domain, property.linkedDomains) || (await landingOriginAllowed(req.get("origin"), property)));
+      const on = !!property && property.replayEnabled && own;
       // Cross-domain tracking: the hosts the script carries the visitor to (the site's own domain and its linked domains).
       const ld = property && property.linkedDomains.length && originAllowed(req.get("origin"), property.domain, property.linkedDomains) ? [property.domain.replace(/:\d+$/, ""), ...property.linkedDomains] : [];
       // ── A/B tests: the running tests the script applies (content changes and same-site redirects only) ──
-      const x = property && originAllowed(req.get("origin"), property.domain, property.linkedDomains) ? await activeExperiments(property.id) : [];
+      const x = property && own ? await activeExperiments(property.id) : [];
       // Cross-domain tracking: lv says whether the linker this page was opened with checked out (sent only when asked);
       // lt is a signed linker for this visitor and visit (the linked one when lv is set), for links to linked domains.
       const q = (name: string) => (typeof req.query[name] === "string" ? (req.query[name] as string) : "");
       const asked = !!property && q("lk") !== "";
       const lv = asked && linkerOriginOk(req.get("origin"), property) ? verifyLinker(property.id, q("lk")) : null;
       const lt = property && ld.length ? issueLinker(property.id, lv?.visitorId ?? q("v"), lv?.sessionId ?? q("s")) : null;
-      res.set("Cache-Control", "no-store").json({ replay: on, pct: on ? property.replaySamplePct : 0, ld, x, ...(lt ? { lt } : {}), ...(asked ? { lv: lv ? { v: lv.visitorId, s: lv.sessionId } : null } : {}) });
+      // Partial form capture (pc) and Google Consent Mode (cm) settings, for the site's own pages only.
+      const privacy = property && own ? { pc: property.partialCapture, cm: property.consentMode } : { pc: "off", cm: "off" };
+      res.set("Cache-Control", "no-store").json({ replay: on, pct: on ? property.replaySamplePct : 0, ld, x, ...privacy, ...(lt ? { lt } : {}), ...(asked ? { lv: lv ? { v: lv.visitorId, s: lv.sessionId } : null } : {}) });
     } catch (err) {
       next(err);
     }
@@ -348,7 +354,8 @@ export function mountSiteCollector(app: express.Express) {
       const k = typeof req.query.k === "string" && req.query.k.length <= 80 ? req.query.k : "";
       const property = k ? await propertyOf(k) : null;
       if (!property) return void res.type("application/javascript").set("Cache-Control", `public, max-age=${k ? 60 : 600}`).send(TRACKER_JS);
-      const body = trackerWithInlineConfig({ k, x: await activeExperiments(property.id) });
+      // Inline: A/B tests, and (partial form capture / Google Consent Mode) settings so the first page view knows them.
+      const body = trackerWithInlineConfig({ k, x: await activeExperiments(property.id), pc: property.partialCapture, cm: property.consentMode });
       res.type("application/javascript").set("Cache-Control", "public, max-age=60").set("ETag", `"${sha256(body).slice(0, 32)}"`).send(body);
     } catch (err) {
       next(err);

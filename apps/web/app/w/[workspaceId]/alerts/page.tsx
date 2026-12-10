@@ -67,13 +67,13 @@ export default function AlertsPage() {
                 >
                   {!n.readAt && <span aria-hidden className="absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-primary" />}
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-semibold">{n.title}</span>
+                    <span className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">{n.title}</span>
                     <Badge variant="secondary" className="text-[10px]">{groupLabel(n.type)}</Badge>
                     {!n.readAt && <span className="size-1.5 rounded-full bg-primary" />}
                     <span className="ml-auto text-xs text-muted-foreground">{timeAgo(n.createdAt)}</span>
                   </div>
                   {n.body && <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground [overflow-wrap:anywhere]">{n.body}</p>}
-                  <div className="mt-2 flex gap-3 text-[0.8125rem]">
+                  <div className="mt-1 flex gap-3 text-[0.8125rem] *:py-1.5 sm:mt-2 sm:*:py-0">
                     {n.link && <Link href={n.link} onClick={() => !n.readAt && void markRead(n.id)} className="font-semibold text-primary underline-offset-4 hover:underline">Open</Link>}
                     {!n.readAt && <button type="button" onClick={() => void markRead(n.id)} className="font-medium text-muted-foreground transition-colors hover:text-foreground">Mark as seen</button>}
                   </div>

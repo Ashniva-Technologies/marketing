@@ -12186,7 +12186,7 @@ exports[`SHOPIFY: builder form ↔ createCampaign contract > setup display > out
           "utm_source": "newsletter",
         },
       },
-      "request": "POST contract-store.myshopify.com/admin/api/2026-04/marketing_events.json",
+      "request": "POST contract-store.myshopify.com/admin/api/2026-10/marketing_events.json",
     },
   ],
 }
@@ -12214,7 +12214,7 @@ exports[`SHOPIFY: builder form ↔ createCampaign contract > setup email > outgo
           "utm_source": "newsletter",
         },
       },
-      "request": "POST contract-store.myshopify.com/admin/api/2026-04/marketing_events.json",
+      "request": "POST contract-store.myshopify.com/admin/api/2026-10/marketing_events.json",
     },
   ],
 }
@@ -12242,7 +12242,7 @@ exports[`SHOPIFY: builder form ↔ createCampaign contract > setup search > outg
           "utm_source": "newsletter",
         },
       },
-      "request": "POST contract-store.myshopify.com/admin/api/2026-04/marketing_events.json",
+      "request": "POST contract-store.myshopify.com/admin/api/2026-10/marketing_events.json",
     },
   ],
 }
@@ -12270,7 +12270,7 @@ exports[`SHOPIFY: builder form ↔ createCampaign contract > setup social > outg
           "utm_source": "newsletter",
         },
       },
-      "request": "POST contract-store.myshopify.com/admin/api/2026-04/marketing_events.json",
+      "request": "POST contract-store.myshopify.com/admin/api/2026-10/marketing_events.json",
     },
   ],
 }

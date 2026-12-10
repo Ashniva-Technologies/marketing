@@ -302,7 +302,7 @@ describe("Meta fetchMetrics", () => {
     });
     const rows = await meta().fetchMetrics(auth(), account("42"), range);
     expect(rows).toHaveLength(4);
-    expect(rows[0]).toEqual({ date: "2026-10-01", level: "CAMPAIGN", externalId: "c1", impressions: 1200, clicks: 30, spend: 10.5, conversions: 0, conversionValue: 0, videoViews: 0 });
+    expect(rows[0]).toEqual({ date: "2026-10-01", level: "CAMPAIGN", externalId: "c1", impressions: 1200, clicks: 30, spend: 10.5, conversions: 0, conversionValue: 0, videoViews: 0, reach: null });
     expect(rows[1]).toMatchObject({ date: "2026-10-02", level: "CAMPAIGN", spend: 0 });
     expect(rows[2]).toMatchObject({ level: "AD_GROUP", externalId: "s1", spend: 12.34 });
     expect(rows[3]).toMatchObject({ level: "AD", externalId: "a1", impressions: 0, clicks: 0, spend: 0 });

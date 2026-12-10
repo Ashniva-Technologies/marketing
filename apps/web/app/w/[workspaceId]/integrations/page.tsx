@@ -59,6 +59,7 @@ import { toastError } from "@/lib/forms";
 import { friendlySyncError } from "@/lib/sync-errors";
 import { LeadSourcesSection } from "@/components/integrations/lead-sources";
 import { DataExportsSection } from "@/components/integrations/data-exports";
+import { CrmSyncSection } from "@/components/integrations/crm-sync";
 import { qk, useAdAccounts, useConnections, usePlatforms, type PlatformCatalogItem } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -79,6 +80,7 @@ export default function IntegrationsPage() {
       <ConnectionsSection />
       <AdAccountsSection />
       <LeadSourcesSection />
+      <CrmSyncSection />
       <DataExportsSection />
     </div>
   );

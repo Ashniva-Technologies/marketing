@@ -47,12 +47,21 @@ export function clearSessionCookies(res: Response) {
   res.clearCookie(REFRESH_COOKIE, cookieBase());
 }
 
-/** Starts a new session and sets auth cookies. */
-export async function startSession(req: Request, res: Response, userId: string) {
+/** Where a session may be used: the main app (both null) or one client portal host of one organization. */
+export interface SessionScope {
+  host: string | null;
+  portalOrgId: string | null;
+}
+const MAIN_APP: SessionScope = { host: null, portalOrgId: null };
+
+/** Starts a new session and sets auth cookies. A portal session is bound to its host and organization. */
+export async function startSession(req: Request, res: Response, userId: string, scope: SessionScope = MAIN_APP) {
   const refresh = randomToken(48);
   const session = await prisma.session.create({
     data: {
       userId,
+      host: scope.host,
+      portalOrgId: scope.portalOrgId,
       tokenHash: sha256(refresh),
       userAgent: req.get("user-agent")?.slice(0, 300),
       ip: req.ip,
@@ -76,12 +85,14 @@ const wasRotated = (s: { revokedAt: Date | null; expiresAt: Date }) => s.revoked
  * theft, so every session of that user is revoked. A token whose session was
  * simply signed out is refused without touching the user's other sessions.
  */
-export async function rotateSession(req: Request, res: Response) {
+export async function rotateSession(req: Request, res: Response, scope: SessionScope = MAIN_APP) {
   const presented = req.cookies?.[REFRESH_COOKIE] as string | undefined;
   if (!presented) throw unauthorized();
 
   const session = await prisma.session.findUnique({ where: { tokenHash: sha256(presented) } });
   if (!session) throw unauthorized();
+  // A session only works where it was started: the main app, or the one portal host it is bound to.
+  if (session.host !== scope.host || session.portalOrgId !== scope.portalOrgId) throw unauthorized();
   if (session.revokedAt && !wasRotated(session)) {
     clearSessionCookies(res);
     throw unauthorized("You were signed out. Please sign in again.");
@@ -100,6 +111,8 @@ export async function rotateSession(req: Request, res: Response) {
     return tx.session.create({
       data: {
         userId: session.userId,
+        host: session.host,
+        portalOrgId: session.portalOrgId,
         tokenHash: sha256(refresh),
         userAgent: req.get("user-agent")?.slice(0, 300),
         ip: req.ip,

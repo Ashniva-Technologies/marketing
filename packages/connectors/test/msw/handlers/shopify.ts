@@ -18,7 +18,7 @@ import { http, HttpResponse } from "msw";
 
 export const SHOP = "festive-store.myshopify.com";
 export const SHOPIFY_SECRET = "shpss_test_secret";
-export const SHOPIFY_VERSION = "2026-04";
+export const SHOPIFY_VERSION = "2026-10";
 export const shopAdmin = (shop = SHOP) => `https://${shop}/admin/api/${SHOPIFY_VERSION}`;
 
 type Row = Record<string, unknown>;

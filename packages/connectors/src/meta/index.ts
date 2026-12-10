@@ -310,7 +310,7 @@ export class MetaConnector implements AdPlatformConnector {
         level: metaLevel,
         time_increment: 1,
         time_range: JSON.stringify({ since: range.from, until: range.to }),
-        fields: `${idField},date_start,impressions,clicks,spend,actions,action_values`,
+        fields: `${idField},date_start,impressions,reach,clicks,spend,actions,action_values`,
         limit: 500,
       });
       for (const r of rows) {
@@ -326,6 +326,7 @@ export class MetaConnector implements AdPlatformConnector {
           conversions: pickAction(actions, PURCHASE_TYPES) + pickAction(actions, LEAD_TYPES),
           conversionValue: pickAction(values, PURCHASE_TYPES),
           videoViews: pickAction(actions, ["video_view"]),
+          reach: r.reach == null ? null : Number(r.reach),
         });
       }
     }

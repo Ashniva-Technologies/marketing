@@ -19,6 +19,20 @@ export const ATTRIBUTION_MODEL_INFO: Record<AttributionModel, { label: string; e
   last_non_direct: { label: "Last non-direct", explain: "All the credit goes to the last visit that came from an ad, search, social, email or another site, skipping people who typed the address." },
 };
 
+/** Models learned from the paths themselves (see data-driven-attribution.ts), shown next to the rule-based ones. */
+export const DATA_DRIVEN_MODELS = ["markov", "shapley"] as const;
+export type DataDrivenModel = (typeof DATA_DRIVEN_MODELS)[number];
+export const MULTI_TOUCH_MODELS = [...ATTRIBUTION_MODELS, ...DATA_DRIVEN_MODELS] as const;
+export type MultiTouchModel = (typeof MULTI_TOUCH_MODELS)[number];
+export const isDataDrivenModel = (m: string): m is DataDrivenModel => (DATA_DRIVEN_MODELS as readonly string[]).includes(m);
+
+/** Every model the multi-touch report offers, with its one-line explanation. */
+export const MULTI_TOUCH_MODEL_INFO: Record<MultiTouchModel, { label: string; explain: string }> = {
+  ...ATTRIBUTION_MODEL_INFO,
+  markov: { label: "Data-driven (Markov)", explain: "Learned from every visit path, with or without a lead: a channel gets credit for the leads that would be lost if it were taken away." },
+  shapley: { label: "Data-driven (Shapley)", explain: "Learned from every visit path: each channel gets its fair share of the leads, from what it adds on average when combined with the others." },
+};
+
 export const TIME_DECAY_HALF_LIFE_MS = 7 * 86_400_000;
 
 /**
@@ -126,7 +140,7 @@ export function touchPath(labels: readonly string[], max = 6): string[] {
 }
 
 export interface SiteMultiTouchDTO {
-  model: AttributionModel;
+  model: MultiTouchModel;
   by: "campaign" | "channel";
   currency: string;
   /** Credit is fractional under most models, so these are decimals. */
@@ -134,6 +148,18 @@ export interface SiteMultiTouchDTO {
   /** The most common touch sequences before a lead. */
   paths: { steps: string[]; leads: number; avgDaysToLead: number; avgTouches: number }[];
   totals: { leads: number; matched: number; avgTouches: number; avgDaysToLead: number; wonValue: number };
+  /** For the data-driven models: what they learned from, and why there is nothing to show when there isn't enough. */
+  dataDriven?: {
+    ready: boolean;
+    message: string | null;
+    /** Paths that ended in a lead, and visitors' paths that didn't. */
+    converting: number;
+    nonConverting: number;
+    labels: number;
+    method: "markov" | "exact" | "sampled";
+    /** Each channel's or campaign's share of the credit, largest first. */
+    weights: { label: string; share: number }[];
+  } | null;
 }
 
 export interface SiteTouchDTO {
@@ -158,7 +184,7 @@ export interface SiteLeadTouchesDTO {
 }
 
 export const multiTouchQuery = z.object({
-  model: z.enum(ATTRIBUTION_MODELS).default("linear"),
+  model: z.enum(MULTI_TOUCH_MODELS).default("linear"),
   by: z.enum(["campaign", "channel"]).default("campaign"),
 });
 

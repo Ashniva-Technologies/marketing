@@ -91,6 +91,93 @@ pnpm build
 ```
 Run `apps/api` (`node dist/index.js`), `apps/worker` (`node dist/index.js`) and `apps/web` (`pnpm start`) with a process manager such as PM2, and put Nginx or Caddy in front of port 3100 with HTTPS.
 
+## Client portal custom domains (white-label)
+
+Agencies on a plan with white-label (Agency, or a trial) can give their clients a portal on their own domain, e.g. `reports.agency.com` (Settings → Client portal). The same web app serves it: the request's host decides which agency's portal is shown, and on such a host the API answers `/api/portal/*` only, so the main app and other agencies' data can never be reached there.
+
+**What the agency does (per domain):**
+1. Settings → Client portal → *Custom domains* → add `reports.agency.com`.
+2. At their DNS provider, add the two records the card shows:
+   - `TXT  _ashniva-portal.reports.agency.com  "ashniva-portal-verify=<token>"` (proves they own it)
+   - `CNAME reports.agency.com → <your app domain>` (e.g. `ads.yourcompany.com`, the `WEB_URL` host)
+3. Press *Check DNS*. Once verified, the domain is live as soon as it has an HTTPS certificate (below).
+
+**HTTPS for portal domains.** You don't know the agencies' domains in advance, so certificates are issued per domain. Never issue certificates for any name that points at you: only for verified portal domains. The API has an endpoint for exactly that check:
+`GET /api/portal/tls-ask?domain=<name>` → `200` for a verified portal domain, `404` for anything else.
+
+### With Caddy (on-demand TLS)
+
+The bundled [deploy/Caddyfile](deploy/Caddyfile) already does this: Caddy asks the API before getting a certificate for an unknown name.
+```caddyfile
+{
+	on_demand_tls {
+		ask http://api:4100/api/portal/tls-ask
+	}
+}
+{$DOMAIN} {
+	encode gzip zstd
+	reverse_proxy web:3100
+}
+# Client portal domains: a certificate only for names the API approves.
+https:// {
+	tls {
+		on_demand
+	}
+	encode gzip zstd
+	reverse_proxy web:3100
+}
+```
+Caddy calls the `ask` URL with `?domain=<name>` from inside the Docker network (`api:4100`), so the endpoint needs no public exposure. Without Docker, point `ask` at `http://127.0.0.1:4100/api/portal/tls-ask`. Keep port 80 open for the ACME HTTP challenge.
+
+### With nginx + certbot
+
+nginx can't issue certificates on demand, so add each verified portal domain once:
+1. Add a server block per portal domain (or several names in one `server_name`):
+   ```nginx
+   server {
+       listen 80;
+       listen [::]:80;
+       server_name reports.agency.com;   # the verified portal domain(s)
+       location / {
+           proxy_pass http://127.0.0.1:3100;
+           proxy_http_version 1.1;
+           proxy_set_header Host $host;            # required: the host picks the portal
+           proxy_set_header X-Real-IP $remote_addr;
+           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+           proxy_set_header X-Forwarded-Proto $scheme;
+       }
+   }
+   ```
+2. Check it is verified first: `curl -fsS "http://127.0.0.1:4100/api/portal/tls-ask?domain=reports.agency.com"` must print `ok` (with Docker: `docker compose exec api node -e "fetch('http://localhost:4100/api/portal/tls-ask?domain=reports.agency.com').then(r=>console.log(r.status))"`).
+3. `nginx -t && systemctl reload nginx`, then `certbot --nginx -d reports.agency.com` (adds HTTPS and the redirect; renewals are automatic).
+
+When an agency removes a domain, delete its server block and `certbot delete --cert-name reports.agency.com`.
+
+**Good to know**
+- `Host` must reach the web app unchanged (`proxy_set_header Host $host` in nginx; Caddy does it by default). The web app forwards it to the API as `X-Forwarded-Host`, and `TRUST_PROXY` must count the proxies in front of the API (Docker: `2`).
+- If your app is reachable under more than one name, list the extra names in `APP_HOSTS` (API and web) so none of them is ever treated as a portal.
+- Portal sign-in cookies belong to the portal's host only, and the server also binds each portal session to that host and agency: a session from one portal never works on another, or in the main app.
+- Local testing: names ending in `.localhost` (e.g. `http://acme.localhost:3100`) reach your machine without DNS; outside production they verify without a TXT record.
+
+## Landing pages on clients' own domains
+
+Workspaces can serve their landing pages on their own domain, e.g. `offers.brand.com` (Landing pages → *Your own domain*). Same idea as portal domains:
+1. The client adds a `CNAME offers.brand.com → <your app domain>` (or `LANDING_CNAME_TARGET` if set) and proves ownership with `TXT _ashniva.offers.brand.com "ashniva-verify=<token>"` (or, before moving the CNAME, a file at `http://offers.brand.com/.well-known/ashniva-verify.txt`).
+2. After *Check*, the web app (`apps/web/proxy.ts` → `lib/landing-proxy.ts`) maps that host by its Host header: `/` → the domain's home page, `/<slug>` → that page. Set `APP_HOSTS` on the web app so your own hosts are never looked up.
+3. HTTPS: the same `ask` endpoint covers them. `GET /api/portal/tls-ask?domain=<name>` answers `200` for a verified portal domain **or** a verified landing pages domain, `404` otherwise, so the Caddy setup above needs no change. With nginx, get a certificate per domain with certbot as for portal domains.
+
+A host is either a client portal or a landing pages domain, never both: each side refuses to add or verify a host the other has verified.
+
+**Phone codes on forms (optional):** set `OTP_SMS_PROVIDER` (`msg91` or `twilio`) and its keys — `MSG91_AUTH_KEY` + `MSG91_OTP_TEMPLATE_ID`, or `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` (or `TWILIO_API_KEY` + `TWILIO_API_SECRET`) + `TWILIO_VERIFY_SERVICE_SID`. WhatsApp codes use the org's WhatsApp alert channel and an approved authentication template; no server setting.
+
+## Push notifications (VAPID keys)
+
+The web app is installable (PWA) and can send push notifications to phones and computers (Settings → Notifications → *Push notifications*). Push needs one VAPID key pair for the whole server:
+```bash
+node -e "const c=require('crypto').createECDH('prime256v1');c.generateKeys();console.log('VAPID_PUBLIC_KEY='+c.getPublicKey('base64url'));console.log('VAPID_PRIVATE_KEY='+c.getPrivateKey('base64url'))"
+```
+Put both lines in `.env` with `VAPID_SUBJECT=mailto:you@yourcompany.com`, and restart the API and the worker (both send pushes). Generate them once: new keys make every saved device stop receiving until its user turns push on again. Push works only over HTTPS (or `http://localhost`). On iPhone/iPad (iOS 16.4+) users must first add the app to the Home Screen.
+
 ## Checklist before real customers
 
 - [ ] `NODE_ENV=production` and the site on HTTPS (login cookies are secure-only in production).

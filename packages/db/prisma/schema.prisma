@@ -50,6 +50,8 @@ enum Platform {
   SWIGGY
   ZEPTO
   NAUKRI
+  REDDIT
+  QUORA
 }
 
 enum ConnectionMode {
@@ -151,20 +153,27 @@ model User {
   connectionsCreated  PlatformConnection[]
   auditLogs           AuditLog[]
   notificationPrefs   NotificationPreference?
+  aiConversations     AiConversation[]
+  pushSubscriptions   PushSubscription[]
+  pushPreference      PushPreference?
+  portalLoginTokens   PortalLoginToken[]
 
   @@map("users")
 }
 
 /// Refresh-token sessions. Tokens are stored as SHA-256 hashes and rotated on every refresh.
 model Session {
-  id        String    @id @default(cuid())
-  userId    String
-  tokenHash String    @unique
-  userAgent String?
-  ip        String?
-  expiresAt DateTime
-  revokedAt DateTime?
-  createdAt DateTime  @default(now())
+  id          String    @id @default(cuid())
+  userId      String
+  tokenHash   String    @unique
+  userAgent   String?
+  ip          String?
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  /// Client portal sessions only: the portal's host (lower case) and organization. The session works on that host and nowhere else; null = the main app.
+  host        String?
+  portalOrgId String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -231,23 +240,26 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  memberships     Membership[]
-  invitations     Invitation[]
-  workspaces      Workspace[]
-  connections     PlatformConnection[]
-  adAccounts      AdAccount[]
-  auditLogs       AuditLog[]
-  creatives       Creative[]
-  drafts          CampaignDraft[]
-  reports         Report[]
-  rules           Rule[]
-  notifications   Notification[]
-  apiKeys         ApiKey[]
-  alertWebhooks   AlertWebhook[]
-  aiLedger        AiTokenLedger[]
-  aiOrders        AiTokenOrder[]
-  spendBudgets    SpendBudget[]
-  dataConnections DataConnection[]
+  memberships       Membership[]
+  invitations       Invitation[]
+  workspaces        Workspace[]
+  connections       PlatformConnection[]
+  adAccounts        AdAccount[]
+  auditLogs         AuditLog[]
+  creatives         Creative[]
+  drafts            CampaignDraft[]
+  reports           Report[]
+  rules             Rule[]
+  notifications     Notification[]
+  apiKeys           ApiKey[]
+  alertWebhooks     AlertWebhook[]
+  aiLedger          AiTokenLedger[]
+  aiOrders          AiTokenOrder[]
+  hookSubscriptions HookSubscription[]
+  spendBudgets      SpendBudget[]
+  dataConnections   DataConnection[]
+  clientPortal      ClientPortal?
+  portalDomains     PortalDomain[]
 
   @@map("organizations")
 }
@@ -303,26 +315,26 @@ model Invitation {
 
 /// A brand or client. Agencies create one workspace per client.
 model Workspace {
-  id                String    @id @default(cuid())
+  id                String          @id @default(cuid())
   orgId             String
   name              String
   slug              String
-  currency          String    @default("INR")
-  timezone          String    @default("Asia/Kolkata")
+  currency          String          @default("INR")
+  timezone          String          @default("Asia/Kolkata")
   archivedAt        DateTime?
   /// Unusual-spend alerts (see anomalies.ts): on/off, how many times the recent daily average counts as a spike, and days of spend without conversions.
-  anomalyEnabled    Boolean   @default(true)
-  anomalySpikeRatio Float     @default(2)
-  anomalyDeadDays   Int       @default(3)
+  anomalyEnabled    Boolean         @default(true)
+  anomalySpikeRatio Float           @default(2)
+  anomalyDeadDays   Int             @default(3)
   /// Morning summaries at 9:00 workspace time: every day, and on Mondays for the week.
-  digestDaily       Boolean   @default(true)
-  digestWeekly      Boolean   @default(true)
+  digestDaily       Boolean         @default(true)
+  digestWeekly      Boolean         @default(true)
   /// Share of sales revenue kept after product costs (gross margin, 1-100). Null until the team sets it; used for profit and break-even ROAS.
   profitMarginPct   Float?
   /// How Google offline conversions and Customer Match lists are uploaded (see GoogleUploadApi)
   googleUploadApi   GoogleUploadApi @default(DATA_MANAGER)
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
 
   org                    Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
   members                MembershipWorkspace[]
@@ -337,7 +349,21 @@ model Workspace {
   adAudiences            AdAudience[]
   leadSources            LeadSource[]
   siteProperties         SiteProperty[]
+  aiConversations        AiConversation[]
   dataExports            DataExport[]
+  crmConnections         CrmConnection[]
+  leadScoreModel         LeadScoreModel?
+  leadSettings           LeadSettings?
+  leadRoutingRules       LeadRoutingRule[]
+  leadRoutingMembers     LeadRoutingMember[]
+  whatsappAccount        WhatsAppAccount?
+  portalConfig           PortalWorkspace?
+  landingSite            LandingSite?
+  landingPages           LandingPage[]
+  landingDomains         LandingDomain[]
+  budgetOptimizers       BudgetOptimizer[]
+  geoTests               GeoTest[]
+  liftStudies            LiftStudy[]
 
   @@unique([orgId, slug])
   @@map("workspaces")
@@ -420,14 +446,15 @@ model AdAccount {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  org         Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  connection  PlatformConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
-  workspace   Workspace?         @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
-  spendBudget SpendBudget?
-  campaigns   Campaign[]
-  adGroups    AdGroup[]
-  ads         Ad[]
-  metrics     MetricDaily[]
+  org          Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  connection   PlatformConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  workspace    Workspace?         @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  spendBudget  SpendBudget?
+  campaigns    Campaign[]
+  adGroups     AdGroup[]
+  ads          Ad[]
+  metrics      MetricDaily[]
+  shopifyStore ShopifyStore?
 
   @@unique([orgId, platform, externalId])
   @@index([workspaceId])
@@ -508,9 +535,10 @@ model Ad {
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
-  adAccount AdAccount @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
-  campaign  Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  adGroup   AdGroup   @relation(fields: [adGroupId], references: [id], onDelete: Cascade)
+  adAccount AdAccount  @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
+  campaign  Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  adGroup   AdGroup    @relation(fields: [adGroupId], references: [id], onDelete: Cascade)
+  fatigue   AdFatigue?
 
   @@unique([adAccountId, externalId])
   @@index([adGroupId])
@@ -535,6 +563,8 @@ model MetricDaily {
   conversions     Decimal     @default(0) @db.Decimal(14, 2)
   conversionValue Decimal     @default(0) @db.Decimal(14, 2)
   videoViews      Int         @default(0)
+  /// People reached that day, where the platform reports it (Meta); frequency = impressions / reach. Null elsewhere.
+  reach           Int?
   updatedAt       DateTime    @updatedAt
 
   adAccount AdAccount @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
@@ -549,6 +579,13 @@ model MetricDaily {
 
 /// A lead captured by an ad platform's native form (Meta Instant Forms). Campaign and ad
 /// ids are plain strings on purpose: leads must outlive entities that later vanish from a sync.
+/// The fake / spam check's verdict on a lead. Spam is hidden from the inbox, left out of Lead ROI and never sent as a conversion.
+enum LeadQuality {
+  VALID
+  SUSPICIOUS
+  SPAM
+}
+
 /// Where the team is with a lead.
 enum LeadStatus {
   NEW
@@ -559,58 +596,94 @@ enum LeadStatus {
 }
 
 model Lead {
-  id                String     @id @default(cuid())
-  orgId             String
-  workspaceId       String
+  id                  String      @id @default(cuid())
+  orgId               String
+  workspaceId         String
   /// Set for leads pulled from a connected ad platform; null for leads a CRM sent in
-  connectionId      String?
+  connectionId        String?
   /// The ad platform the lead came from; null for CRM and website leads
-  platform          Platform?
+  platform            Platform?
   /// The inbound CRM source that created this lead, if one did
-  leadSourceId      String?
+  leadSourceId        String?
   /// The sender's own id for it, so a re-send updates instead of adding a copy
-  crmId             String?
+  crmId               String?
   /// The Google ad click id a Google lead form sent, so the lead can be matched to Google conversions
-  gclid             String?
+  gclid               String?
   /// The platform's own lead id
-  externalId        String
+  externalId          String
   /// Where it came from on the platform, e.g. "fb" or "ig"
-  source            String?
-  isOrganic         Boolean    @default(false)
-  formId            String?
-  formName          String?
-  pageId            String?
-  campaignId        String?
-  adGroupId         String?
-  adId              String?
-  externalAdId      String?
-  campaignName      String?
-  adGroupName       String?
-  adName            String?
-  name              String?
-  email             String?
-  phone             String?
+  source              String?
+  isOrganic           Boolean     @default(false)
+  formId              String?
+  formName            String?
+  pageId              String?
+  campaignId          String?
+  adGroupId           String?
+  adId                String?
+  externalAdId        String?
+  campaignName        String?
+  adGroupName         String?
+  adName              String?
+  name                String?
+  email               String?
+  phone               String?
   /// Every answer on the form: question key → values
-  fields            Json
+  fields              Json
   /// When the person submitted the form (platform time)
-  createdTime       DateTime
-  createdAt         DateTime   @default(now())
+  createdTime         DateTime
+  createdAt           DateTime    @default(now())
   /// Follow-up workflow, set by the team in the app. Sync never writes these.
-  status            LeadStatus @default(NEW)
+  status              LeadStatus  @default(NEW)
   /// The team's note on the lead (up to 2,000 characters)
-  note              String?
+  note                String?
   /// What the client said about this lead from a share link, and when
-  clientComment     String?
-  clientCommentAt   DateTime?
+  clientComment       String?
+  clientCommentAt     DateTime?
   /// Last time the status or note changed, and who changed it (a user id; kept when that user is deleted)
-  statusUpdatedAt   DateTime?
-  statusUpdatedById String?
+  statusUpdatedAt     DateTime?
+  statusUpdatedById   String?
   /// What this lead is worth (or earned), in the workspace currency. Null until someone enters it.
-  value             Decimal?   @db.Decimal(14, 2)
+  value               Decimal?    @db.Decimal(14, 2)
+  /// Predicted lead value (lead-scoring.ts): 0-100 chance of becoming a good lead, score x average won value, the top reasons,
+  /// "model" (trained on this workspace's leads) or "rules" (too few labeled leads yet), and when it was scored
+  score               Int?
+  predictedValue      Decimal?    @db.Decimal(14, 2)
+  scoreReasons        Json?
+  scoreSource         String?
+  scoredAt            DateTime?
+  /// Speed to lead (see lead-routing.ts): the member who owns the follow-up, since when, and the routing rule that chose them
+  assignedToId        String?
+  assignedAt          DateTime?
+  routingRuleId       String?
+  /// When the SLA clock started (fresh arrivals only; null for old leads a first sync brought in) and how many SLA alerts went out
+  slaStartAt          DateTime?
+  slaLevel            Int         @default(0)
+  /// The first time the team reached out: a status change, a logged call, a WhatsApp reply or CRM activity
+  firstContactedAt    DateTime?
+  firstContactVia     String?
+  /// Instant replies sent to the lead on arrival, and why one could not go
+  whatsappAutoReplyAt DateTime?
+  emailAutoReplyAt    DateTime?
+  autoReplyError      String?
+  /// Fake / spam check (see lead-quality.ts): the label, its score (0-100), why, and whether a person set it by hand
+  quality             LeadQuality @default(VALID)
+  qualityScore        Int         @default(0)
+  qualityReasons      String[]    @default([])
+  qualityOverride     Boolean     @default(false)
+  qualityCheckedAt    DateTime?
+  /// SHA-256 of the sender's IP address, when the form passed one in, to spot repeated submissions
+  ipHash              String?
+  /// Click-to-WhatsApp ads: the ad click id from the first message's referral, for Conversions API for business messaging
+  ctwaClid            String?
+  /// Landing pages: an "Abandoned form" lead (contact typed into a site form, never sent). Left out of conversions and Lead ROI until someone promotes it.
+  isPartial           Boolean     @default(false)
+  /// When the person proved they own the phone number (a one-time code on a landing page form)
+  verifiedPhoneAt     DateTime?
 
   workspace  Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   connection PlatformConnection? @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   leadSource LeadSource?         @relation(fields: [leadSourceId], references: [id], onDelete: SetNull)
+  crmLinks   CrmLeadLink[]
 
   @@unique([orgId, platform, externalId])
   @@unique([leadSourceId, crmId])
@@ -618,6 +691,9 @@ model Lead {
   @@index([workspaceId, status])
   @@index([campaignId])
   @@index([adId])
+  @@index([workspaceId, assignedToId])
+  @@index([slaStartAt])
+  @@index([workspaceId, quality])
   @@map("leads")
 }
 
@@ -679,32 +755,34 @@ enum ConversionStatus {
 
 /// One event to send, or already sent: the outbox and the history. Holds no raw contact details.
 model ConversionEvent {
-  id            String           @id @default(cuid())
-  destinationId String
-  workspaceId   String
+  id                    String           @id @default(cuid())
+  destinationId         String
+  workspaceId           String
   /// Plain id on purpose: the history outlives a removed lead
-  leadId        String?
-  stage         LeadStatus
+  leadId                String?
+  stage                 LeadStatus
   /// The id the platform deduplicates on
-  eventId       String
-  eventName     String
-  eventTime     DateTime
-  status        ConversionStatus @default(QUEUED)
-  attempts      Int              @default(0)
-  error         String?
+  eventId               String
+  eventName             String
+  eventTime             DateTime
+  status                ConversionStatus @default(QUEUED)
+  attempts              Int              @default(0)
+  error                 String?
   /// What was sent (contact details already hashed) and what came back
-  payload       Json?
-  response      Json?
-  matchKeys     String[]
+  payload               Json?
+  response              Json?
+  matchKeys             String[]
   /// Sent by the demo connector; nothing left Ashniva
-  simulated     Boolean          @default(false)
-  durationMs    Int?
-  sentAt        DateTime?
+  simulated             Boolean          @default(false)
+  /// An early conversion carrying the lead's predicted value (lead scoring), not a stage the team set
+  predicted             Boolean          @default(false)
+  durationMs            Int?
+  sentAt                DateTime?
   /// When the worker moved it to SENDING; a send stuck there long after this is queued again
-  claimedAt     DateTime?
+  claimedAt             DateTime?
   /// Website events: the tracked site and the visit (session) they were seen in, so one visit sends one of each
-  propertyId    String?
-  sessionId     String?
+  propertyId            String?
+  sessionId             String?
   /// Google Data Manager API: the request that carried this event, and how Google processed it (asynchronously, after
   /// the 200): PENDING (not checked yet), PROCESSING, SUCCESS, FAILED, PARTIAL_SUCCESS, or EXPIRED (no answer in 24 hours)
   googleRequestId       String?
@@ -712,7 +790,7 @@ model ConversionEvent {
   googleStatusCheckedAt DateTime?
   /// When to check next; moved ahead while a worker checks, so two workers never check the same request at once
   googleStatusNextAt    DateTime?
-  createdAt     DateTime         @default(now())
+  createdAt             DateTime         @default(now())
 
   destination ConversionDestination @relation(fields: [destinationId], references: [id], onDelete: Cascade)
 
@@ -1274,7 +1352,10 @@ enum SuggestionStatus {
 /// What a rule in "ask me first" mode wants to do to one campaign, until a person approves or dismisses it.
 model RuleSuggestion {
   id           String           @id @default(cuid())
-  ruleId       String
+  /// The rule that suggested it; null for a budget optimizer move (then proposalId is set)
+  ruleId       String?
+  /// The budget optimizer proposal this move belongs to
+  proposalId   String?
   orgId        String
   workspaceId  String
   /// Plain ids: a suggestion outlives a campaign that later vanishes from a sync.
@@ -1291,10 +1372,12 @@ model RuleSuggestion {
   resolvedAt   DateTime?
   createdAt    DateTime         @default(now())
 
-  rule Rule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  rule     Rule?           @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  proposal BudgetProposal? @relation(fields: [proposalId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, status, createdAt])
   @@index([ruleId, campaignId, status])
+  @@index([proposalId])
   @@map("rule_suggestions")
 }
 
@@ -1397,6 +1480,10 @@ model SiteProperty {
   proxySecretHash   String?
   /// Language of the AI weekly summary: "en" (English) or "hi" (Hindi in Roman script / Hinglish)
   summaryLanguage   String    @default("en")
+  /// Partial form capture: "off", "ours" (our landing page forms only) or "all" (also the site's own forms)
+  partialCapture    String    @default("off")
+  /// Google Consent Mode v2 defaults: "off", "eea" (denied in the EEA, UK and Switzerland) or "all" (denied everywhere)
+  consentMode       String    @default("off")
   createdById       String?
   createdAt         DateTime  @default(now())
   lastEventAt       DateTime?
@@ -1413,6 +1500,8 @@ model SiteProperty {
   calls           SiteCall[]
   filteredDays    SiteFilteredDay[]
   experiments     SiteExperiment[]
+  replaySummaries SiteReplaySummary[]
+  landingPages    LandingPage[]
 
   @@index([workspaceId])
   @@map("site_properties")
@@ -1461,15 +1550,15 @@ model SiteEvent {
 
 /// Who a visitor turned out to be, as one-way hashes of the email or phone they typed into a form
 model SiteIdentity {
-  id         String   @id @default(cuid())
-  propertyId String
-  visitorId  String
-  emailHash  String?
+  id            String   @id @default(cuid())
+  propertyId    String
+  visitorId     String
+  emailHash     String?
   /// SHA-256 of the last 10 digits (matches leads typed any way)
-  phoneHash  String?
+  phoneHash     String?
   /// SHA-256 of the digits with the country code, the form Meta matches on (the workspace's country when none was typed)
   metaPhoneHash String?
-  createdAt  DateTime @default(now())
+  createdAt     DateTime @default(now())
 
   property SiteProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
@@ -1696,26 +1785,116 @@ model DataExportRun {
 
 /// The AI (or rule-based) summary of one site's week, cached so the Overview card and the Monday email agree
 model SiteAiSummary {
-  id            String       @id @default(cuid())
+  id            String   @id @default(cuid())
   propertyId    String
   /// Monday of the week summarised (YYYY-MM-DD in the workspace's timezone)
   weekStart     String
-  language      String       @default("en")
+  language      String   @default("en")
   /// "AI" or "RULES" (the fallback when AI is off, out of tokens or failed)
   source        String
   lines         String[]
   model         String?
-  inputTokens   Int          @default(0)
-  outputTokens  Int          @default(0)
+  inputTokens   Int      @default(0)
+  outputTokens  Int      @default(0)
   /// Manual regenerations this week, for the rate limit
-  regenCount    Int          @default(0)
-  generatedAt   DateTime     @default(now())
+  regenCount    Int      @default(0)
+  generatedAt   DateTime @default(now())
   generatedById String?
 
   property SiteProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
   @@unique([propertyId, weekStart])
   @@map("site_ai_summaries")
+}
+
+// ───────────────────────── AI copilot, creative fatigue, recording summaries ─────────────────────────
+
+/// One copilot chat of one person in one workspace. Only that person reads it.
+model AiConversation {
+  id          String   @id @default(cuid())
+  orgId       String
+  workspaceId String
+  userId      String
+  title       String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  AiMessage[]
+
+  @@index([userId, workspaceId, updatedAt])
+  @@map("ai_conversations")
+}
+
+/// A question or an answer in a copilot chat. `payload` holds an answer's highlights, chart and suggested actions (CopilotAnswerPayload).
+model AiMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  /// "user" or "assistant"
+  role           String
+  content        String
+  payload        Json?
+  model          String?
+  inputTokens    Int      @default(0)
+  outputTokens   Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("ai_messages")
+}
+
+/// An ad whose results are wearing out: CTR down against its own first days, costs or frequency up. Cleared when it recovers.
+model AdFatigue {
+  id          String    @id @default(cuid())
+  adId        String    @unique
+  orgId       String
+  workspaceId String
+  campaignId  String
+  /// First day of the current tired stretch (YYYY-MM-DD)
+  since       String
+  reason      String
+  /// The numbers behind it (FatigueSignals in @ashniva/shared)
+  signals     Json
+  detectedAt  DateTime  @default(now())
+  checkedAt   DateTime  @default(now())
+  /// When the alert went out for this stretch
+  notifiedAt  DateTime?
+  /// Set when the ad recovered or stopped running; a new stretch alerts again
+  clearedAt   DateTime?
+
+  ad Ad @relation(fields: [adId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, clearedAt])
+  @@map("ad_fatigue")
+}
+
+/// What a visitor did in one recording and where they got stuck, or why visitors leave one page, cached.
+model SiteReplaySummary {
+  id            String   @id @default(cuid())
+  propertyId    String
+  /// "session" (key = session id) or "page" (key = path)
+  kind          String
+  key           String
+  language      String   @default("en")
+  /// "AI" or "RULES" (the fallback when AI is off, out of tokens or failed)
+  source        String
+  summary       String
+  points        String[]
+  /// The counts the summary was written from (no typed values)
+  facts         Json
+  model         String?
+  inputTokens   Int      @default(0)
+  outputTokens  Int      @default(0)
+  generatedAt   DateTime @default(now())
+  generatedById String?
+
+  property SiteProperty @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, kind, key])
+  @@map("site_replay_summaries")
 }
 
 /// An A/B test on one page of a tracked site. Visitors get a variant from a hash of their id, so it never changes.
@@ -1742,4 +1921,809 @@ model SiteExperiment {
 
   @@index([propertyId, status])
   @@map("site_experiments")
+}
+
+// ───────────────────────── Landing pages and forms ─────────────────────────
+
+/// A workspace's public address prefix for landing pages: /p/<slug>/<page slug>. Unique across all workspaces.
+model LandingSite {
+  id          String   @id @default(cuid())
+  workspaceId String   @unique
+  slug        String   @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("landing_sites")
+}
+
+/// A hosted landing page built from blocks. `content` is the draft being edited; `published` is what visitors see.
+model LandingPage {
+  id          String    @id @default(cuid())
+  orgId       String
+  workspaceId String
+  /// The tracked site whose script is put on the page (and whose A/B tests and consent settings it uses)
+  propertyId  String?
+  slug        String
+  title       String
+  /// draft or published
+  status      String    @default("draft")
+  /// { blocks: [...], theme: {...}, seo: {...}, settings: {...} } (see @ashniva/shared landing-pages)
+  content     Json
+  published   Json?
+  publishedAt DateTime?
+  /// Form submissions that became leads
+  submissions Int       @default(0)
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  property  SiteProperty? @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  otps      FormOtp[]
+
+  @@unique([workspaceId, slug])
+  @@index([propertyId])
+  @@map("landing_pages")
+}
+
+/// A client's own domain (CNAME to us) that serves the workspace's landing pages, once ownership is proven.
+model LandingDomain {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  /// Lower-case host, e.g. "offers.acme.com"
+  host          String    @unique
+  /// Proves ownership: a TXT record _ashniva.<host> or /.well-known/ashniva-verify.txt with this value
+  token         String
+  verifiedAt    DateTime?
+  /// The page shown at the domain's root
+  homePageId    String?
+  lastCheckedAt DateTime?
+  lastError     String?
+  createdAt     DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId])
+  @@map("landing_domains")
+}
+
+/// A one-time code sent to check a phone number on a landing page form. Only a hash of the code is kept.
+model FormOtp {
+  id         String    @id @default(cuid())
+  pageId     String
+  formId     String
+  /// Digits with country code
+  phone      String
+  /// whatsapp, msg91, twilio or log (development)
+  provider   String
+  /// HMAC of the code; null when the provider checks the code itself (Twilio Verify)
+  codeHash   String?
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  verifiedAt DateTime?
+  /// Hash of the token the form sends with the lead once the code checked out; used once
+  tokenHash  String?   @unique
+  usedAt     DateTime?
+  ipHash     String?
+  createdAt  DateTime  @default(now())
+
+  page LandingPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@index([phone, createdAt])
+  @@index([ipHash, createdAt])
+  @@map("form_otps")
+}
+
+// ───────────────────────── White-label client portal ─────────────────────────
+
+/// An agency's client portal: its own app name, favicon, email sender name and support contact.
+/// Logo and colour come from the organization's branding (brandLogoUrl, brandColor).
+model ClientPortal {
+  orgId           String   @id
+  enabled         Boolean  @default(false)
+  /// Shown in the browser tab, the installed app and emails, e.g. "Acme Reports"
+  appName         String?
+  faviconUrl      String?
+  faviconKey      String?
+  /// Second colour for highlights; the main colour is the organization's brandColor
+  accentColor     String?
+  /// Display name of the portal's emails (the address stays the server's EMAIL_FROM)
+  emailSenderName String?
+  supportEmail    String?
+  supportUrl      String?
+  /// Hide "Powered by". Only honoured on plans that allow it (see canHidePoweredBy)
+  hidePoweredBy   Boolean  @default(false)
+  allowPassword   Boolean  @default(true)
+  allowMagicLink  Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@map("client_portals")
+}
+
+/// A custom domain (e.g. reports.agency.com) that serves an organization's client portal once its DNS TXT record is verified.
+model PortalDomain {
+  id                String    @id @default(cuid())
+  orgId             String
+  /// Lower case, no port or trailing dot
+  hostname          String
+  /// Goes in the TXT record _ashniva-portal.<hostname>
+  verificationToken String
+  verifiedAt        DateTime?
+  lastCheckedAt     DateTime?
+  lastError         String?
+  createdAt         DateTime  @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, hostname])
+  @@index([hostname])
+  @@map("portal_domains")
+}
+
+/// What one workspace's clients see in the portal. No row (or enabled = false) = not in the portal.
+model PortalWorkspace {
+  workspaceId String   @id
+  orgId       String
+  enabled     Boolean  @default(false)
+  /// Dashboard cards the agency picked (see PORTAL_WIDGETS in @ashniva/shared)
+  widgets     String[] @default([])
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@map("portal_workspaces")
+}
+
+/// One-time sign-in link for a client portal. Stored as a SHA-256 hash; valid on that portal's host only.
+model PortalLoginToken {
+  id        String    @id @default(cuid())
+  userId    String
+  orgId     String
+  host      String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("portal_login_tokens")
+}
+
+// ───────────────────────── Web Push ─────────────────────────
+
+/// A browser or installed app that accepted push notifications. Keys are the browser's public key and auth secret (RFC 8291).
+model PushSubscription {
+  id            String    @id @default(cuid())
+  userId        String
+  /// The push service URL; unique per browser install
+  endpoint      String    @unique
+  p256dh        String
+  auth          String
+  userAgent     String?
+  lastSuccessAt DateTime?
+  lastError     String?
+  failures      Int       @default(0)
+  createdAt     DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+/// Which alerts a user wants as push notifications (see PUSH_TYPES in @ashniva/shared). No row = none until they turn push on.
+model PushPreference {
+  userId    String   @id
+  types     String[] @default([])
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("push_preferences")
+}
+
+// ───────────────────────── Speed to lead ─────────────────────────
+
+/// One workspace's lead follow-up settings: routing, SLA alerts, instant replies and spam handling. A missing row means all off.
+model LeadSettings {
+  workspaceId            String   @id
+  /// Assign arriving leads to members by the routing rules
+  routingEnabled         Boolean  @default(false)
+  /// SLA alerts when a lead isn't contacted within these minutes (ascending): the first goes to the assignee, later ones to managers too
+  slaEnabled             Boolean  @default(false)
+  slaMinutes             Int[]    @default([5, 15, 60])
+  /// Who gets escalations. Empty = the workspace's managers, admins and owner.
+  escalateToUserIds      String[] @default([])
+  /// Instant WhatsApp reply with an approved template, through the workspace's WhatsApp number
+  whatsappAutoReply      Boolean  @default(false)
+  whatsappTemplate       String?
+  whatsappLanguage       String   @default("en")
+  /// The template's body has one variable, filled with the lead's first name
+  whatsappTemplateName   Boolean  @default(false)
+  /// Send only to leads whose form has a WhatsApp consent answer that says yes
+  whatsappRequireConsent Boolean  @default(false)
+  /// Instant email reply ({{name}} is replaced by the lead's first name)
+  emailAutoReply         Boolean  @default(false)
+  emailSubject           String?
+  emailBody              String?
+  /// Spam check: how far back a repeat of the same phone, email or IP counts, and whether spam goes to Meta / Google as a
+  /// bad-lead signal (the Lost stage's event) instead of nothing at all
+  duplicateWindowHours   Int      @default(24)
+  spamSignal             Boolean  @default(false)
+  updatedAt              DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("lead_settings")
+}
+
+/// Which members get leads that match. Rules are tried by position; a rule without conditions takes every lead.
+model LeadRoutingRule {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  position    Int      @default(0)
+  enabled     Boolean  @default(true)
+  /// [{ field: platform | campaign | source | region | form | field, key?, op: equals | contains, value }], all must match
+  conditions  Json     @default("[]")
+  /// Members (user ids) who share these leads, in turn
+  userIds     String[] @default([])
+  /// Round-robin position, moved on with every assignment
+  cursor      Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, position])
+  @@map("lead_routing_rules")
+}
+
+/// One member's availability for routing in a workspace. A missing row means always available, no cap.
+model LeadRoutingMember {
+  workspaceId  String
+  userId       String
+  /// Away members get no new leads
+  away         Boolean  @default(false)
+  /// Most open (New or Contacted) leads at once; null = no cap
+  maxOpenLeads Int?
+  /// { days: [1..7] (Monday = 1), start: "09:00", end: "18:00" } in the workspace time zone; null = any time
+  workingHours Json?
+  updatedAt    DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([workspaceId, userId])
+  @@map("lead_routing_members")
+}
+
+// ───────────────────────── WhatsApp inbox ─────────────────────────
+
+/// A workspace's WhatsApp Business number on Meta's Cloud API: sends replies and instant replies, and receives
+/// messages through a webhook address of its own. Token and app secret are encrypted; the address and verify tokens are hashed.
+model WhatsAppAccount {
+  id               String    @id @default(cuid())
+  orgId            String
+  workspaceId      String    @unique
+  phoneNumberId    String    @unique
+  /// WhatsApp Business Account id (the webhook's entry id); needed to send click-to-WhatsApp conversions
+  wabaId           String?
+  displayPhone     String?
+  tokenEnc         String
+  appSecretEnc     String
+  /// SHA-256 of the secret in the webhook address, and of the verify token Meta sends when the address is saved
+  webhookTokenHash String    @unique
+  verifyTokenHash  String
+  lastWebhookAt    DateTime?
+  lastError        String?
+  createdById      String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  workspace     Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversations WhatsAppConversation[]
+
+  @@map("whatsapp_accounts")
+}
+
+/// One person's chat with the workspace's WhatsApp number
+model WhatsAppConversation {
+  id              String    @id @default(cuid())
+  accountId       String
+  workspaceId     String
+  /// The person's WhatsApp id (their number, digits with country code)
+  waId            String
+  profileName     String?
+  leadId          String?
+  /// Their last message: free-form replies are allowed for 24 hours after it, templates only after that
+  lastInboundAt   DateTime?
+  lastMessageAt   DateTime  @default(now())
+  lastMessageText String?
+  unread          Int       @default(0)
+  /// The click-to-WhatsApp ad the chat started from (Meta's referral object) and its click id
+  referral        Json?
+  ctwaClid        String?
+  createdAt       DateTime  @default(now())
+
+  account  WhatsAppAccount   @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  messages WhatsAppMessage[]
+
+  @@unique([accountId, waId])
+  @@index([workspaceId, lastMessageAt])
+  @@index([leadId])
+  @@map("whatsapp_conversations")
+}
+
+/// One message in or out. Out messages move through sent, delivered and read (or failed) as Meta reports.
+model WhatsAppMessage {
+  id             String   @id @default(cuid())
+  conversationId String
+  /// Meta's message id (wamid); repeats of a webhook are stored once
+  waMessageId    String?  @unique
+  /// "in" from the person, "out" from the business
+  direction      String
+  /// text, template, image, ... as Meta names it
+  type           String
+  text           String?
+  templateName   String?
+  /// received, sent, delivered, read or failed
+  status         String
+  error          String?
+  /// The member who sent it; null for instant replies and incoming messages
+  sentById       String?
+  /// Sent automatically on arrival (instant reply)
+  auto           Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  conversation WhatsAppConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("whatsapp_messages")
+}
+
+// ───────────────────────── CRM sync and lead scoring ─────────────────────────
+
+enum CrmProvider {
+  HUBSPOT
+  ZOHO
+  SALESFORCE
+  LEADSQUARED
+}
+
+/// A two-way link between one workspace and a CRM: new leads go in, stage and deal value come back (crm-sync.ts)
+model CrmConnection {
+  id                  String           @id @default(cuid())
+  orgId               String
+  workspaceId         String
+  provider            CrmProvider
+  /// HubSpot portal id, Zoho org id, Salesforce org id, LeadSquared host + key fingerprint
+  externalAccountId   String
+  externalAccountName String?
+  /// AES-256-GCM encrypted
+  accessTokenEnc      String?
+  /// AES-256-GCM encrypted
+  refreshTokenEnc     String?
+  tokenExpiresAt      DateTime?
+  /// AES-256-GCM encrypted JSON: LeadSquared access and secret keys
+  credentialsEnc      String?
+  /// Where API calls go: Salesforce instance_url, Zoho api_domain, LeadSquared API host
+  apiBase             String?
+  /// Zoho: the accounts server that issued the tokens (refreshes go there)
+  authBase            String?
+  status              ConnectionStatus @default(ACTIVE)
+  pushEnabled         Boolean          @default(true)
+  pullEnabled         Boolean          @default(true)
+  /// CRM stage key → NEW / CONTACTED / QUALIFIED / WON / LOST (unmapped stages change nothing)
+  stageMap            Json             @default("{}")
+  /// The CRM field read as the lead's value (deal amount by default)
+  valueField          String?
+  /// Public part of the webhook address, and the secret the CRM sends back (encrypted)
+  webhookKey          String           @unique
+  webhookSecretEnc    String?
+  /// Zoho notification channel and when it runs out (renewed before)
+  webhookChannelId    String?
+  webhookExpiresAt    DateTime?
+  /// Changes made in the CRM up to here are pulled; only leads that arrived from here on are pushed
+  pullCursor          DateTime?
+  pushSince           DateTime         @default(now())
+  /// A webhook asked for an early pull
+  pullRequestedAt     DateTime?
+  lastPulledAt        DateTime?
+  lastPushedAt        DateTime?
+  lastError           String?
+  /// Sync stops here after repeated failures until someone resumes it
+  failuresInRow       Int              @default(0)
+  pausedAt            DateTime?
+  pauseReason         String?
+  createdById         String?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  links     CrmLeadLink[]
+  logs      CrmSyncLog[]
+
+  @@unique([workspaceId, provider])
+  @@index([provider, externalAccountId])
+  @@map("crm_connections")
+}
+
+/// Which CRM record a lead is (contact / lead, and the deal or opportunity it became)
+model CrmLeadLink {
+  id            String    @id @default(cuid())
+  connectionId  String
+  leadId        String
+  externalId    String
+  /// Salesforce / Zoho: the contact the lead was converted to; HubSpot, Zoho, Salesforce: the deal or opportunity
+  contactId     String?
+  dealId        String?
+  /// When the CRM last changed the record, as the CRM reports it
+  crmModifiedAt DateTime?
+  lastStage     String?
+  pushedAt      DateTime?
+  pulledAt      DateTime?
+  createdAt     DateTime  @default(now())
+
+  connection CrmConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  lead       Lead          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([connectionId, leadId])
+  @@unique([connectionId, externalId])
+  @@index([connectionId, dealId])
+  @@index([connectionId, contactId])
+  @@map("crm_lead_links")
+}
+
+/// What each push and pull did. No contact details are kept here.
+model CrmSyncLog {
+  id           String   @id @default(cuid())
+  connectionId String
+  createdAt    DateTime @default(now())
+  /// push, pull or webhook
+  direction    String
+  /// CREATED, LINKED, UPDATED, UNCHANGED, CONFLICT, SKIPPED, FAILED, RECEIVED
+  outcome      String
+  leadId       String?
+  externalId   String?
+  message      String?
+
+  connection CrmConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@index([connectionId, createdAt])
+  @@map("crm_sync_logs")
+}
+
+/// A workspace's lead scoring model (retrained nightly) and its "send predicted value" settings
+model LeadScoreModel {
+  id                 String     @id @default(cuid())
+  workspaceId        String     @unique
+  /// "model" (logistic regression on this workspace's labeled leads) or "rules" (too few labeled leads)
+  kind               String     @default("rules")
+  /// LeadScoreWeights in @ashniva/shared
+  weights            Json?
+  labeled            Int        @default(0)
+  positives          Int        @default(0)
+  /// Average value of won leads, in the workspace currency: predicted value = score x this
+  avgWonValue        Decimal?   @db.Decimal(14, 2)
+  /// Share of training leads the model put on the right side (0-1), and the area under the ROC curve
+  accuracy           Float?
+  auc                Float?
+  trainedAt          DateTime?
+  /// Send an early conversion with the predicted value to Meta / Google (conversions outbox)
+  sendPredicted      Boolean    @default(false)
+  /// Meta event name of that early conversion
+  predictedEventName String     @default("QualifiedPredicted")
+  /// Google: the stage whose order id carries the predicted value, restated later with the real value
+  googleStage        LeadStatus @default(WON)
+  /// Only leads scoring at least this much are sent
+  minScore           Int        @default(0)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("lead_score_models")
+}
+
+// ───────────────────────── Shopify orders → LTV and true ROAS ─────────────────────────
+
+/// Order sync for one connected Shopify store (its ad account), and the store's attribution settings
+model ShopifyStore {
+  id                String    @id @default(cuid())
+  adAccountId       String    @unique
+  /// The store's myshopify.com domain, to match incoming webhooks
+  shopDomain        String
+  /// Shopify updated_at of the newest order seen: the next sync asks only for orders changed since
+  ordersCursorAt    DateTime?
+  ordersSynced      Int       @default(0)
+  lastSyncAt        DateTime?
+  lastSyncError     String?
+  /// When the orders/create, orders/updated and refunds/create webhooks were registered, or why they could not be
+  webhooksAt        DateTime?
+  webhookError      String?
+  /// Discount code (upper case) → our campaign id, for orders that came in without ad tags
+  discountCampaigns Json      @default("{}")
+  /// Send each paid order as a Purchase (with its value) to the workspace's Meta and Google destinations. Off until switched on.
+  sendPurchases     Boolean   @default(false)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  adAccount AdAccount      @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
+  orders    ShopifyOrder[]
+
+  @@index([shopDomain])
+  @@map("shopify_stores")
+}
+
+/// One Shopify order. Contact details are kept only as a SHA-256 of the email.
+model ShopifyOrder {
+  id               String    @id @default(cuid())
+  storeId          String
+  /// Shopify's numeric order id (legacyResourceId)
+  externalId       String
+  /// "#1001"
+  name             String?
+  /// The Shopify customer id, or "e:<email hash>" for guest checkouts; null when neither is known
+  customerKey      String?
+  emailHash        String?
+  /// processedAt (or createdAt) on Shopify
+  orderedAt        DateTime
+  shopUpdatedAt    DateTime
+  cancelledAt      DateTime?
+  test             Boolean   @default(false)
+  /// Shop currency; amounts below are in it
+  currency         String
+  totalPrice       Decimal   @db.Decimal(14, 2)
+  refundedAmount   Decimal   @default(0) @db.Decimal(14, 2)
+  /// Refund id → amount, so a refund seen twice (sync and webhook) counts once
+  refunds          Json      @default("{}")
+  financialStatus  String?
+  sourceName       String?
+  landingUrl       String?
+  referrerUrl      String?
+  utmSource        String?
+  utmMedium        String?
+  utmCampaign      String?
+  utmContent       String?
+  utmTerm          String?
+  /// gclid, fbclid, msclkid, ttclid, li_fat_id, rdt_cid, twclid, epik or ScCid
+  clickIdType      String?
+  clickId          String?
+  discountCodes    String[]  @default([])
+  /// Where the order is credited: the ad platform and our campaign id (plain: orders outlive campaigns)
+  platform         Platform?
+  campaignId       String?
+  /// utm, click_id, discount_code or site_identity; null when nothing tied it to an ad
+  attributedBy     String?
+  /// The platform id, or organic / referral / email / direct / unattributed
+  channel          String    @default("unattributed")
+  /// The customer's first (non-test, not cancelled) order
+  isFirstOrder     Boolean   @default(false)
+  /// When the Purchase conversion was queued, so an order is sent once
+  purchaseQueuedAt DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  store ShopifyStore @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, externalId])
+  @@index([storeId, orderedAt])
+  @@index([storeId, customerKey, orderedAt])
+  @@index([storeId, isFirstOrder, orderedAt])
+  @@map("shopify_orders")
+}
+
+/// Shopify webhook ids already handled (X-Shopify-Webhook-Id), so a retried delivery is applied once
+model ShopifyWebhookReceipt {
+  webhookId  String   @id
+  shopDomain String
+  topic      String
+  receivedAt DateTime @default(now())
+
+  @@index([receivedAt])
+  @@map("shopify_webhook_receipts")
+}
+
+// ───────────────────────── Zapier / Make REST hooks ─────────────────────────
+
+/// A URL Zapier, Make or another tool subscribed with a Developer API key, to get one event type as signed JSON POSTs
+model HookSubscription {
+  id             String    @id @default(cuid())
+  orgId          String
+  /// Only this workspace's events; null = every workspace of the organization
+  workspaceId    String?
+  /// The key that subscribed; revoking it stops the subscription
+  apiKeyId       String?
+  /// lead.created, lead.status_changed, lead.won, conversion.sent or alert.fired
+  event          String
+  /// AES-256-GCM encrypted target URL (Zapier hook URLs are secrets), and its host for lists
+  targetUrlEnc   String
+  urlHint        String
+  /// HMAC-SHA256 signing secret (encrypted), shown once when subscribing
+  secretEnc      String
+  /// zapier, make or api
+  source         String    @default("api")
+  active         Boolean   @default(true)
+  /// Events after this moment are delivered; moved forward as events are picked up
+  cursorAt       DateTime  @default(now())
+  lastDeliveryAt DateTime?
+  lastStatus     Int?
+  lastError      String?
+  failuresInRow  Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  org        Organization   @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  deliveries HookDelivery[]
+
+  @@index([orgId])
+  @@index([active, event])
+  @@map("hook_subscriptions")
+}
+
+/// One event for one subscription: the outbox and its history (retried with backoff until sent or given up)
+model HookDelivery {
+  id             String    @id @default(cuid())
+  subscriptionId String
+  /// Stable id of the event, so it is delivered once per subscription
+  eventId        String
+  event          String
+  payload        Json
+  /// PENDING, SENT or FAILED
+  status         String    @default("PENDING")
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  lastStatus     Int?
+  lastError      String?
+  sentAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  subscription HookSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, eventId])
+  @@index([status, nextAttemptAt])
+  @@map("hook_deliveries")
+}
+
+// ───────────────────────── Budget optimizer ─────────────────────────
+
+/// Once a day, proposes moving daily budget from the least to the most efficient campaigns, inside the team's limits.
+model BudgetOptimizer {
+  id          String    @id @default(cuid())
+  orgId       String
+  workspaceId String
+  name        String
+  isActive    Boolean   @default(true)
+  /// Apply moves without asking. Off by default: every move waits for approval as a rule suggestion.
+  autoApply   Boolean   @default(false)
+  /// BudgetOptimizerSettings in @ashniva/shared (goal, lookback, limits, exclusions, learning days, data minimums)
+  settings    Json
+  lastRunAt   DateTime?
+  nextRunAt   DateTime?
+  createdById String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  proposals BudgetProposal[]
+
+  @@index([workspaceId])
+  @@index([isActive, nextRunAt])
+  @@map("budget_optimizers")
+}
+
+/// One day's plan: the moves, why, what they are expected to bring, and 7 days after applying a before/after report.
+model BudgetProposal {
+  id             String    @id @default(cuid())
+  optimizerId    String
+  orgId          String
+  workspaceId    String
+  /// PENDING, APPLIED, PARTIAL, DISMISSED, EXPIRED, FAILED or NO_CHANGE
+  status         String    @default("PENDING")
+  /// ask (waits for approval) or auto (applied straight away)
+  mode           String    @default("ask")
+  goal           String
+  /// Workspace currency
+  currency       String
+  summary        String
+  totalBefore    Decimal   @db.Decimal(14, 2)
+  totalAfter     Decimal   @db.Decimal(14, 2)
+  expectedBefore Float
+  expectedAfter  Float
+  /// BudgetMoveDTO[] without status (that comes from the suggestions)
+  moves          Json
+  /// Every campaign looked at, with its verdict and numbers
+  campaigns      Json
+  appliedAt      DateTime?
+  reportDueAt    DateTime?
+  /// BudgetReportDTO once written
+  report         Json?
+  createdAt      DateTime  @default(now())
+
+  optimizer   BudgetOptimizer  @relation(fields: [optimizerId], references: [id], onDelete: Cascade)
+  suggestions RuleSuggestion[]
+
+  @@index([optimizerId, createdAt])
+  @@index([reportDueAt])
+  @@map("budget_proposals")
+}
+
+// ───────────────────────── Incrementality ─────────────────────────
+
+/// A geo holdout: ads off in the test regions for a while, compared with control regions, before and during.
+model GeoTest {
+  id             String    @id @default(cuid())
+  orgId          String
+  workspaceId    String
+  name           String
+  /// DRAFT, RUNNING, COMPLETED or CANCELLED
+  status         String    @default("DRAFT")
+  /// country, state or city
+  regionLevel    String
+  testRegions    String[]
+  controlRegions String[]
+  campaignIds    String[]  @default([])
+  /// leads, qualified, won or wonValue
+  metric         String    @default("leads")
+  startDate      DateTime  @db.Date
+  endDate        DateTime  @db.Date
+  preDays        Int       @default(28)
+  /// exclude (test regions removed from targeting where the platform's API allows, else steps shown), pause (campaigns paused) or manual (steps shown); always written by the app
+  applyMode      String    @default("auto")
+  /// GeoTestActionDTO[]: what was done to each campaign, and whether it was undone
+  actions        Json      @default("[]")
+  /// GeoTestResultDTO, frozen when the test ends
+  result         Json?
+  startedAt      DateTime?
+  endedAt        DateTime?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@index([status, endDate])
+  @@map("geo_tests")
+}
+
+/// A platform's conversion lift study result (Meta), typed in or imported from a CSV.
+model LiftStudy {
+  id                     String   @id @default(cuid())
+  orgId                  String
+  workspaceId            String
+  name                   String
+  platform               Platform @default(META)
+  studyId                String?
+  startDate              DateTime @db.Date
+  endDate                DateTime @db.Date
+  campaigns              String?
+  testConversions        Float?
+  controlConversions     Float?
+  testSize               Float?
+  controlSize            Float?
+  incrementalConversions Float?
+  liftPct                Float?
+  lowPct                 Float?
+  highPct                Float?
+  confidencePct          Float?
+  attributedConversions  Float?
+  spend                  Float?
+  /// manual or csv
+  source                 String   @default("manual")
+  createdById            String?
+  createdAt              DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, startDate])
+  @@map("lift_studies")
 }

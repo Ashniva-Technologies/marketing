@@ -7,6 +7,7 @@ import { useWorkspace } from "@/components/app/workspace-context";
 import { useConversions } from "@/components/conversions/api";
 import { AudiencesCard } from "@/components/conversions/audiences-card";
 import { GoogleConversionsCard } from "@/components/conversions/google-card";
+import { LeadScoringCard } from "@/components/conversions/lead-scoring-card";
 import { ConversionsHeader, ConversionsPanel } from "@/components/conversions/panel";
 import { ConversionsWizard } from "@/components/conversions/wizard";
 import { UpgradeCard } from "@/components/settings/upgrade-card";
@@ -27,6 +28,7 @@ export default function ConversionsPage() {
     <>
       <MetaConversions />
       {google && google.accounts.length > 0 && <div className="mt-5 sm:mt-6"><GoogleConversionsCard workspaceId={workspace.id} google={google} canConfigure={can("integrations:manage") && !org.locked} /></div>}
+      {overview.data?.available && <div className="mt-5 sm:mt-6"><LeadScoringCard workspaceId={workspace.id} canConfigure={can("integrations:manage") && !org.locked} canRetrain={can("leads:manage") && !org.locked} /></div>}
       {overview.data?.available && <div className="mt-5 sm:mt-6"><AudiencesCard workspaceId={workspace.id} canConfigure={can("integrations:manage") && !org.locked} canSync={can("leads:manage") && !org.locked} /></div>}
     </>
   );

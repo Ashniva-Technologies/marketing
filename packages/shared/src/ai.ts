@@ -44,6 +44,10 @@ export const AI_FEATURES: Record<string, { label: string; detail: string; typica
   "insights.campaign": { label: "Campaign analysis", detail: "Plain-language read-out of one campaign.", typicalTokens: 3_000 },
   "rules.fromText": { label: "Rule from a sentence", detail: "Describe an automation rule in words.", typicalTokens: 1_500 },
   "site.summary": { label: "Weekly website summary", detail: "What happened on a website last week, why, and the one thing to fix.", typicalTokens: 1_500 },
+  "copilot.chat": { label: "AI copilot question", detail: "An answer about your workspace's numbers, with a chart and suggested next steps.", typicalTokens: 6_000 },
+  "creatives.variants": { label: "New ad copy variants", detail: "3-5 fresh headlines, texts and image ideas for a tired ad, in the platform's limits.", typicalTokens: 2_500 },
+  "replay.summary": { label: "Recording summary", detail: "What one visitor did and where they got stuck.", typicalTokens: 1_500 },
+  "replay.pageSummary": { label: "Why people leave a page", detail: "Reasons visitors leave one page, across recent recordings.", typicalTokens: 2_000 },
 };
 export type AiFeatureKey = keyof typeof AI_FEATURES;
 

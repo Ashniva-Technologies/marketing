@@ -1,0 +1,164 @@
+/** Two-way CRM sync (HubSpot, Zoho CRM, Salesforce, LeadSquared): shared types, inputs and stage mapping. */
+import { z } from "zod";
+import { LEAD_STATUSES, type LeadStatus } from "./dto";
+
+export const CRM_PROVIDERS = ["HUBSPOT", "ZOHO", "SALESFORCE", "LEADSQUARED"] as const;
+export type CrmProvider = (typeof CRM_PROVIDERS)[number];
+
+export interface CrmProviderInfo {
+  name: string;
+  /** OAuth sign-in, or keys pasted by the user */
+  connect: "oauth" | "keys";
+  /** The CRM can call us when a record changes (besides the 15-minute poll) */
+  webhooks: "auto" | "manual" | "none";
+  /** What the value is read from by default */
+  defaultValueField: string | null;
+  blurb: string;
+}
+
+export const CRM_INFO: Record<CrmProvider, CrmProviderInfo> = {
+  HUBSPOT: {
+    name: "HubSpot",
+    connect: "oauth",
+    webhooks: "auto",
+    defaultValueField: "amount",
+    blurb: "New leads become contacts. Lifecycle stage, lead status and the deal stage and amount come back.",
+  },
+  ZOHO: {
+    name: "Zoho CRM",
+    connect: "oauth",
+    webhooks: "auto",
+    defaultValueField: "Amount",
+    blurb: "New leads become Zoho leads. Lead status, and the stage and amount of the deal they convert to, come back.",
+  },
+  SALESFORCE: {
+    name: "Salesforce",
+    connect: "oauth",
+    webhooks: "none",
+    defaultValueField: "Amount",
+    blurb: "New leads become Salesforce leads. Lead status, and the stage and amount of the opportunity they convert to, come back.",
+  },
+  LEADSQUARED: {
+    name: "LeadSquared",
+    connect: "keys",
+    webhooks: "manual",
+    defaultValueField: null,
+    blurb: "New leads go in with source, campaign and medium. The lead stage (and a value field you pick) comes back.",
+  },
+};
+
+/** LeadSquared API hosts by region (https://apidocs.leadsquared.com/api-host/). */
+export const LEADSQUARED_HOSTS = [
+  { host: "api.leadsquared.com", region: "Singapore" },
+  { host: "api-us11.leadsquared.com", region: "United States" },
+  { host: "api-in21.leadsquared.com", region: "India (Mumbai)" },
+  { host: "api-in22.leadsquared.com", region: "India (Hyderabad)" },
+  { host: "api-me61.leadsquared.com", region: "Middle East" },
+  { host: "api-ir31.leadsquared.com", region: "Ireland" },
+  { host: "api-ca12.leadsquared.com", region: "Canada" },
+] as const;
+export const LEADSQUARED_HOST_NAMES = LEADSQUARED_HOSTS.map((h) => h.host) as unknown as readonly [string, ...string[]];
+
+export const leadSquaredConnectSchema = z
+  .object({
+    host: z.enum(LEADSQUARED_HOST_NAMES, { error: "Pick your LeadSquared region." }),
+    accessKey: z.string().trim().min(8, "Paste the access key from Settings → API and Webhooks.").max(200),
+    secretKey: z.string().trim().min(8, "Paste the secret key from Settings → API and Webhooks.").max(300),
+  })
+  .strict();
+
+/** A stage a CRM record can be in. `key` is "<object>:<field>:<value>" so lead and deal stages never clash. */
+export interface CrmStageOption {
+  key: string;
+  label: string;
+  /** "lead" (contact / lead record) or "deal" (deal / opportunity). A deal's stage wins over its lead's. */
+  object: "lead" | "deal";
+  /** Group shown in the picker, e.g. "Lifecycle stage" or a pipeline name */
+  group: string;
+}
+
+export const stageKey = (object: "lead" | "deal", field: string, value: string) => `${object}:${field}:${value}`;
+
+export type CrmStageMap = Record<string, LeadStatus>;
+
+export const crmSettingsSchema = z
+  .object({
+    pushEnabled: z.boolean().optional(),
+    pullEnabled: z.boolean().optional(),
+    stageMap: z.record(z.string().min(1).max(200), z.enum(LEAD_STATUSES)).optional(),
+    valueField: z.string().trim().max(100).regex(/^[A-Za-z0-9_.]*$/, "Use the field's API name.").nullable().optional(),
+  })
+  .strict();
+
+const PATTERNS: [RegExp, LeadStatus][] = [
+  [/closed ?won|\bwon\b|customer|converted|paid|enrolled|admitted|booked|deal closed|\bsale\b/i, "WON"],
+  [/closed ?lost|\blost\b|unqualified|disqualified|junk|not interested|invalid|dead|rejected|spam|bad/i, "LOST"],
+  [/qualified|sql|mql|opportunity|proposal|negotiation|demo|appointment|meeting|presentation|decision|contract|evangelist|prospect/i, "QUALIFIED"],
+  [/not contacted|uncontacted/i, "NEW"],
+  [/contacted|attempted|working|in progress|connected|follow|open deal|called|nurtur/i, "CONTACTED"],
+  [/^new$|\bnew\b|open|subscriber|^lead$|not contacted|fresh|raw/i, "NEW"],
+];
+
+/** A first guess for one CRM stage, from its name. Null when nothing fits: that stage then changes nothing. */
+export function suggestStatus(label: string): LeadStatus | null {
+  for (const [re, status] of PATTERNS) if (re.test(label)) return status;
+  return null;
+}
+
+/** First guesses for every stage that isn't mapped yet. */
+export function suggestStageMap(options: CrmStageOption[], current: CrmStageMap = {}): CrmStageMap {
+  const out: CrmStageMap = { ...current };
+  for (const o of options) {
+    if (out[o.key]) continue;
+    const s = suggestStatus(o.label) ?? suggestStatus(o.key.split(":").slice(2).join(":"));
+    if (s) out[o.key] = s;
+  }
+  return out;
+}
+
+/**
+ * Our status for a record, given its stage keys (deal / opportunity first, then the lead record's own fields).
+ * The first mapped key wins; null when none is mapped.
+ */
+export function statusFromStages(stageKeys: string[], map: CrmStageMap): { status: LeadStatus; key: string } | null {
+  for (const key of stageKeys) {
+    const status = map[key];
+    if (status) return { status, key };
+  }
+  return null;
+}
+
+export interface CrmConnectionDTO {
+  id: string;
+  provider: CrmProvider;
+  accountName: string | null;
+  status: "ACTIVE" | "EXPIRED" | "REVOKED" | "ERROR";
+  pushEnabled: boolean;
+  pullEnabled: boolean;
+  stageMap: CrmStageMap;
+  valueField: string | null;
+  webhook: { url: string; secretSet: boolean; expiresAt: string | null } | null;
+  lastPulledAt: string | null;
+  lastPushedAt: string | null;
+  lastError: string | null;
+  pausedAt: string | null;
+  pauseReason: string | null;
+  linkedLeads: number;
+  createdAt: string;
+}
+
+export interface CrmOverviewDTO {
+  /** Which OAuth CRMs this server has client keys for */
+  configured: Record<CrmProvider, boolean>;
+  connections: CrmConnectionDTO[];
+}
+
+export interface CrmSyncLogDTO {
+  id: string;
+  createdAt: string;
+  direction: string;
+  outcome: string;
+  leadId: string | null;
+  externalId: string | null;
+  message: string | null;
+}

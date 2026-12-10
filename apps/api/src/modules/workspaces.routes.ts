@@ -27,20 +27,31 @@ import { creativesRouter } from "./creatives.routes";
 import { conversionsRouter } from "./conversions.routes";
 import { audiencesRouter } from "./audiences.routes";
 import { leadsRouter } from "./leads.routes";
+import { leadAutomationRouter } from "./lead-automation.routes";
+import { whatsappInboxRouter } from "./whatsapp-inbox.routes";
 import { leadSourcesRouter } from "./lead-sources.routes";
 import { siteAnalyticsRouter } from "./site-analytics.routes";
 import { siteServerRouter } from "./site-server.routes";
 import { siteAiSummaryRouter } from "./site-ai-summary.routes";
+import { aiCopilotRouter } from "./ai-copilot.routes";
+import { creativeFatigueRouter } from "./creative-fatigue.routes";
+import { replaySummaryRouter } from "./replay-summary.routes";
 import { siteCallsRouter } from "./site-calls.routes";
 import { siteExperimentsRouter } from "./site-experiments.routes";
+import { landingPagesRouter } from "./landing-pages.routes";
 import { leadRoiRouter } from "./lead-roi.routes";
 import { dataExportsRouter } from "./data-exports.routes";
+import { crmRouter } from "./crm.routes";
+import { leadScoringRouter } from "./lead-scoring.routes";
 import { siteUtmRouter } from "./site-utm.routes";
 import { reportsRouter } from "./reports.routes";
 import { alertsRouter } from "./alerts.routes";
 import { insightsRouter } from "./insights.routes";
 import { rulesRouter } from "./rules.routes";
 import { spendRouter } from "./spend.routes";
+import { budgetOptimizerRouter } from "./budget-optimizer.routes";
+import { shopifyLtvRouter } from "./shopify-ltv.routes";
+import { incrementalityRouter } from "./incrementality.routes";
 import { toAuditDTO } from "../lib/serialize";
 import { loadWorkspace, requireActivePlanForWrites, requirePermission } from "../middleware/auth";
 import {
@@ -60,10 +71,16 @@ import {
 export const workspacesRouter = Router({ mergeParams: true });
 workspacesRouter.use(loadWorkspace, requireActivePlanForWrites);
 workspacesRouter.use(siteExperimentsRouter);
+workspacesRouter.use(landingPagesRouter); // Landing pages and forms
 workspacesRouter.use(siteAiSummaryRouter);
+workspacesRouter.use(aiCopilotRouter, creativeFatigueRouter, replaySummaryRouter); // AI copilot, tired ads + variants, recording summaries
 workspacesRouter.use(creativesRouter, adMediaRouter, leadsRouter, builderRouter, reportsRouter, rulesRouter, alertsRouter, insightsRouter, aiRouter, spendRouter, conversionsRouter, audiencesRouter, leadSourcesRouter, siteAnalyticsRouter, siteCallsRouter, siteUtmRouter, leadRoiRouter);
 workspacesRouter.use(dataExportsRouter);
+workspacesRouter.use(crmRouter, leadScoringRouter);
+workspacesRouter.use(leadAutomationRouter, whatsappInboxRouter);
 workspacesRouter.use(siteServerRouter);
+workspacesRouter.use(budgetOptimizerRouter, incrementalityRouter); // Budget optimizer, geo holdout tests and lift studies
+workspacesRouter.use(shopifyLtvRouter); // Shopify orders: LTV and true ROAS
 
 const campaignInclude = { adAccount: { select: { id: true, name: true, currency: true } } } as const;
 

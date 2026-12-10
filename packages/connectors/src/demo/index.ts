@@ -31,11 +31,17 @@ import { between } from "./random";
 
 export { DEMO_ACCOUNTS } from "./catalog";
 
+/** Platforms whose API cannot change campaigns, so their sample accounts can't either. */
+const READ_ONLY_PLATFORMS = new Set<Platform>(["QUORA"]);
+
 /** Platforms that have sample data. */
 export const DEMO_PLATFORMS = Object.keys(DEMO_ACCOUNTS) as Platform[];
 
+/** The sample Shopify store (LTV report): no ads of its own, so syncing it brings no campaigns; its orders come from shopify-orders.ts. */
+const SAMPLE_SHOPIFY_STORE: DemoAccountSpec = { externalId: "ashniva-retail.myshopify.com", name: "Ashniva Retail (sample store)", currency: "INR", timezone: "Asia/Kolkata", campaigns: [] };
+
 function findAccount(externalId: string): DemoAccountSpec {
-  const acc = Object.values(DEMO_ACCOUNTS).find((a) => a?.externalId === externalId);
+  const acc = Object.values(DEMO_ACCOUNTS).find((a) => a?.externalId === externalId) ?? (externalId === SAMPLE_SHOPIFY_STORE.externalId ? SAMPLE_SHOPIFY_STORE : undefined);
   if (!acc) throw new ConnectorError("INVALID_REQUEST", `Unknown sample account ${externalId}`);
   return acc;
 }
@@ -188,6 +194,8 @@ export function generateDemoLeadsFor(accountExternalId: string, params: { since:
 const DEMO_LIMIT_PLATFORMS = new Set<Platform>(["META", "GOOGLE"]);
 /** Sample account limits set from the app, by account id (null = removed). */
 const demoLimits = new Map<string, number | null>();
+/** Places excluded from sample campaigns by geo holdout tests, by campaign external id. */
+export const demoExclusions = new Map<string, string[]>();
 /** Test hook: forgets sample limits set with setSpendLimit. */
 export const resetDemoBilling = () => demoLimits.clear();
 
@@ -320,8 +328,19 @@ export class DemoConnector implements AdPlatformConnector {
   }
 
   // Changes to sample campaigns are applied to our database only.
-  async setCampaignStatus() {}
-  async setCampaignDailyBudget() {}
+  /** Sample accounts behave like the real API: Quora's is read-only, so it refuses pauses and budgets too. */
+  async setCampaignStatus() {
+    if (READ_ONLY_PLATFORMS.has(this.platform)) throw new ConnectorError("UNSUPPORTED", `${this.platform === "QUORA" ? "Quora" : this.platform}'s Ads API is read-only: pause and resume in its own ads manager.`);
+  }
+  async setCampaignDailyBudget() {
+    if (READ_ONLY_PLATFORMS.has(this.platform)) throw new ConnectorError("UNSUPPORTED", `${this.platform === "QUORA" ? "Quora" : this.platform}'s Ads API is read-only: change budgets in its own ads manager.`);
+  }
+  /** Geo holdouts on sample campaigns: the excluded places are remembered here only (nothing leaves the app). */
+  async setCampaignLocationExclusions(_auth: unknown, _account: AccountRef, campaign: { externalId: string }, exclusions: { level: string; names: string[] } | null) {
+    if (READ_ONLY_PLATFORMS.has(this.platform)) throw new ConnectorError("UNSUPPORTED", "This platform's Ads API is read-only: change locations in its own ads manager.");
+    if (exclusions) demoExclusions.set(campaign.externalId, exclusions.names);
+    else demoExclusions.delete(campaign.externalId);
+  }
 
   getBuilderOptions(): Promise<BuilderOptions> {
     return Promise.resolve(demoBuilderOptions(this.platform));

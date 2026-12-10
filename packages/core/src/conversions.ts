@@ -14,6 +14,7 @@ import { enqueueConversion } from "./queue";
 import { dataManagerRequestIds, firstRequestCheck, googleUploadOptions } from "./google-uploads";
 import { getConnectorAuth } from "./tokens";
 import { withoutClientIp } from "./website-conversions";
+import { applyBusinessMessaging, ctwaConversion } from "./whatsapp-conversions";
 
 /** Meta rejects events older than this. */
 export const CONVERSION_MAX_AGE_MS = 7 * 86_400_000;
@@ -52,7 +53,7 @@ export function hashPhone(phone: string | null | undefined, timeZone?: string | 
 }
 
 /** The identifiers a lead can be matched with. Sample leads have made-up ids, which are fine to simulate. */
-function matchData(lead: Pick<Lead, "externalId" | "email" | "phone">, simulated: boolean, timeZone: string) {
+export function matchData(lead: Pick<Lead, "externalId" | "email" | "phone">, simulated: boolean, timeZone: string) {
   const user_data: ConversionPayload["user_data"] = {};
   const matchKeys: string[] = [];
   // Meta's lead id is 15-17 digits, and Meta rejects an event whose lead_id isn't a real one.
@@ -104,11 +105,11 @@ export async function clickOf(lead: Pick<Lead, "workspaceId" | "email" | "phone"
 }
 
 type OrgBilling = Parameters<typeof isOrgLocked>[0];
-const orgSelect = { plan: true, trialEndsAt: true, subscriptionStatus: true, currentPeriodEnd: true } as const;
-const mayUse = (org: OrgBilling) => !isOrgLocked(org) && planHasFeature(org.plan as PlanId, "conversions_api");
+export const orgSelect = { plan: true, trialEndsAt: true, subscriptionStatus: true, currentPeriodEnd: true } as const;
+export const mayUse = (org: OrgBilling) => !isOrgLocked(org) && planHasFeature(org.plan as PlanId, "conversions_api");
 
 /** Hands a row to the worker without making the caller wait on Redis; the sweep picks up anything lost. */
-function dispatch(eventRowId: string) {
+export function dispatch(eventRowId: string) {
   void enqueueConversion(eventRowId).catch((err) => console.error("[conversions] could not queue event", eventRowId, err));
 }
 
@@ -127,17 +128,30 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
   });
   const byWorkspace = new Map<string, typeof destinations>();
   for (const d of destinations.filter((x) => mayUse(x.workspace.org))) byWorkspace.set(d.workspaceId, [...(byWorkspace.get(d.workspaceId) ?? []), d]);
+  // Spam leads (lead-quality.ts) are never sent; where the workspace opted in, they go once as the Lost stage (a bad-lead signal).
+  const spamSignal = new Set(
+    (await prisma.leadSettings.findMany({ where: { workspaceId: { in: [...byWorkspace.keys()] }, spamSignal: true }, select: { workspaceId: true } })).map((s) => s.workspaceId),
+  );
 
   let queued = 0;
+  // Google leads whose stage was already sent early with a predicted value: the real value restates it (below).
+  const restate = new Set<string>();
   for (const lead of leads) for (const destination of byWorkspace.get(lead.workspaceId) ?? []) {
+    // Landing pages: an "Abandoned form" lead is never sent to an ad platform until someone promotes it.
+    if (lead.isPartial) continue;
     const google = destination.platform === "GOOGLE";
+    if (lead.quality === "SPAM" && !spamSignal.has(lead.workspaceId)) continue;
+    const stage = lead.quality === "SPAM" ? ("LOST" as const) : lead.status;
     // Google only learns of a lead through the click id (gclid): the one its lead form sent, or one the same person left on the tracked site.
     const gclid = google ? (lead.gclid ?? (await clickOf(lead, "gclid"))?.id ?? null) : null;
     if (google && !gclid) continue;
     // Website and CRM leads are sent to Meta only when they can be tied to a Meta ad click on the tracked site.
     const fbc = google || lead.platform === "META" ? null : lead.platform === null ? await metaClickOf(lead) : undefined;
-    if (!google && lead.platform !== "META" && !fbc) continue;
-    const mapping = mappingsOf(destination)[lead.status];
+    // Click-to-WhatsApp leads go to Meta as business messaging events, matched on the ad click id (whatsapp-conversions.ts).
+    const ctwa = !google && lead.ctwaClid ? await ctwaConversion(lead) : null;
+    if (!google && lead.ctwaClid && !ctwa) continue;
+    if (!google && lead.platform !== "META" && !fbc && !ctwa) continue;
+    const mapping = mappingsOf(destination)[stage];
     if (!mapping.send) continue;
 
     const simulated = lead.connection?.mode === "DEMO" || (!destination.tokenEnc && destination.connection?.mode === "DEMO");
@@ -150,7 +164,7 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
       matchKeys.length = 0;
       matchKeys.push("gclid");
     }
-    const eventId = `${lead.id}-${lead.status}`;
+    const eventId = `${lead.id}-${stage}`;
     // The mapping's fixed value wins; otherwise what the lead is worth, once someone has entered it.
     const conversionValue = mapping.value ?? (lead.value != null && Number(lead.value) > 0 ? Number(lead.value) : null);
     const payload: ConversionPayload = {
@@ -166,8 +180,9 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
         ...(conversionValue != null ? { value: conversionValue, currency: destination.workspace.currency } : {}),
       },
     };
+    if (ctwa && !applyBusinessMessaging(payload, ctwa, stage, mapping.event, matchKeys)) continue;
     const data = {
-      eventName: mapping.event,
+      eventName: payload.event_name,
       eventTime,
       payload: payload as unknown as Prisma.InputJsonValue,
       matchKeys,
@@ -178,13 +193,27 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
     };
 
     const existing = await prisma.conversionEvent.findUnique({ where: { destinationId_eventId: { destinationId: destination.id, eventId } } });
+    // Sent early with the predicted value (lead scoring, Google only): the same order id, so it is never counted twice.
+    // Still waiting: it becomes the real event. Already sent: the real value restates it.
+    if (existing?.predicted && existing.status === "QUEUED") {
+      const took = await prisma.conversionEvent.updateMany({ where: { id: existing.id, status: "QUEUED" }, data: { ...data, predicted: false, response: Prisma.DbNull } });
+      if (took.count && data.status === "QUEUED") {
+        dispatch(existing.id);
+        queued++;
+      }
+      continue;
+    }
+    if (existing?.predicted && (existing.status === "SENT" || existing.status === "SENDING")) {
+      restate.add(lead.id);
+      continue;
+    }
     if (existing && (existing.status === "SENT" || existing.status === "QUEUED" || existing.status === "SENDING")) continue;
     let row: ConversionEvent;
     try {
       row = existing
         ? await prisma.conversionEvent.update({ where: { id: existing.id }, data: { ...data, response: Prisma.DbNull, createdAt: new Date() } })
         : await prisma.conversionEvent.create({
-            data: { ...data, destinationId: destination.id, workspaceId: lead.workspaceId, leadId: lead.id, stage: lead.status, eventId },
+            data: { ...data, destinationId: destination.id, workspaceId: lead.workspaceId, leadId: lead.id, stage, eventId },
           });
     } catch (err) {
       // Two changes at once: the other one already recorded this event.
@@ -196,6 +225,7 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
       queued++;
     }
   }
+  for (const id of restate) queued += await queueLeadValueUpdate(id);
   return queued;
 }
 
@@ -260,7 +290,9 @@ export async function queueLeadValueUpdate(leadId: string): Promise<number> {
     // A fixed value for the stage was already sent with it.
     if (!mapping.send || mapping.value != null) continue;
     const before = sent.payload as unknown as ConversionPayload | null;
-    if (!before || before.custom_data?.value != null) continue;
+    // A predicted value sent early (lead scoring) is replaced by the real one; any other value already sent stays.
+    if (!before || (before.custom_data?.value != null && !sent.predicted)) continue;
+    if (sent.predicted && before.custom_data?.value === value) continue;
 
     const google = destination.platform === "GOOGLE";
     if (google && !before.gclid) continue;

@@ -17,6 +17,17 @@ var mem={};
 function get(k){try{return localStorage.getItem(k)}catch(e){return mem[k]||null}}
 function set(k,v){try{localStorage.setItem(k,v)}catch(e){mem[k]=v}}
 var needConsent=s.hasAttribute("data-require-consent"),saved=get("_ash_c"),consent=!needConsent||saved==="1",denied=needConsent&&saved==="0";
+/* ── Google Consent Mode v2 ──
+   When the site uses Google Consent Mode (data-consent-mode on the script tag, or switched on in the site's settings),
+   the visitor's choice (the banner, or ashniva("consent", yes/no)) is passed on to the site's Google tags as
+   gtag("consent","update",{ad_storage,analytics_storage,ad_user_data,ad_personalization}); a stored choice is passed
+   on at every page load. The defaults (denied in the EEA, UK and Switzerland) come from the snippet the site puts
+   before its Google tag (consentDefaultsSnippet). Without gtag on the page the update goes to dataLayer, as gtag does. */
+var cmOn=s.hasAttribute("data-consent-mode")||!!(INL&&INL.k===key&&INL.cm&&INL.cm!=="off");
+function cmSend(yes){if(!cmOn)return;var v=yes?"granted":"denied",o={ad_storage:v,analytics_storage:v,ad_user_data:v,ad_personalization:v};
+ try{if(typeof w.gtag==="function")w.gtag("consent","update",o);else{w.dataLayer=w.dataLayer||[];(function(){w.dataLayer.push(arguments)})("consent","update",o)}}catch(e){}}
+if(saved==="1"||saved==="0")cmSend(saved==="1");
+/* ── end Google Consent Mode ── */
 if(denied)return;
 function rid(){var a=new Uint8Array(12),c=w.crypto||w.msCrypto;if(c&&c.getRandomValues)c.getRandomValues(a);else for(var i=0;i<12;i++)a[i]=Math.floor(Math.random()*256);var o="";for(var j=0;j<12;j++)o+=("0"+a[j].toString(16)).slice(-2);return o}
 var vid=get("_ash_v");if(!vid){vid=rid();set("_ash_v",vid)}
@@ -198,6 +209,31 @@ d.addEventListener("submit",function(e){
  if(em||ph)queue({t:"identify",em:em,ph:ph});
  flush();
 },true);
+/* ── Partial form capture ──
+   Only when the site has switched it on (pc: "ours" = our landing page forms, marked data-ashniva-partial; "all" =
+   the site's own forms too) and the visitor has consented where the site asks for it. When a visitor typed into a
+   form and leaves the page without sending it, the phone number or email they typed (never password, card, OTP or
+   other sensitive fields, nor fields marked data-ashniva-ignore; see field()) goes to collect/partial once. */
+var pcMode=INL&&INL.k===key&&INL.pc||"off",pcF=[];
+if(w.fetch)setTimeout(function(){config().then(function(c){if(c&&typeof c.pc==="string")pcMode=c.pc}).catch(function(){})},0);
+function pcOk(f){return !!f&&f.tagName==="FORM"&&!f.hasAttribute("data-ashniva-ignore")&&(pcMode==="all"||pcMode==="ours"&&f.hasAttribute("data-ashniva-partial"))}
+function pcRec(f){for(var i=0;i<pcF.length;i++)if(pcF[i].f===f)return pcF[i];var r={f:f,sent:0,done:0};if(pcF.length<20)pcF.push(r);return r}
+d.addEventListener("focusout",function(e){var el=e.target;if(el&&el.form&&pcMode!=="off")pcRec(el.form)},true);
+d.addEventListener("submit",function(e){var f=e.target;if(f&&f.tagName==="FORM")pcRec(f).done=1},true);
+function pcLeave(){
+ if(pcMode==="off"||!consent||denied)return;
+ for(var i=0;i<pcF.length;i++){var r=pcF[i];if(r.sent||r.done||!pcOk(r.f)||!d.documentElement.contains(r.f))continue;
+  var em=field(r.f,/e-?mail/,["email"]),ph=field(r.f,/phone|mobile|tel|whatsapp/,["tel"]);
+  if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em))em=null;
+  if(ph&&String(ph).replace(/\D/g,"").length<7)ph=null;
+  if(!em&&!ph)continue;r.sent=1;
+  var u=rurl("collect/partial"),body=JSON.stringify({k:key,v:vid,p:location.pathname,f:fid(r.f),em:em,ph:ph,own:r.f.hasAttribute("data-ashniva-partial")?1:0});
+  try{if(navigator.sendBeacon&&navigator.sendBeacon(u,new Blob([body],{type:"text/plain"})))continue}catch(x){}
+  try{fetch(u,{method:"POST",body:body,headers:{"Content-Type":"text/plain"},keepalive:true,mode:"cors",credentials:"omit"})}catch(x){}
+ }}
+w.addEventListener("pagehide",pcLeave);
+d.addEventListener("visibilitychange",function(){if(d.hidden)pcLeave()});
+/* ── end partial form capture ── */
 function api2(cmd,a,b){
  if(cmd==="event"&&a)queue({t:"event",n:String(a).slice(0,80),p:location.pathname,pr:b&&typeof b==="object"?b:undefined});
  else if(cmd==="identify"&&a&&(a.email||a.phone)){queue({t:"identify",em:a.email||null,ph:a.phone||null});flush()}
@@ -207,7 +243,7 @@ var pre=w.ashniva&&w.ashniva.q;w.ashniva=function(){api2.apply(null,arguments)};
 if(pre)for(var i=0;i<pre.length;i++)api2.apply(null,pre[i]);
 /* Consent banner (only when data-require-consent and data-banner are set) */
 function choose(yes){
- set("_ash_c",yes?"1":"0");
+ set("_ash_c",yes?"1":"0");cmSend(yes);/* Google Consent Mode */
  if(yes){consent=true;flush();startReplay();loadCalls();lkRefresh()}else{denied=true;consent=false;batch=[];stopReplay()}
 }
 function banner(){
@@ -370,7 +406,7 @@ pageview();
  * The script with the site's running A/B tests written in (served for a.js?k=<key>), so a first visit can apply its
  * variant before the config request returns. JSON is escaped so it is safe even when pasted inside a <script> tag.
  */
-export function trackerWithInlineConfig(cfg: { k: string; x: unknown }): string {
+export function trackerWithInlineConfig(cfg: { k: string; x: unknown; pc?: string; cm?: string }): string {
   const json = JSON.stringify(cfg).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
   return TRACKER_JS.replace("var INL=null;", () => `var INL=${json};`);
 }
