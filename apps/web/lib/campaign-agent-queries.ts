@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * AI Campaign Agent ("Tara"): react-query hooks, the live progress stream (SSE with a polling fallback)
+ * AI Campaign Agent ("Ashniva"): react-query hooks, the live progress stream (SSE with a polling fallback)
  * and the small pure helpers the agent screens share. Contract: packages/shared/src/campaign-agent.ts.
  */
 import {
@@ -97,7 +97,7 @@ export function useAgentAction(ws: string, runId: string | null, opts: { onCreat
   return useMutation({
     mutationFn: async (a: AgentAction) => {
       if (a.action === "start") return api<AgentRunDto>(`${base(ws)}/runs`, { method: "POST", body: a.body });
-      if (!runId) throw new Error("Pehle Tara ko brief do.");
+      if (!runId) throw new Error("Pehle Ashniva ko brief do.");
       const body = "body" in a ? a.body : undefined;
       return api<AgentRunDto | undefined>(`${base(ws)}/runs/${runId}/${a.action}`, { method: "POST", body: body ?? {} });
     },
@@ -240,7 +240,7 @@ export function stepIndex(run: Pick<AgentRunDto, "status" | "plan" | "review" | 
 }
 
 /**
- * Everything a Tara screen needs for one run: the run (live via SSE, polled every 2 s if the stream fails),
+ * Everything a Ashniva screen needs for one run: the run (live via SSE, polled every 2 s if the stream fails),
  * the build checklist, and the actions. Shared by the agent page and the floating bubble.
  */
 export function useAgentController(ws: string, runId: string | null, opts: { onCreated?: (id: string) => void } = {}) {
@@ -265,9 +265,9 @@ export function useAgentController(ws: string, runId: string | null, opts: { onC
     pendingAction,
     pendingText,
     regenerating,
-    /** Why the last action failed, in Tara's words (shown in the chat, since a toast disappears); null when it worked. */
+    /** Why the last action failed, in Ashniva's words (shown in the chat, since a toast disappears); null when it worked. */
     error: mutation.error ? agentErrorText(mutation.error) : null,
-    /** Typed text: starts a run, answers Tara's questions or asks for a plan change, depending on the step. */
+    /** Typed text: starts a run, answers Ashniva's questions or asks for a plan change, depending on the step. */
     send: (text: string) => {
       const mode = composerMode(data?.status);
       if (mode === "start") return mutation.mutateAsync({ action: "start", body: { text } });

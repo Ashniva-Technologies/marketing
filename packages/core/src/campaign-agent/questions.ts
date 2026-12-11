@@ -1,5 +1,5 @@
 /**
- * What Tara still needs to ask (only what can't be defaulted sensibly), and how answers — chip values or typed
+ * What Ashniva still needs to ask (only what can't be defaulted sensibly), and how answers — chip values or typed
  * text — turn back into brief fields. Pure functions; unit-tested.
  */
 import { AGENT_MAX_QUESTIONS, AGENT_PLATFORMS, PLATFORM_INFO, type AgentBrief, type AgentPlatform, type AgentQuestion } from "@ashniva/shared";

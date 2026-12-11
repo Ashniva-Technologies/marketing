@@ -1,5 +1,5 @@
 /**
- * AI Campaign Agent ("Tara"): someone describes the ads they want in plain words, Tara asks only what is missing,
+ * AI Campaign Agent ("Ashniva"): someone describes the ads they want in plain words, Ashniva asks only what is missing,
  * proposes a plan (platforms, budget split, structure), builds normal builder drafts on each platform, shows a review,
  * and launches only after a person approves. Plan: docs/plans/ai-campaign-agent.md.
  *
@@ -10,7 +10,7 @@ import type { AdPreviewData } from "./builder/preview";
 import type { ApprovalStatus } from "./client-work";
 import { PLATFORMS, type Platform } from "./platforms";
 
-/** Platforms Tara can build on in phase 1. */
+/** Platforms Ashniva can build on in phase 1. */
 export const AGENT_PLATFORMS = ["META", "GOOGLE"] as const satisfies readonly Platform[];
 export type AgentPlatform = (typeof AGENT_PLATFORMS)[number];
 
@@ -31,7 +31,7 @@ export type AgentDestination = (typeof AGENT_DESTINATIONS)[number];
 
 const place = z.object({ name: z.string().trim().min(1).max(120), countryCode: z.string().length(2).optional() });
 
-/** What Tara understood from the brief. Every field is optional until asked; `missingQuestions` decides what to ask. */
+/** What Ashniva understood from the brief. Every field is optional until asked; `missingQuestions` decides what to ask. */
 export const agentBriefSchema = z.object({
   goal: z.enum(AGENT_GOALS).optional(),
   product: z.string().trim().max(300).optional(),
@@ -56,7 +56,7 @@ export const agentBriefSchema = z.object({
 });
 export type AgentBrief = z.infer<typeof agentBriefSchema>;
 
-/** A question Tara asks, with tap-to-answer chips. `field` is the brief key the answer fills. */
+/** A question Ashniva asks, with tap-to-answer chips. `field` is the brief key the answer fills. */
 export interface AgentQuestion {
   id: string;
   field: keyof AgentBrief;
@@ -96,7 +96,7 @@ export interface AgentForecast {
 
 export interface AgentPlan {
   allocations: AgentAllocation[];
-  /** Platforms asked for that Tara can't build on, with the reason (not connected, no API, phase 2…). */
+  /** Platforms asked for that Ashniva can't build on, with the reason (not connected, no API, phase 2…). */
   skipped: { platform: Platform; reason: string }[];
   forecast: AgentForecast;
   warnings: string[];
@@ -108,7 +108,7 @@ export interface AgentPlan {
   days?: number | null;
   /** Total budget of the plan (sum of allocations, never above the brief's budget). */
   budget?: number;
-  /** Tara's short note about the plan, in the person's language. */
+  /** Ashniva's short note about the plan, in the person's language. */
   summary?: string;
 }
 
@@ -184,7 +184,7 @@ export interface AgentSettingsDto {
 
 /* ───────── Request bodies ───────── */
 
-export const agentStartSchema = z.object({ text: z.string().trim().min(3, "Tell Tara what you want to run").max(AGENT_BRIEF_MAX) });
+export const agentStartSchema = z.object({ text: z.string().trim().min(3, "Tell Ashniva what you want to run").max(AGENT_BRIEF_MAX) });
 /** Answers keyed by question id; values are chip values or typed text. Free text is also accepted. */
 export const agentAnswerSchema = z.object({
   answers: z.record(z.string().max(40), z.union([z.string().max(300), z.array(z.string().max(120)).max(20)])).default({}),

@@ -155,7 +155,7 @@ export function PlanCard({
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[2fr_1fr]">
           <div className="rounded-2xl bg-muted px-3.5 py-3 text-sm">
             <div className="font-bold">Anumaan ke liye data kam hai</div>
-            <div className="mt-0.5 text-xs text-muted-foreground">Campaign chalne ke kuch din baad Tara asli data se anumaan degi.</div>
+            <div className="mt-0.5 text-xs text-muted-foreground">Campaign chalne ke kuch din baad Ashniva asli data se anumaan degi.</div>
           </div>
           <Stat label="AI tokens" value={`~${tokenCount(plan.estimatedTokens)}`} />
         </div>
@@ -217,7 +217,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Sliders per platform (always summing to 100%) and the total budget; saving asks Tara to redo the plan. */
+/** Sliders per platform (always summing to 100%) and the total budget; saving asks Ashniva to redo the plan. */
 export function BudgetEditor({
   plan,
   currency,

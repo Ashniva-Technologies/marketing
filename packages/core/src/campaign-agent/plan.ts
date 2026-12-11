@@ -1,5 +1,5 @@
 /**
- * Tara's plan: which platforms (asked for ∩ Meta/Google ∩ connected), which ad account, how the budget splits
+ * Ashniva's plan: which platforms (asked for ∩ Meta/Google ∩ connected), which ad account, how the budget splits
  * (cheaper results get more, from the last 90 days), the structure per platform, an honest forecast (only from
  * real history) and warnings (special ad categories, budget minimums, spend control).
  */
@@ -211,7 +211,7 @@ export const planAiSchema = z.object({
 });
 
 const PLAN_SYSTEM =
-  "You are Tara, a friendly performance-marketing planner for Indian businesses. Explain a campaign plan in plain words the advertiser understands, and suggest Google Search ad group themes that match how customers search. Write in the language and script of the brief (Hinglish = Roman Hindi mixed with English). Do not promise results.";
+  "You are Ashniva, a friendly performance-marketing planner for Indian businesses. Explain a campaign plan in plain words the advertiser understands, and suggest Google Search ad group themes that match how customers search. Write in the language and script of the brief (Hinglish = Roman Hindi mixed with English). Do not promise results.";
 
 export interface PlanResult {
   plan: AgentPlan;
@@ -243,7 +243,7 @@ export async function planCampaign(caller: AiCaller, ai: AiJsonCall | null, inpu
     if (!(AGENT_PLATFORMS as readonly string[]).includes(p)) {
       const info = PLATFORM_INFO[p];
       const noApi = ["SWIGGY", "ZEPTO", "NAUKRI", "QUORA", "REDDIT"].includes(p);
-      skipped.push({ platform: p, reason: noApi ? `${info?.name ?? p} has no ads API here; a ready-to-paste pack comes in a later phase.` : `Tara builds on Meta and Google for now; ${info?.name ?? p} comes in a later phase. Use the campaign builder for it.` });
+      skipped.push({ platform: p, reason: noApi ? `${info?.name ?? p} has no ads API here; a ready-to-paste pack comes in a later phase.` : `Ashniva builds on Meta and Google for now; ${info?.name ?? p} comes in a later phase. Use the campaign builder for it.` });
     } else if (!connected.includes(p as AgentPlatform)) {
       skipped.push({ platform: p, reason: `${PLATFORM_INFO[p].name} isn't connected to this workspace. Connect it on the Integrations page.` });
     }
@@ -260,7 +260,7 @@ export async function planCampaign(caller: AiCaller, ai: AiJsonCall | null, inpu
     const creatable = setup && account.connection.mode === "LIVE" ? (BUILDER_SPECS[p].apiCreatable?.(setup) ?? true) : true;
     if (!setup || creatable !== true) {
       eligible = eligible.filter((x) => x !== p);
-      skipped.push({ platform: p, reason: typeof creatable === "string" ? creatable : `Tara can't build a ${goal.toLowerCase().replace("_", " ")} campaign on ${PLATFORM_INFO[p].name} yet.` });
+      skipped.push({ platform: p, reason: typeof creatable === "string" ? creatable : `Ashniva can't build a ${goal.toLowerCase().replace("_", " ")} campaign on ${PLATFORM_INFO[p].name} yet.` });
     } else setups.set(p, setup);
   }
 
@@ -337,7 +337,7 @@ export async function planCampaign(caller: AiCaller, ai: AiJsonCall | null, inpu
     }
   }
 
-  // Tara's words and Google's themes.
+  // Ashniva's words and Google's themes.
   let tokens = 0;
   let summary = "";
   let themes: string[] = [];
@@ -384,7 +384,7 @@ export async function planCampaign(caller: AiCaller, ai: AiJsonCall | null, inpu
       ...(acc.currency !== currency ? { accountCurrency: acc.currency } : {}),
     };
   });
-  if (!allocations.length) warnings.unshift(connected.length ? "Nothing Tara can build from this brief yet. See the platforms left out below." : "Connect Meta or Google to this workspace first; Tara builds on those.");
+  if (!allocations.length) warnings.unshift(connected.length ? "Nothing Ashniva can build from this brief yet. See the platforms left out below." : "Connect Meta or Google to this workspace first; Ashniva builds on those.");
 
   const forecast = forecastFrom(allocations, history.filter((h) => eligible.includes(h.platform)), period, days, currency);
   const perPlatform = AI_FEATURES["agent.build"]?.typicalTokens ?? 6_000;

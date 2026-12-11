@@ -34,7 +34,7 @@ function writeRun(ws: string, id: string | null) {
 }
 
 /**
- * Floating Tara bubble (bottom-right) on every workspace page except the full agent page. Opens a right sheet with
+ * Floating Ashniva bubble (bottom-right) on every workspace page except the full agent page. Opens a right sheet with
  * a compact chat; the run carries over to the full page through "Poora page".
  */
 export function AgentBubble() {
@@ -51,7 +51,7 @@ export function AgentBubble() {
           <motion.button
             type="button"
             onClick={() => setOpen(true)}
-            aria-label="Tara se baat karo — AI Campaign Agent"
+            aria-label="Ashniva se baat karo — AI Campaign Agent"
             aria-haspopup="dialog"
             aria-expanded={open}
             initial={{ scale: 0, opacity: 0 }}
@@ -63,7 +63,7 @@ export function AgentBubble() {
             <TaraAvatar size="md" />
           </motion.button>
         </TooltipTrigger>
-        <TooltipContent side="left">Tara se campaign banwao</TooltipContent>
+        <TooltipContent side="left">Ashniva se campaign banwao</TooltipContent>
       </Tooltip>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-[min(30rem,100vw)] data-[side=right]:sm:max-w-[30rem]">
@@ -98,9 +98,9 @@ function BubbleChat({ onNavigate }: { onNavigate: () => void }) {
       <SheetHeader className="border-b px-5 pt-5 pb-3.5">
         <SheetTitle className="flex items-center gap-2.5 text-base">
           <TaraAvatar size="sm" mood={taraMood(run, ctl.pendingAction !== null)} />
-          Tara · AI Campaign Agent
+          Ashniva · AI Campaign Agent
         </SheetTitle>
-        <SheetDescription>Batao kya chalana hai — Tara Meta aur Google par campaign bana degi. Kuch bhi bina aapke approve kiye live nahi hoga.</SheetDescription>
+        <SheetDescription>Batao kya chalana hai — Ashniva Meta aur Google par campaign bana degi. Kuch bhi bina aapke approve kiye live nahi hoga.</SheetDescription>
         <div className="mt-1.5 flex items-center gap-1.5 pr-8">
           <Button size="xs" variant="outline" onClick={() => setRunId(null)} disabled={!runId}>
             <MessageSquarePlus /> Naya

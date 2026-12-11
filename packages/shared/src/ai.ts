@@ -56,9 +56,9 @@ export const AI_FEATURES: Record<string, { label: string; detail: string; typica
   "client.change_reason": { label: "Change log reason", detail: "A one-line reason for a change in the client change log, from the numbers before and after it.", typicalTokens: 800 },
   "creatives.tags": { label: "Creative tags", detail: "Hook, offer, format, people, colors, text, CTA, language, tone and style of one ad, read from its picture and copy.", typicalTokens: 1_500 },
   "competitors.tags": { label: "Competitor ad tags", detail: "Hook, offer, CTA, language and tone of one competitor ad, read from its text.", typicalTokens: 800 },
-  "agent.brief": { label: "Campaign agent: brief", detail: "Tara reads a plain-language brief (English, Hindi or Hinglish) into goal, budget, places and dates.", typicalTokens: 1_500 },
-  "agent.plan": { label: "Campaign agent: plan", detail: "Tara's notes on the plan: why each platform and how the budget is split.", typicalTokens: 1_000 },
-  "agent.build": { label: "Campaign agent: build", detail: "Tara writes names, copy, keywords and audience for each platform's drafts, and fixes what fails the checks.", typicalTokens: 6_000 },
+  "agent.brief": { label: "Campaign agent: brief", detail: "Ashniva reads a plain-language brief (English, Hindi or Hinglish) into goal, budget, places and dates.", typicalTokens: 1_500 },
+  "agent.plan": { label: "Campaign agent: plan", detail: "Ashniva's notes on the plan: why each platform and how the budget is split.", typicalTokens: 1_000 },
+  "agent.build": { label: "Campaign agent: build", detail: "Ashniva writes names, copy, keywords and audience for each platform's drafts, and fixes what fails the checks.", typicalTokens: 6_000 },
 };
 export type AiFeatureKey = keyof typeof AI_FEATURES;
 

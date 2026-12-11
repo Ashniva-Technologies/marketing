@@ -72,8 +72,8 @@ export function AgentWorkspace() {
           <div className="flex items-center gap-3.5">
             <TaraAvatar size="lg" mood={taraMood(run, ctl.pendingAction !== null)} />
             <div className="min-w-0">
-              <h1 className="type-page-title">Tara · AI Campaign Agent</h1>
-              <p className="mt-0.5 text-[0.9375rem] text-muted-foreground">Batao kya chalana hai — Tara har platform par campaign, ad set aur ads bana degi.</p>
+              <h1 className="type-page-title">Ashniva · AI Campaign Agent</h1>
+              <p className="mt-0.5 text-[0.9375rem] text-muted-foreground">Batao kya chalana hai — Ashniva har platform par campaign, ad set aur ads bana degi.</p>
             </div>
           </div>
           <AgentStepper run={run} />
@@ -180,7 +180,7 @@ function boardStage(run: AgentRunDto) {
 function Welcome({ canEdit }: { canEdit: boolean }) {
   const steps = [
     ["Brief", "Simple bhasha mein batao: kya bechna hai, kahan, kitna budget."],
-    ["Sawaal", "Tara sirf zaroori cheezein poochegi, chips ke saath."],
+    ["Sawaal", "Ashniva sirf zaroori cheezein poochegi, chips ke saath."],
     ["Plan", "Platforms, budget split aur structure — aap badal sakte ho."],
     ["Build + Review", "Har platform par draft banenge, har choice ke saath 'kyun?'."],
     ["Launch", "Aapke approve karne par sab paused mein banega."],
@@ -188,7 +188,7 @@ function Welcome({ canEdit }: { canEdit: boolean }) {
   return (
     <div className="flex flex-col gap-4">
       <h2 className="type-section-title inline-flex items-center gap-2">
-        <Sparkles className="size-4 text-primary" aria-hidden /> Tara kaise kaam karti hai
+        <Sparkles className="size-4 text-primary" aria-hidden /> Ashniva kaise kaam karti hai
       </h2>
       <ol className="stagger grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {steps.map(([t, d], i) => (
@@ -243,7 +243,7 @@ function Board({
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>Ye run band karein?</AlertDialogTitle>
-                <AlertDialogDescription>Tara is run par aage kaam nahi karegi. Jo drafts ban chuke hain wo builder mein rahenge; kuch launch nahi hoga.</AlertDialogDescription>
+                <AlertDialogDescription>Ashniva is run par aage kaam nahi karegi. Jo drafts ban chuke hain wo builder mein rahenge; kuch launch nahi hoga.</AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Rehne do</AlertDialogCancel>

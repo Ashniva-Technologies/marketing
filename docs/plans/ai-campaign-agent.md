@@ -1,17 +1,17 @@
-# AI Campaign Agent ("Tara") — poora plan
+# AI Campaign Agent ("Ashniva") — poora plan
 
 > Status: **plan, approval ka intezaar**. Mockup approve hone ke baad hi code shuru hoga.
 
 ## 1. Kya banana hai (ek line mein)
 
-User chat mein simple bhasha mein bataye — *"Meta aur Google par Jaipur, Jodhpur mein Diwali offer, ₹50,000, leads chahiye"* — aur **Tara** (pyara AI chatbot) har connected platform par poora **Campaign → Ad set / Ad group → Ad** draft bana de, review dikhaye, aur approve hote hi sab jagah ek saath live kar de. Jahan platform ka API nahi hai, wahan **ready pack** de.
+User chat mein simple bhasha mein bataye — *"Meta aur Google par Jaipur, Jodhpur mein Diwali offer, ₹50,000, leads chahiye"* — aur **Ashniva** (pyara AI chatbot) har connected platform par poora **Campaign → Ad set / Ad group → Ad** draft bana de, review dikhaye, aur approve hote hi sab jagah ek saath live kar de. Jahan platform ka API nahi hai, wahan **ready pack** de.
 
 ## 2. User ka safar (7 steps)
 
 | # | Step | User kya dekhta hai | Andar kya hota hai |
 |---|---|---|---|
 | 1 | **Brief** | Chat box (type ya mic se bolo, Hindi/English/Hinglish). Example chips: "Leads chahiye", "Sales badhani hai", "Store visits". | AI brief ko structured `Brief` mein badalta hai. |
-| 2 | **Sawaal** | Tara sirf zaroori cheezein poochti hai, chips ke saath: landing page/form? umar? kab tak? | Brief mein missing fields ki list; max 3–4 sawaal, baaki defaults. |
+| 2 | **Sawaal** | Ashniva sirf zaroori cheezein poochti hai, chips ke saath: landing page/form? umar? kab tak? | Brief mein missing fields ki list; max 3–4 sawaal, baaki defaults. |
 | 3 | **Plan card** | Platforms, budget split (donut), har platform ka structure, anumanit leads/CPL range, AI tokens ka andaza. "Badlo" / "Theek hai, banao". | Planner: connected accounts + `apiCreatable` + history (Lead ROI, CPL per platform) + media plan + min budgets. |
 | 4 | **Building (animation)** | Har platform ka card: "Locations dhoondh rahi hoon → Audience → Copy likh rahi hoon → Images → Check". Tree node-by-node ugta hai. | Worker job; har step ka event live (SSE) aata hai. |
 | 5 | **Review board** | Tree view (Campaign → Ad sets → Ads), har ad ka live preview, har choice ke paas "kyun?" ka chhota note, inline edit, "Ye ad dobara likho". | Saare drafts normal `CampaignDraft` hain — builder mein bhi khul sakte hain. Validation issues AI 2 rounds tak khud theek karti hai. |
@@ -22,12 +22,12 @@ User chat mein simple bhasha mein bataye — *"Meta aur Google par Jaipur, Jodhp
 
 ## 3. Kahan dikhega
 
-- **Floating bubble** (neeche daayen, har page par): Tara ka chhota avatar. Click → chat sheet.
+- **Floating bubble** (neeche daayen, har page par): Ashniva ka chhota avatar. Click → chat sheet.
 - **Poora page**: Sidebar → Manage → **AI Campaign Agent** (`/w/<id>/agent`) — badi chat + daayen taraf live plan/review board. Purani "runs" ki list.
 - **Campaigns → Create campaign** par naya button: "AI se banwao".
 - Phase 3: **WhatsApp** par voice note se brief.
 
-## 4. Tara ka look aur animations (Peach Sorbet theme)
+## 4. Ashniva ka look aur animations (Peach Sorbet theme)
 
 - Avatar: gol, peach gradient (#fde6dc → #b5482e), do aankhein jo blink karti hain, chhoti si muskaan. Halka sa "float" (upar-neeche).
 - **Soch rahi hai**: teen dots bounce + aankhein idhar-udhar; message ke liye shimmer skeleton.
@@ -52,7 +52,7 @@ User chat mein simple bhasha mein bataye — *"Meta aur Google par Jaipur, Jodhp
 ### 5.3 Core (`packages/core/src/campaign-agent/`)
 1. `parseBrief` — AI JSON (`meteredAiCall`, feature `agent.brief`) + rules.
 2. `planCampaign` — eligible platforms = connected + `apiCreatable(setup) === true`; budget split from Lead ROI/CPL history (cold start: sensible defaults + platform minimums); structure (e.g. Meta: 1 campaign, 1 ad set per city-group, 3 ads; Google: Search + PMax/Demand Gen as fits).
-3. `resolveLocations` — har platform ke `connector.searchTargeting` se; do jagah naam mile to Tara poochhe ("Jaipur, Rajasthan?").
+3. `resolveLocations` — har platform ke `connector.searchTargeting` se; do jagah naam mile to Ashniva poochhe ("Jaipur, Rajasthan?").
 4. `buildDrafts` — `pickSetup` + `newDraft` + **spec-driven AI fill for all field types** (current `fillAd` sirf copy bharta hai; naya filler budget, targeting, keywords, placements, schedule bhi bharega, har field spec ke `maxLength`/`min`/`max`/options se validate). Copy mein creative-insights guidance + brand kit. Images: library → brand kit → AI image (agar on).
 5. `autoFix` — `validateDraft` issues → AI se theek (max 2 rounds) → bache issues review mein dikhte hain.
 6. `buildPack` — non-API platforms ke liye ready pack (JSON + PDF).
@@ -83,7 +83,7 @@ User chat mein simple bhasha mein bataye — *"Meta aur Google par Jaipur, Jodhp
 
 | Phase | Kya | Done kab maana jaye |
 |---|---|---|
-| **P1** | Brief → sawaal → plan → **Meta + Google** drafts → review → launch (paused default). Floating bubble + agent page + animations + Tara avatar. | Demo account par ek brief se dono platforms ke drafts ban kar launch ho; tests green; browser check. |
+| **P1** | Brief → sawaal → plan → **Meta + Google** drafts → review → launch (paused default). Floating bubble + agent page + animations + Ashniva avatar. | Demo account par ek brief se dono platforms ke drafts ban kar launch ho; tests green; browser check. |
 | **P2** | Baaki saare API platforms (LinkedIn, Microsoft, Snapchat, Pinterest, X, Apple, Amazon, Taboola, Outbrain, Criteo, Trade Desk, Yahoo, Spotify) + Ready packs (Swiggy, Zepto, Naukri, Quora, Reddit) + mic voice brief + "ek ad dobara likho". | Har platform ke liye demo test; pack PDF. |
 | **P3** | WhatsApp voice brief + preview/approve WhatsApp par; launch ke baad 24h/7d auto report; forecast mein industry/city benchmarks; Autopilot (limits ke andar). | — |
 

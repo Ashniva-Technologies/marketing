@@ -24,7 +24,7 @@ const approvalLabel = (s: string) =>
   ({ PENDING: "Client approval baaki", APPROVED: "Client ne approve kiya", CANCELLED: "Approval cancel ho gayi", CHANGES_REQUESTED: "Client ne badlaav maange" })[s] ?? `Client approval: ${s.toLowerCase()}`;
 
 /**
- * Review: Campaign → ad sets / ad groups → ads, each with Tara's "kyun?" note, a live preview of the picked ad,
+ * Review: Campaign → ad sets / ad groups → ads, each with Ashniva's "kyun?" note, a live preview of the picked ad,
  * issues left after auto-fix (with a link into the builder), and "Ek ad dobara likho" per ad.
  */
 export function ReviewBoard({

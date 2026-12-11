@@ -1,4 +1,4 @@
-/** Canned agent shapes for the Tara web tests. */
+/** Canned agent shapes for the Ashniva web tests. */
 import type { AgentMessageDto, AgentPlan, AgentQuestion, AgentReview, AgentRunDto } from "@ashniva/shared";
 
 export const makeQuestions = (): AgentQuestion[] => [

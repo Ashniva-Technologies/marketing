@@ -9,7 +9,7 @@ export type TaraMood = "idle" | "thinking" | "happy" | "sorry";
 const SIZES = { xs: 24, sm: 32, md: 44, lg: 56 } as const;
 
 /**
- * Tara, the AI campaign agent: a round peach face that floats and blinks.
+ * Ashniva, the AI campaign agent: a round peach face that floats and blinks.
  * thinking → eyes look around · happy → ^^ eyes and a big smile · sorry → a small head shake and a soft frown.
  * Decorative by default; pass `label` when the face is the only thing saying who is talking.
  */
@@ -92,7 +92,7 @@ function Mouth({ mood }: { mood: TaraMood }) {
   return <path d="M20 34 Q28 41 36 34" {...common} />;
 }
 
-/** Three bouncing dots: Tara is thinking or typing. */
+/** Three bouncing dots: Ashniva is thinking or typing. */
 export function TypingDots({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-1", className)} aria-hidden>

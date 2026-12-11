@@ -1,5 +1,5 @@
 /**
- * AI campaign agent (Tara), end to end against DEMO Meta and Google accounts with a stub model: brief → questions →
+ * AI campaign agent (Ashniva), end to end against DEMO Meta and Google accounts with a stub model: brief → questions →
  * answers → plan → build (job run inline) → review → launch paused, plus permissions, tenant isolation, tokens,
  * one platform failing at launch, the client approval gate and the live event stream.
  */
@@ -71,7 +71,7 @@ async function world() {
   return { owner, org, workspace, meta, google, base: `/api/workspaces/${workspace.id}/agent` };
 }
 
-/** Answers for whatever Tara asked. */
+/** Answers for whatever Ashniva asked. */
 function answersFor(questions: AgentQuestion[]) {
   const pick: Record<string, string | string[]> = { destination: "WEBSITE", websiteUrl: "acme.in/diwali", locations: ["Jaipur", "Pune"], budget: "50000:TOTAL", endDate: "15d", platforms: ["META", "GOOGLE"], age: "25-44" };
   return Object.fromEntries(questions.map((q) => [q.id, pick[q.id] ?? q.choices[0]?.value ?? ""]));

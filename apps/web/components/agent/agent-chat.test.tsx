@@ -25,7 +25,7 @@ describe("AgentChat", () => {
     const { user, h } = renderChat();
     expect(screen.getByText(TARA_WELCOME)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Leads chahiye" }));
-    const box = screen.getByRole("textbox", { name: "Tara ko batao" });
+    const box = screen.getByRole("textbox", { name: "Ashniva ko batao" });
     expect(box).toHaveValue("Leads chahiye — ");
     await user.type(box, "Jaipur, ₹50k{Enter}");
     expect(h.onSend).toHaveBeenCalledWith("Leads chahiye — Jaipur, ₹50k");
@@ -34,7 +34,7 @@ describe("AgentChat", () => {
 
   it("puts the text back when sending fails", async () => {
     const { user } = renderChat({ onSend: vi.fn().mockRejectedValue(new Error("nope")) });
-    const box = screen.getByRole("textbox", { name: "Tara ko batao" });
+    const box = screen.getByRole("textbox", { name: "Ashniva ko batao" });
     await user.type(box, "Meta par leads");
     await user.click(screen.getByRole("button", { name: "Bhejo" }));
     await waitFor(() => expect(box).toHaveValue("Meta par leads"));
@@ -51,7 +51,7 @@ describe("AgentChat", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Soch rahi hoon…");
   });
 
-  it("answers Tara's latest questions with chips", async () => {
+  it("answers Ashniva's latest questions with chips", async () => {
     const onAnswer = vi.fn();
     const run = makeRun({ messages: [makeMessage({ kind: "questions", text: "Bas 2 chhote sawaal:", data: makeQuestions() })] });
     const { user } = renderChat({ run, onAnswer });
@@ -71,14 +71,14 @@ describe("AgentChat", () => {
     unmount();
     renderChat({ run, canEdit: false });
     expect(screen.queryByRole("button", { name: "Theek hai, banao" })).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Tara ko batao" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Ashniva ko batao" })).toBeDisabled();
   });
 
   it("compact mode links to the full board", () => {
     const run = makeRun({ status: "REVIEW", messages: [makeMessage({ kind: "review", text: "Ho gaya! Review karo." })] });
     renderChat({ run, compact: true, boardHref: "/w/ws_1/agent?run=run_1" });
     expect(screen.getByRole("link", { name: /Review board kholo/ })).toHaveAttribute("href", "/w/ws_1/agent?run=run_1");
-    expect(screen.getByRole("textbox", { name: "Tara ko batao" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Ashniva ko batao" })).toBeDisabled();
   });
 
   it("offers a gentle retry when the run failed", async () => {
@@ -90,7 +90,7 @@ describe("AgentChat", () => {
     expect(onRetry).toHaveBeenCalled();
   });
 
-  it("types out Tara's newest line, with the full text for screen readers", () => {
+  it("types out Ashniva's newest line, with the full text for screen readers", () => {
     const run = makeRun({ messages: [makeMessage({ text: "Plan ready hai!", createdAt: new Date().toISOString() })] });
     const { container } = renderChat({ run });
     expect(container.querySelector(".sr-only:not(:empty)")).not.toBeNull();

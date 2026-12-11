@@ -49,7 +49,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("agentErrorText", () => {
-  it("explains setup and limit errors in Tara's words", async () => {
+  it("explains setup and limit errors in Ashniva's words", async () => {
     const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
     expect(agentErrorText(new ApiError(503, "AI_NOT_CONFIGURED", "x"))).toMatch(/AI abhi/);
     expect(agentErrorText(new ApiError(402, "AI_TOKENS_EXHAUSTED", "x"))).toMatch(/tokens khatam/);

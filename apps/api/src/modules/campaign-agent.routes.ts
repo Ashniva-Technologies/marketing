@@ -1,5 +1,5 @@
 /**
- * AI campaign agent ("Tara"): brief → questions → plan → build → review → launch, plus a live progress stream
+ * AI campaign agent ("Ashniva"): brief → questions → plan → build → review → launch, plus a live progress stream
  * (Server-Sent Events). Mounted under the workspace router (after loadWorkspace), so every route is tenant-scoped.
  *
  * Web: `new EventSource("/api/workspaces/<ws>/agent/runs/<id>/events", { withCredentials: true })` through the Next

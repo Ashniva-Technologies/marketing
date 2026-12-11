@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { QuestionChips } from "./question-chips";
 import { TaraAvatar, TypingDots } from "./tara-avatar";
 
-export const TARA_WELCOME = "Namaste! Main Tara hoon. Aapko kahan, kya aur kitne budget mein ads chalani hain? Simple bhasha mein likho — main Meta aur Google par poora campaign bana dungi.";
+export const TARA_WELCOME = "Namaste! Main Ashniva hoon. Aapko kahan, kya aur kitne budget mein ads chalani hain? Simple bhasha mein likho — main Meta aur Google par poora campaign bana dungi.";
 export const EXAMPLE_CHIPS = [
   { label: "Leads chahiye", text: "Leads chahiye — " },
   { label: "Sales badhani hai", text: "Sales badhani hai — " },
@@ -23,7 +23,7 @@ const PLACEHOLDER = {
   start: "Jaise: Jaipur mein Meta aur Google par Diwali offer, ₹50,000, leads chahiye…",
   answer: "Ya apne shabdon mein jawab do…",
   plan: "Plan mein kuch badalna ho to likho…",
-  locked: "Tara kaam kar rahi hai…",
+  locked: "Ashniva kaam kar rahi hai…",
 } as const;
 
 export interface AgentChatProps {
@@ -44,11 +44,11 @@ export interface AgentChatProps {
   onLaunch: () => void;
   onRetry?: () => void;
   onShowBoard?: () => void;
-  /** Why the last action failed (e.g. AI not set up); Tara says it in the chat. */
+  /** Why the last action failed (e.g. AI not set up); Ashniva says it in the chat. */
   error?: string | null;
 }
 
-/** Tara's chat: messages rise in, her newest line types itself out, chips answer questions, and the plan/review/launch steps get their buttons inline. */
+/** Ashniva's chat: messages rise in, her newest line types itself out, chips answer questions, and the plan/review/launch steps get their buttons inline. */
 export function AgentChat(props: AgentChatProps) {
   const { run, canEdit, compact, pendingAction, pendingText } = props;
   const [mountedAt] = useState(() => Date.now());
@@ -68,7 +68,7 @@ export function AgentChat(props: AgentChatProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className={cn("min-h-0 flex-1 overflow-y-auto", compact ? "px-4 py-4" : "p-4.5")}>
-        <ol className="flex flex-col gap-3" role="log" aria-live="polite" aria-relevant="additions" aria-label="Tara ke saath baat">
+        <ol className="flex flex-col gap-3" role="log" aria-live="polite" aria-relevant="additions" aria-label="Ashniva ke saath baat">
           {!run && (
             <Bubble role="tara">
               <p>{TARA_WELCOME}</p>
@@ -151,7 +151,7 @@ function Bubble({ role, tone, pending, children }: { role: "user" | "tara"; tone
         tone === "error" && "border border-primary/25 bg-primary-soft text-foreground",
       )}
     >
-      <span className="sr-only">{role === "user" ? "Aap: " : "Tara: "}</span>
+      <span className="sr-only">{role === "user" ? "Aap: " : "Ashniva: "}</span>
       {children}
     </motion.li>
   );
@@ -270,7 +270,7 @@ function MessageBody({ message: m, animate, latest, ...p }: AgentChatProps & { m
   return text ?? <p className="text-muted-foreground">…</p>;
 }
 
-/** Reveals Tara's newest line a few letters at a time; screen readers get the whole line at once. */
+/** Reveals Ashniva's newest line a few letters at a time; screen readers get the whole line at once. */
 export function Typewriter({ text }: { text: string }) {
   const reduce = useReducedMotion();
   const [shown, setShown] = useState(0);
@@ -352,7 +352,7 @@ function Composer({
       }}
     >
       <label htmlFor={`${uid}-brief`} className="sr-only">
-        Tara ko batao
+        Ashniva ko batao
       </label>
       <textarea
         ref={box}

@@ -228,7 +228,7 @@ export function parseLanguages(text: string): string[] | undefined {
   return out.length ? out : undefined;
 }
 
-/** Whether the person wrote in Hindi (Devanagari), Hinglish (Roman Hindi) or English — Tara answers in the same. */
+/** Whether the person wrote in Hindi (Devanagari), Hinglish (Roman Hindi) or English — Ashniva answers in the same. */
 export function detectLanguage(text: string): "hi" | "hinglish" | "en" {
   if (/[ऀ-ॿ]/.test(text)) return "hi";
   const words = text.toLowerCase().match(/[a-z]+/g) ?? [];
@@ -332,7 +332,7 @@ export const briefAiSchema = z.object({
 export type BriefAi = z.infer<typeof briefAiSchema>;
 
 const BRIEF_SYSTEM =
-  "You are Tara, a friendly performance-marketing assistant for Indian businesses. Read an advertiser's brief (English, Hindi in Devanagari or Hinglish in Roman script) and extract it into the JSON fields. Only fill what the brief actually says or clearly implies; use null for anything not stated. Never invent budgets, dates, links or phone numbers. Resolve relative dates (\"is mahine\" = this month, \"agle hafte\" = next week, \"kal se\" = from tomorrow) against the date given. Amounts: 50k = 50000, 1.5 lakh = 150000, 2 crore = 20000000. Place names in English (e.g. \"Dilli\" = Delhi).";
+  "You are Ashniva, a friendly performance-marketing assistant for Indian businesses. Read an advertiser's brief (English, Hindi in Devanagari or Hinglish in Roman script) and extract it into the JSON fields. Only fill what the brief actually says or clearly implies; use null for anything not stated. Never invent budgets, dates, links or phone numbers. Resolve relative dates (\"is mahine\" = this month, \"agle hafte\" = next week, \"kal se\" = from tomorrow) against the date given. Amounts: 50k = 50000, 1.5 lakh = 150000, 2 crore = 20000000. Place names in English (e.g. \"Dilli\" = Delhi).";
 
 export function briefFromAi(a: BriefAi, ctx: Pick<BriefContext, "currency">): AgentBrief {
   const loc = a.locations?.map((l) => ({ name: l.name, ...(l.countryCode && /^[A-Za-z]{2}$/.test(l.countryCode) ? { countryCode: l.countryCode.toUpperCase() } : {}) }));

@@ -1,4 +1,4 @@
-/** AI campaign agent ("Tara"): brief → questions → plan → drafts → review → launch. Plan: docs/plans/ai-campaign-agent.md. */
+/** AI campaign agent ("Ashniva"): brief → questions → plan → drafts → review → launch. Plan: docs/plans/ai-campaign-agent.md. */
 export * from "./infra";
 export * from "./fill-from-spec";
 export { briefFromRules, cleanBrief, detectLanguage, mergeBriefs, parseAge, parseBrief, parseBudget, parseDates, parseDestination, parseGender, parseGoal, parsePlatforms, parseUrl, type BriefContext, type ParsedBrief } from "./brief";

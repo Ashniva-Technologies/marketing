@@ -21,8 +21,8 @@ describe("TaraAvatar", () => {
     const { container, rerender } = render(<TaraAvatar size="lg" />);
     expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelector("svg")).toHaveAttribute("width", "56");
-    rerender(<TaraAvatar size="sm" label="Tara" float={false} />);
-    expect(screen.getByRole("img", { name: "Tara" })).toHaveAttribute("width", "32");
+    rerender(<TaraAvatar size="sm" label="Ashniva" float={false} />);
+    expect(screen.getByRole("img", { name: "Ashniva" })).toHaveAttribute("width", "32");
     expect(screen.getByTestId("tara-avatar")).not.toHaveClass("tara-float");
   });
 

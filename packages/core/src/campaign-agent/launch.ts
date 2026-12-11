@@ -96,7 +96,7 @@ export async function launchRunDrafts(input: LaunchInput): Promise<AgentLaunchRe
         }
       }
 
-      // Client approval (J4): the exact version must be approved; Tara never overrides.
+      // Client approval (J4): the exact version must be approved; Ashniva never overrides.
       const gate = await draftApprovalGate({ id: row.id, name: row.name, payload: draft });
       if (gate.blocked && gate.approval) {
         results.push(

@@ -184,7 +184,7 @@ async function questionContext(ws: Workspace, language: QuestionContext["languag
   return { connected: [...new Set(accounts.map((a) => a.platform as AgentPlatform))], currency: ws.currency, countryCode: countryOf(ws), defaultPlatforms: settings.defaultPlatforms, language };
 }
 
-/** The person's language for Tara's replies: what they wrote in, else the workspace setting. */
+/** The person's language for Ashniva's replies: what they wrote in, else the workspace setting. */
 async function runLanguage(run: Pick<AgentRun, "id" | "workspaceId">): Promise<"en" | "hi" | "hinglish"> {
   const first = await prisma.agentMessage.findFirst({ where: { runId: run.id, role: "user" }, orderBy: { createdAt: "asc" }, select: { text: true } });
   return first ? detectLanguage(first.text) : (await getAgentSettings(run.workspaceId)).language;
@@ -271,7 +271,7 @@ async function failRun(runId: string, err: unknown) {
 
 export async function answerAgentRun(actor: AgentActor, runId: string, input: { answers: Record<string, string | string[]>; text?: string }): Promise<AgentRunDto> {
   const run = await findRun(actor.workspaceId, runId);
-  if (run.status !== "ASKING") throw new AgentError(409, "CONFLICT", "Tara isn't waiting for answers on this run.");
+  if (run.status !== "ASKING") throw new AgentError(409, "CONFLICT", "Ashniva isn't waiting for answers on this run.");
   if (!Object.keys(input.answers).length && !input.text) throw new AgentError(422, "VALIDATION_ERROR", "Answer a question or type a message.");
   const ws = await workspaceOf(actor.workspaceId);
   const lang = await runLanguage(run);
@@ -353,10 +353,10 @@ export async function changeAgentPlan(actor: AgentActor, runId: string, input: {
 export async function requestAgentBuild(actor: AgentActor, runId: string): Promise<AgentRunDto> {
   const run = await findRun(actor.workspaceId, runId);
   const plan = run.plan as AgentPlan | null;
-  if (run.status !== "PLANNED" || !plan) throw new AgentError(409, "CONFLICT", run.status === "BUILDING" ? "Tara is already building this run." : "Make a plan before building.");
+  if (run.status !== "PLANNED" || !plan) throw new AgentError(409, "CONFLICT", run.status === "BUILDING" ? "Ashniva is already building this run." : "Make a plan before building.");
   if (!plan.allocations.length) throw new AgentError(409, "NOTHING_TO_BUILD", plan.warnings[0] ?? "There's nothing to build in this plan.");
   await assertAiReady(actor.orgId);
-  if (!(await claim(run.id, ["PLANNED"], "BUILDING", { error: null }))) throw new AgentError(409, "CONFLICT", "Tara is already building this run.");
+  if (!(await claim(run.id, ["PLANNED"], "BUILDING", { error: null }))) throw new AgentError(409, "CONFLICT", "Ashniva is already building this run.");
   await audit({ orgId: actor.orgId, workspaceId: actor.workspaceId, userId: actor.userId, action: "agent.run.build_requested", entityType: "agent_run", entityId: run.id, entityName: run.title });
   const queued = await enqueueAgentJob({ name: "build", runId: run.id }, `agent-build-${run.id}`);
   if (!queued) void runAgentBuild(run.id, { finalAttempt: true }).catch((err: unknown) => console.error("[agent] inline build failed", err));
@@ -465,7 +465,7 @@ async function mediaOf(workspaceId: string, draft: BuilderDraft) {
   };
 }
 
-/** The review rebuilt from the drafts as they are now (edited in the builder, approvals sent) with Tara's notes. */
+/** The review rebuilt from the drafts as they are now (edited in the builder, approvals sent) with Ashniva's notes. */
 export async function refreshReview(run: AgentRun): Promise<AgentReview & { why?: Record<string, WhyNotes> }> {
   const stored = (run.review as (AgentReview & { why?: Record<string, WhyNotes> }) | null) ?? { drafts: [] };
   const why = stored.why ?? {};

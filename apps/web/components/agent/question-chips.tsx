@@ -22,7 +22,7 @@ export function answerValue(q: AgentQuestion, a: Answer | undefined): string | s
 }
 
 /**
- * Tara's questions with tap-to-answer chips. Single questions keep one chip; multi questions keep many.
+ * Ashniva's questions with tap-to-answer chips. Single questions keep one chip; multi questions keep many.
  * When `allowText`, a small field takes the person's own answer (for single questions it replaces the chip).
  */
 export function QuestionChips({

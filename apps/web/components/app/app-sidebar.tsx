@@ -101,7 +101,7 @@ const NAV_GROUPS = [
     label: "Manage",
     items: [
       { href: "campaigns", label: "Campaigns", icon: Megaphone },
-      { href: "agent", label: "AI Campaign Agent", icon: WandSparkles, permission: "campaigns:edit" }, // Tara
+      { href: "agent", label: "AI Campaign Agent", icon: WandSparkles, permission: "campaigns:edit" }, // Ashniva
       { href: "formats", label: "Ad formats", icon: LayoutGrid, permission: "campaigns:edit" },
       { href: "leads", label: "Leads", icon: Contact },
       { href: "pages", label: "Landing pages", icon: LayoutTemplate, permission: "data:view" },

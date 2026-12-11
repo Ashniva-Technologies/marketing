@@ -62,7 +62,7 @@ import { offlineSalesRouter } from "./offline-sales.routes"; // Offline sales im
 import { shortLinksRouter } from "./short-links.routes"; // UTM link builder, short links, QR codes
 import { mediaPlanRouter } from "./media-plan.routes"; // Media plan and pacing
 import { clientHealthRouter } from "./client-health.routes"; // Client health, feedback, change log, meeting decks
-import { campaignAgentRouter } from "./campaign-agent.routes"; // AI campaign agent (Tara)
+import { campaignAgentRouter } from "./campaign-agent.routes"; // AI campaign agent (Ashniva)
 import { toAuditDTO } from "../lib/serialize";
 import { loadWorkspace, requireActivePlanForWrites, requirePermission } from "../middleware/auth";
 import {
@@ -102,7 +102,7 @@ workspacesRouter.use(offlineSalesRouter); // Offline sales import and report
 workspacesRouter.use(shortLinksRouter); // UTM link builder, short links, QR codes
 workspacesRouter.use(mediaPlanRouter); // Media plan and pacing
 workspacesRouter.use(clientHealthRouter); // Client health, feedback (NPS), change log, meeting decks
-workspacesRouter.use(campaignAgentRouter); // AI campaign agent (Tara): /agent/*
+workspacesRouter.use(campaignAgentRouter); // AI campaign agent (Ashniva): /agent/*
 
 const campaignInclude = { adAccount: { select: { id: true, name: true, currency: true } } } as const;
 

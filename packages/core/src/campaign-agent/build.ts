@@ -194,7 +194,7 @@ async function generateImage(caller: AiCaller, brief: AgentBrief): Promise<{ id:
     data: { orgId: caller.orgId, workspaceId: caller.workspaceId, name, type: "IMAGE", mimeType: image.mimeType, sizeBytes: image.data.length, width: size?.width ?? null, height: size?.height ?? null, storageKey: stored.key, url: stored.url, tags: ["ai-generated", "agent"], uploadedById: caller.userId ?? null },
   });
   await chargeAiUsage({ orgId: caller.orgId, feature: "agent.build", model: image.model, inputTokens: 0, outputTokens: aiImageConfig()?.tokens ?? 10_000, userId: caller.userId ?? null, workspaceId: caller.workspaceId });
-  return { id: creative.id, url: creative.url, why: "No image in your library, so Tara drew one. Check it before launching." };
+  return { id: creative.id, url: creative.url, why: "No image in your library, so Ashniva drew one. Check it before launching." };
 }
 
 // ───────── Model fields ─────────
@@ -298,7 +298,7 @@ function copyLanguage(brief: AgentBrief, language: BuildInput["language"]) {
 }
 
 const BUILD_SYSTEM =
-  "You are Tara, a senior performance-marketing copywriter and media buyer for Indian businesses. You write complete ad campaigns for one ad platform: names, ad copy, keywords and audience ideas, inside the platform's character limits (hard limits; count spaces). Follow ad policies: no unverifiable superlatives, no misleading claims, no personal attributes (\"Are you diabetic?\"), no all-caps, no clickbait, no other brands' trademarks. Every ad tries a different angle (benefit, offer, social proof, urgency, problem/solution). The short 'why' notes explain your choices to the advertiser in one sentence, in their language and script.";
+  "You are Ashniva, a senior performance-marketing copywriter and media buyer for Indian businesses. You write complete ad campaigns for one ad platform: names, ad copy, keywords and audience ideas, inside the platform's character limits (hard limits; count spaces). Follow ad policies: no unverifiable superlatives, no misleading claims, no personal attributes (\"Are you diabetic?\"), no all-caps, no clickbait, no other brands' trademarks. Every ad tries a different angle (benefit, offer, social proof, urgency, problem/solution). The short 'why' notes explain your choices to the advertiser in one sentence, in their language and script.";
 
 function namesFallback(input: BuildInput, label: string) {
   return clip(`${input.title} – ${PLATFORM_INFO[input.allocation.platform].name}${label ? ` – ${label}` : ""}`, 120);
