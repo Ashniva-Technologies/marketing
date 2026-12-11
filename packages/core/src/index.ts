@@ -94,3 +94,4 @@ export * from "./google-analytics-api"; // GA4 + Search Console: Google APIs
 export * from "./search-analytics"; // GA4 + Search Console import and reports
 export * from "./root-cause"; // Why did this change? (root cause analysis)
 export * from "./mmm"; // Marketing mix model
+export * from "./campaign-agent"; // AI campaign agent (Tara)

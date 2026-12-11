@@ -1,10 +1,13 @@
 # Ashniva Ads: har feature ki guide (product owner ke liye)
 
-Branch `feature/advanced-phase6` · 10 Dec 2026 tak ka kaam (phase 5 tracking + phase 6 advanced features + phase 7 agency operations + phase 8 agency ops, creative/offline data aur measurement).
+Branch `feature/advanced-phase6` · 11 Dec 2026 tak ka kaam (phase 5 tracking + phase 6 advanced features + phase 7 agency operations + phase 8 agency ops, creative/offline data aur measurement + phase 9 AI Campaign Agent "Tara").
 Ye guide batati hai ki product mein kya bana hai, kahan milta hai, kaise kaam karta hai aur local copy par kaise test karein.
 Screen ke naam, button labels aur API ke naam English mein hi rakhe gaye hain, taaki app mein seedha dhoondh sakein.
 
 > Purani detailed list (API endpoints ke saath) `docs/FEATURES-AND-FLOWS.md` mein hai. Ye file usse nayi hai aur baad ke saare features (tracking, attribution, audiences, exports) bhi cover karti hai.
+
+### Naya kya hai (phase 9)
+- **AI Campaign Agent "Tara":** [K1 chat se Meta + Google campaign](#k1-ai-campaign-agent-tara-brief-se-paused-launch-tak) · [K2 andar kya hota hai](#k2-tara-ke-andar-kya-hota-hai-api-worker-safety). Brief likho → Tara sawaal poochti hai → plan → drafts → review → **paused** launch. Har page par Tara bubble. Naya dependency: `motion` (web animations). Naya migration: `20270117100000_campaign_agent`.
 
 ### Naya kya hai (phase 8)
 - **Agency operations:** [J8 Playbooks](#j8-playbooks-agency-ke-campaign-templates) · [J9 Media plan + pacing](#j9-media-plan--pacing) · [J10 Team workload](#j10-team-workload) · [J11 Client health score](#j11-client-health-score) · [J12 Feedback (NPS)](#j12-feedback-nps) · [J13 Change log ("Humne kya badla")](#j13-client-facing-change-log-humne-kya-badla) · [J14 Meeting deck](#j14-meeting-deck-monthly--quarterly-review)
@@ -192,6 +195,10 @@ Dhyan dein: web production mode mein chalta hai, yaani pehle se build hona chahi
 - [J12. Feedback (NPS)](#j12-feedback-nps)
 - [J13. Client-facing change log ("Humne kya badla")](#j13-client-facing-change-log-humne-kya-badla)
 - [J14. Meeting deck (monthly / quarterly review)](#j14-meeting-deck-monthly--quarterly-review)
+
+**K. AI Campaign Agent ("Tara")**
+- [K1. AI Campaign Agent "Tara" (brief se paused launch tak)](#k1-ai-campaign-agent-tara-brief-se-paused-launch-tak)
+- [K2. Tara ke andar kya hota hai (API, worker, safety)](#k2-tara-ke-andar-kya-hota-hai-api-worker-safety)
 
 [Setup / env vars (naye, phase 6, 7 aur 8)](#setup--env-vars-naye-phase-6-7-aur-8) · [Kya asli account se verify nahi hua](#saari-baaton-ka-saar-kya-asli-account-se-verify-nahi-hua) · [Checklist: kaunse features bane](#kaunse-features-bane--checklist)
 
@@ -1621,6 +1628,113 @@ Agency ke roz ke client kaam: naya client onboard karna, client ko updates, appr
 
 ---
 
+## K. AI Campaign Agent ("Tara")
+
+Poora plan aur phases: `docs/plans/ai-campaign-agent.md`. Design mockup user ne approve kiya (Peach Sorbet theme).
+
+### K1. AI Campaign Agent "Tara" (brief se paused launch tak)
+**Kya hai:** Ek pyari AI chatbot (Tara) jise simple bhasha mein brief do — *"Meta aur Google par Jaipur mein Diwali offer, ₹50,000, leads chahiye"* — aur wo zaroori sawaal poochkar plan banati hai, Meta + Google par normal builder drafts banati hai, review dikhati hai aur approve hone par sab **paused** mein launch karti hai. Poora plan: `docs/plans/ai-campaign-agent.md`.
+**Kahan milega:**
+- Sidebar → Manage → **AI Campaign Agent** (`/w/<id>/agent`) — badi chat (left) + live board (right). Mobile par board chat ke neeche aata hai. `?run=<id>` se purana run seedha khulta hai.
+- Har workspace page par neeche-daayen **Tara bubble** — click karo to daayen sheet mein chhoti chat (agent page par bubble chhupa rehta hai). "Poora page" se wahi run bade page par khulta hai.
+- Campaigns page aur Create campaign page par **"AI se banwao"** button.
+**Kaise kaam karta hai:**
+- Upar stepper: **Brief → Sawaal → Plan → Build → Review → Launch**, run ke status se chalta hai (fail ya band hone par us step par laal).
+- **Brief:** chat box mein likho (Enter = bhejo, Shift+Enter = nayi line). Khali chat par chips: "Leads chahiye", "Sales badhani hai", "Store visits" — click se box mein shuruaat bhar jaati hai. Mic button abhi disabled hai (tooltip "Phase 2").
+- **Sawaal:** Tara ke sawaal chips ke saath aate hain (ek ya kai choice, kahin apna jawab bhi likh sakte ho) → "Jawab bhejo". Board par "Tara ne brief se ye samjha" — jo pata hai wo normal, jo poochna hai wo peeli dashed box mein. Chat mein khud likh kar bhi jawab de sakte ho.
+- **Plan card:** budget split ka animated donut, har platform ka budget + %, structure (campaign → ad sets → ads), "Kyun?" reason, anumaan (results aur cost/result ki range — history na ho to "Anumaan ke liye data kam hai"), warnings, chhode gaye platforms aur AI tokens ka andaza. **"Theek hai, banao"** se build shuru; **"Budget badlo"** mein har platform ka slider (hamesha 100% total) aur kul budget → "Plan update karo". Chat mein likh kar bhi plan badal sakte ho.
+- **Build:** har platform ka card — progress bar bharta hai aur Locations → Audience → Copy → Images → Check par ✓ pop hota hai. Ye live SSE (`GET …/agent/runs/:id/events`) se aata hai; stream na chale to har 2 sec run dobara padha jaata hai.
+- **Review board:** Campaign → Ad sets/Ad groups → Ads ka tree, har level par "Kyun?" note, ad par click karo to daayen live preview (builder wale preview components). Bache hue issues (laal = zaroori, peela = dhyan dein) ke saath **"Builder mein theek karo"** link (wahi draft builder mein khulta hai). Har ad par **"Dobara likho"** (sirf wahi ad naya likha jaata hai). Client approval chahiye ho to uska status badge.
+- **Safety check + Launch:** checklist (validation, client approval, "sab paused banega", payment method) → **"Paused mein launch karo"**. Jis draft mein zaroori issue ya pending approval hai wo nahi jaata; baaki chale jaate hain. Result: har platform ka card ("ban gaya · Paused" / "nahi bana" + wajah), "Builder mein kholo", fail par "Dobara try karo", aur confetti.
+- **Tara ka mood:** float + blink; kaam karte waqt aankhein idhar-udhar (thinking), launch hone par ^^ (happy), fail par halka sir hilana (sorry) aur narm peach card mein "Main theek kar deti hoon" (fail step dobara chalata hai).
+- Purane runs board ke neeche list mein (status badge ke saath). "Run band karo" (confirm ke baad) aur "Naya run".
+- Animations `motion` library + CSS se; OS mein "Reduce motion" on ho to sab animations band, typewriter seedha poora text dikhata hai, confetti nahi.
+**Permissions:** sidebar entry, bubble, chat input, plan/build/launch/dobara likho buttons sirf `campaigns:edit` (Owner, Admin, Manager) ko; org lock hone par sab read-only. Analyst/Client agent page khole to sirf dekh sakte hain.
+**Setup chahiye:** Backend (`/workspaces/:ws/agent/...` API + worker queue `campaign-agent`) aur AI tokens; Meta/Google connected accounts.
+**Kaise test karein:**
+1. Demo workspace → Sidebar → AI Campaign Agent. Chip "Leads chahiye" dabao, brief poora likho, Enter.
+2. Sawaal chips chuno → "Jawab bhejo". Board par plan card aana chahiye; "Budget badlo" mein slider khiskao — doosra slider apne aap badle aur Total 100% rahe → "Plan update karo".
+3. "Theek hai, banao" → build cards par ✓ ek-ek karke aane chahiye. (Network tab mein `events` request `text/event-stream` honi chahiye.)
+4. Review: ad par click → preview badle; "Dobara likho" → wahi ad badle. Issue ho to "Builder mein theek karo" se builder khule.
+5. "Paused mein launch karo" → result cards + confetti; platform par campaign PAUSED hona chahiye.
+6. Kisi aur page (jaise Overview) par neeche-daayen Tara bubble → sheet mein chat → "Poora page".
+7. URL mein `?run=<id>` ke saath page reload karo — wahi run wahi step par khulna chahiye. Analyst role se login karke dekho ki buttons/bubble nahi dikhte.
+8. macOS → Accessibility → Reduce motion on karke animations band hone chahiye.
+**Limits:** AI key set na ho to Tara chat mein hi "AI abhi is setup par chalu nahi hai…" bolti hai aur likha hua brief wapas box mein aa jaata hai (tokens khatam / din ki limit par bhi aisa hi saaf message). Phase 1 mein sirf Meta + Google. Mic (voice brief), ready packs (API-less platforms), WhatsApp brief aur auto report Phase 2/3 mein. SSE Next ke `/api` rewrite ke through jaata hai; agar proxy stream ko buffer kare to UI apne aap 2-sec polling par chala jaata hai (thoda kam smooth).
+
+### K2. Tara ke andar kya hota hai (API, worker, safety)
+**Kya hai:** Ek chat jaisa agent. Aap brief likhte ho (Hindi, Hinglish ya English). Tara zaroori sawaal poochti hai, Meta + Google ka plan banati hai, builder ke normal drafts banati hai, aur aapke "launch" bolne par campaigns PAUSED mein bana deti hai.
+**Kahan milega:**
+- Web: `/w/<ws>/agent` (K1).
+- API base: `/api/workspaces/:workspaceId/agent`.
+  - `GET/PUT /settings`
+  - `GET /runs` (latest 30)
+  - `POST /runs {text}`
+  - `GET /runs/:id`
+  - `POST /runs/:id/answer {answers, text?}`
+  - `POST /runs/:id/plan {shares?, budget?, text?}`
+  - `POST /runs/:id/build` (202)
+  - `POST /runs/:id/regenerate {draftId, adGroupKey|adKey, instruction?}`
+  - `POST /runs/:id/launch {draftIds?}` (202)
+  - `POST /runs/:id/cancel`
+  - `GET /runs/:id/events?after=<cursor>` (SSE)
+- Har POST updated `AgentRunDto` lautata hai.
+- Bane hue drafts Campaigns → Drafts mein bhi dikhte hain. Builder mein kholne ka link: `/w/<ws>/campaigns/new?draft=<draftId>`.
+**Kaise kaam karta hai:**
+- **Brief:**
+  - AI JSON nikalta hai aur rules usse override karte hain: budget (₹, k, lakh, crore, "roz"), website, phone, umar, platforms aur dates.
+  - Dates workspace ke time zone mein resolve hoti hain ("is mahine", "agle hafte", "kal se 10 din", "15 dec se 31 dec").
+  - Currency workspace ki hoti hai.
+- **Sawaal:** Zyada se zyada 4, chips ke saath, aur sirf wahi jo zaroori ho. Inmein destination, website (Google ke liye; "Google chhod do" chip), phone, budget, jagah, end date (total budget par) aur umar (sirf jab audience ka hint ho) aate hain.
+- **Plan:**
+  - Platform tabhi chunte hain jab user ne maanga ho, wo Meta ya Google ho, aur workspace mein connected account ho.
+  - Kai accounts hon to sabse recently synced account chunte hain aur bata dete hain. Jo platform chhoot gaya, uski wajah likhte hain.
+  - Budget pichhle 90 din ke cost per result se baant'ta hai (`splitBudget`). Har platform ko currency ke hisaab se minimum daily budget milta hai.
+  - Forecast sirf asli history se banta hai, warna `null` aur basis text.
+  - Warnings: special ad category (loan, job, housing, politics), spend control, WhatsApp.
+  - Plan mein token estimate dikhta hai.
+- **Build** (worker queue `campaign-agent`, job `build`):
+  - Har platform ke liye builder ka `newDraft` banta hai. Ek AI call saare fields bharti hai, aur har value `fillFromSpec` se clip aur validate hoti hai.
+  - Jagah connector `searchTargeting` se aati hai. Ambiguous ho to brief ke country/state wala match lete hain aur "why" mein likhte hain.
+  - Image creative library se aati hai: best CTR wali, warna nayi wali. Na ho to issue "image add karo" banta hai.
+  - Validation errors par 2 rounds tak AI auto-fix hota hai.
+  - Meta: 1 campaign, har location group par 1 ad set (max 3), har ad set mein 3 ads.
+  - Google: Search, har theme par 1 ad group, RSA aur keywords.
+- **Progress:**
+  - Har step ek `AgentMessage` (kind `progress`) ke roop mein save hota hai aur Redis channel `agent-run:<id>` par publish hota hai.
+  - SSE format: `event: progress`, `id: <cursor>`, `data: <AgentEvent>`. Har 15 sec par heartbeat jaata hai. `?after=` (ya `Last-Event-ID`) se replay hota hai.
+  - Build/launch khatam hone par `event: end` aata hai aur stream band ho jaata hai.
+  - Redis na ho to bhi DB poll (3 sec) se events aate rehte hain.
+- **Launch** (job `launch`):
+  - Har draft builder ke `launchDraft` se jaata hai, hamesha PAUSED.
+  - Ye launch rukta hai jab: client approval pending ho, plan se zyada budget ho, ya account ka monthly spend limit poora ho chuka ho.
+  - Ek platform fail ho to doosra phir bhi chalta hai.
+  - Sab ok ho to status DONE, warna REVIEW (dobara launch kar sakte ho; jo already launched hai uska result wahi rehta hai).
+- **Idempotency:** Status claim (PLANNED → BUILDING, REVIEW → LAUNCHING) hota hai. Retry hone par jo platform ka draft already bana hai, use skip karta hai.
+- **Audit:** `agent.run.started / plan_changed / build_requested / built / regenerated / launch_requested / launched / cancelled`.
+**Setup chahiye:**
+- AI key (Admin → API keys) aur org mein AI tokens. Features `agent.brief`, `agent.plan` aur `agent.build` metered hain.
+- Redis + worker chal raha ho. Queue na mile to API khud job chala deta hai.
+- Meta/Google ad account workspace mein connected ho. Meta ads ke liye creative library mein ek image chahiye.
+- Koi naya env variable nahi hai.
+**Kaise test karein:**
+- `pnpm db:deploy` chalao.
+- Demo Meta + Google connection banao aur creative library mein ek image daalo.
+- `POST /runs` bhejo: `{"text":"Meta aur Google par Diwali sofa sale, ₹50,000, is mahine, leads chahiye"}`.
+- Sawaalon ka jawab do (`destination: WEBSITE`, `websiteUrl`, `locations: ["Jaipur","Pune"]`). Plan dekho, phir `build`.
+- `events` stream dekho, phir `GET /runs/:id` par review dekho, phir `launch`.
+- Automated tests:
+  - `pnpm exec vitest run --project integration test/integration/campaign-agent.int.test.ts`
+  - Unit: `packages/core/src/campaign-agent/*.test.ts`
+**Limits:**
+- Phase 1 mein sirf Meta + Google (Search) hain, aur launch hamesha PAUSED hota hai.
+- Ek user 24 ghante mein 30 runs bana sakta hai.
+- AI image tabhi banti hai jab image AI available ho. Google ke liye website zaroori hai.
+- Client approval ko Tara override nahi karti; wo builder se karna hoga.
+- Settings `PUT` ke liye `workspaces:manage` permission chahiye.
+
+---
+
 ## Setup / env vars (naye, phase 6, 7 aur 8)
 Sab optional hain — jo feature chahiye uske hi. Platform/CRM keys Admin → API keys se bhi daal sakte hain (jahan wo option hai). `<web>` = `OAUTH_REDIRECT_BASE`, warna `WEB_URL`.
 
@@ -1687,6 +1801,7 @@ Naye OAuth redirect URLs: `<web>/api/oauth/crm/{hubspot,zoho,salesforce}/callbac
   - Offline sales to Meta/Google (E6) — Meta `physical_store` aur Google `IN_STORE` formats docs se; asli upload nahi.
   - Creative tagging, change-log reasons, RCA narrative, deck narrative — AI stub; asli AI key se nahi chalaye. Creative insights aur competitors UI browser mein nahi dekha.
   - Feedback emails, meeting decks, QR scans — local log/tests; asli SMTP ya phone scan nahi. MMM sirf synthetic data par (**model estimate**).
+- **Phase 9 (Tara):** local copy par AI key nahi hai, isliye poora brief → launch flow sirf integration test (AI stub + demo Meta/Google connections) mein chala. Browser mein page, bubble, animations aur "AI set nahi" wala error check hua. Asli Meta/Google par Tara ka draft/launch nahi chala.
 
 ---
 
@@ -1806,3 +1921,4 @@ Naye OAuth redirect URLs: `<web>/api/oauth/crm/{hubspot,zoho,salesforce}/callbac
 | Feedback / NPS surveys (J12) | Ready (email setup) |
 | Client-facing change log + AI reason (J13) | Ready (AI reason ke liye key) |
 | Meeting deck PPTX + PDF (J14) | Ready |
+| AI Campaign Agent "Tara" — chat, plan, Meta + Google drafts, review, paused launch (K1, K2) | Partly verified (AI key + asli accounts chahiye) |

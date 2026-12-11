@@ -2,6 +2,7 @@
  * Background worker:
  *  - sync queue: platform data syncs and the periodic re-sync fan-out
  *  - automation queue: automation rules, scheduled report emails and monthly spend budgets
+ *  - campaign-agent queue: AI campaign agent builds and launches
  */
 import { loadEnv } from "@ashniva/core";
 
@@ -54,6 +55,7 @@ const { pullDueOfflineSheets } = await import("@ashniva/core"); // Offline sales
 const { checkMediaPlanPacing } = await import("@ashniva/core"); // Media plan pacing alerts
 const { scoreDueClients, sendDueFeedback, sweepMeetingDecks, generateMeetingDeck } = await import("@ashniva/core"); // Client health, feedback, meeting decks
 const { tagWorkspaceCreatives, creativeTagsTick, competitorsTick, sendCompetitorDigests } = await import("@ashniva/core"); // Creative analytics + competitor ads
+const { CAMPAIGN_AGENT_QUEUE, getCampaignAgentQueue, runAgentBuild, runAgentLaunch, failAgentJob } = await import("@ashniva/core"); // AI campaign agent (Tara)
 
 const log = (msg: string, extra?: unknown) =>
   console.log(`[${new Date().toISOString().slice(11, 19)}] ${msg}`, extra ?? "");
@@ -389,7 +391,27 @@ const conversionsWorker = new Worker(
   { connection: redisConnection(), concurrency: 4 },
 );
 
-for (const [name, w] of [["sync", syncWorker], ["automation", automationWorker], ["conversions", conversionsWorker]] as const) {
+// ───────── AI campaign agent (Tara) ─────────
+
+const campaignAgentWorker = new Worker(
+  CAMPAIGN_AGENT_QUEUE,
+  async (job) => {
+    await refreshSettings();
+    const finalAttempt = job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+    try {
+      // Each run is claimed by its status (BUILDING / LAUNCHING), so a retried or doubled job does nothing twice.
+      const status = job.name === "launch" ? await runAgentLaunch(job.data.runId, job.data.userId, job.data.draftIds ?? null) : await runAgentBuild(job.data.runId, { finalAttempt });
+      log(`agent ${job.name} ${job.data.runId}: ${status}`);
+      return { status };
+    } catch (err) {
+      if (finalAttempt) await failAgentJob(job.data.runId, err);
+      throw err;
+    }
+  },
+  { connection: redisConnection(), concurrency: 2 },
+);
+
+for (const [name, w] of [["sync", syncWorker], ["automation", automationWorker], ["conversions", conversionsWorker], ["campaign-agent", campaignAgentWorker]] as const) {
   w.on("failed", (job, err) => log(`${name} job ${job?.name}:${job?.id} failed: ${err.message}`));
   w.on("error", (err) => log(`${name} worker error: ${err.message}`));
 }
@@ -442,8 +464,8 @@ log(`worker ready · re-syncing every ${intervalMin} min (running campaigns ever
 
 async function shutdown() {
   log("shutting down");
-  await Promise.all([syncWorker.close(), automationWorker.close(), conversionsWorker.close()]);
-  await Promise.all([getSyncQueue().close(), getAutomationQueue().close(), getConversionsQueue().close()]);
+  await Promise.all([syncWorker.close(), automationWorker.close(), conversionsWorker.close(), campaignAgentWorker.close()]);
+  await Promise.all([getSyncQueue().close(), getAutomationQueue().close(), getConversionsQueue().close(), getCampaignAgentQueue().close()]);
   await prisma.$disconnect();
   process.exit(0);
 }

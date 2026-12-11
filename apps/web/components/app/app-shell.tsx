@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/lib/queries";
 import { AppSidebar } from "./app-sidebar";
 import { CopilotButton } from "@/components/copilot/copilot-panel";
+import { AgentBubble } from "@/components/agent/agent-bubble";
 import { CommandMenu } from "./command-menu";
 import { NotificationsBell } from "./notifications-bell";
 import { EmptyState, ErrorState } from "./states";
@@ -103,6 +104,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="mx-auto w-full max-w-[1400px]">{children}</div>
           </main>
         </SidebarInset>
+        <AgentBubble />
       </SidebarProvider>
     </WorkspaceProvider>
   );

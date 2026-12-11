@@ -403,6 +403,8 @@ model Workspace {
   offlineSaleSettings    OfflineSaleSettings? // Offline sales import
   utmSettings            UtmSettings? // UTM link builder: naming rules, templates, redirect allowlist
   shortLinks             ShortLink[] // Short links and QR codes
+  agentRuns              AgentRun[] // AI campaign agent (Tara)
+  agentSettings          AgentSettings? // AI campaign agent (Tara)
 
   @@unique([orgId, slug])
   @@map("workspaces")
@@ -4379,4 +4381,82 @@ model ShortLinkDaily {
 
   @@id([linkId, date])
   @@map("short_link_daily")
+}
+
+// ───────────────────────── AI campaign agent ("Tara") ─────────────────────────
+
+enum AgentRunStatus {
+  ASKING
+  PLANNED
+  BUILDING
+  REVIEW
+  LAUNCHING
+  DONE
+  FAILED
+  CANCELLED
+}
+
+/// One brief → questions → plan → drafts → launch conversation. Json columns follow @ashniva/shared campaign-agent.ts.
+model AgentRun {
+  id          String         @id @default(cuid())
+  orgId       String
+  workspaceId String
+  userId      String
+  status      AgentRunStatus @default(ASKING)
+  title       String
+  /// AgentBrief
+  brief       Json           @default("{}")
+  /// AgentQuestion[] still open
+  questions   Json           @default("[]")
+  /// AgentPlan
+  plan        Json?
+  /// AgentReview
+  review      Json?
+  /// AgentLaunchResult[]
+  launch      Json?
+  /// CampaignDraft ids built for this run
+  draftIds    String[]       @default([])
+  tokensUsed  Int            @default(0)
+  error       String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  messages  AgentMessage[]
+
+  @@index([workspaceId, createdAt])
+  @@index([userId, createdAt])
+  @@index([status, updatedAt])
+  @@map("agent_runs")
+}
+
+/// A chat line or a progress event of an agent run (progress rows let a reconnecting client replay).
+model AgentMessage {
+  id        String   @id @default(cuid())
+  runId     String
+  /// user | tara
+  role      String
+  /// text | questions | plan | progress | review | launch | error
+  kind      String
+  text      String   @default("")
+  data      Json?
+  createdAt DateTime @default(now())
+
+  run AgentRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId, createdAt])
+  @@map("agent_messages")
+}
+
+/// Per-workspace agent preferences.
+model AgentSettings {
+  id               String   @id @default(cuid())
+  workspaceId      String   @unique
+  defaultPlatforms String[] @default([])
+  language         String   @default("hinglish")
+  updatedAt        DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@map("agent_settings")
 }

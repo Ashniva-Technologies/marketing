@@ -41,6 +41,7 @@ import {
   BookCopy, // Playbooks
   CalendarRange, // Media plan
   UsersRound, // Team workload
+  WandSparkles, // AI campaign agent
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -100,6 +101,7 @@ const NAV_GROUPS = [
     label: "Manage",
     items: [
       { href: "campaigns", label: "Campaigns", icon: Megaphone },
+      { href: "agent", label: "AI Campaign Agent", icon: WandSparkles, permission: "campaigns:edit" }, // Tara
       { href: "formats", label: "Ad formats", icon: LayoutGrid, permission: "campaigns:edit" },
       { href: "leads", label: "Leads", icon: Contact },
       { href: "pages", label: "Landing pages", icon: LayoutTemplate, permission: "data:view" },

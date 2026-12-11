@@ -45,7 +45,7 @@ beforeAll(async () => {
   vi.spyOn(console, "info").mockImplementation(() => undefined);
   await clearQueues();
   await import("../../../apps/worker/src/index");
-  expect(Object.keys(captured.processors).sort()).toEqual(["automation", "conversions", "sync"]);
+  expect(Object.keys(captured.processors).sort()).toEqual(["automation", "campaign-agent", "conversions", "sync"]);
 });
 afterAll(async () => {
   await Promise.all(captured.workers.map((w) => w.close()));

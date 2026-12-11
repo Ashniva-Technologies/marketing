@@ -142,6 +142,11 @@
   --sidebar-accent-foreground: #311f18;
   --sidebar-border: #f0e1d7;
   --sidebar-ring: #b5482e;
+  /* Tara (AI campaign agent) face: an illustration, so it keeps its peach skin in both themes */
+  --tara-face: #f6b39b;
+  --tara-face-2: #ef9d82;
+  --tara-cheek: #ef8f74;
+  --tara-ink: #311f18;
 
   /* Shadows: a tight near layer plus a soft far one, tinted with the primary hue */
   --sh-rgb: 140 70 40;
@@ -212,6 +217,10 @@
   --sidebar-accent-foreground: #f7ede7;
   --sidebar-border: #3e312a;
   --sidebar-ring: #ffb398;
+  --tara-face: #f4ab92;
+  --tara-face-2: #e08c70;
+  --tara-cheek: #e3765a;
+  --tara-ink: #2b130a;
 
   --sh-rgb: 0 0 0;
   --sh-1: 0 1px 2px rgb(0 0 0 / 0.45);
@@ -485,6 +494,29 @@
 .animate-pulse-dot {
   animation: pulse-dot 1.6s ease-in-out infinite;
 }
+
+/* Tara, the AI campaign agent: float, blink, look around, typing dots */
+@keyframes tara-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes tara-blink {
+  0%, 90%, 100% { transform: scaleY(1); }
+  94% { transform: scaleY(0.1); }
+}
+@keyframes tara-look {
+  0%, 100% { transform: translateX(0); }
+  30% { transform: translateX(-2px); }
+  70% { transform: translateX(2px); }
+}
+@keyframes tara-bob {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-4px); }
+}
+.tara-float { animation: tara-float 3s ease-in-out infinite; }
+.tara-eye { transform-box: fill-box; transform-origin: center; animation: tara-blink 4.5s infinite; }
+.tara-look { animation: tara-look 1.6s ease-in-out infinite; }
+.tara-dot { animation: tara-bob 1.2s infinite; }
 
 /* Toasts (sonner): soft surface, 16px corners, tinted status colours */
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {

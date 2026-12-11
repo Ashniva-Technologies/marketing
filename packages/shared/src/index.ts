@@ -57,3 +57,4 @@ export * from "./short-links"; // UTM link builder, short links and QR codes
 export * from "./search-analytics"; // GA4 + Search Console import
 export * from "./root-cause"; // Why did this change? (root cause analysis)
 export * from "./mmm"; // Marketing mix model
+export * from "./campaign-agent";
