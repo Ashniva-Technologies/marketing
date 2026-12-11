@@ -32,6 +32,7 @@ import {
   salesforcePkce,
   sha256,
   startCrmBackfill,
+  startCrmImport,
   verifyHubspotSignature,
   withCrm,
   zohoAuthorizeUrl,
@@ -43,6 +44,7 @@ import {
   CRM_PROVIDERS,
   can,
   crmBackfillSchema,
+  crmImportSchema,
   crmSettingsSchema,
   leadSquaredConnectSchema,
   planHasFeature,
@@ -68,16 +70,18 @@ const redirectUri = (provider: CrmProvider) => oauthRedirectUri(`crm/${provider}
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 const providerParam = z.enum(CRM_PROVIDERS.map((p) => p.toLowerCase()) as [string, ...string[]]).transform((p) => p.toUpperCase() as CrmProvider);
 
-type WithCounts = CrmConnection & { _count?: { links: number }; writeBack?: { pending: number; failed: number } };
+type WithCounts = CrmConnection & { _count?: { links: number }; writeBack?: { pending: number; failed: number; imported: number } };
 const withCounts = { _count: { select: { links: true } } } as const;
 
-/** Write-back waiting and given up, per connection. */
+/** Write-back waiting and given up, and leads brought in from the CRM, per connection. */
 async function writeBackCounts(ids: string[]) {
-  const [pending, failed] = await Promise.all([
+  const [pending, failed, imported] = await Promise.all([
     prisma.crmLeadLink.groupBy({ by: ["connectionId"], where: { connectionId: { in: ids }, writeQueuedAt: { not: null } }, _count: { _all: true } }),
     prisma.crmLeadLink.groupBy({ by: ["connectionId"], where: { connectionId: { in: ids }, writeQueuedAt: null, writeError: { not: null } }, _count: { _all: true } }),
+    prisma.crmLeadLink.groupBy({ by: ["connectionId"], where: { connectionId: { in: ids }, imported: true }, _count: { _all: true } }),
   ]);
-  return (id: string) => ({ pending: pending.find((p) => p.connectionId === id)?._count._all ?? 0, failed: failed.find((p) => p.connectionId === id)?._count._all ?? 0 });
+  const of = (rows: { connectionId: string; _count: { _all: number } }[], id: string) => rows.find((p) => p.connectionId === id)?._count._all ?? 0;
+  return (id: string) => ({ pending: of(pending, id), failed: of(failed, id), imported: of(imported, id) });
 }
 const dto = async (c: CrmConnection & { _count?: { links: number } }) => connectionDTO({ ...c, writeBack: (await writeBackCounts([c.id]))(c.id) });
 
@@ -90,6 +94,9 @@ function connectionDTO(c: WithCounts): CrmConnectionDTO {
     pushEnabled: c.pushEnabled,
     pullEnabled: c.pullEnabled,
     writeBackEnabled: c.writeBackEnabled,
+    importEnabled: c.importEnabled,
+    importSince: (c.importSince ?? c.pushSince).toISOString(),
+    importedLeads: c.writeBack?.imported ?? 0,
     stageMap: (c.stageMap ?? {}) as CrmStageMap,
     valueField: c.valueField,
     webhook: CRM_INFO[c.provider].webhooks === "none" ? null : { url: crmWebhookUrl(c), secretSet: Boolean(c.webhookSecretEnc), expiresAt: iso(c.webhookExpiresAt) },
@@ -99,7 +106,7 @@ function connectionDTO(c: WithCounts): CrmConnectionDTO {
     pausedAt: iso(c.pausedAt),
     pauseReason: c.pauseReason,
     linkedLeads: c._count?.links ?? 0,
-    writeBack: c.writeBack ?? { pending: 0, failed: 0 },
+    writeBack: { pending: c.writeBack?.pending ?? 0, failed: c.writeBack?.failed ?? 0 },
     backfill:
       c.backfillStatus && c.backfillFrom && c.backfillTo
         ? {
@@ -274,6 +281,7 @@ crmRouter.patch("/crm/:id", ...guard, async (req, res) => {
       ...(input.pushEnabled !== undefined ? { pushEnabled: input.pushEnabled } : {}),
       ...(input.pullEnabled !== undefined ? { pullEnabled: input.pullEnabled } : {}),
       ...(input.writeBackEnabled !== undefined ? { writeBackEnabled: input.writeBackEnabled } : {}),
+      ...(input.importEnabled !== undefined ? { importEnabled: input.importEnabled } : {}),
       ...(input.stageMap !== undefined ? { stageMap: input.stageMap } : {}),
       ...(input.valueField !== undefined ? { valueField: input.valueField || null } : {}),
     },
@@ -282,7 +290,7 @@ crmRouter.patch("/crm/:id", ...guard, async (req, res) => {
   // Turned off: what was waiting to be written back is dropped (turning it on again writes only later changes).
   if (input.writeBackEnabled === false && conn.writeBackEnabled) await prisma.crmLeadLink.updateMany({ where: { connectionId: conn.id, writeQueuedAt: { not: null } }, data: { writeQueuedAt: null, writePending: [] } });
   const changes: Record<string, { from: unknown; to: unknown }> = {};
-  for (const k of ["pushEnabled", "pullEnabled", "writeBackEnabled", "valueField", "stageMap"] as const) {
+  for (const k of ["pushEnabled", "pullEnabled", "writeBackEnabled", "importEnabled", "valueField", "stageMap"] as const) {
     if (input[k] !== undefined && JSON.stringify(conn[k]) !== JSON.stringify(updated[k])) changes[k] = { from: conn[k], to: updated[k] };
   }
   if (Object.keys(changes).length) await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "crm.settings_changed", entityType: "crm_connection", entityId: conn.id, entityName: CRM_INFO[conn.provider].name, changes, ip: req.ip });
@@ -324,6 +332,21 @@ crmRouter.delete("/crm/:id/backfill", ...guard, async (req, res) => {
   }
   const updated = await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id }, include: withCounts });
   res.json(await dto(updated));
+});
+
+/** "Bring in existing CRM leads": lead records created in the CRM in the last N days come in as leads (the next pulls). */
+crmRouter.post("/crm/:id/import", ...guard, async (req, res) => {
+  assertNotLocked(req.org!);
+  const conn = await findConn(req.workspace!.id, String(req.params.id));
+  const input = parse(crmImportSchema, req.body);
+  const name = CRM_INFO[conn.provider].name;
+  if (conn.status !== "ACTIVE") throw badRequest(`Reconnect ${name} first.`);
+  if (conn.pausedAt) throw badRequest("Sync is paused. Resume it first.");
+  if (!conn.pullEnabled) throw badRequest(`Turn on "Bring back stages" first: new ${name} leads come in with it.`);
+  await startCrmImport(conn.id, input.days);
+  await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "crm.import_started", entityType: "crm_connection", entityId: conn.id, entityName: name, changes: { days: { from: null, to: input.days } }, ip: req.ip });
+  const updated = await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id }, include: withCounts });
+  res.status(202).json(await dto(updated));
 });
 
 crmRouter.post("/crm/:id/resume", ...guard, async (req, res) => {

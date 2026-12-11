@@ -2392,6 +2392,10 @@ model CrmConnection {
   pullEnabled         Boolean          @default(true)
   /// Changes made in the app (status, value, owner, note) are written back to the linked CRM record
   writeBackEnabled    Boolean          @default(true)
+  /// Leads created straight in the CRM (not sent from here) are brought in as new leads by the pull
+  importEnabled       Boolean          @default(true)
+  /// Only CRM records created on or after this are brought in (null: since connecting, pushSince). "Bring in existing CRM leads" moves it back.
+  importSince         DateTime?
   /// CRM stage key → NEW / CONTACTED / QUALIFIED / WON / LOST (unmapped stages change nothing)
   stageMap            Json             @default("{}")
   /// The CRM field read as the lead's value (deal amount by default)
@@ -2444,6 +2448,8 @@ model CrmLeadLink {
   id            String    @id @default(cuid())
   connectionId  String
   leadId        String
+  /// The lead was created here from a CRM record (brought in), not sent from here
+  imported      Boolean   @default(false)
   externalId    String
   /// Salesforce / Zoho: the contact the lead was converted to; HubSpot, Zoho, Salesforce: the deal or opportunity
   contactId     String?

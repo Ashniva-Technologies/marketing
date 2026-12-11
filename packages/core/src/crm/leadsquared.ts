@@ -140,7 +140,7 @@ export const leadsquared: CrmAdapter = {
     const meta = await metadata(ctx);
     const withId = meta.some((m) => m.SchemaName === LEADSQUARED_LEAD_ID_FIELD);
     const valueField = ctx.valueField && /^[A-Za-z0-9_]+$/.test(ctx.valueField) ? ctx.valueField : null;
-    const columns = ["ProspectID", "EmailAddress", "Phone", "ProspectStage", "ModifiedOn", ...(withId ? [LEADSQUARED_LEAD_ID_FIELD] : []), ...(valueField ? [valueField] : [])];
+    const columns = ["ProspectID", "EmailAddress", "Phone", "ProspectStage", "ModifiedOn", "CreatedOn", "FirstName", "LastName", "Company", "Source", ...(withId ? [LEADSQUARED_LEAD_ID_FIELD] : []), ...(valueField ? [valueField] : [])];
     const records: CrmRecord[] = [];
     let last = since;
     let complete = true;
@@ -172,6 +172,11 @@ export const leadsquared: CrmAdapter = {
           email: p.EmailAddress ?? null,
           phone: p.Phone ?? null,
           ourLeadId: withId ? (p[LEADSQUARED_LEAD_ID_FIELD] ?? null) : null,
+          createdAt: parseLsqDate(p.CreatedOn),
+          firstName: p.FirstName ?? null,
+          lastName: p.LastName ?? null,
+          company: p.Company ?? null,
+          source: p.Source ?? null,
         });
       }
       if (leads.length < PAGE_SIZE) break;

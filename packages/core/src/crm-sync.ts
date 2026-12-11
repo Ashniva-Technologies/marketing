@@ -7,6 +7,9 @@
  *    pull are read. Each one's stage is mapped (per connection) to NEW / CONTACTED / QUALIFIED / WON / LOST and the
  *    deal value is read; the change goes through changeLead, the same path as a change made in the app, so the
  *    audit log, conversions and late values to Meta / Google behave the same.
+ *  - Bring in: a lead record created straight in the CRM (on or after importSince, by default since connecting) that
+ *    matches none of our leads becomes a new lead here (platform none, "CRM & website"), linked to its record, so its
+ *    stage and value keep coming back and app changes are written to it like any other linked lead.
  *  - Conflicts: the latest change wins. A change someone made in the app after the CRM's change is kept, and the
  *    skipped CRM change is written to the audit log ("lead.crm_conflict").
  *  - Write-back: a change made in the app (status, value, owner, note) is written to the linked CRM record (status via
@@ -27,6 +30,8 @@ import { clickOf } from "./conversions";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { isOrgLocked } from "./entitlements";
 import { changeLead } from "./lead-workflow";
+import { onLeadsArrived } from "./lead-routing";
+import { pushNewLeads } from "./push-notifications";
 import { notify } from "./notifications";
 import { enqueueCrmSync, type CrmWriteField } from "./crm-queue";
 import { CrmError, isCrmError } from "./crm/http";
@@ -573,6 +578,61 @@ async function linkFor(conn: CrmConnection, r: CrmRecord) {
   }
 }
 
+/** Longest name, company or source text kept from a CRM record. */
+const IMPORT_TEXT_MAX = 200;
+const clip = (v: string | null | undefined) => {
+  const t = v?.trim();
+  return t ? t.slice(0, IMPORT_TEXT_MAX) : null;
+};
+
+/**
+ * Brings in a lead record created straight in the CRM that matches none of our leads: a new lead (shown with
+ * "CRM & website" leads) linked to the record. Null when it doesn't qualify: switched off, not a lead record, created
+ * before importSince, one of ours (our id is on it: that lead was deleted here), or with no name, email or phone.
+ */
+async function importRecord(conn: CrmConnection, r: CrmRecord, now = new Date()): Promise<CrmLeadLink | null> {
+  if (!conn.importEnabled || r.object !== "lead" || !r.externalId || r.ourLeadId) return null;
+  const createdAt = r.createdAt && !Number.isNaN(r.createdAt.getTime()) ? r.createdAt : null;
+  if (!createdAt || createdAt < (conn.importSince ?? conn.pushSince)) return null;
+  const name = clip(r.name) ?? clip([r.firstName, r.lastName].map((x) => x?.trim()).filter(Boolean).join(" "));
+  const email = clip(r.email);
+  const phone = r.phone?.trim() ? r.phone.trim().slice(0, 40) : null;
+  if (!name && !email && !phone) return null;
+  const crmName = CRM_INFO[conn.provider].name;
+  const fields: Record<string, string[]> = {};
+  const company = clip(r.company);
+  const source = clip(r.source);
+  if (company) fields.Company = [company];
+  if (source) fields[`${crmName} lead source`] = [source];
+  const externalId = r.externalId;
+  try {
+    const link = await prisma.$transaction(async (tx) => {
+      const lead = await tx.lead.create({
+        data: {
+          orgId: conn.orgId,
+          workspaceId: conn.workspaceId,
+          platform: null,
+          externalId: `crm:${conn.id}:${externalId}`,
+          source: conn.provider.toLowerCase(),
+          formName: crmName,
+          name,
+          email,
+          phone,
+          fields,
+          createdTime: createdAt > now ? now : createdAt,
+        },
+      });
+      return tx.crmLeadLink.create({ data: { connectionId: conn.id, leadId: lead.id, externalId, imported: true } });
+    });
+    await log(conn.id, { direction: "pull", outcome: "IMPORTED", leadId: link.leadId, externalId, message: `New lead created in ${crmName}; brought in.` });
+    return link;
+  } catch (err) {
+    // Another run brought it in at the same moment: use that one.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") return prisma.crmLeadLink.findFirst({ where: { connectionId: conn.id, externalId } });
+    throw err;
+  }
+}
+
 /** Applies one CRM record's stage and value to its lead. */
 async function applyRecord(conn: CrmConnection, g: Grouped, linkId: string) {
   const link = await prisma.crmLeadLink.findUniqueOrThrow({ where: { id: linkId }, include: { lead: true } });
@@ -631,16 +691,22 @@ async function applyRecord(conn: CrmConnection, g: Grouped, linkId: string) {
 export async function pullCrmChanges(conn: CrmConnection) {
   const since = new Date((conn.pullCursor ?? conn.pushSince).getTime() - OVERLAP_MS);
   const { records, cursor } = await withCrm(conn, (ctx, adapter) => adapter.changesSince(ctx, since));
-  const out = { updated: 0, unchanged: 0, conflicts: 0, skipped: 0, echoes: 0 };
+  const out = { updated: 0, unchanged: 0, conflicts: 0, skipped: 0, echoes: 0, imported: 0 };
   const echoed = new Set<string>();
+  const importedIds: string[] = [];
 
   // One entry per linked lead: its lead record and deals changed in this window, newest values.
   const byLink = new Map<string, Grouped>();
   for (const r of [...records].sort((a, b) => a.modifiedAt.getTime() - b.modifiedAt.getTime())) {
-    const link = await linkFor(conn, r);
+    let link = await linkFor(conn, r);
     if (!link) {
-      out.skipped++;
-      continue;
+      link = await importRecord(conn, r);
+      if (!link) {
+        out.skipped++;
+        continue;
+      }
+      out.imported++;
+      importedIds.push(link.leadId);
     }
     // Our own write coming back as a "modified" record: not a CRM change.
     if (isEcho(link, r)) {
@@ -675,7 +741,15 @@ export async function pullCrmChanges(conn: CrmConnection) {
   }
   // Never move the cursor backwards, never past now.
   const next = new Date(Math.min(Date.now(), Math.max(cursor.getTime(), (conn.pullCursor ?? since).getTime())));
-  await prisma.crmConnection.update({ where: { id: conn.id }, data: { pullCursor: next, lastPulledAt: new Date() } });
+  // Still far behind (a long "Bring in existing CRM leads" range, read a few pages at a time): carry on at the next tick.
+  const behind = records.length > 0 && Date.now() - next.getTime() > CRM_PULL_EVERY_MS;
+  const pulledAt = new Date();
+  await prisma.crmConnection.update({ where: { id: conn.id }, data: { pullCursor: next, lastPulledAt: pulledAt, ...(behind ? { pullRequestedAt: new Date(pulledAt.getTime() + 1) } : {}) } });
+  if (importedIds.length) {
+    // After the save, like leads a CRM sends in: spam check, routing and (fresh leads only) instant replies, then the phone alert.
+    await onLeadsArrived(importedIds).catch((err) => console.error("[crm] new-lead steps failed", conn.id, err));
+    await pushNewLeads({ orgId: conn.orgId, workspaceId: conn.workspaceId }, importedIds.length).catch((err) => console.error("[crm] push alert failed", conn.id, err));
+  }
   return out;
 }
 
@@ -745,6 +819,14 @@ export async function recordCrmFailure(conn: CrmConnection, message: string, err
     email: true,
     emailPref: "syncFailures",
   }).catch((e) => console.error("[crm] alert failed", e));
+}
+
+/** "Bring in existing CRM leads": lead records created in the last `days` days are read again and brought in. */
+export async function startCrmImport(connectionId: string, days: number, now = new Date()) {
+  const from = new Date(now.getTime() - days * 86_400_000);
+  const conn = await prisma.crmConnection.update({ where: { id: connectionId }, data: { importEnabled: true, importSince: from, pullCursor: from, pullRequestedAt: now } });
+  await enqueueCrmSync(conn.id, true).catch((err) => console.error("[crm] could not queue import", conn.id, err));
+  return conn;
 }
 
 /** A CRM webhook said something changed: pull soon. */

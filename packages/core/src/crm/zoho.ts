@@ -21,7 +21,7 @@
  * Header: Authorization: Zoho-oauthtoken <token>.
  */
 import { stageKey, type CrmStageOption } from "@ashniva/shared";
-import { CrmError, crmFetch, maxDate, splitName, toNumber } from "./http";
+import { CrmError, crmFetch, dateOrNull, maxDate, splitName, toNumber } from "./http";
 import type { CrmAdapter, CrmChanges, CrmContext, CrmLeadPayload, CrmRecord, CrmTokens } from "./types";
 
 const LABEL = "Zoho CRM";
@@ -223,7 +223,7 @@ export const zoho: CrmAdapter = {
 
   async changesSince(ctx, since): Promise<CrmChanges> {
     const withId = await hasLeadIdField(ctx);
-    const leadFields = ["Email", "Phone", "Lead_Status", "Modified_Time", "Converted__s", "Converted_Contact", ...(withId ? [ZOHO_LEAD_ID_FIELD] : [])];
+    const leadFields = ["Email", "Phone", "Lead_Status", "Modified_Time", "Converted__s", "Converted_Contact", "Created_Time", "First_Name", "Last_Name", "Company", "Lead_Source", ...(withId ? [ZOHO_LEAD_ID_FIELD] : [])];
     const valueField = ctx.valueField || "Amount";
     const leads = await getPages(ctx, "Leads", leadFields, since);
     const deals = await getPages(ctx, "Deals", ["Stage", valueField, "Contact_Name", "Modified_Time"], since);
@@ -243,6 +243,11 @@ export const zoho: CrmAdapter = {
         email: (r.Email as string | null) ?? null,
         phone: (r.Phone as string | null) ?? null,
         ourLeadId: withId ? ((r[ZOHO_LEAD_ID_FIELD] as string | null) ?? null) : null,
+        createdAt: dateOrNull(r.Created_Time),
+        firstName: (r.First_Name as string | null) ?? null,
+        lastName: (r.Last_Name as string | null) ?? null,
+        company: (r.Company as string | null) ?? null,
+        source: (r.Lead_Source as string | null) ?? null,
       });
     }
     for (const d of deals.rows) {

@@ -44,6 +44,14 @@ export interface CrmRecord {
   ourLeadId?: string | null;
   /** "lead" for the contact / lead record, "deal" for a deal / opportunity */
   object: "lead" | "deal";
+  /** Lead records only, for bringing in a lead created in the CRM: when it was created, and who it is */
+  createdAt?: Date | null;
+  name?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  company?: string | null;
+  /** The CRM's own "lead source" value, e.g. "Walk-in" or "Referral" */
+  source?: string | null;
 }
 
 export interface CrmContext {

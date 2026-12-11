@@ -30,7 +30,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { stageKey, type CrmStageOption } from "@ashniva/shared";
-import { CrmError, crmFetch, maxDate, splitName, toNumber } from "./http";
+import { CrmError, crmFetch, dateOrNull, maxDate, splitName, toNumber } from "./http";
 import type { CrmAdapter, CrmChanges, CrmContext, CrmLeadPayload, CrmRecord, CrmTokens } from "./types";
 
 const LABEL = "Salesforce";
@@ -186,7 +186,7 @@ export const salesforce: CrmAdapter = {
     const withId = await hasField(ctx, SALESFORCE_LEAD_ID_FIELD);
     const leads = await query<Record<string, string | boolean | null> & { Id: string; SystemModstamp: string }>(
       ctx,
-      `SELECT Id, Email, Phone, Status, ConvertedContactId, ConvertedOpportunityId, SystemModstamp${withId ? `, ${SALESFORCE_LEAD_ID_FIELD}` : ""} FROM Lead WHERE SystemModstamp >= ${soqlDate(since)} ORDER BY SystemModstamp ASC LIMIT ${LIMIT}`,
+      `SELECT Id, Email, Phone, Status, ConvertedContactId, ConvertedOpportunityId, SystemModstamp, CreatedDate, FirstName, LastName, Company, LeadSource${withId ? `, ${SALESFORCE_LEAD_ID_FIELD}` : ""} FROM Lead WHERE SystemModstamp >= ${soqlDate(since)} ORDER BY SystemModstamp ASC LIMIT ${LIMIT}`,
     );
     const valueField = safeField(ctx.valueField, "Amount");
     const opps = await query<Record<string, string | number | null> & { Id: string; SystemModstamp: string }>(
@@ -210,6 +210,11 @@ export const salesforce: CrmAdapter = {
         email: (l.Email as string | null) ?? null,
         phone: (l.Phone as string | null) ?? null,
         ourLeadId: withId ? ((l[SALESFORCE_LEAD_ID_FIELD] as string | null) ?? null) : null,
+        createdAt: dateOrNull(l.CreatedDate),
+        firstName: (l.FirstName as string | null) ?? null,
+        lastName: (l.LastName as string | null) ?? null,
+        company: (l.Company as string | null) ?? null,
+        source: (l.LeadSource as string | null) ?? null,
       });
     }
     for (const o of opps.records) {

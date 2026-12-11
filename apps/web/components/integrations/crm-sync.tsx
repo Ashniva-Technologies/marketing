@@ -2,6 +2,8 @@
 
 import {
   CRM_BACKFILL_DEFAULT_DAYS,
+  CRM_IMPORT_DEFAULT_DAYS,
+  CRM_IMPORT_MAX_DAYS,
   CRM_INFO,
   CRM_PROVIDERS,
   LEADSQUARED_HOSTS,
@@ -17,7 +19,7 @@ import {
   type LeadStatus,
 } from "@ashniva/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, ChevronDown, Copy, History, KeyRound, ListChecks, LogIn, Play, RefreshCw, Send, Square, Trash2 } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, Copy, Download, History, KeyRound, ListChecks, LogIn, Play, RefreshCw, Send, Square, Trash2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -296,6 +298,53 @@ function BackfillDialog({ conn, open, onOpenChange }: { conn: CrmConnectionDTO; 
   );
 }
 
+/** "Bring in existing CRM leads": lead records created in the CRM in the last N days come in with the next pulls. */
+function ImportDialog({ conn, open, onOpenChange }: { conn: CrmConnectionDTO; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { workspace } = useWorkspace();
+  const queryClient = useQueryClient();
+  const info = CRM_INFO[conn.provider];
+  const [days, setDays] = useState(String(CRM_IMPORT_DEFAULT_DAYS));
+  const [busy, setBusy] = useState(false);
+
+  async function start(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api<CrmConnectionDTO>(`/workspaces/${workspace.id}/crm/${conn.id}/import`, { method: "POST", body: { days: Number(days) } });
+      toast.success(`Bringing in ${info.name} leads`, { description: `Leads created in ${info.name} in the last ${days} day(s) show up under Leads → CRM & website over the next few minutes.` });
+      await queryClient.invalidateQueries({ queryKey: key(workspace.id) });
+      onOpenChange(false);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <form onSubmit={start} className="contents">
+          <DialogHeader>
+            <DialogTitle>Bring in existing {info.name} leads</DialogTitle>
+            <DialogDescription>
+              Leads created in {info.name} in these days come in as leads here, with their stage and value. One that matches a lead you already have (same email, phone or Ashniva id) is linked, not copied.
+            </DialogDescription>
+          </DialogHeader>
+          <FormField id="crm-import-days" label="Created in the last (days)">
+            <Input id="crm-import-days" type="number" inputMode="numeric" required min={1} max={CRM_IMPORT_MAX_DAYS} value={days} onChange={(e) => setDays(e.target.value)} />
+          </FormField>
+          <p className="text-xs text-muted-foreground">Up to {CRM_IMPORT_MAX_DAYS} days. A long range comes in a few pages at a time, every few minutes. No instant replies go to leads older than a day.</p>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" loading={busy}><Download /> Bring in leads</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 const DIRECTION_LABEL: Record<string, string> = { push: "sent", pull: "from CRM", webhook: "webhook", write: "written back", backfill: "existing leads" };
 
 function SyncLog({ connectionId }: { connectionId: string }) {
@@ -308,7 +357,7 @@ function SyncLog({ connectionId }: { connectionId: string }) {
     <ul className="max-h-72 divide-y overflow-y-auto rounded-lg border bg-card">
       {log.data.map((r) => (
         <li key={r.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[0.8125rem]">
-          <Badge variant={r.outcome === "FAILED" ? "destructive" : r.outcome === "CONFLICT" ? "warning" : r.outcome === "UPDATED" || r.outcome === "CREATED" || r.outcome === "WRITTEN" || r.outcome === "DONE" ? "success" : "secondary"}>{r.outcome.toLowerCase()}</Badge>
+          <Badge variant={r.outcome === "FAILED" ? "destructive" : r.outcome === "CONFLICT" ? "warning" : r.outcome === "UPDATED" || r.outcome === "CREATED" || r.outcome === "IMPORTED" || r.outcome === "WRITTEN" || r.outcome === "DONE" ? "success" : "secondary"}>{r.outcome.toLowerCase()}</Badge>
           <span className="text-muted-foreground">{DIRECTION_LABEL[r.direction] ?? r.direction}</span>
           <span className="text-muted-foreground" title={dateTime(r.createdAt)}>{timeAgo(r.createdAt)}</span>
           {r.message && <span className="basis-full text-muted-foreground [overflow-wrap:anywhere]">{r.message}</span>}
@@ -327,6 +376,7 @@ function ProviderCard({ provider, conn, configured }: { provider: CrmProvider; c
   const [mapping, setMapping] = useState(false);
   const [showLog, setShowLog] = useState(false);
   const [backfill, setBackfill] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [secret, setSecret] = useState<{ value: string; url: string } | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: key(workspace.id) });
@@ -345,11 +395,11 @@ function ProviderCard({ provider, conn, configured }: { provider: CrmProvider; c
   const connect = () => (info.connect === "keys" ? setLsq(true) : signIn(workspace.id, provider));
   const syncNow = () =>
     act("sync", async () => {
-      const r = await api<{ ok: boolean; error?: string; pushed?: { created: number; linked: number }; pulled?: { updated: number; conflicts: number } }>(`/workspaces/${workspace.id}/crm/${conn!.id}/sync`, { method: "POST" });
-      if (r.ok) toast.success(`${info.name} synced`, { description: `${(r.pushed?.created ?? 0) + (r.pushed?.linked ?? 0)} lead(s) sent · ${r.pulled?.updated ?? 0} updated from ${info.name}${r.pulled?.conflicts ? ` · ${r.pulled.conflicts} kept your newer change` : ""}` });
+      const r = await api<{ ok: boolean; error?: string; pushed?: { created: number; linked: number }; pulled?: { updated: number; conflicts: number; imported?: number } }>(`/workspaces/${workspace.id}/crm/${conn!.id}/sync`, { method: "POST" });
+      if (r.ok) toast.success(`${info.name} synced`, { description: `${(r.pushed?.created ?? 0) + (r.pushed?.linked ?? 0)} lead(s) sent · ${r.pulled?.updated ?? 0} updated from ${info.name}${r.pulled?.imported ? ` · ${r.pulled.imported} new lead(s) brought in` : ""}${r.pulled?.conflicts ? ` · ${r.pulled.conflicts} kept your newer change` : ""}` });
       else toast.error(`${info.name} sync failed`, { description: r.error });
     });
-  const toggle = (field: "pushEnabled" | "pullEnabled" | "writeBackEnabled", v: boolean) => act(field, () => api(`/workspaces/${workspace.id}/crm/${conn!.id}`, { method: "PATCH", body: { [field]: v } }));
+  const toggle = (field: "pushEnabled" | "pullEnabled" | "writeBackEnabled" | "importEnabled", v: boolean) => act(field, () => api(`/workspaces/${workspace.id}/crm/${conn!.id}`, { method: "PATCH", body: { [field]: v } }));
 
   const status = !conn ? null : conn.status === "EXPIRED" ? (
     <Badge variant="destructive" dot>Reconnect needed</Badge>
@@ -394,9 +444,16 @@ function ProviderCard({ provider, conn, configured }: { provider: CrmProvider; c
               </span>
               <Switch checked={conn.writeBackEnabled} disabled={busy === "writeBackEnabled"} onCheckedChange={(v) => toggle("writeBackEnabled", v)} aria-label={`Write changes back to ${info.name}`} />
             </label>
+            <label className="col-span-2 flex items-center justify-between gap-2 rounded-lg bg-sunken px-2.5 py-2">
+              <span>
+                Bring in new {info.name} leads
+                <span className="block text-xs text-muted-foreground">{conn.pullEnabled ? `Leads created in ${info.name} show up here with their stage, and stay in sync` : `Needs "Bring back stages" on`}</span>
+              </span>
+              <Switch checked={conn.importEnabled} disabled={busy === "importEnabled" || !conn.pullEnabled} onCheckedChange={(v) => toggle("importEnabled", v)} aria-label={`Bring in new leads created in ${info.name}`} />
+            </label>
           </div>
           <p className="text-xs text-muted-foreground">
-            {conn.linkedLeads} linked lead(s) · {Object.keys(conn.stageMap).length} stage(s) mapped · last pull {conn.lastPulledAt ? timeAgo(conn.lastPulledAt) : "not yet"} · last push {conn.lastPushedAt ? timeAgo(conn.lastPushedAt) : "not yet"}
+            {conn.linkedLeads} linked lead(s){conn.importedLeads > 0 && ` (${conn.importedLeads} brought in from ${info.name})`} · {Object.keys(conn.stageMap).length} stage(s) mapped · last pull {conn.lastPulledAt ? timeAgo(conn.lastPulledAt) : "not yet"} · last push {conn.lastPushedAt ? timeAgo(conn.lastPushedAt) : "not yet"}
           </p>
           {conn.writeBackEnabled && (conn.writeBack.pending > 0 || conn.writeBack.failed > 0) && (
             <p className="text-xs text-muted-foreground">
@@ -442,6 +499,9 @@ function ProviderCard({ provider, conn, configured }: { provider: CrmProvider; c
             {conn.status === "ACTIVE" && conn.backfill?.status !== "RUNNING" && (
               <Button size="sm" variant="ghost" onClick={() => setBackfill(true)}><Send /> Send existing leads</Button>
             )}
+            {conn.status === "ACTIVE" && !conn.pausedAt && conn.pullEnabled && (
+              <Button size="sm" variant="ghost" onClick={() => setImporting(true)}><Download /> Bring in existing leads</Button>
+            )}
             {provider === "LEADSQUARED" && (
               <Button size="sm" variant="ghost" loading={busy === "secret"} onClick={() => act("secret", async () => { const r = await api<{ webhookSecret: string; url: string }>(`/workspaces/${workspace.id}/crm/${conn.id}/webhook-secret`, { method: "POST" }); setSecret({ value: r.webhookSecret, url: r.url }); })}><KeyRound /> Webhook</Button>
             )}
@@ -459,6 +519,7 @@ function ProviderCard({ provider, conn, configured }: { provider: CrmProvider; c
           )}
           {mapping && <MappingDialog conn={conn} open={mapping} onOpenChange={setMapping} />}
           {backfill && <BackfillDialog conn={conn} open={backfill} onOpenChange={setBackfill} />}
+          {importing && <ImportDialog conn={conn} open={importing} onOpenChange={setImporting} />}
         </>
       )}
       {lsq && <LeadSquaredDialog open={lsq} onOpenChange={setLsq} />}
@@ -496,7 +557,7 @@ export function CrmSyncSection() {
               {CRM_PROVIDERS.map((p) => <ProviderCard key={p} provider={p} conn={data.connections.find((c) => c.provider === p)} configured={data.configured[p]} />)}
             </div>
             <p className="text-xs text-muted-foreground">
-              The latest change wins, both ways: a change made here after the CRM&apos;s is kept (the CRM&apos;s older one is noted in the Activity log), and a newer CRM change is never overwritten by write-back. New leads are sent from the moment you connect; use Send existing leads for older ones.
+              The latest change wins, both ways: a change made here after the CRM&apos;s is kept (the CRM&apos;s older one is noted in the Activity log), and a newer CRM change is never overwritten by write-back. New leads are sent from the moment you connect; use Send existing leads for older ones. Leads created straight in the CRM come in here too (Bring in new leads), with their stage; use Bring in existing leads for older ones.
             </p>
           </div>
         )}

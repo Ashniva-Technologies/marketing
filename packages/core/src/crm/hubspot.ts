@@ -29,7 +29,7 @@
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { stageKey, type CrmStageOption } from "@ashniva/shared";
-import { CrmError, crmFetch, maxDate, splitName, toNumber } from "./http";
+import { CrmError, crmFetch, dateOrNull, maxDate, splitName, toNumber } from "./http";
 import type { CrmAdapter, CrmChanges, CrmContext, CrmLeadPayload, CrmRecord, CrmTokens } from "./types";
 
 const API = "https://api.hubapi.com";
@@ -216,7 +216,7 @@ export const hubspot: CrmAdapter = {
       const r = await search(ctx, "contacts", {
         filterGroups: [{ filters: [{ propertyName: "lastmodifieddate", operator: "GTE", value: ms }] }],
         sorts: [{ propertyName: "lastmodifieddate", direction: "ASCENDING" }],
-        properties: ["email", "phone", "lifecyclestage", "hs_lead_status", "ashniva_lead_id", "lastmodifieddate"],
+        properties: ["email", "phone", "lifecyclestage", "hs_lead_status", "ashniva_lead_id", "lastmodifieddate", "createdate", "firstname", "lastname", "company", "hs_analytics_source"],
         limit: PAGE,
         ...(after ? { after } : {}),
       });
@@ -233,6 +233,11 @@ export const hubspot: CrmAdapter = {
           email: p.email,
           phone: p.phone,
           ourLeadId: p.ashniva_lead_id,
+          createdAt: dateOrNull(p.createdate),
+          firstName: p.firstname ?? null,
+          lastName: p.lastname ?? null,
+          company: p.company ?? null,
+          source: p.hs_analytics_source ?? null,
         });
       }
       after = r?.paging?.next?.after;

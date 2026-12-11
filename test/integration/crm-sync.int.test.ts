@@ -298,6 +298,93 @@ describe("pull", () => {
   });
 });
 
+describe("bring in leads created in the CRM", () => {
+  const lsqTime = (d: Date) => d.toISOString().slice(0, 19).replace("T", " ");
+  const crmOnly = (id: string, stage: string, created: Date, extra: Record<string, string | null> = {}) =>
+    lsqRow(id, stage, new Date(Date.now() + 1000), { CreatedOn: lsqTime(created), FirstName: "Aman", LastName: "Verma", EmailAddress: `${id}@example.com`, Phone: "+91 90000 11111", Company: "Verma Traders", Source: "Walk-in", ...extra });
+
+  it("creates a lead for a record made in the CRM after connecting, with its stage, and never twice", async () => {
+    const s = await setup();
+    let rows: ReturnType<typeof lsqRow>[] = [];
+    mockCrm({ modified: () => rows });
+    const { conn } = await connectLsq(s);
+    rows = [crmOnly("lsq-walkin", "Opportunity", new Date(Date.now() + 500))];
+    const out = await pullCrmChanges(await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } }));
+    expect(out).toMatchObject({ imported: 1, updated: 1, skipped: 0 });
+
+    const lead = await prisma.lead.findFirstOrThrow({ where: { workspaceId: s.workspace.id, email: "lsq-walkin@example.com" } });
+    expect(lead).toMatchObject({ name: "Aman Verma", phone: "+91 90000 11111", platform: null, source: "leadsquared", formName: "LeadSquared", status: "QUALIFIED" });
+    expect(lead.fields).toEqual({ Company: ["Verma Traders"], "LeadSquared lead source": ["Walk-in"] });
+    expect(await prisma.crmLeadLink.findFirstOrThrow({ where: { leadId: lead.id } })).toMatchObject({ externalId: "lsq-walkin", imported: true });
+    expect(await prisma.crmSyncLog.findFirst({ where: { connectionId: conn.id, outcome: "IMPORTED", leadId: lead.id } })).not.toBeNull();
+
+    // It shows with the other CRM & website leads, and a later stage change in the CRM moves it like any linked lead.
+    const day = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
+    const list = (await (await as(s.owner)).get(`${s.base}/leads?platform=CRM&from=${day(-2)}&to=${day(2)}`)).body as unknown;
+    expect(JSON.stringify(list)).toContain(lead.id);
+    rows = [crmOnly("lsq-walkin", "Customer", new Date(Date.now() + 500))];
+    expect(await pullCrmChanges(await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } }))).toMatchObject({ imported: 0, updated: 1 });
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe("WON");
+    expect(await prisma.lead.count({ where: { workspaceId: s.workspace.id } })).toBe(1);
+
+    // Pushing never sends it back to the CRM as a new record.
+    await pushLeadsToCrm(await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } }));
+    expect(await prisma.crmLeadLink.count({ where: { connectionId: conn.id } })).toBe(1);
+
+    const dto = (await (await as(s.owner)).get(`${s.base}/crm`)).body as { connections: { importEnabled: boolean; importedLeads: number; linkedLeads: number }[] };
+    expect(dto.connections[0]).toMatchObject({ importEnabled: true, importedLeads: 1, linkedLeads: 1 });
+  });
+
+  it("links instead of copying when the CRM record matches a lead we have, and skips old, ours and empty records", async () => {
+    const s = await setup();
+    let rows: ReturnType<typeof lsqRow>[] = [];
+    mockCrm({ modified: () => rows });
+    const { conn } = await connectLsq(s);
+    await prisma.crmConnection.update({ where: { id: conn.id }, data: { pushEnabled: false } });
+    const mine = await newLead(s, { email: "lsq-match@example.com" });
+    const later = new Date(Date.now() + 500);
+    rows = [
+      crmOnly("lsq-match", "Prospect", later),
+      crmOnly("lsq-old", "Prospect", new Date(Date.now() - 3 * 86_400_000)),
+      crmOnly("lsq-ours", "Prospect", later, { mx_Ashniva_Lead_Id: "deleted-lead-id" }),
+      crmOnly("lsq-empty", "Prospect", later, { FirstName: null, LastName: null, EmailAddress: null, Phone: null }),
+    ];
+    const out = await pullCrmChanges(await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } }));
+    expect(out).toMatchObject({ imported: 0, skipped: 3 });
+    expect(await prisma.crmLeadLink.findFirstOrThrow({ where: { connectionId: conn.id } })).toMatchObject({ leadId: mine.id, externalId: "lsq-match", imported: false });
+    expect(await prisma.lead.count({ where: { workspaceId: s.workspace.id } })).toBe(1);
+  });
+
+  it("can be switched off, and brings in older CRM leads on request", async () => {
+    const s = await setup();
+    let rows: ReturnType<typeof lsqRow>[] = [];
+    const calls = mockCrm({ modified: () => rows });
+    const { conn } = await connectLsq(s);
+    const client = await as(s.owner);
+    expect((await client.patch(`${s.base}/crm/${conn.id}`).send({ importEnabled: false })).body).toMatchObject({ importEnabled: false });
+    rows = [crmOnly("lsq-new", "Prospect", new Date(Date.now() + 500))];
+    expect(await pullCrmChanges(await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } }))).toMatchObject({ imported: 0, skipped: 1 });
+
+    expect((await client.post(`${s.base}/crm/${conn.id}/import`).send({ days: 0 })).status).toBe(422);
+    expect((await client.post(`${s.base}/crm/${conn.id}/import`).send({ days: 400 })).status).toBe(422);
+    const res = await client.post(`${s.base}/crm/${conn.id}/import`).send({ days: 30 });
+    expect(res.status).toBe(202);
+    expect(res.body).toMatchObject({ importEnabled: true });
+    const moved = await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } });
+    expect(Date.now() - moved.importSince!.getTime()).toBeGreaterThan(29 * 86_400_000);
+    expect(moved.pullCursor!.getTime()).toBe(moved.importSince!.getTime());
+    expect(await prisma.auditLog.findFirst({ where: { action: "crm.import_started", entityId: conn.id } })).not.toBeNull();
+
+    calls.length = 0;
+    rows = [crmOnly("lsq-tenday", "Prospect", new Date(Date.now() - 10 * 86_400_000)), crmOnly("lsq-too-old", "Prospect", new Date(Date.now() - 40 * 86_400_000))];
+    expect(await pullCrmChanges(moved)).toMatchObject({ imported: 1, skipped: 1 });
+    // The pull asked LeadSquared for changes from the start of the chosen range.
+    const asked = calls.find((c) => c.url.includes("/Leads.RecentlyModified"))!;
+    expect(Date.parse(`${JSON.parse(asked.body).Parameter.FromDate.replace(" ", "T")}Z`)).toBeLessThan(Date.now() - 29 * 86_400_000);
+    expect(await prisma.lead.findFirst({ where: { email: "lsq-tenday@example.com" } })).not.toBeNull();
+  });
+});
+
 describe("failures", () => {
   it("pauses after repeated failures, alerts owners and admins, and resumes", async () => {
     const s = await setup();

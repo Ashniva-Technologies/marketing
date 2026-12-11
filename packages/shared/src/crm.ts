@@ -86,9 +86,17 @@ export const crmSettingsSchema = z
     pushEnabled: z.boolean().optional(),
     pullEnabled: z.boolean().optional(),
     writeBackEnabled: z.boolean().optional(),
+    importEnabled: z.boolean().optional(),
     stageMap: z.record(z.string().min(1).max(200), z.enum(LEAD_STATUSES)).optional(),
     valueField: z.string().trim().max(100).regex(/^[A-Za-z0-9_.]*$/, "Use the field's API name.").nullable().optional(),
   })
+  .strict();
+
+/** "Bring in existing CRM leads": lead records created in the CRM in the last N days. */
+export const CRM_IMPORT_DEFAULT_DAYS = 30;
+export const CRM_IMPORT_MAX_DAYS = 365;
+export const crmImportSchema = z
+  .object({ days: z.number({ error: "Pick how many days." }).int().min(1, "Pick at least 1 day.").max(CRM_IMPORT_MAX_DAYS, `Pick at most ${CRM_IMPORT_MAX_DAYS} days.`) })
   .strict();
 
 /** "Send existing leads": the days leads arrived in (default the last 90). */
@@ -173,6 +181,12 @@ export interface CrmConnectionDTO {
   pushEnabled: boolean;
   pullEnabled: boolean;
   writeBackEnabled: boolean;
+  /** Leads created straight in the CRM come in as new leads (with the pull) */
+  importEnabled: boolean;
+  /** Only CRM leads created on or after this come in */
+  importSince: string;
+  /** Leads brought in from the CRM so far */
+  importedLeads: number;
   stageMap: CrmStageMap;
   valueField: string | null;
   webhook: { url: string; secretSet: boolean; expiresAt: string | null } | null;

@@ -104,3 +104,9 @@ export const toNumber = (v: unknown): number | null => {
 };
 
 export const maxDate = (dates: Date[], fallback: Date) => dates.reduce((a, b) => (b > a ? b : a), fallback);
+/** A CRM date (ISO text or epoch ms); null when missing or unreadable. */
+export const dateOrNull = (v: unknown): Date | null => {
+  if (typeof v !== "string" && typeof v !== "number") return null;
+  const d = typeof v === "string" && /^\d{10,}$/.test(v) ? new Date(Number(v)) : new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
