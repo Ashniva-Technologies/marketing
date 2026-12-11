@@ -10,6 +10,7 @@ import type {
   ConversionOverviewDTO,
   ConversionStatus,
   ConversionTestResultDTO,
+  GoogleUploadApi,
 } from "@ashniva/shared";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -99,9 +100,30 @@ export function useConversionActions(workspaceId: string) {
 export function useGoogleConversions(workspaceId: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: { adAccountId: string; conversionActionId: string; mappings: ConversionGoogleDTO["mappings"]; enabled: boolean; privacyAccepted: boolean }) =>
+    mutationFn: (body: {
+      adAccountId: string;
+      conversionActionId: string;
+      mappings: ConversionGoogleDTO["mappings"];
+      enabled: boolean;
+      privacyAccepted: boolean;
+      api?: GoogleUploadApi;
+      consentGranted?: boolean;
+    }) =>
       api<ConversionGoogleDTO>(`${base(workspaceId)}/google`, { method: "PUT", body }),
     onSuccess: () => client.invalidateQueries({ queryKey: key(workspaceId) }),
     onError: (err: Error) => toast.error("Couldn't save", { description: err.message }),
+  });
+}
+
+/**
+ * Signs in to Google again asking for the Data Manager API on top of the usual permissions (incremental consent: the
+ * permissions granted before stay), then comes back to the Conversions page.
+ */
+export function useAllowDataManager(orgId: string, workspaceId: string) {
+  return useMutation({
+    mutationFn: () =>
+      api<{ url: string }>(`/orgs/${orgId}/connections/google/authorize`, { method: "POST", body: { workspaceId, features: ["data_manager"], returnTo: "conversions" } }),
+    onSuccess: ({ url }) => window.location.assign(url),
+    onError: (err: Error) => toast.error("Couldn't start the Google sign-in", { description: err.message }),
   });
 }

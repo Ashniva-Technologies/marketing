@@ -18,6 +18,8 @@ import { TradeDeskConnector, type TradeDeskConfig } from "./tradedesk";
 import { XAdsConnector, type XConfig } from "./x";
 import { ShopifyConnector, type ShopifyConfig } from "./shopify";
 import { YahooDspConnector, type YahooConfig } from "./yahoo";
+import { RedditAdsConnector, type RedditConfig } from "./reddit";
+import { QuoraAdsConnector, type QuoraConfig } from "./quora";
 import type { AdPlatformConnector } from "./types";
 
 export * from "./types";
@@ -40,7 +42,17 @@ export { OutbrainConnector } from "./outbrain";
 export { TradeDeskConnector } from "./tradedesk";
 export { ShopifyConnector } from "./shopify";
 export { YahooDspConnector } from "./yahoo";
-export { DemoConnector, DEMO_ACCOUNTS, DEMO_PLATFORMS, generateDemoMetrics, generateDemoStructure } from "./demo";
+export { RedditAdsConnector } from "./reddit";
+export { QuoraAdsConnector } from "./quora";
+/** Customer Match members per Data Manager request: one request id stands for this many members, in order. */
+export { DATA_MANAGER_MEMBER_BATCH } from "./google/data-manager";
+/** Client onboarding: Google manager link invitations and Meta partner requests. */
+export { googleCustomerId, type ManagerLinkStatus } from "./google/manager-link";
+export { metaAdAccountId } from "./meta/partner-access";
+export { searchAdLibrary, parseLibraryAd, isAdLibraryAccessError, AD_LIBRARY_FIELDS, type AdLibrarySearch, type LibraryAd } from "./meta/ad-library"; // Competitor ads (Meta Ad Library API)
+export * from "./shopify/orders";
+export { generateDemoShopifyOrders, type DemoOrderCampaign } from "./demo/shopify-orders";
+export { DemoConnector, DEMO_ACCOUNTS, DEMO_PLATFORMS, demoEntityStatus, demoExclusions, generateDemoMetrics, generateDemoStructure, setDemoRequestStatus } from "./demo";
 
 export interface ConnectorsConfig {
   meta: MetaConfig;
@@ -60,6 +72,9 @@ export interface ConnectorsConfig {
   tradedesk: TradeDeskConfig;
   yahoo: YahooConfig;
   shopify: ShopifyConfig;
+  /** Optional so older callers keep compiling; missing = not configured. */
+  reddit?: RedditConfig;
+  quora?: QuoraConfig;
 }
 
 export interface ConnectorRegistry {
@@ -89,6 +104,8 @@ export function createConnectorRegistry(config: ConnectorsConfig): ConnectorRegi
     TRADEDESK: new TradeDeskConnector(config.tradedesk),
     YAHOO: new YahooDspConnector(config.yahoo),
     SHOPIFY: new ShopifyConnector(config.shopify),
+    REDDIT: new RedditAdsConnector(config.reddit ?? {}),
+    QUORA: new QuoraAdsConnector(config.quora ?? {}),
   };
   const demo = new Map<Platform, DemoConnector>();
 

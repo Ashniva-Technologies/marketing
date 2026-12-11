@@ -1,7 +1,7 @@
 "use client";
 
 import { PLATFORM_INFO, isPlatformShown, type EntityStatus, type Platform } from "@ashniva/shared";
-import { Megaphone, Plug, Plus, Search, X } from "lucide-react";
+import { Megaphone, Plug, Plus, Search, WandSparkles, X } from "lucide-react";
 import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
 import { AnimatedNumber } from "@/components/animated-number";
@@ -81,11 +81,18 @@ export default function CampaignsPage() {
           <>
             <DateRangePicker />
             {can("campaigns:edit") && (
-              <Button asChild>
-                <Link href={`/w/${workspace.id}/campaigns/new`}>
-                  <Plus /> Create campaign
-                </Link>
-              </Button>
+              <>
+                <Button asChild variant="secondary">
+                  <Link href={`/w/${workspace.id}/agent`}>
+                    <WandSparkles /> AI se banwao
+                  </Link>
+                </Button>
+                <Button asChild>
+                  <Link href={`/w/${workspace.id}/campaigns/new`}>
+                    <Plus /> Create campaign
+                  </Link>
+                </Button>
+              </>
             )}
           </>
         }

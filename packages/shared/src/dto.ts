@@ -10,7 +10,7 @@ import type { FxInfo } from "./format";
 import type { MetricSet, MetricTotals } from "./metrics";
 import type { PlanId } from "./plans";
 import type { ReportConfig } from "./reports";
-import type { RuleAction, RuleCondition, RuleScope } from "./rules";
+import type { RuleAction, RuleCondition, RuleScope, SuggestionAction } from "./rules";
 import type { Platform } from "./platforms";
 import type { Role } from "./roles";
 import type { EntityStatus } from "./schemas";
@@ -368,14 +368,21 @@ export interface TodayDTO {
 
 export interface RuleSuggestionDTO {
   id: string;
-  ruleId: string;
+  /** Null for a budget optimizer move (then proposalId is set and ruleName is the optimizer's name). */
+  ruleId: string | null;
+  proposalId?: string | null;
   ruleName: string;
   campaignId: string;
   campaignName: string;
   platform: Platform;
-  actions: RuleAction[];
+  /** Campaign actions, or an ad / ad group status change (entityId, entityName) from the AI copilot. */
+  actions: SuggestionAction[];
   /** The metric values that matched, as in a rule run. */
   values: Record<string, number | null>;
+  /** Set on balanced budget moves: suggestions with the same key are approved or dismissed together. */
+  pairKey?: string | null;
+  /** The campaign's ad account currency (exact budget amounts are in it). */
+  currency?: string | null;
   createdAt: string;
 }
 
@@ -524,6 +531,10 @@ export interface LeadQuery {
   hasEmail?: "true" | "false";
   /** Organic (no ad) or paid (from an ad) leads */
   origin?: "paid" | "organic";
+  /** Spam is left out unless asked for: one label, or "all" */
+  quality?: "VALID" | "SUSPICIOUS" | "SPAM" | "all";
+  /** A member's user id, or "unassigned" */
+  assignee?: string;
   search?: string;
   sort?: LeadSort;
   page?: number;
@@ -561,6 +572,27 @@ export interface LeadDTO {
   /** Last change to the status or note */
   statusUpdatedAt: string | null;
   statusUpdatedBy: { id: string; name: string } | null;
+  /** Predicted lead value (lead scoring): 0-100, score x average won value, why, and whether a trained model or the rules scored it */
+  score?: number | null;
+  predictedValue?: number | null;
+  scoreReasons?: { label: string; impact: number }[];
+  scoreSource?: "model" | "rules" | null;
+  /** Fake / spam check: the label, its score (0-100), why, and whether a person set it */
+  quality?: "VALID" | "SUSPICIOUS" | "SPAM";
+  qualityScore?: number;
+  qualityReasons?: string[];
+  qualityOverride?: boolean;
+  /** Set when the person proved the phone number with a one-time code */
+  verifiedPhoneAt?: string | null;
+  /** Speed to lead: the owner, when the SLA clock started, and the first contact */
+  assignedTo?: { id: string; name: string } | null;
+  slaStartAt?: string | null;
+  firstContactedAt?: string | null;
+  firstContactVia?: string | null;
+  /** Instant replies sent on arrival, and why one could not go */
+  whatsappAutoReplyAt?: string | null;
+  emailAutoReplyAt?: string | null;
+  autoReplyError?: string | null;
 }
 
 /** PATCH /leads/:leadId: set either or both; an empty note clears it. */
@@ -654,4 +686,6 @@ export interface LeadsResponse {
   /** Set when a connection could not read leads, e.g. it needs to be reconnected. */
   leadsError: string | null;
   timezone: string;
+  /** Spam leads the filter matched but the list hides (shown with quality=SPAM or quality=all) */
+  hiddenSpam?: number;
 }

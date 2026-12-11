@@ -1,6 +1,6 @@
 "use client";
 
-import { CONVERSION_STATUS_LABELS, LEAD_STATUS_LABELS } from "@ashniva/shared";
+import { CONVERSION_STATUS_LABELS, GOOGLE_CHECK_LABELS, LEAD_STATUS_LABELS } from "@ashniva/shared";
 import { ArrowUpRight, RotateCw } from "lucide-react";
 import Link from "next/link";
 import { ErrorState } from "@/components/app/states";
@@ -48,7 +48,7 @@ export function EventSheet({ workspaceId, eventId, canRetry, onClose }: { worksp
         <SheetHeader className="gap-1.5 px-[22px] pt-[22px] pb-4">
           <p className="text-[0.8125rem] font-semibold text-muted-foreground">{e ? `Event · ${CONVERSION_STATUS_LABELS[e.status]}` : "Event"}</p>
           <SheetTitle>{e ? `${e.eventName} · ${e.leadName}` : "Event"}</SheetTitle>
-          <SheetDescription>{e ? `Sent when the lead became ${LEAD_STATUS_LABELS[e.stage]}` : "Loading the event"}</SheetDescription>
+          <SheetDescription>{e ? (e.source === "website" ? "Seen on your website and sent from the server" : e.source === "offline" ? "An imported store or offline sale, sent as a Purchase" : e.predicted ? "Sent early with the lead's predicted value, so value-based bidding can learn before the real outcome" : `Sent when the lead became ${LEAD_STATUS_LABELS[e.stage]}`) : "Loading the event"}</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-5 overflow-y-auto px-[22px] pb-6 text-sm">
           {event.isError ? (
@@ -62,6 +62,7 @@ export function EventSheet({ workspaceId, eventId, canRetry, onClose }: { worksp
             <>
               <div className="flex flex-wrap items-center gap-2 animate-rise">
                 <ConversionStatusBadge status={e.status} />
+                {e.predicted && <span className="rounded-full bg-sky-soft px-2 py-0.5 text-xs font-semibold text-sky-ink">Predicted value</span>}
                 {e.simulated && <span className="text-xs text-muted-foreground">Sample data: nothing left Ashniva</span>}
               </div>
               {e.error && (
@@ -82,6 +83,7 @@ export function EventSheet({ workspaceId, eventId, canRetry, onClose }: { worksp
                   <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5">
                     <Row label="Created">{timeAgo(e.createdAt)}</Row>
                     <Row label="Delivered">{e.sentAt ? timeAgo(e.sentAt) : "Not yet"}</Row>
+                    {e.googleCheck && e.googleCheck !== "REJECTED" && <Row label="Google">{GOOGLE_CHECK_LABELS[e.googleCheck]}</Row>}
                     <Row label="Matched by">{e.matchKeys.map((k) => MATCH_LABELS[k] ?? k).join(", ") || "Nothing to match"}</Row>
                     <Row label="Campaign">{e.campaignName ?? "Unknown"}</Row>
                     <Row label="Event id"><span className="font-mono text-xs">{e.eventId}</span></Row>

@@ -40,8 +40,39 @@ export const ruleActionSchema = z.object({
   maxBudget: z.number().positive().optional(),
   /** Also email the notification */
   email: z.boolean().optional(),
+  /**
+   * Budget actions only: change by this exact amount (ad account currency) instead of `percent`.
+   * Set on balanced budget moves (budget optimizer, AI copilot), never by the rule builder.
+   */
+  amount: z.number().positive().optional(),
 });
 export type RuleAction = z.infer<typeof ruleActionSchema>;
+
+/**
+ * Ad-level changes an approval can carry (AI copilot suggestions): pause or resume one ad or ad group
+ * of the suggestion's campaign. Never part of a rule; rules act on whole campaigns.
+ */
+export const ENTITY_ACTIONS = ["PAUSE_AD", "ACTIVATE_AD", "PAUSE_AD_GROUP", "ACTIVATE_AD_GROUP"] as const;
+export type EntityActionType = (typeof ENTITY_ACTIONS)[number];
+export const entityActionSchema = z.object({
+  type: z.enum(ENTITY_ACTIONS),
+  /** Our Ad / AdGroup id (not the platform's) */
+  entityId: z.string().min(1).max(60),
+  entityName: z.string().max(300),
+});
+export type EntityAction = z.infer<typeof entityActionSchema>;
+
+export const ENTITY_ACTION_LABELS: Record<EntityActionType, string> = {
+  PAUSE_AD: "Pause the ad",
+  ACTIVATE_AD: "Resume the ad",
+  PAUSE_AD_GROUP: "Pause the ad group",
+  ACTIVATE_AD_GROUP: "Resume the ad group",
+};
+
+/** What a waiting suggestion may do: a rule action on the campaign, or an ad-level status change. */
+export const suggestionActionSchema = z.union([entityActionSchema, ruleActionSchema]);
+export type SuggestionAction = z.infer<typeof suggestionActionSchema>;
+export const isEntityAction = (a: SuggestionAction): a is EntityAction => (ENTITY_ACTIONS as readonly string[]).includes(a.type);
 
 export const ruleScopeSchema = z.object({
   platforms: z.array(z.enum(PLATFORMS)).default([]),
@@ -69,6 +100,7 @@ export const ruleSchema = z
     (r) => r.actions.every((a) => !["INCREASE_BUDGET", "DECREASE_BUDGET"].includes(a.type) || a.percent),
     { path: ["actions"], message: "Budget actions need a percentage" },
   )
+  .refine((r) => r.actions.every((a) => a.amount === undefined), { path: ["actions"], message: "Rules change budgets by a percentage" })
   .refine((r) => !(r.actions.some((a) => a.type === "PAUSE") && r.actions.some((a) => a.type === "ACTIVATE")), {
     path: ["actions"],
     message: "A rule can't both pause and activate",

@@ -29,6 +29,8 @@ describe("AppSidebar gating", () => {
   ])("%s: Ad formats %s, Activity log %s", (role, formats, activity) => {
     renderSidebar({ role });
     expect(Boolean(link("Ad formats"))).toBe(formats);
+    // The AI campaign agent builds campaigns, so it follows the same permission as Ad formats.
+    expect(Boolean(link("AI Campaign Agent"))).toBe(formats);
     expect(Boolean(link("Activity log"))).toBe(activity);
     // Everyone sees the basics.
     for (const name of ["Overview", "Reports", "Campaigns", "Leads", "Conversions", "Creatives", "Automations", "Integrations", "Settings"]) expect(link(name)).toBeInTheDocument();
@@ -47,6 +49,7 @@ describe("AppSidebar gating", () => {
     expect(link("Campaigns")).toHaveAttribute("href", "/w/ws_1/campaigns");
     expect(link("Campaigns")).toHaveAttribute("data-active", "true");
     expect(link("Overview")).toHaveAttribute("data-active", "false");
+    expect(link("AI Campaign Agent")).toHaveAttribute("href", "/w/ws_1/agent");
   });
 });
 

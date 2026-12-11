@@ -101,6 +101,16 @@ export interface ConversionStatsDTO {
   lastSentAt: string | null;
 }
 
+/**
+ * The Google API that takes offline conversions and Customer Match uploads. Google requires the Data Manager API for new
+ * implementations (offline conversions since June 15 2026, Customer Match since April 1 2026); the legacy Google Ads API
+ * uploads still work only for Google Cloud projects Google has allowlisted.
+ * https://developers.google.com/google-ads/api/docs/conversions/upload-offline
+ */
+export type GoogleUploadApi = "DATA_MANAGER" | "GOOGLE_ADS";
+/** OAuth scope of the Data Manager API, asked for only when a workspace uses it. https://developers.google.com/data-manager/api/devguides/quickstart/set-up-access */
+export const GOOGLE_DATA_MANAGER_SCOPE = "https://www.googleapis.com/auth/datamanager";
+
 /** Won leads sent to Google Ads as offline conversions, tied to the ad click (gclid) the person left on the tracked site. */
 export const googleConversionSchema = z
   .object({
@@ -109,6 +119,10 @@ export const googleConversionSchema = z
     mappings: z.object(Object.fromEntries(LEAD_STATUSES.map((s) => [s, mapping])) as Record<LeadStatus, typeof mapping>),
     enabled: z.boolean(),
     privacyAccepted: z.boolean(),
+    /** Workspace-wide: also used for Customer Match lists. Left out keeps the current choice. */
+    api: z.enum(["DATA_MANAGER", "GOOGLE_ADS"]).optional(),
+    /** The business confirms the people behind these leads consented to ad user data and ad personalization */
+    consentGranted: z.boolean().optional(),
   })
   .strict();
 export interface ConversionGoogleDTO {
@@ -119,8 +133,12 @@ export interface ConversionGoogleDTO {
   privacyAccepted: boolean;
   pausedAt: string | null;
   pauseReason: string | null;
-  /** Google Ads accounts in this workspace that can be picked */
-  accounts: { id: string; name: string }[];
+  /** How this workspace uploads to Google (conversions and Customer Match) */
+  api: GoogleUploadApi;
+  /** Consent is sent as granted only when the business confirmed it */
+  consentGranted: boolean;
+  /** Google Ads accounts in this workspace that can be picked. dataManagerReady: its sign-in allowed the Data Manager API (always true for samples). */
+  accounts: { id: string; name: string; dataManagerReady: boolean }[];
 }
 
 export interface ConversionOverviewDTO {
@@ -137,6 +155,8 @@ export interface ConversionOverviewDTO {
 
 export interface ConversionEventDTO {
   id: string;
+  /** "website": a lead, purchase or contact seen on a tracked site (no lead stage); "lead": a lead's stage; "offline": an imported store sale */
+  source: "lead" | "website" | "offline";
   leadId: string | null;
   leadName: string;
   campaignName: string | null;
@@ -147,8 +167,33 @@ export interface ConversionEventDTO {
   attempts: number;
   durationMs: number | null;
   simulated: boolean;
+  /** An early conversion with the lead's predicted value (lead scoring), not a stage the team set */
+  predicted?: boolean;
   createdAt: string;
   sentAt: string | null;
+  /**
+   * Google Data Manager API uploads, checked after sending (Google processes them later): PENDING while Google is
+   * still processing, CONFIRMED, REJECTED (the reason is in error), UNCONFIRMED (no answer within 24 hours). Null otherwise.
+   */
+  googleCheck: GoogleRequestCheck | null;
+}
+
+export type GoogleRequestCheck = "PENDING" | "CONFIRMED" | "REJECTED" | "UNCONFIRMED";
+
+export const GOOGLE_CHECK_LABELS: Record<GoogleRequestCheck, string> = {
+  PENDING: "Google is still processing it",
+  CONFIRMED: "Confirmed by Google",
+  REJECTED: "Rejected by Google",
+  UNCONFIRMED: "Google didn't confirm it within 24 hours",
+};
+
+/** A stored Data Manager request state, as shown in the app. */
+export function googleRequestCheck(state: string | null | undefined): GoogleRequestCheck | null {
+  if (state === "PENDING" || state === "PROCESSING") return "PENDING";
+  if (state === "SUCCESS") return "CONFIRMED";
+  if (state === "FAILED" || state === "PARTIAL_SUCCESS") return "REJECTED";
+  if (state === "EXPIRED") return "UNCONFIRMED";
+  return null;
 }
 
 export interface ConversionEventDetailDTO extends ConversionEventDTO {

@@ -15,6 +15,8 @@ export interface Mail {
   attachments?: { filename: string; content: Buffer }[];
   /** White-label overrides for client-facing mail */
   brand?: { name: string; color?: string | null; logoUrl?: string | null };
+  /** Sender display name (the address stays EMAIL_FROM's), e.g. an agency's client portal */
+  fromName?: string;
 }
 
 function render({ heading, body, cta, brand }: Mail) {
@@ -43,9 +45,19 @@ export interface OutgoingEmail {
   subject: string;
   html: string;
   attachments?: { filename: string; content: Buffer }[];
+  fromName?: string;
 }
 
 const defaultFrom = () => process.env.EMAIL_FROM || `${BRAND.name} <no-reply@ashniva.com>`;
+
+/** EMAIL_FROM, or the same address under another display name (quotes and line breaks dropped). */
+export function fromHeader(name?: string | null): string {
+  const from = defaultFrom();
+  const clean = name?.replace(/["\\<>\r\n]/g, "").trim();
+  if (!clean) return from;
+  const address = from.match(/<([^>]+)>/)?.[1] ?? from.trim();
+  return `"${clean}" <${address}>`;
+}
 
 let smtp: { key: string; transport: Transporter } | null = null;
 
@@ -87,7 +99,7 @@ export async function deliverEmail(mail: OutgoingEmail): Promise<boolean> {
   if (!provider) return false;
   if (provider === "SMTP") {
     await smtpTransport().sendMail({
-      from: defaultFrom(),
+      from: fromHeader(mail.fromName),
       to: mail.to,
       subject: mail.subject,
       html: mail.html,
@@ -99,7 +111,7 @@ export async function deliverEmail(mail: OutgoingEmail): Promise<boolean> {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: defaultFrom(),
+      from: fromHeader(mail.fromName),
       to: mail.to,
       subject: mail.subject,
       html: mail.html,
@@ -116,7 +128,7 @@ export async function sendMail(mail: Mail): Promise<void> {
   const to = Array.isArray(mail.to) ? mail.to : [mail.to];
   // One message each, so recipients don't see each other's addresses. One bad address doesn't stop the rest.
   const html = render(mail);
-  const results = await Promise.allSettled(to.map((r) => deliverEmail({ to: [r], subject: mail.subject, html, attachments: mail.attachments })));
+  const results = await Promise.allSettled(to.map((r) => deliverEmail({ to: [r], subject: mail.subject, html, attachments: mail.attachments, fromName: mail.fromName })));
   const failed = results.find((r) => r.status === "rejected");
   if (failed) throw failed.reason;
   if (results.some((r) => r.status === "fulfilled" && !r.value)) {

@@ -19,6 +19,8 @@ import { shopifySpec } from "./specs/shopify";
 import { swiggySpec } from "./specs/swiggy";
 import { yahooSpec } from "./specs/yahoo";
 import { zeptoSpec } from "./specs/zepto";
+import { redditSpec } from "./specs/reddit";
+import { quoraSpec } from "./specs/quora";
 import type { PlatformBuilderSpec } from "./types";
 
 export * from "./types";
@@ -55,6 +57,8 @@ export const BUILDER_SPECS: Record<Platform, PlatformBuilderSpec> = {
   SWIGGY: swiggySpec,
   ZEPTO: zeptoSpec,
   NAUKRI: naukriSpec,
+  REDDIT: redditSpec,
+  QUORA: quoraSpec,
 };
 
 export const builderSpec = (platform: Platform) => BUILDER_SPECS[platform];

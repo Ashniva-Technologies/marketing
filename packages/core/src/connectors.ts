@@ -84,6 +84,14 @@ export function connectors(): ConnectorRegistry {
       clientId: process.env.SHOPIFY_CLIENT_ID || undefined,
       clientSecret: process.env.SHOPIFY_CLIENT_SECRET || undefined,
     },
+    reddit: {
+      clientId: process.env.REDDIT_CLIENT_ID || undefined,
+      clientSecret: process.env.REDDIT_CLIENT_SECRET || undefined,
+    },
+    quora: {
+      clientId: process.env.QUORA_CLIENT_ID || undefined,
+      clientSecret: process.env.QUORA_CLIENT_SECRET || undefined,
+    },
   });
   return registry;
 }

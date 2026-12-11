@@ -32,6 +32,7 @@ import { qk2 } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { AiTokensNotice } from "./ai";
 import { useBuilderEnv } from "./builder-context";
+import { ClientApprovalCard } from "./client-approval-card";
 import type { Selection } from "./draft-utils";
 
 const SEVERITY = {
@@ -307,6 +308,17 @@ export function ReviewScreen({
             {allIssues.length > 0 && <p className="text-center text-xs text-muted-foreground">Fix {allIssues.length} {allIssues.length === 1 ? "problem" : "problems"} to publish.</p>}
           </CardContent>
         </Card>
+
+        <ClientApprovalCard
+          draftId={initial?.id ?? null}
+          name={String(draft.campaign.name ?? "")}
+          saveNow={saveNow}
+          onLaunched={(res) => {
+            setResult(res);
+            void queryClient.invalidateQueries({ queryKey: ["campaigns"] });
+            void queryClient.invalidateQueries({ queryKey: qk2.drafts(env.workspaceId) });
+          }}
+        />
 
         {env.ai?.available && (
           <Card className="animate-rise" style={{ "--i": 2 } as React.CSSProperties}>

@@ -2,10 +2,11 @@
  * Call and WhatsApp tracking for a site.
  *  - Public: POST /api/collect/calls hands a visit its tracking number (the script swaps it onto the page).
  *  - Public: POST /api/inbound/calls/:token takes a call-tracking provider's call log (Exotel, Knowlarity, Twilio and
- *    similar JSON or form posts) and ties the call to the visit that was shown the number.
+ *    similar JSON or form posts) and ties the call to the visit that was shown the number. GET with the call in the
+ *    query string works too, since Exotel's Passthru applet sends its call details that way.
  *  - Workspace: manage the numbers and read the Calls & WhatsApp report.
  */
-import { audit, CONVERSION_MAX_AGE_MS, queueLeadConversions, randomToken, sha256 } from "@ashniva/core";
+import { audit, CONVERSION_MAX_AGE_MS, markFirstContact, onLeadsArrived, queueLeadConversions, randomToken, sha256 } from "@ashniva/core";
 import { prisma, Prisma, type SiteCallNumber, type SiteProperty } from "@ashniva/db";
 import {
   CHANNEL_LABELS,
@@ -126,7 +127,7 @@ async function numberFor(req: Request, res: Response) {
   if (!parsed.success) return void res.status(400).json({ error: { code: "BAD_REQUEST", message: "That request could not be read." } });
   const property = await prisma.siteProperty.findUnique({ where: { publicKey: parsed.data.k } });
   const none = () => void res.set("Cache-Control", "no-store").json({});
-  if (!property || property.archivedAt || !property.callMainNumber || !originAllowed(req.get("origin"), property.domain) || BOT.test(req.get("user-agent") ?? "")) return none();
+  if (!property || property.archivedAt || !property.callMainNumber || !originAllowed(req.get("origin"), property.domain, property.linkedDomains) || BOT.test(req.get("user-agent") ?? "")) return none();
   const num = await assign(property, parsed.data);
   if (!num) return none();
   res.set("Cache-Control", "no-store").json({ main: property.callMainNumber, sel: property.callSelector ?? "", num: num.number });
@@ -145,9 +146,11 @@ const plain = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
 const ALIASES = {
   id: ["callsid", "callid", "sid", "uuid", "callreference", "uniqueid", "recordid", "externalid", "id"],
   from: ["from", "fromnumber", "caller", "callernumber", "callerid", "callfrom", "customernumber", "customerno", "customerphone", "cli", "ani", "calleridnumber", "callerphone"],
-  to: ["to", "tonumber", "called", "callednumber", "callto", "dialednumber", "destinationnumber", "knowlaritynumber", "virtualnumber", "trackingnumber", "didnumber", "dnis", "exophone", "calledno", "did", "destination"],
-  duration: ["duration", "callduration", "dialcallduration", "conversationduration", "talktime", "billsec", "billableseconds", "durationseconds"],
-  status: ["callstatus", "dialcallstatus", "status", "disposition", "callresult", "callstate"],
+  to: ["to", "tonumber", "called", "callednumber", "callto", "dialednumber", "destinationnumber", "knowlaritynumber", "dispnumber", "virtualnumber", "trackingnumber", "didnumber", "dnis", "exophone", "calledno", "did", "destination"],
+  // Seconds first: Twilio also sends Duration, which is in minutes (rounded up), so plain "duration" comes last.
+  duration: ["callduration", "dialcallduration", "conversationduration", "talktime", "billsec", "billableseconds", "durationseconds", "duration"],
+  // The dialled leg's outcome (Twilio <Dial>, Exotel Connect) says more than the parent call's status.
+  status: ["dialcallstatus", "callstatus", "status", "businesscalltype", "disposition", "callresult", "callstate"],
   answered: ["answered", "isanswered", "connected"],
   direction: ["direction", "calldirection", "calltype"],
   time: ["starttime", "startstamp", "callstart", "calltime", "startedat", "timestamp", "time", "createdat", "datetime", "calldate", "date"],
@@ -162,14 +165,24 @@ function flatten(body: unknown, into = new Map<string, unknown>(), depth = 0) {
   return into;
 }
 
-function parseTime(v: unknown): Date {
+/** "2026-12-09 10:30:00" or "2026-12-09T10:30:00": a wall-clock time with no zone. */
+const NAIVE_TIME = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(:\d{2}(\.\d+)?)?)$/;
+
+/**
+ * Exotel and Knowlarity are Indian providers and send wall-clock times in IST (e.g. Exotel's StartTime
+ * "2026-12-09 10:30:00"), so those are read at +05:30 whatever the server's own timezone is.
+ */
+const IST_PROVIDER_KEYS = ["callfrom", "callto", "dialwhomnumber", "currenttime", "knowlaritynumber", "dispnumber", "businesscalltype"];
+
+function parseTime(v: unknown, naiveOffset: string | null): Date {
   const now = new Date();
   let t: number | null = null;
   if (typeof v === "number" || (typeof v === "string" && /^\d{9,13}(\.\d+)?$/.test(v.trim()))) {
     const x = Number(v);
     t = x < 1e11 ? x * 1000 : x;
   } else if (typeof v === "string") {
-    const x = Date.parse(v.trim());
+    const naive = naiveOffset ? NAIVE_TIME.exec(v.trim()) : null;
+    const x = Date.parse(naive ? `${naive[1]}T${naive[2]}${naiveOffset}` : v.trim());
     if (!Number.isNaN(x)) t = x;
   }
   // A provider's clock running ahead, or no usable time, means "just now".
@@ -186,6 +199,9 @@ export interface ReadCall {
   calledAt: Date;
 }
 
+/** Exotel Passthru CallType values: only "completed" means someone talked. */
+const EXOTEL_CALL_TYPES = /^(call-attempt|completed|client-hangup|incomplete|voicemail)$/;
+
 /** Reads one call out of whatever field names the provider uses. */
 export function readCall(body: unknown): ReadCall {
   const map = flatten(body);
@@ -196,12 +212,18 @@ export function readCall(body: unknown): ReadCall {
   const str = (v: unknown, max: number) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, max) || null : null);
   const durRaw = take("duration");
   const durationSec = Math.max(0, Math.min(86_400, Math.round(Number(durRaw) || 0)));
-  const status = low(str(take("status"), 40));
+  // Exotel's Passthru sends the outcome as CallType (its CallStatus is the live state); elsewhere CallType is the direction.
+  const exotelType = low(str(map.get("calltype"), 40));
+  const dialled = low(str(map.get("dialcallstatus"), 40));
+  const status = dialled || (EXOTEL_CALL_TYPES.test(exotelType) ? exotelType : "") || low(str(take("status"), 40));
   const flag = take("answered");
+  const yes = /(complete|answer|connect|success|bridge|in-?progress)/.test(status);
+  const no = /(no-?answer|unanswer|miss|busy|fail|cancel|not|incomplete|call-attempt|client-hangup|voicemail|abandon|reject)/.test(status);
   let answered: boolean;
   if (typeof flag === "boolean") answered = flag;
   else if (typeof flag === "string" && /^(true|false|yes|no|1|0)$/i.test(flag.trim())) answered = /^(true|yes|1)$/i.test(flag.trim());
-  else if (status) answered = /(complete|answer|connect|success|bridge|in-?progress)/.test(status) && !/(no-?answer|unanswer|miss|busy|fail|cancel|not)/.test(status);
+  else if (yes || no) answered = yes && !no;
+  // A status we don't know (e.g. Knowlarity's "Phone"): a call with talk time was answered.
   else answered = durationSec > 0;
   const direction = low(str(take("direction"), 30));
   return {
@@ -211,7 +233,7 @@ export function readCall(body: unknown): ReadCall {
     durationSec,
     answered,
     outbound: /^(out|outbound|outgoing|click-?to-?call)/.test(direction),
-    calledAt: parseTime(take("time")),
+    calledAt: parseTime(take("time"), IST_PROVIDER_KEYS.some((k) => map.has(k)) ? "+05:30" : null),
   };
 }
 
@@ -234,16 +256,22 @@ async function propertyByToken(token: string) {
   return property;
 }
 
-// Lets a provider (or a person) check that the address works without logging a call.
+// Without a query string: lets a provider (or a person) check that the address works without logging a call.
+// With one: a call log sent as GET, like Exotel's Passthru applet (answered 200, which its flow reads as success).
 callLogRouter.get("/:token", async (req, res) => {
   const p = await propertyByToken(tokenOf(req));
-  res.json({ status: "ok", site: p.name });
+  if (!Object.keys(req.query).length) return void res.json({ status: "ok", site: p.name });
+  await logCall(p, req.query, res, 200);
 });
 
 callLogRouter.post("/:token", async (req, res) => {
   const property = await propertyByToken(tokenOf(req));
   const body: unknown = req.body;
   if (!body || typeof body !== "object" || !Object.keys(body).length) throw badRequest("Send the call as a JSON or form body.");
+  await logCall(property, body, res, 201);
+});
+
+async function logCall(property: Awaited<ReturnType<typeof propertyByToken>>, body: unknown, res: Response, loggedStatus: 200 | 201) {
   const call = readCall(body);
   if (call.outbound) return void res.status(200).json({ status: "ignored", reason: "outgoing call" });
   if (!call.to) throw badRequest("Send the number that was called, as to, called or the like.");
@@ -311,11 +339,14 @@ callLogRouter.post("/:token", async (req, res) => {
   }
   await prisma.siteCall.update({ where: { id: row.id }, data: { visitorId: seen?.visitorId ?? null, sessionId: seen?.sessionId ?? null, leadId } });
   // After the visit's identity is saved: that phone hash is how the lead finds the visit's ad click (fbclid or gclid).
+  // Speed to lead: a new caller is checked, routed and timed; an answered call from a known lead is a first contact.
+  if (newLead && leadId) await onLeadsArrived([leadId]);
+  else if (leadId && call.answered) await markFirstContact(leadId, "call", call.calledAt).catch((err) => console.error("[leads] first contact not saved", leadId, err));
   if (newLead && leadId && Date.now() - call.calledAt.getTime() < CONVERSION_MAX_AGE_MS) {
     await queueLeadConversions([leadId], call.calledAt).catch((err) => console.error("[conversions] call lead not queued", leadId, err));
   }
-  res.status(201).json({ status: "logged", matched: !!seen, leadId });
-});
+  res.status(loggedStatus).json({ status: "logged", matched: !!seen, leadId });
+}
 
 // ───────── Settings and report, inside a workspace ─────────
 

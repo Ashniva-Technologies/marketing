@@ -51,6 +51,7 @@ import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import { cn } from "@/lib/utils";
 import { ScheduleDialog, ShareDialog } from "./report-dialogs";
 import { ReportView } from "./report-view";
+import { WhyChangedButton } from "@/components/measurement/root-cause";
 
 const DEFAULT_CONFIG: ReportConfig = {
   metrics: ["spend", "clicks", "ctr", "conversions", "cpa", "roas"],
@@ -299,10 +300,18 @@ export function ReportEditor({ report: initial }: { report: ReportDTO | null }) 
             </div>
           ) : (
             <div className={cn("transition-opacity duration-200", preview.isFetching && "opacity-60")} aria-busy={preview.isFetching || undefined}>
-              <p className="mb-3 inline-flex flex-wrap items-center gap-x-1 rounded-full bg-sunken px-3 py-1 text-xs font-medium text-muted-foreground tabular">
-                {preview.data.range.from} → {preview.data.range.to}
-                {preview.data.compareRange && ` · compared with ${preview.data.compareRange.from} → ${preview.data.compareRange.to}`}
-              </p>
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <p className="inline-flex flex-wrap items-center gap-x-1 rounded-full bg-sunken px-3 py-1 text-xs font-medium text-muted-foreground tabular">
+                  {preview.data.range.from} → {preview.data.range.to}
+                  {preview.data.compareRange && ` · compared with ${preview.data.compareRange.from} → ${preview.data.compareRange.to}`}
+                </p>
+                <WhyChangedButton
+                  size="xs"
+                  variant="ghost"
+                  className="ml-auto"
+                  params={{ metric: "cpl", from: preview.data.range.from, to: preview.data.range.to, ...(preview.data.compareRange ? { compareFrom: preview.data.compareRange.from, compareTo: preview.data.compareRange.to } : {}) }}
+                />
+              </div>
               <ReportView result={preview.data} />
             </div>
           )}

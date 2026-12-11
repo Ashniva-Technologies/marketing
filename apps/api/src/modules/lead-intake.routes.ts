@@ -66,7 +66,8 @@ leadIntakeRouter.post(["/leads", "/leads/:key"], async (req, res) => {
 
 /**
  * Google Ads lead form webhook: POST /leads/google/gw_live_… with Google's `google_key` in the body.
- * Google retries on anything but a 2xx, so a test lead is acknowledged and not stored.
+ * Google expects 200 on success (a 5xx is retried, a 4xx is not), so a test lead is acknowledged and not stored.
+ * https://developers.google.com/google-ads/webhook/docs/implementation
  */
 leadIntakeRouter.post("/leads/google/:token", async (req, res) => {
   const token = String(req.params.token ?? "");
@@ -89,5 +90,5 @@ leadIntakeRouter.post("/leads/google/:token", async (req, res) => {
   if (!data.lead_id) throw badRequest("A Google lead has a lead_id.");
   const result = await ingestLeads(found, [googleLeadToIntake(data)]);
   if (result.rejected) throw new HttpError(422, "LEAD_REJECTED", result.results[0]?.message ?? "This lead couldn't be saved.");
-  res.status(result.created ? 201 : 200).json({ status: result.created ? "created" : "duplicate" });
+  res.status(200).json({ status: result.created ? "created" : "duplicate" });
 });

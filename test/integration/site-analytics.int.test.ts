@@ -327,15 +327,15 @@ describe("forms and recordings", () => {
     const s = await setup();
     const a = await as(s.owner);
     const cfg = (origin = "https://acme.com") => anon().then((c) => c.get(`/api/collect/config?k=${s.site.publicKey}`).set("Origin", origin));
-    expect((await cfg()).body).toEqual({ replay: false, pct: 0 });
+    expect((await cfg()).body).toMatchObject({ replay: false, pct: 0 });
     await chunk(s.site.publicKey, S1, [rr(4), rr(2)]);
     expect(await prisma.siteReplayChunk.count()).toBe(0);
 
     const on = await a.patch(`${s.base}/site/properties/${s.site.id}`).send({ replayEnabled: true, replaySamplePct: 50 });
     expect(on.status).toBe(200);
     expect(on.body).toMatchObject({ replayEnabled: true, replaySamplePct: 50 });
-    expect((await cfg()).body).toEqual({ replay: true, pct: 50 });
-    expect((await cfg("https://evil.example")).body).toEqual({ replay: false, pct: 0 });
+    expect((await cfg()).body).toMatchObject({ replay: true, pct: 50 });
+    expect((await cfg("https://evil.example")).body).toMatchObject({ replay: false, pct: 0 });
 
     expect((await chunk(s.site.publicKey, S1, [rr(4), rr(2)])).status).toBe(204);
     expect((await chunk(s.site.publicKey, S1, [rr(3)])).status).toBe(204);

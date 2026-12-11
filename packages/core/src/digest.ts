@@ -113,6 +113,15 @@ export function formatDigest(d: DigestData): { title: string; body: string } {
 /** Totals for the workspace in both periods, with every account converted into the workspace currency. Null when both periods had no spend. */
 export async function buildDigest(workspace: { id: string; currency: string; profitMarginPct?: number | null }, kind: DigestKind, today: string): Promise<DigestData | null> {
   const ranges = digestRanges(kind, today);
+  const totals = await periodTotals(workspace, ranges);
+  if (!totals) return null;
+  return { kind, currency: workspace.currency, ranges, ...totals, marginPct: workspace.profitMarginPct ?? null };
+}
+
+export type PeriodTotals = Pick<DigestData, "current" | "previous" | "campaigns" | "running" | "wastedSpend" | "wastedCampaigns">;
+
+/** Ad totals of any two periods (and per campaign for the current one), in the workspace currency. Null when both had no spend. Also used by client updates. */
+export async function periodTotals(workspace: { id: string; currency: string }, ranges: Pick<DigestRanges, "current" | "previous">): Promise<PeriodTotals | null> {
   const accounts = await prisma.adAccount.findMany({ where: { workspaceId: workspace.id }, select: { id: true, currency: true } });
   if (accounts.length === 0) return null;
   const span = { from: ranges.previous.from, to: ranges.current.to };
@@ -150,14 +159,10 @@ export async function buildDigest(workspace: { id: string; currency: string; pro
   });
   const wasted = campaigns.filter((c) => c.spend > 0 && c.conversions === 0);
   return {
-    kind,
-    currency: workspace.currency,
-    ranges,
     current: deriveMetrics(current),
     previous: deriveMetrics(previous),
     campaigns,
     running: active.length,
-    marginPct: workspace.profitMarginPct ?? null,
     wastedSpend: wasted.reduce((sum, c) => sum + c.spend, 0),
     wastedCampaigns: wasted.length,
   };

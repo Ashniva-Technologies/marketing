@@ -13,14 +13,17 @@ const PERMISSIONS: Permission[] = [
   "audit:view",
   "leads:export",
   "leads:manage",
+  "tasks:manage",
+  "approvals:send",
+  "approvals:override",
 ];
 
 /** The full matrix: role → permissions it has. */
 const EXPECTED: Record<Role, Permission[]> = {
   OWNER: PERMISSIONS,
-  ADMIN: ["org:update", "members:manage", "workspaces:manage", "integrations:manage", "campaigns:edit", "data:view", "audit:view", "leads:export", "leads:manage"],
-  MANAGER: ["campaigns:edit", "data:view", "leads:export", "leads:manage"],
-  ANALYST: ["data:view"],
+  ADMIN: ["org:update", "members:manage", "workspaces:manage", "integrations:manage", "campaigns:edit", "data:view", "audit:view", "leads:export", "leads:manage", "tasks:manage", "approvals:send", "approvals:override"],
+  MANAGER: ["campaigns:edit", "data:view", "leads:export", "leads:manage", "tasks:manage", "approvals:send"],
+  ANALYST: ["data:view", "tasks:manage"],
   CLIENT: ["data:view"],
 };
 
@@ -39,6 +42,11 @@ describe("can", () => {
   });
   it("working leads (status, notes) is limited to owner, admin and manager; analysts and clients only read", () => {
     expect(ROLES.filter((r) => can(r, "leads:manage"))).toEqual(["OWNER", "ADMIN", "MANAGER"]);
+  });
+  it("clients never see the agency's task board; only owners and admins override a client approval", () => {
+    expect(ROLES.filter((r) => can(r, "tasks:manage"))).toEqual(["OWNER", "ADMIN", "MANAGER", "ANALYST"]);
+    expect(ROLES.filter((r) => can(r, "approvals:send"))).toEqual(["OWNER", "ADMIN", "MANAGER"]);
+    expect(ROLES.filter((r) => can(r, "approvals:override"))).toEqual(["OWNER", "ADMIN"]);
   });
   it("everyone can view data", () => {
     for (const r of ROLES) expect(can(r, "data:view")).toBe(true);

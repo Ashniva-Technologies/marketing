@@ -66,7 +66,7 @@ export function reportFontDir(): string {
   );
 }
 
-async function loadLogo(url: string | null): Promise<Buffer | null> {
+export async function loadLogo(url: string | null): Promise<Buffer | null> {
   if (!url) return null;
   try {
     const marker = "/api/files/";

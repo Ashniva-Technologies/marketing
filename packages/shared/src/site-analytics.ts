@@ -8,7 +8,7 @@ export const SITE_PROPERTIES_MAX = 10;
 export const SITE_GOALS_MAX = 20;
 export const SITE_FUNNEL_STEPS_MAX = 8;
 
-export const CHANNELS = ["paid", "organic", "social", "email", "referral", "direct"] as const;
+export const CHANNELS = ["paid", "organic", "social", "email", "referral", "direct", "offline"] as const;
 export type Channel = (typeof CHANNELS)[number];
 export const CHANNEL_LABELS: Record<Channel, string> = {
   paid: "Paid ads",
@@ -17,6 +17,7 @@ export const CHANNEL_LABELS: Record<Channel, string> = {
   email: "Email",
   referral: "Other websites",
   direct: "Direct",
+  offline: "Offline (QR codes, print)",
 };
 
 const SEARCH_HOSTS = /(^|\.)(google|bing|yahoo|duckduckgo|baidu|yandex|ecosia|brave)\./i;
@@ -26,6 +27,8 @@ const SOCIAL_HOSTS = /(^|\.)(facebook|instagram|linkedin|twitter|x|t|pinterest|r
 export function channelOf(i: { utmMedium?: string | null; utmSource?: string | null; clickIdType?: string | null; referrerHost?: string | null }): Channel {
   const medium = (i.utmMedium ?? "").toLowerCase();
   const source = (i.utmSource ?? "").toLowerCase();
+  // QR codes on posters, flyers and hoardings (short links of kind QR tag their visits utm_medium=qr).
+  if (!i.clickIdType && /^(qr|offline|print|ooh|poster|flyer|hoarding)$/.test(medium)) return "offline";
   if (i.clickIdType || /^(cpc|ppc|paid|paidsearch|paid_social|paidsocial|display|cpm|cpv|retargeting|ads?)$/.test(medium)) return "paid";
   if (medium === "email" || medium === "e-mail" || source === "email" || source === "newsletter") return "email";
   if (/^(social|social-network|social_media|sm)$/.test(medium)) return "social";

@@ -9,12 +9,16 @@ import { ConnectorError } from "../errors";
 import { codeFromStatus, MAX_PAGES, requestJson, ZERO_DECIMAL_CURRENCIES, type RequestOptions } from "../http";
 import { metaFetchAdMedia } from "./media";
 import { metaFetchLeads } from "./leads";
+import { metaAudienceUsers, metaCreateCustomerAudience } from "./audiences";
 import { metaBuilderOptions, metaCreateCampaign, metaSearchTargeting, type MetaApi } from "./builder";
+import { metaExcludeLocations, metaRestoreLocations } from "./locations";
+import { clientAdAccountStatus, requestClientAdAccount, requestClientPage, type PartnerApi } from "./partner-access";
 import type {
   AccountBilling,
   AccountRef,
   AccountStructure,
   AdPlatformConnector,
+  AudienceMember,
   BuilderAsset,
   ConnectorAuth,
   ConversionPayload,
@@ -24,6 +28,8 @@ import type {
   ExternalAdGroup,
   ExternalCampaign,
   ExternalMetricRow,
+  LocationExclusions,
+  LocationRestoreState,
   MetricLevel,
   OAuthTokens,
 } from "../types";
@@ -308,7 +314,7 @@ export class MetaConnector implements AdPlatformConnector {
         level: metaLevel,
         time_increment: 1,
         time_range: JSON.stringify({ since: range.from, until: range.to }),
-        fields: `${idField},date_start,impressions,clicks,spend,actions,action_values`,
+        fields: `${idField},date_start,impressions,reach,clicks,spend,actions,action_values`,
         limit: 500,
       });
       for (const r of rows) {
@@ -324,6 +330,7 @@ export class MetaConnector implements AdPlatformConnector {
           conversions: pickAction(actions, PURCHASE_TYPES) + pickAction(actions, LEAD_TYPES),
           conversionValue: pickAction(values, PURCHASE_TYPES),
           videoViews: pickAction(actions, ["video_view"]),
+          reach: r.reach == null ? null : Number(r.reach),
         });
       }
     }
@@ -345,6 +352,18 @@ export class MetaConnector implements AdPlatformConnector {
     return rows.map((r) => ({ id: String(r.id), name: r.name || `Dataset ${r.id}` }));
   }
 
+  createCustomerAudience(auth: ConnectorAuth, account: AccountRef, input: { name: string; description?: string }) {
+    return metaCreateCustomerAudience((p, o) => this.call(p, o), auth.accessToken, account.externalId, input);
+  }
+
+  addAudienceMembers(auth: ConnectorAuth, _account: AccountRef, audienceId: string, members: AudienceMember[]) {
+    return metaAudienceUsers((p, o) => this.call(p, o), auth.accessToken, audienceId, members, "POST");
+  }
+
+  removeAudienceMembers(auth: ConnectorAuth, _account: AccountRef, audienceId: string, members: AudienceMember[]) {
+    return metaAudienceUsers((p, o) => this.call(p, o), auth.accessToken, audienceId, members, "DELETE");
+  }
+
   fetchLeads(auth: ConnectorAuth, params: { since: Date | null }) {
     return metaFetchLeads(
       (path, token, query) => this.all<Record<string, any>>(path, { accessToken: token }, query),
@@ -364,6 +383,20 @@ export class MetaConnector implements AdPlatformConnector {
       form: true,
       body: { status, access_token: auth.accessToken },
     });
+  }
+
+  /** Ads and ad sets take the same status update as campaigns (POST /{id} status=ACTIVE|PAUSED). */
+  async setAdStatus(auth: ConnectorAuth, _account: unknown, ad: { externalId: string }, status: "ACTIVE" | "PAUSED") {
+    await this.call(`/${ad.externalId}`, { method: "POST", form: true, body: { status, access_token: auth.accessToken } });
+  }
+
+  async setAdGroupStatus(auth: ConnectorAuth, _account: unknown, adSet: { externalId: string }, status: "ACTIVE" | "PAUSED") {
+    await this.call(`/${adSet.externalId}`, { method: "POST", form: true, body: { status, access_token: auth.accessToken } });
+  }
+
+  /** Geo holdouts: excluded_geo_locations on each ad set, original targeting restored at the end (see locations.ts). */
+  setCampaignLocationExclusions(auth: ConnectorAuth, _account: AccountRef, campaign: { externalId: string }, exclusions: LocationExclusions | null, restore?: LocationRestoreState | null) {
+    return exclusions ? metaExcludeLocations(this.api(auth), campaign.externalId, exclusions) : metaRestoreLocations(this.api(auth), restore);
   }
 
   async setCampaignDailyBudget(
@@ -466,6 +499,26 @@ export class MetaConnector implements AdPlatformConnector {
 
   createCampaign(auth: ConnectorAuth, account: AccountRef & { currency: string }, draft: BuilderDraft, assets: Map<string, BuilderAsset>): Promise<AccountStructure> {
     return metaCreateCampaign(this.api(auth), account, draft, assets);
+  }
+
+  /** Client onboarding: Business Manager partner requests (see partner-access.ts). */
+  private partnerApi(auth: ConnectorAuth): PartnerApi {
+    return {
+      get: (path, query) => this.call(path, { query: { ...query, access_token: auth.accessToken } }),
+      post: (path, body) => this.call(path, { method: "POST", form: true, body: { ...body, access_token: auth.accessToken } }),
+    };
+  }
+
+  requestClientAdAccount(auth: ConnectorAuth, businessId: string, adAccountId: string) {
+    return requestClientAdAccount(this.partnerApi(auth), businessId, adAccountId);
+  }
+
+  requestClientPage(auth: ConnectorAuth, businessId: string, pageId: string) {
+    return requestClientPage(this.partnerApi(auth), businessId, pageId);
+  }
+
+  clientAdAccountStatus(auth: ConnectorAuth, businessId: string, adAccountId: string) {
+    return clientAdAccountStatus(this.partnerApi(auth), businessId, adAccountId);
   }
 }
 

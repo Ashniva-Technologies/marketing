@@ -19,6 +19,7 @@ import type {
   AccountRef,
   AccountStructure,
   AdPlatformConnector,
+  DataManagerRequestStatus,
   ExternalAdAccount,
   ExternalMetricRow,
   OAuthTokens,
@@ -30,11 +31,17 @@ import { between } from "./random";
 
 export { DEMO_ACCOUNTS } from "./catalog";
 
+/** Platforms whose API cannot change campaigns, so their sample accounts can't either. */
+const READ_ONLY_PLATFORMS = new Set<Platform>(["QUORA"]);
+
 /** Platforms that have sample data. */
 export const DEMO_PLATFORMS = Object.keys(DEMO_ACCOUNTS) as Platform[];
 
+/** The sample Shopify store (LTV report): no ads of its own, so syncing it brings no campaigns; its orders come from shopify-orders.ts. */
+const SAMPLE_SHOPIFY_STORE: DemoAccountSpec = { externalId: "ashniva-retail.myshopify.com", name: "Ashniva Retail (sample store)", currency: "INR", timezone: "Asia/Kolkata", campaigns: [] };
+
 function findAccount(externalId: string): DemoAccountSpec {
-  const acc = Object.values(DEMO_ACCOUNTS).find((a) => a?.externalId === externalId);
+  const acc = Object.values(DEMO_ACCOUNTS).find((a) => a?.externalId === externalId) ?? (externalId === SAMPLE_SHOPIFY_STORE.externalId ? SAMPLE_SHOPIFY_STORE : undefined);
   if (!acc) throw new ConnectorError("INVALID_REQUEST", `Unknown sample account ${externalId}`);
   return acc;
 }
@@ -187,8 +194,27 @@ export function generateDemoLeadsFor(accountExternalId: string, params: { since:
 const DEMO_LIMIT_PLATFORMS = new Set<Platform>(["META", "GOOGLE"]);
 /** Sample account limits set from the app, by account id (null = removed). */
 const demoLimits = new Map<string, number | null>();
+/** Places excluded from sample campaigns by geo holdout tests, by campaign external id. */
+export const demoExclusions = new Map<string, string[]>();
+/** Ad / ad group statuses set through the demo connector, by external id (tests read it). */
+export const demoEntityStatus = new Map<string, "ACTIVE" | "PAUSED">();
 /** Test hook: forgets sample limits set with setSpendLimit. */
 export const resetDemoBilling = () => demoLimits.clear();
+
+/**
+ * Sample Data Manager requests: the id carries the record count ("sample-<count>-<uuid>"), and a check reports every
+ * record accepted unless a test says otherwise with setDemoRequestStatus.
+ */
+type DemoRequestStatus = (requestId: string, recordCount: number) => DataManagerRequestStatus | Promise<DataManagerRequestStatus>;
+let demoRequestStatus: DemoRequestStatus | null = null;
+/** Test hook: what checking a sample Data Manager request reports (null: every record accepted). */
+export const setDemoRequestStatus = (fn: DemoRequestStatus | null) => {
+  demoRequestStatus = fn;
+};
+const demoRequestId = (records: number) => `sample-${records}-${globalThis.crypto.randomUUID()}`;
+/** Google samples on the Data Manager path get a request id, as a live upload would. */
+const demoDataManager = (platform: Platform, api: string | undefined, records: number) =>
+  platform !== "GOOGLE" ? {} : (api ?? "DATA_MANAGER") === "DATA_MANAGER" ? { api: "DATA_MANAGER", requestIds: [demoRequestId(records)] } : { api };
 
 export class DemoConnector implements AdPlatformConnector {
   constructor(readonly platform: Platform) {}
@@ -228,8 +254,32 @@ export class DemoConnector implements AdPlatformConnector {
   }
 
   /** Sample accounts only pretend to send: nothing leaves Ashniva. */
-  async sendConversions(_auth: unknown, _datasetId: string, events: unknown[]) {
-    return { received: events.length, response: { events_received: events.length, simulated: true } };
+  /** Google samples echo the API the workspace picked, so the event log shows which path a live send would take. */
+  async sendConversions(_auth: unknown, _datasetId: string, events: unknown[], _testEventCode?: string | null, options: { api?: string } = {}) {
+    return { received: events.length, response: { events_received: events.length, simulated: true, ...demoDataManager(this.platform, options.api, events.length) } };
+  }
+
+  /** Sample customer lists: nothing leaves Ashniva; the id is made up from the account and name. */
+  async createCustomerAudience(_auth: unknown, account: { externalId: string }, input: { name: string }) {
+    let h = 0;
+    for (const ch of `${account.externalId}:${input.name}:${Date.now()}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return { id: `23${String(h).padStart(10, "0")}` };
+  }
+
+  async addAudienceMembers(_auth: unknown, _account: unknown, _audienceId: string, members: { email?: string | null; phone?: string | null }[], options: { api?: string } = {}) {
+    const received = members.filter((m) => m.email || m.phone).length;
+    return { received, response: { num_received: received, simulated: true, ...demoDataManager(this.platform, options.api, received) } };
+  }
+
+  async removeAudienceMembers(_auth: unknown, _account: unknown, _audienceId: string, members: { email?: string | null; phone?: string | null }[], options: { api?: string } = {}) {
+    const received = members.filter((m) => m.email || m.phone).length;
+    return { received, response: { num_received: received, simulated: true, ...demoDataManager(this.platform, options.api, received) } };
+  }
+
+  async retrieveRequestStatus(_auth: unknown, requestId: string): Promise<DataManagerRequestStatus> {
+    const records = Number(/^sample-(\d+)-/.exec(requestId)?.[1] ?? 0);
+    if (demoRequestStatus) return demoRequestStatus(requestId, records);
+    return { state: "SUCCESS", recordCount: records, failedCount: 0, errors: [], warnings: [] };
   }
 
   async listDatasets(_auth: unknown, account: { externalId: string }) {
@@ -280,8 +330,38 @@ export class DemoConnector implements AdPlatformConnector {
   }
 
   // Changes to sample campaigns are applied to our database only.
-  async setCampaignStatus() {}
-  async setCampaignDailyBudget() {}
+  /** Sample accounts behave like the real API: Quora's is read-only, so it refuses pauses and budgets too. */
+  async setCampaignStatus() {
+    if (READ_ONLY_PLATFORMS.has(this.platform)) throw new ConnectorError("UNSUPPORTED", `${this.platform === "QUORA" ? "Quora" : this.platform}'s Ads API is read-only: pause and resume in its own ads manager.`);
+  }
+  async setCampaignDailyBudget() {
+    if (READ_ONLY_PLATFORMS.has(this.platform)) throw new ConnectorError("UNSUPPORTED", `${this.platform === "QUORA" ? "Quora" : this.platform}'s Ads API is read-only: change budgets in its own ads manager.`);
+  }
+  /** Sample ads and ad groups: the status is mirrored in the app only (nothing leaves the app). */
+  async setAdStatus(_auth: unknown, _account: AccountRef, ad: { externalId: string }, status: "ACTIVE" | "PAUSED") {
+    if (READ_ONLY_PLATFORMS.has(this.platform)) throw new ConnectorError("UNSUPPORTED", `${this.platform === "QUORA" ? "Quora" : this.platform}'s Ads API is read-only: pause and resume ads in its own ads manager.`);
+    demoEntityStatus.set(ad.externalId, status);
+  }
+  async setAdGroupStatus(_auth: unknown, _account: AccountRef, adGroup: { externalId: string }, status: "ACTIVE" | "PAUSED") {
+    if (READ_ONLY_PLATFORMS.has(this.platform)) throw new ConnectorError("UNSUPPORTED", `${this.platform === "QUORA" ? "Quora" : this.platform}'s Ads API is read-only: pause and resume ad groups in its own ads manager.`);
+    demoEntityStatus.set(adGroup.externalId, status);
+  }
+
+  /**
+   * Geo holdouts on sample campaigns: the excluded places are remembered here only (nothing leaves the app).
+   * Like the real connectors it hands back what it had before, and restores exactly that.
+   */
+  async setCampaignLocationExclusions(_auth: unknown, _account: AccountRef, campaign: { externalId: string }, exclusions: { level: string; names: string[] } | null, restore?: Record<string, unknown> | null) {
+    if (READ_ONLY_PLATFORMS.has(this.platform)) throw new ConnectorError("UNSUPPORTED", "This platform's Ads API is read-only: change locations in its own ads manager.");
+    if (exclusions) {
+      const before = demoExclusions.get(campaign.externalId) ?? null;
+      demoExclusions.set(campaign.externalId, [...(before ?? []), ...exclusions.names.filter((n) => !before?.includes(n))]);
+      return { kind: "demo", before };
+    }
+    const before = Array.isArray(restore?.before) ? (restore.before as string[]) : null;
+    if (before) demoExclusions.set(campaign.externalId, before);
+    else demoExclusions.delete(campaign.externalId);
+  }
 
   getBuilderOptions(): Promise<BuilderOptions> {
     return Promise.resolve(demoBuilderOptions(this.platform));

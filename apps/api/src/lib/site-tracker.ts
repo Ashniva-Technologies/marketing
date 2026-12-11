@@ -1,23 +1,100 @@
 /**
  * The script a client puts on their website:
- *   <script async src="https://<app>/api/a.js" data-key="pk_live_…"></script>
+ *   <script async src="https://<app>/api/a.js?k=pk_live_…" data-key="pk_live_…"></script>
+ * With ?k= the server writes the site's running A/B tests into the script (see trackerWithInlineConfig), so a
+ * first visit can apply its variant at once; plain /api/a.js (older snippets) works the same without that.
  * Plain ES5 so it runs on any visitor's browser, no cookies (the visitor id lives in localStorage),
  * and it never reads a password or card field. Keep it free of backticks and ${} (it is a string here).
  */
 export const TRACKER_JS = String.raw`(function(){
 var d=document,w=window,s=d.currentScript;
 if(!s||w.__ashniva)return;w.__ashniva=1;
-var key=s.getAttribute("data-key");if(!key)return;
+var key=s.getAttribute("data-key");if(!key)try{key=new URL(s.src).searchParams.get("k")}catch(e){}if(!key)return;
+var INL=null;
 if(navigator.doNotTrack==="1"&&!s.hasAttribute("data-ignore-dnt"))return;
 var api=s.getAttribute("data-api")||(new URL(s.src).origin+"/api/collect");
 var mem={};
 function get(k){try{return localStorage.getItem(k)}catch(e){return mem[k]||null}}
 function set(k,v){try{localStorage.setItem(k,v)}catch(e){mem[k]=v}}
 var needConsent=s.hasAttribute("data-require-consent"),saved=get("_ash_c"),consent=!needConsent||saved==="1",denied=needConsent&&saved==="0";
+/* ── Google Consent Mode v2 ──
+   When the site uses Google Consent Mode (data-consent-mode on the script tag, or switched on in the site's settings),
+   the visitor's choice (the banner, or ashniva("consent", yes/no)) is passed on to the site's Google tags as
+   gtag("consent","update",{ad_storage,analytics_storage,ad_user_data,ad_personalization}); a stored choice is passed
+   on at every page load. The defaults (denied in the EEA, UK and Switzerland) come from the snippet the site puts
+   before its Google tag (consentDefaultsSnippet). Without gtag on the page the update goes to dataLayer, as gtag does. */
+var cmOn=s.hasAttribute("data-consent-mode")||!!(INL&&INL.k===key&&INL.cm&&INL.cm!=="off");
+function cmSend(yes){if(!cmOn)return;var v=yes?"granted":"denied",o={ad_storage:v,analytics_storage:v,ad_user_data:v,ad_personalization:v};
+ try{if(typeof w.gtag==="function")w.gtag("consent","update",o);else{w.dataLayer=w.dataLayer||[];(function(){w.dataLayer.push(arguments)})("consent","update",o)}}catch(e){}}
+if(saved==="1"||saved==="0")cmSend(saved==="1");
+/* ── end Google Consent Mode ── */
 if(denied)return;
 function rid(){var a=new Uint8Array(12),c=w.crypto||w.msCrypto;if(c&&c.getRandomValues)c.getRandomValues(a);else for(var i=0;i<12;i++)a[i]=Math.floor(Math.random()*256);var o="";for(var j=0;j<12;j++)o+=("0"+a[j].toString(16)).slice(-2);return o}
 var vid=get("_ash_v");if(!vid){vid=rid();set("_ash_v",vid)}
+/* ── Server-side tracking (first-party endpoint, bot hints, Meta browser ids) ──
+   data-endpoint="/_a": the site proxies /_a/* to this app, so the script, events and the visitor cookie are all first-party.
+   The visitor id then lives in an HttpOnly cookie the server sets on the site's own domain; localStorage stays the fallback. */
+var fpEp=s.getAttribute("data-endpoint");
+if(fpEp&&/^\/[A-Za-z0-9_\/-]*$/.test(fpEp)&&fpEp.indexOf("//")<0){
+ api=location.origin+fpEp.replace(/\/+$/,"")+"/collect";
+ setTimeout(function(){if(!consent||denied||!w.fetch)return;
+  fetch(api+"/id?k="+encodeURIComponent(key)+"&v="+encodeURIComponent(vid),{credentials:"same-origin",cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+   if(j&&j.v&&/^[A-Za-z0-9_-]{8,40}$/.test(j.v)&&j.v!==vid){vid=j.v;set("_ash_v",vid)}}).catch(function(){})},0);
+}
+var botF=0;try{if(navigator.webdriver)botF|=1;if(w._phantom||w.callPhantom||w.__nightmare||w.domAutomation||w.domAutomationController)botF|=2}catch(e){}
+function fbCk(n){try{var m=d.cookie.match(new RegExp("(?:^|; )"+n+"=([^;]*)"));return m?decodeURIComponent(m[1]):null}catch(e){return null}}
+var queue0=queue;queue=function(ev){
+ if(botF)ev.bf=botF;
+ if(ev.t==="event"||ev.t==="identify"){var fb=fbCk("_fbp"),fc=fbCk("_fbc");if(fb)ev.fbp=fb.slice(0,120);if(fc)ev.fbc=fc.slice(0,300)}
+ queue0(ev)};
+/* ── end server-side tracking ── */
 var QS={};try{var sp=new URLSearchParams(location.search);["utm_source","utm_medium","utm_campaign","utm_term","utm_content","gclid","fbclid","msclkid","ttclid","li_fat_id"].forEach(function(k){if(sp.get(k))QS[k]=sp.get(k)})}catch(e){}
+/* ── Cross-domain tracking (linked domains) ──
+   A link or form to one of the site's other domains carries _ash=<linker>.<click ms>. The linker is signed by the
+   server for this visitor and visit (collect/config hands out a fresh one with each page load, good for 30 minutes,
+   and again when it goes stale); the click time keeps a followed link good for 2 minutes. The page it opens removes
+   the parameter from the address and sends it along; only once the server has checked it does that page take up the
+   same visitor and visit (so it is not a new visit or a referral). One that does not check out is dropped. */
+var LK="_ash",LD=null,lkP=null,lkT=null,lkBusy=0,LKID=/^[A-Za-z0-9_-]{8,40}$/;
+(function(){try{
+ var raw=null,keep=[],qs=location.search.replace(/^\?/,"").split("&");
+ for(var i=0;i<qs.length;i++){if(!qs[i])continue;var eq=qs[i].indexOf("="),k=eq<0?qs[i]:qs[i].slice(0,eq);if(k===LK)raw=eq<0?"":decodeURIComponent(qs[i].slice(eq+1));else keep.push(qs[i])}
+ if(raw===null)return;
+ try{history.replaceState(history.state,"",location.pathname+(keep.length?"?"+keep.join("&"):"")+location.hash)}catch(e){}
+ if(/^[A-Za-z0-9_-]{8,40}\.[A-Za-z0-9_-]{8,40}\.\d{13}\.[A-Za-z0-9_-]{16}\.\d{13}$/.test(raw))lkP=raw;
+}catch(e){}})();
+function lkLinked(h){if(!LD)return false;h=String(h||"").toLowerCase().replace(/^www\./,"");if(!h||h===location.hostname.toLowerCase().replace(/^www\./,""))return false;for(var i=0;i<LD.length;i++){var x=LD[i];if(h===x||h.slice(-x.length-1)==="."+x)return true}return false}
+function lkGot(c){
+ if(!c)return;
+ if(c.ld)LD=c.ld.length?c.ld:null;
+ if(typeof c.lt==="string"){var p=c.lt.split(".");lkT={v:p[0],s:p[1],t:Date.now(),k:c.lt}}
+ if(!lkP||c.lv===undefined)return;
+ var raw=lkP,ok=!!(c.lv&&LKID.test(c.lv.v)&&LKID.test(c.lv.s)),i,e,ss;lkP=null;
+ if(ok){ss=session();vid=c.lv.v;set("_ash_v",vid);set("_ash_s",JSON.stringify({id:c.lv.s,t:Date.now(),q:QS,r:"",n:Math.max(1,ss.n||0),lk:1}))}
+ for(i=0;i<batch.length;i++){e=batch[i];if(e.lk!==raw)continue;delete e.lk;
+  if(ok){e.v=vid;e.s=c.lv.s;if(e.t==="pageview"){delete e.r;delete e.us;delete e.um;delete e.uc;delete e.ut;delete e.ucn;delete e.ci;delete e.cv}}}
+}
+function lkOk(){return !!(lkT&&lkT.v===vid&&lkT.s===session().id&&Date.now()-lkT.t<1740000)}
+function lkRefresh(){if(lkBusy||!cfgP||!w.fetch||!consent||denied||!LD&&!lkP)return;lkBusy=1;
+ fetch(cfgUrl(),{mode:"cors",credentials:"omit"}).then(function(r){return r.json()}).then(function(c){lkBusy=0;lkGot(c)}).catch(function(){lkBusy=0})}
+function lkUrl(href){try{var u=new URL(href,location.href);if(!/^https?:$/.test(u.protocol)||!lkLinked(u.hostname))return null;
+ if(!lkT||lkT.v!==vid||lkT.s!==session().id||Date.now()-lkT.t>1200000)lkRefresh();
+ if(!lkOk())return null;u.searchParams.set(LK,lkT.k+"."+Date.now());return u}catch(e){return null}}
+function lkLink(e){if(!consent||denied)return;var t=e.target,a=t&&t.closest?t.closest("a[href]"):null;if(!a)return;var u=lkUrl(a.href);if(u)a.href=u.href}
+d.addEventListener("mousedown",lkLink,true);d.addEventListener("click",lkLink,true);d.addEventListener("keydown",function(e){if(e.key==="Enter")lkLink(e)},true);
+try{d.addEventListener("touchstart",lkLink,{capture:true,passive:true})}catch(e){}
+d.addEventListener("submit",function(e){
+ if(!consent||denied)return;var f=e.target;if(!f||f.tagName!=="FORM")return;var u=lkUrl(f.getAttribute("action")||location.href);if(!u)return;
+ if(String(f.getAttribute("method")||"get").toLowerCase()==="get"){var inp=null,els=f.elements||[];for(var i=0;i<els.length;i++)if(els[i].name===LK)inp=els[i];
+  if(!inp){inp=d.createElement("input");inp.type="hidden";inp.name=LK;f.appendChild(inp)}inp.value=u.searchParams.get(LK)}
+ else f.setAttribute("action",u.href);
+},true);
+/* One collect/config request per page load, shared by cross-domain tracking, A/B tests and session replay. The visitor
+   and visit (for the signed linker) and a linker this page was opened with are only sent once there is consent. */
+var cfgP=null;
+function cfgUrl(){var u=rurl("collect/config")+"?k="+encodeURIComponent(key);if(consent&&!denied){u+="&v="+encodeURIComponent(vid)+"&s="+encodeURIComponent(session().id);if(lkP)u+="&lk="+encodeURIComponent(lkP)}return u}
+function config(){if(!cfgP){cfgP=fetch(cfgUrl(),{mode:"cors",credentials:"omit"}).then(function(r){return r.json()});cfgP.then(lkGot,function(){})}return cfgP}
+/* ── end cross-domain tracking ── */
 function session(){
  var raw=get("_ash_s"),ss=null;try{ss=raw&&JSON.parse(raw)}catch(e){}
  var now=Date.now();
@@ -37,18 +114,19 @@ function flush(){
 }
 function queue(ev){
  if(denied)return;if(batch.length>=200)batch.shift();
- var ss=session();ev.v=vid;ev.s=ss.id;ev.at=Date.now();batch.push(ev);
+ var ss=session();ev.v=vid;ev.s=ss.id;ev.at=Date.now();if(lkP)ev.lk=lkP;/* cross-domain */xTagEv(ev);/* A/B tests */batch.push(ev);
  if(batch.length>=10)flush();else if(!timer)timer=setTimeout(function(){timer=null;flush()},1500);
 }
 var cur=null;
 function maxScroll(){var h=Math.max(d.documentElement.scrollHeight,d.body?d.body.scrollHeight:0),v=w.innerHeight||1;if(h<=v)return 100;return Math.min(100,Math.round(((w.pageYOffset||d.documentElement.scrollTop||0)+v)/h*100))}
 function pageview(){
+ xPage();/* A/B tests */
  var ss=session(),first=ss.n===0;ss.n++;set("_ash_s",JSON.stringify(ss));
  clicks=0;errs=0;callN=0;cur={path:location.pathname,start:Date.now(),active:0,since:d.hidden?0:Date.now(),scroll:maxScroll()};
  var ev={t:"pageview",p:location.pathname,ti:d.title};
  if(first){ev.r=ss.r;var q=ss.q||{};ev.us=q.utm_source;ev.um=q.utm_medium;ev.uc=q.utm_campaign;ev.ut=q.utm_term;ev.ucn=q.utm_content;
   var ids=["gclid","fbclid","msclkid","ttclid","li_fat_id"];for(var i=0;i<ids.length;i++)if(q[ids[i]]){ev.ci=ids[i];ev.cv=q[ids[i]];break}}
- ev.w=w.innerWidth;queue(ev);
+ ev.w=w.innerWidth;xPv=ev;queue(ev);
 }
 function leave(){
  if(!cur)return;
@@ -131,6 +209,31 @@ d.addEventListener("submit",function(e){
  if(em||ph)queue({t:"identify",em:em,ph:ph});
  flush();
 },true);
+/* ── Partial form capture ──
+   Only when the site has switched it on (pc: "ours" = our landing page forms, marked data-ashniva-partial; "all" =
+   the site's own forms too) and the visitor has consented where the site asks for it. When a visitor typed into a
+   form and leaves the page without sending it, the phone number or email they typed (never password, card, OTP or
+   other sensitive fields, nor fields marked data-ashniva-ignore; see field()) goes to collect/partial once. */
+var pcMode=INL&&INL.k===key&&INL.pc||"off",pcF=[];
+if(w.fetch)setTimeout(function(){config().then(function(c){if(c&&typeof c.pc==="string")pcMode=c.pc}).catch(function(){})},0);
+function pcOk(f){return !!f&&f.tagName==="FORM"&&!f.hasAttribute("data-ashniva-ignore")&&(pcMode==="all"||pcMode==="ours"&&f.hasAttribute("data-ashniva-partial"))}
+function pcRec(f){for(var i=0;i<pcF.length;i++)if(pcF[i].f===f)return pcF[i];var r={f:f,sent:0,done:0};if(pcF.length<20)pcF.push(r);return r}
+d.addEventListener("focusout",function(e){var el=e.target;if(el&&el.form&&pcMode!=="off")pcRec(el.form)},true);
+d.addEventListener("submit",function(e){var f=e.target;if(f&&f.tagName==="FORM")pcRec(f).done=1},true);
+function pcLeave(){
+ if(pcMode==="off"||!consent||denied)return;
+ for(var i=0;i<pcF.length;i++){var r=pcF[i];if(r.sent||r.done||!pcOk(r.f)||!d.documentElement.contains(r.f))continue;
+  var em=field(r.f,/e-?mail/,["email"]),ph=field(r.f,/phone|mobile|tel|whatsapp/,["tel"]);
+  if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em))em=null;
+  if(ph&&String(ph).replace(/\D/g,"").length<7)ph=null;
+  if(!em&&!ph)continue;r.sent=1;
+  var u=rurl("collect/partial"),body=JSON.stringify({k:key,v:vid,p:location.pathname,f:fid(r.f),em:em,ph:ph,own:r.f.hasAttribute("data-ashniva-partial")?1:0});
+  try{if(navigator.sendBeacon&&navigator.sendBeacon(u,new Blob([body],{type:"text/plain"})))continue}catch(x){}
+  try{fetch(u,{method:"POST",body:body,headers:{"Content-Type":"text/plain"},keepalive:true,mode:"cors",credentials:"omit"})}catch(x){}
+ }}
+w.addEventListener("pagehide",pcLeave);
+d.addEventListener("visibilitychange",function(){if(d.hidden)pcLeave()});
+/* ── end partial form capture ── */
 function api2(cmd,a,b){
  if(cmd==="event"&&a)queue({t:"event",n:String(a).slice(0,80),p:location.pathname,pr:b&&typeof b==="object"?b:undefined});
  else if(cmd==="identify"&&a&&(a.email||a.phone)){queue({t:"identify",em:a.email||null,ph:a.phone||null});flush()}
@@ -140,8 +243,8 @@ var pre=w.ashniva&&w.ashniva.q;w.ashniva=function(){api2.apply(null,arguments)};
 if(pre)for(var i=0;i<pre.length;i++)api2.apply(null,pre[i]);
 /* Consent banner (only when data-require-consent and data-banner are set) */
 function choose(yes){
- set("_ash_c",yes?"1":"0");
- if(yes){consent=true;flush();startReplay();loadCalls()}else{denied=true;consent=false;batch=[];stopReplay()}
+ set("_ash_c",yes?"1":"0");cmSend(yes);/* Google Consent Mode */
+ if(yes){consent=true;flush();startReplay();loadCalls();lkRefresh()}else{denied=true;consent=false;batch=[];stopReplay()}
 }
 function banner(){
  if(!needConsent||saved!==null||!s.hasAttribute("data-banner"))return;
@@ -209,6 +312,65 @@ function startSwap(){
  swapSoon();d.addEventListener("DOMContentLoaded",swapSoon);w.addEventListener("load",swapSoon);
  try{swapObs=new MutationObserver(swapSoon);swapObs.observe(d.documentElement,{childList:true,subtree:true})}catch(e){}
 }
+/* ── A/B tests ──
+   Running tests come from collect/config. A visitor's variant comes from a hash of their id and the test's id, so it
+   never changes. A variant only changes text and attributes (never HTML or script), or sends the visitor to another
+   page of the same site. A page known to have a test is hidden for at most 300ms so the original does not flash; the
+   list comes inline with a.js?k=<key> (so a first visit knows it too), else from the last visit, else from config.
+   Page views of the page under test, and goal events, carry pr.exp = "<test>:<variant>" (comma separated). When the
+   page view went out before the script knew the page was under test, an "ab_view" event carries the tag instead.
+   A test's page may have other addresses (x.a, "<host><path>": a landing page on a custom domain); opened there, a
+   split-URL variant uses its address on that domain (v.ra) so the visitor stays on it.
+   Variants are applied before consent on sites that ask for it; nothing is sent until the visitor agrees. */
+var xs=null,xTag=null,xCh=[],xAF=null,xGo=null,xPv=null;
+function xNorm(p){p=String(p||"/");return p.length>1?p.replace(/\/+$/,""):p}
+function xAt(x){var p=xNorm(location.pathname),h,i;if(!x)return 0;if(xNorm(x.p)===p)return 1;if(x.a){h=location.hostname.toLowerCase()+p;for(i=0;i<x.a.length;i++)if(x.a[i]===h)return 2}return 0}
+function xHash(t){var h=7;for(var i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))%2147483647;return h%100}
+function xPick(x){var b=xHash(vid+"|"+x.id),acc=0;for(var i=0;i<x.v.length;i++){acc+=x.v[i].w;if(b<acc)return x.v[i]}return x.v[0]}
+function xSeen(){var o=null;try{o=JSON.parse(get("_ash_xa")||"null")}catch(e){}return o&&typeof o==="object"?o:{}}
+function xAll(){var o=xSeen(),t=[],k,i,on;for(k in o){if(!/^[a-z0-9]{8,40}$/.test(k)||!/^[a-d]$/.test(o[k]))continue;if(xs){on=false;for(i=0;i<xs.length;i++)if(xs[i]&&xs[i].id===k)on=true;if(!on)continue}t.push(k+":"+o[k])}return t.length?t.slice(0,5).join(","):null}
+function xTagEv(ev){
+ var t=ev.t==="pageview"?xTag:ev.t==="event"&&!/^(rage_click|dead_click|js_error|web_vitals|form_start|form_field|form_error|ab_view)$/.test(ev.n||"")?xAll():null;
+ if(!t)return;var pr={};if(ev.pr)for(var k in ev.pr)pr[k]=ev.pr[k];pr.exp=t;ev.pr=pr}
+function xSet(el,c){
+ if(c.k==="text"){if(el.textContent!==c.v)el.textContent=c.v}
+ else if(c.k==="hide"){if(el.style.display!=="none")el.style.setProperty("display","none","important")}
+ else if(c.k==="href"&&/^(https?:\/\/|\/(?!\/))/i.test(c.v)&&el.getAttribute("href")!==c.v)el.setAttribute("href",c.v)}
+function xHide(){if(xAF)return;xAF=d.createElement("style");xAF.textContent="body{opacity:0!important}";(d.head||d.documentElement).appendChild(xAF);setTimeout(xShow,300)}
+function xShow(){if(xAF&&xAF.parentNode)xAF.parentNode.removeChild(xAF);xAF=null}
+function xApply(){
+ for(var i=0;i<xCh.length;i++){var els=[];try{els=d.querySelectorAll(xCh[i].s)}catch(e){}for(var j=0;j<els.length;j++)xSet(els[j],xCh[i])}
+ if(!xGo&&d.readyState!=="loading")xShow()}
+function xPage(){
+ xTag=null;xCh=[];if(!xs||!xs.length)return;
+ var path=xNorm(location.pathname),tags=[],seen=xSeen(),go=null;
+ for(var i=0;i<xs.length&&tags.length<5;i++){var x=xs[i],at=xAt(x);if(!at||!x.v||!x.v.length)continue;var v=xPick(x),r=at===2&&v.ra?v.ra:v.r;tags.push(x.id+":"+v.k);seen[x.id]=v.k;
+  if(r){if(!go)try{var u=new URL(r,location.href);if(/^https?:$/.test(u.protocol)&&xNorm(u.pathname)!==path){if(!u.search&&location.search)u.search=location.search;go=u.href}}catch(e){}}
+  else if(v.c)for(var j=0;j<v.c.length;j++)xCh.push(v.c[j])}
+ if(!tags.length)return;
+ set("_ash_xa",JSON.stringify(seen));xTag=tags.join(",");
+ if(go&&!xGo){xGo=go;setTimeout(function(){flush();location.replace(xGo)},0)}
+ xApply();setTimeout(xApply,300)}
+function xStart(){
+ var c=null,i;
+ if(INL&&INL.k===key&&INL.x){xs=INL.x;set("_ash_x",JSON.stringify({t:Date.now(),x:xs}))}
+ else{try{c=JSON.parse(get("_ash_x")||"null")}catch(e){}if(c&&c.x&&Date.now()-c.t<86400000)xs=c.x}
+ if(xs)for(i=0;i<xs.length;i++)if(xAt(xs[i])){xHide();break}
+ d.addEventListener("DOMContentLoaded",xApply);w.addEventListener("load",xApply);
+ if(!w.fetch)return;
+ config().then(function(c2){
+  var list=c2&&c2.x&&c2.x.length?c2.x:[],before=JSON.stringify(xs||[]),old=xTag;
+  set("_ash_x",JSON.stringify({t:Date.now(),x:list}));xs=list;
+  if(JSON.stringify(list)!==before){xPage();if(xTag!==old)xLate()}
+  xApply();
+ }).catch(function(){xShow()});
+}
+function xLate(){
+ var k,e,found=false;
+ for(k=0;k<batch.length;k++){e=batch[k];if(e.t==="pageview"&&e.p===location.pathname){if(e.pr)delete e.pr.exp;xTagEv(e);found=true}}
+ if(!found&&xTag&&xPv&&xPv.p===location.pathname)queue({t:"event",n:"ab_view",p:location.pathname,pr:{exp:xTag}})}
+xStart();
+/* ── end A/B tests ── */
 /* Session replay: the recorder is fetched only when the site owner has switched it on, and inputs are always masked */
 var rb=[],rt=null,rstop=null,replayAsked=false;
 function rurl(p){return api.replace(/collect$/,p)}
@@ -222,7 +384,7 @@ function rflush(beacon){
 function stopReplay(){if(rstop){try{rstop()}catch(e){}rstop=null}rb=[]}
 function startReplay(){
  if(replayAsked||!consent||denied||!w.fetch)return;replayAsked=true;
- fetch(rurl("collect/config?k="+encodeURIComponent(key)),{mode:"cors",credentials:"omit"}).then(function(r){return r.json()}).then(function(c){
+ config().then(function(c){/* the page's one config request */
   if(!c||!c.replay)return;
   var ss=session();if(ss.rp===undefined){ss.rp=Math.random()*100<(c.pct||100)?1:0;set("_ash_s",JSON.stringify(ss))}
   if(!ss.rp)return;
@@ -242,3 +404,12 @@ startReplay();
 loadCalls();
 pageview();
 })();`;
+
+/**
+ * The script with the site's running A/B tests written in (served for a.js?k=<key>), so a first visit can apply its
+ * variant before the config request returns. JSON is escaped so it is safe even when pasted inside a <script> tag.
+ */
+export function trackerWithInlineConfig(cfg: { k: string; x: unknown; pc?: string; cm?: string }): string {
+  const json = JSON.stringify(cfg).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+  return TRACKER_JS.replace("var INL=null;", () => `var INL=${json};`);
+}

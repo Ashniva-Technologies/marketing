@@ -1,0 +1,77 @@
+/**
+ * The one way a lead's status, note or value changes: by a person in the app (PATCH /leads/:id) or by a CRM sync.
+ * Both go through changeLead, so the audit log, the conversions sent to Meta / Google (stage events and late values)
+ * and the predicted-value bookkeeping are the same whoever made the change.
+ */
+import { num, prisma, type Lead, type LeadStatus } from "@ashniva/db";
+import { audit } from "./audit";
+import { queueLeadConversions, queueLeadValueUpdate } from "./conversions";
+import { queueCrmWriteBack, type CrmWriteField } from "./crm-queue";
+import { settlePredictedConversions } from "./predicted-conversions";
+
+export interface LeadChangeInput {
+  status?: LeadStatus;
+  /** undefined keeps it; "" or null clears it */
+  note?: string | null;
+  /** undefined keeps it; null clears it */
+  value?: number | null;
+}
+
+export interface LeadChangeActor {
+  orgId: string;
+  /** The member who made it; null for a CRM */
+  userId?: string | null;
+  ip?: string | null;
+  /** Set for changes that came from a CRM: its name, shown in the audit log */
+  via?: string;
+  /** The CRM connection the change came from: it is not written back there (other CRMs still hear of it) */
+  crmConnectionId?: string;
+  /** When the change really happened (a CRM's modified time); defaults to now */
+  at?: Date;
+}
+
+export type LeadChanges = Record<string, { from: unknown; to: unknown }>;
+
+/** Applies the change, records it in the audit log and queues what the ad platforms should hear. Returns the saved lead. */
+export async function changeLead(lead: Lead, input: LeadChangeInput, actor: LeadChangeActor): Promise<{ lead: Lead; changes: LeadChanges }> {
+  const note = input.note === undefined ? lead.note : input.note || null;
+  const status = input.status ?? lead.status;
+  const changes: LeadChanges = {};
+  if (status !== lead.status) changes.status = { from: lead.status, to: status };
+  if (note !== lead.note) changes.note = { from: lead.note, to: note };
+  const was = lead.value == null ? null : num(lead.value);
+  const value = input.value === undefined ? was : input.value == null ? null : Math.round(input.value * 100) / 100;
+  if (value !== was) changes.value = { from: was, to: value };
+  if (!Object.keys(changes).length) return { lead, changes };
+
+  const saved = await prisma.$transaction(async (tx) => {
+    const row = await tx.lead.update({
+      where: { id: lead.id },
+      data: { status, note, value, statusUpdatedAt: actor.at ?? new Date(), statusUpdatedById: actor.userId ?? null },
+    });
+    await audit(
+      {
+        orgId: actor.orgId,
+        workspaceId: lead.workspaceId,
+        userId: actor.userId ?? null,
+        action: changes.status ? "lead.status_changed" : changes.note ? "lead.note_changed" : "lead.value_changed",
+        entityType: "lead",
+        entityId: lead.id,
+        entityName: lead.name?.trim() || lead.email?.trim() || lead.phone?.trim() || "Unnamed lead",
+        changes: actor.via ? { ...changes, source: { from: null, to: actor.via } } : changes,
+        ip: actor.ip ?? null,
+      },
+      tx,
+    );
+    return row;
+  });
+  // After the save, so a problem here can never undo or block the change.
+  if (changes.status) await queueLeadConversions([saved.id]).catch((err) => console.error("[conversions] status change not queued", saved.id, err));
+  // A value joins the stage's event while it is still queued, or goes once on its own after it was sent (see queueLeadValueUpdate).
+  if (changes.value) await queueLeadValueUpdate(saved.id).catch((err) => console.error("[conversions] value not queued", saved.id, err));
+  if (changes.status || changes.value) await settlePredictedConversions(saved.id).catch((err) => console.error("[conversions] predicted value not settled", saved.id, err));
+  // Linked CRM records hear of it too (write-back), except the CRM the change came from.
+  const crmFields = (["status", "value", "note"] as const).filter((k) => changes[k] && (k !== "note" || saved.note)) as CrmWriteField[];
+  if (crmFields.length) await queueCrmWriteBack(saved.id, crmFields, { exceptConnectionId: actor.crmConnectionId }).catch((err) => console.error("[crm] write-back not queued", saved.id, err));
+  return { lead: saved, changes };
+}

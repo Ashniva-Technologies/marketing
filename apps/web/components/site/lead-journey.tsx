@@ -6,6 +6,7 @@ import { Globe, MousePointerClick, Navigation, Video } from "lucide-react";
 import { useState } from "react";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { Player } from "@/components/site/forms-replay-views";
+import { LeadTouches } from "@/components/site/multitouch-views";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -60,6 +61,7 @@ export function LeadJourney({ leadId }: { leadId: string }) {
         {j.sessions} {j.sessions === 1 ? "visit" : "visits"}
         {j.firstChannel && <> · first came from <span className="font-semibold text-foreground">{CHANNEL_LABELS[j.firstChannel]}</span>{j.firstCampaign && <> ({j.firstCampaign})</>}</>}
       </p>
+      <LeadTouches leadId={leadId} />
       {j.recordings.length > 0 && (
         <div className="space-y-1.5">
           <div className="text-xs font-semibold text-muted-foreground">Watch how they used the site</div>

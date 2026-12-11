@@ -10,6 +10,18 @@ import { ConnectorError } from "../errors";
 import { allPages, nextLink, requestJson, requestWithHeaders, type RequestOptions } from "../http";
 import { apiError, formToken } from "../oauth-flow";
 import { accountTree } from "../tree";
+import {
+  ORDERS_QUERY,
+  SHOPIFY_API_VERSION,
+  SHOPIFY_ORDER_TOPICS,
+  WEBHOOK_CREATE,
+  WEBHOOKS_QUERY,
+  shopifyGraphql,
+  shopifyOrderFromGraphql,
+  type ShopifyOrderData,
+} from "./orders";
+
+export * from "./orders";
 import type { AccountRef, AccountStructure, AdPlatformConnector, BuilderAsset, ConnectorAuth, EntityStatus, ExternalAdAccount, ExternalMetricRow, OAuthTokens } from "../types";
 
 export interface ShopifyConfig {
@@ -17,7 +29,12 @@ export interface ShopifyConfig {
   clientSecret?: string;
 }
 
-const API_VERSION = "2026-04";
+const API_VERSION = SHOPIFY_API_VERSION;
+/**
+ * Marketing events, plus orders and customers for LTV / true ROAS (https://shopify.dev/docs/api/usage/access-scopes).
+ * Stores connected before orders were read have only write_marketing_events: they reconnect to add the others.
+ */
+export const SHOPIFY_SCOPES = ["write_marketing_events", "read_orders", "read_customers"];
 type Row = Record<string, any>;
 
 /** Accepts "your-store", a URL, or your-store.myshopify.com. */
@@ -101,7 +118,7 @@ export class ShopifyConnector implements AdPlatformConnector {
     const shop = shopFromState(state);
     const u = new URL(`https://${shop}/admin/oauth/authorize`);
     u.searchParams.set("client_id", this.config.clientId!);
-    u.searchParams.set("scope", "write_marketing_events");
+    u.searchParams.set("scope", SHOPIFY_SCOPES.join(","));
     u.searchParams.set("redirect_uri", redirectUri);
     u.searchParams.set("state", state);
     return u.toString();
@@ -183,6 +200,45 @@ export class ShopifyConnector implements AdPlatformConnector {
       adGroups: trees.flatMap((t) => t.adGroups),
       ads: trees.flatMap((t) => t.ads),
     };
+  }
+
+  /** The app's client secret, which also signs Shopify's webhooks. */
+  webhookSecret() {
+    return this.config.clientSecret ?? "";
+  }
+
+  /**
+   * One page of orders changed since `updatedSince` (oldest change first), for LTV. Pass the returned `cursor`
+   * back for the next page; null when this was the last one.
+   */
+  async fetchOrders(auth: ConnectorAuth, params: { updatedSince: Date | null; after?: string | null; pageSize?: number }): Promise<{ orders: ShopifyOrderData[]; cursor: string | null }> {
+    const { shop, token } = unpack(auth.accessToken);
+    const query = params.updatedSince ? `updated_at:>='${params.updatedSince.toISOString()}'` : null;
+    const data = await shopifyGraphql<{ orders: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: Row[] } }>(shop, token, ORDERS_QUERY, {
+      first: params.pageSize ?? 50,
+      after: params.after ?? null,
+      query,
+    });
+    return {
+      orders: data.orders.nodes.map(shopifyOrderFromGraphql),
+      cursor: data.orders.pageInfo.hasNextPage ? data.orders.pageInfo.endCursor : null,
+    };
+  }
+
+  /** Registers orders/create, orders/updated and refunds/create at `uri` (skips topics already pointing there). */
+  async ensureOrderWebhooks(auth: ConnectorAuth, uri: string): Promise<{ created: string[] }> {
+    const { shop, token } = unpack(auth.accessToken);
+    const existing = await shopifyGraphql<{ webhookSubscriptions: { nodes: { topic: string; uri: string }[] } }>(shop, token, WEBHOOKS_QUERY);
+    const have = new Set(existing.webhookSubscriptions.nodes.filter((n) => n.uri === uri).map((n) => n.topic));
+    const created: string[] = [];
+    for (const topic of SHOPIFY_ORDER_TOPICS) {
+      if (have.has(topic)) continue;
+      const res = await shopifyGraphql<{ webhookSubscriptionCreate: { userErrors: { message: string }[] } }>(shop, token, WEBHOOK_CREATE, { topic, webhookSubscription: { uri } });
+      const err = res.webhookSubscriptionCreate.userErrors[0];
+      if (err) throw new ConnectorError("INVALID_REQUEST", `Shopify refused the ${topic} webhook: ${err.message}`);
+      created.push(topic);
+    }
+    return { created };
   }
 
   fetchMetrics(): Promise<ExternalMetricRow[]> {

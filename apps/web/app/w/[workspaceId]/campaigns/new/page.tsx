@@ -1,7 +1,7 @@
 "use client";
 
 import { isPlatform, isPlatformShown, type Platform, type Values } from "@ashniva/shared";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, WandSparkles } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { ErrorState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { CampaignBuilder } from "@/components/builder/campaign-builder";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDraft } from "@/lib/queries";
@@ -33,7 +34,7 @@ function presetFrom(params: { get(name: string): string | null; entries(): Itera
 }
 
 function NewCampaign() {
-  const { workspace } = useWorkspace();
+  const { workspace, can } = useWorkspace();
   const params = useSearchParams();
   // Read once: the builder updates ?draft= itself after the first autosave.
   const [draftId] = useState(() => params.get("draft"));
@@ -42,7 +43,19 @@ function NewCampaign() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={draftId ? "Edit draft campaign" : "Create campaign"} description="The same options as each platform's own ads manager, with a live preview and AI help.">
+      <PageHeader
+        title={draftId ? "Edit draft campaign" : "Create campaign"}
+        description="The same options as each platform's own ads manager, with a live preview and AI help."
+        actions={
+          !draftId && can("campaigns:edit") ? (
+            <Button asChild variant="secondary">
+              <Link href={`/w/${workspace.id}/agent`}>
+                <WandSparkles /> AI se banwao
+              </Link>
+            </Button>
+          ) : undefined
+        }
+      >
         <Link href={`/w/${workspace.id}/campaigns`} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" /> Campaigns
         </Link>

@@ -342,9 +342,9 @@ async function upsertMetrics(account: AdAccount, rows: ExternalMetricRow[], ids:
     await prisma.$executeRaw`
       INSERT INTO metrics_daily
         (date, level, "entityId", "adAccountId", "campaignId", platform,
-         impressions, clicks, spend, conversions, "conversionValue", "videoViews", "updatedAt")
+         impressions, clicks, spend, conversions, "conversionValue", "videoViews", reach, "updatedAt")
       SELECT d, l::"MetricLevel", e, ${account.id}, c, ${account.platform}::"Platform",
-             i, cl, s, cv, val, vv, NOW()
+             i, cl, s, cv, val, vv, rc, NOW()
       FROM unnest(
         ${chunk.map((r) => r.date)}::date[],
         ${chunk.map((r) => r.level)}::text[],
@@ -355,8 +355,9 @@ async function upsertMetrics(account: AdAccount, rows: ExternalMetricRow[], ids:
         ${chunk.map((r) => r.spend)}::numeric[],
         ${chunk.map((r) => r.conversions)}::numeric[],
         ${chunk.map((r) => r.conversionValue)}::numeric[],
-        ${chunk.map((r) => Math.round(r.videoViews))}::int[]
-      ) AS t(d, l, e, c, i, cl, s, cv, val, vv)
+        ${chunk.map((r) => Math.round(r.videoViews))}::int[],
+        ${chunk.map((r) => (r.reach == null ? null : Math.round(r.reach)))}::int[]
+      ) AS t(d, l, e, c, i, cl, s, cv, val, vv, rc)
       ON CONFLICT (level, "entityId", date) DO UPDATE SET
         impressions = EXCLUDED.impressions,
         clicks = EXCLUDED.clicks,
@@ -364,6 +365,7 @@ async function upsertMetrics(account: AdAccount, rows: ExternalMetricRow[], ids:
         conversions = EXCLUDED.conversions,
         "conversionValue" = EXCLUDED."conversionValue",
         "videoViews" = EXCLUDED."videoViews",
+        reach = EXCLUDED.reach,
         "campaignId" = EXCLUDED."campaignId",
         "updatedAt" = NOW()`;
   }

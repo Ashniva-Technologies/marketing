@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { timeAgo } from "@/lib/format";
 import { useReports } from "@/lib/queries";
+import { IncrementalityCard } from "@/components/optimization/incrementality";
+import { MeasurementCards } from "@/components/measurement/cards";
 
 export default function ReportsPage() {
   const { workspace, org } = useWorkspace();
@@ -30,6 +32,9 @@ export default function ReportsPage() {
           )
         }
       />
+
+      {org.role !== "CLIENT" && <IncrementalityCard />}
+      {org.role !== "CLIENT" && <MeasurementCards />}
 
       {reports.isError ? (
         <Card><ErrorState message={reports.error.message} onRetry={() => reports.refetch()} /></Card>

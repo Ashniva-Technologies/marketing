@@ -25,17 +25,44 @@ import { adMediaRouter } from "./ad-media.routes";
 import { builderRouter } from "./builder.routes";
 import { creativesRouter } from "./creatives.routes";
 import { conversionsRouter } from "./conversions.routes";
+import { audiencesRouter } from "./audiences.routes";
 import { leadsRouter } from "./leads.routes";
+import { leadAutomationRouter } from "./lead-automation.routes";
+import { whatsappInboxRouter } from "./whatsapp-inbox.routes";
 import { leadSourcesRouter } from "./lead-sources.routes";
 import { siteAnalyticsRouter } from "./site-analytics.routes";
+import { siteServerRouter } from "./site-server.routes";
+import { siteAiSummaryRouter } from "./site-ai-summary.routes";
+import { aiCopilotRouter } from "./ai-copilot.routes";
+import { creativeFatigueRouter } from "./creative-fatigue.routes";
+import { creativeInsightsRouter } from "./creative-insights.routes"; // Creative analytics + competitor ads
+import { replaySummaryRouter } from "./replay-summary.routes";
 import { siteCallsRouter } from "./site-calls.routes";
+import { siteExperimentsRouter } from "./site-experiments.routes";
+import { landingPagesRouter } from "./landing-pages.routes";
 import { leadRoiRouter } from "./lead-roi.routes";
+import { dataExportsRouter } from "./data-exports.routes";
+import { crmRouter } from "./crm.routes";
+import { leadScoringRouter } from "./lead-scoring.routes";
 import { siteUtmRouter } from "./site-utm.routes";
 import { reportsRouter } from "./reports.routes";
 import { alertsRouter } from "./alerts.routes";
 import { insightsRouter } from "./insights.routes";
 import { rulesRouter } from "./rules.routes";
 import { spendRouter } from "./spend.routes";
+import { budgetOptimizerRouter } from "./budget-optimizer.routes";
+import { shopifyLtvRouter } from "./shopify-ltv.routes";
+import { clientUpdatesRouter } from "./client-updates.routes"; // Client updates + monthly goals
+import { clientWorkRouter } from "./client-work.routes";
+import { incrementalityRouter } from "./incrementality.routes";
+import { clientBillingRouter } from "./client-billing.routes"; // Client billing
+import { callTrackingRouter } from "./call-tracking.routes"; // Call tracking
+import { measurementRouter } from "./measurement.routes"; // GA4 + Search Console, root cause, MMM
+import { offlineSalesRouter } from "./offline-sales.routes"; // Offline sales import
+import { shortLinksRouter } from "./short-links.routes"; // UTM link builder, short links, QR codes
+import { mediaPlanRouter } from "./media-plan.routes"; // Media plan and pacing
+import { clientHealthRouter } from "./client-health.routes"; // Client health, feedback, change log, meeting decks
+import { campaignAgentRouter } from "./campaign-agent.routes"; // AI campaign agent (Ashniva)
 import { toAuditDTO } from "../lib/serialize";
 import { loadWorkspace, requireActivePlanForWrites, requirePermission } from "../middleware/auth";
 import {
@@ -54,7 +81,28 @@ import {
 
 export const workspacesRouter = Router({ mergeParams: true });
 workspacesRouter.use(loadWorkspace, requireActivePlanForWrites);
-workspacesRouter.use(creativesRouter, adMediaRouter, leadsRouter, builderRouter, reportsRouter, rulesRouter, alertsRouter, insightsRouter, aiRouter, spendRouter, conversionsRouter, leadSourcesRouter, siteAnalyticsRouter, siteCallsRouter, siteUtmRouter, leadRoiRouter);
+workspacesRouter.use(siteExperimentsRouter);
+workspacesRouter.use(landingPagesRouter); // Landing pages and forms
+workspacesRouter.use(siteAiSummaryRouter);
+workspacesRouter.use(aiCopilotRouter, creativeFatigueRouter, replaySummaryRouter); // AI copilot, tired ads + variants, recording summaries
+workspacesRouter.use(creativeInsightsRouter); // Creative analytics (tags, what works) + competitor ads
+workspacesRouter.use(creativesRouter, adMediaRouter, leadsRouter, builderRouter, reportsRouter, rulesRouter, alertsRouter, insightsRouter, aiRouter, spendRouter, conversionsRouter, audiencesRouter, leadSourcesRouter, siteAnalyticsRouter, siteCallsRouter, siteUtmRouter, leadRoiRouter);
+workspacesRouter.use(dataExportsRouter);
+workspacesRouter.use(crmRouter, leadScoringRouter);
+workspacesRouter.use(leadAutomationRouter, whatsappInboxRouter);
+workspacesRouter.use(siteServerRouter);
+workspacesRouter.use(budgetOptimizerRouter, incrementalityRouter); // Budget optimizer, geo holdout tests and lift studies
+workspacesRouter.use(shopifyLtvRouter); // Shopify orders: LTV and true ROAS
+workspacesRouter.use(clientBillingRouter); // Client billing: invoices, payments, time, costs, profit
+workspacesRouter.use(clientUpdatesRouter); // Client updates (AI summaries, milestones) and monthly goals
+workspacesRouter.use(clientWorkRouter); // Client approvals, requests and tasks
+workspacesRouter.use(callTrackingRouter); // Call tracking (Leads → Calls)
+workspacesRouter.use(measurementRouter); // GA4 + Search Console, why did this change?, marketing mix model
+workspacesRouter.use(offlineSalesRouter); // Offline sales import and report
+workspacesRouter.use(shortLinksRouter); // UTM link builder, short links, QR codes
+workspacesRouter.use(mediaPlanRouter); // Media plan and pacing
+workspacesRouter.use(clientHealthRouter); // Client health, feedback (NPS), change log, meeting decks
+workspacesRouter.use(campaignAgentRouter); // AI campaign agent (Ashniva): /agent/*
 
 const campaignInclude = { adAccount: { select: { id: true, name: true, currency: true } } } as const;
 

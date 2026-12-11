@@ -21,6 +21,10 @@ export interface LeadViewFilters {
   hasPhone?: "true" | "false";
   hasEmail?: "true" | "false";
   origin?: "paid" | "organic";
+  /** Spam is hidden unless one of these is picked */
+  quality?: "VALID" | "SUSPICIOUS" | "SPAM" | "all";
+  /** A member's user id, or "unassigned" */
+  assignee?: string;
   search: string;
   sort: LeadSort;
   page: number;
@@ -30,7 +34,7 @@ export interface LeadViewFilters {
 export const EMPTY_FILTERS: LeadViewFilters = { search: "", sort: "newest", page: 1, pageSize: DEFAULT_PAGE_SIZE };
 
 /** Filters that narrow the list (not sort or paging), in the order they appear in a URL. */
-const NARROWING = ["source", "campaignId", "adGroupId", "adId", "formId", "status", "hasPhone", "hasEmail", "origin"] as const;
+const NARROWING = ["source", "campaignId", "adGroupId", "adId", "formId", "status", "hasPhone", "hasEmail", "origin", "quality", "assignee"] as const;
 
 const oneOf = <T extends string>(list: readonly T[], v: string | null): T | undefined => (v && (list as readonly string[]).includes(v) ? (v as T) : undefined);
 const idParam = (v: string | null) => (v && v.trim() && v.length <= 100 ? v.trim() : undefined);
@@ -49,6 +53,8 @@ export function filtersFromParams(params: URLSearchParams): LeadViewFilters {
     hasPhone: oneOf(["true", "false"], params.get("hasPhone")),
     hasEmail: oneOf(["true", "false"], params.get("hasEmail")),
     origin: oneOf(["paid", "organic"], params.get("origin")),
+    quality: oneOf(["VALID", "SUSPICIOUS", "SPAM", "all"], params.get("quality")),
+    assignee: idParam(params.get("assignee")),
     search: (params.get("search") ?? "").slice(0, 100),
     sort: oneOf(LEAD_SORTS, params.get("sort")) ?? "newest",
     page: Number.isInteger(page) && page > 1 ? page : 1,

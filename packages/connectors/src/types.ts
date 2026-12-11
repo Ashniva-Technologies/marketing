@@ -88,6 +88,8 @@ export interface ExternalMetricRow {
   conversions: number;
   conversionValue: number;
   videoViews: number;
+  /** People reached that day, where the platform reports it (Meta); used for frequency */
+  reach?: number | null;
 }
 
 /** A customer's own API keys for a platform without a sign-in (field keys from CONNECT_CREDENTIALS). */
@@ -115,6 +117,21 @@ export interface CampaignRef {
   externalId: string;
   raw?: Record<string, unknown> | null;
 }
+
+/** An ad or ad group on the platform (Google ads: "adGroupId~adId"). */
+export interface EntityRef {
+  externalId: string;
+  raw?: Record<string, unknown> | null;
+}
+
+export interface LocationExclusions {
+  level: "country" | "state" | "city";
+  /** Place names as the leads give them, e.g. "Maharashtra", "Pune", "India" */
+  names: string[];
+}
+
+/** JSON the connector needs to undo a location exclusion exactly; stored with the geo test. */
+export type LocationRestoreState = Record<string, unknown>;
 
 /** One playable/downloadable file of an ad creative (a single image or video, or one carousel card). */
 export interface AdMediaItem {
@@ -167,11 +184,103 @@ export interface ConversionPayload {
   event_time: number;
   /** The platform deduplicates on this */
   event_id: string;
-  action_source: "system_generated";
+  /** "website": an action seen on the tracked site, sent server-side (deduplicated with the browser pixel on event_id) */
+  /** "business_messaging": a click-to-WhatsApp chat (Conversions API for business messaging; needs messaging_channel) */
+  /** "physical_store": a store / POS / offline sale (offline sales import); Meta takes these up to 62 days old, Google gets eventSource IN_STORE */
+  action_source: "system_generated" | "website" | "business_messaging" | "physical_store";
+  /** Business messaging only: the channel the chat happened on */
+  messaging_channel?: "whatsapp";
+  /** Website events: the page the action happened on */
+  event_source_url?: string;
   /** Google: the click id the lead came in with */
   gclid?: string;
-  user_data: { lead_id?: string; em?: string[]; ph?: string[]; fbc?: string };
-  custom_data: { event_source: "crm"; lead_event_source: string; value?: number; currency?: string };
+  /**
+   * Google only: restate the value of the conversion uploaded earlier under this order id (its event_id) instead
+   * of uploading a new one. Data Manager API: the same transactionId again (an adjustment); legacy Google Ads API:
+   * a RESTATEMENT conversion adjustment.
+   */
+  adjust_order_id?: string;
+  /**
+   * Google only, with adjust_order_id: take the conversion back (a predicted value for a lead that was then lost).
+   * Legacy Google Ads API: a RETRACTION adjustment (value and count go to 0). The Data Manager API has no retractions,
+   * so there it is a restatement of the value to 0 (custom_data.value = 0); the conversion still counts once.
+   */
+  retract?: boolean;
+  user_data: {
+    lead_id?: string;
+    em?: string[];
+    ph?: string[];
+    fbc?: string;
+    /** Website events: the browser's _fbp cookie, its IP address and user agent (Meta needs these two unhashed) */
+    fbp?: string;
+    client_ip_address?: string;
+    client_user_agent?: string;
+    /** SHA-256 of the site's visitor id */
+    external_id?: string[];
+    /** Business messaging: the click-to-WhatsApp ad click id and the WhatsApp Business Account the chat was on */
+    ctwa_clid?: string;
+    whatsapp_business_account_id?: string;
+  };
+  /**
+   * order_id: Meta's de-duplication key for offline (physical_store) events. For Google, a physical_store event without a
+   * gclid is matched on user_data.em / user_data.ph, which then hold Google-normalised hashes (SHA-256 of the email in
+   * Google's form and of "+" with the full number), not Meta's.
+   */
+  custom_data: { event_source?: "crm"; lead_event_source?: string; value?: number; currency?: string; order_id?: string };
+}
+
+/** One person in a customer list: lowercase hex SHA-256 of the normalised email and/or phone. */
+export interface AudienceMember {
+  email?: string | null;
+  phone?: string | null;
+}
+
+export interface AudienceUploadResult {
+  /** People the platform took in (matching happens later, on its side) */
+  received: number;
+  response: Record<string, unknown>;
+}
+
+/**
+ * Google only: which API takes an offline-conversion or Customer Match upload, and what the business confirmed.
+ * Other platforms ignore it.
+ */
+export interface UploadOptions {
+  /** DATA_MANAGER (the default) or the legacy GOOGLE_ADS API uploads, for allowlisted Cloud projects only */
+  api?: "DATA_MANAGER" | "GOOGLE_ADS";
+  /** The business confirmed these people consented to ad user data and ad personalization: sent as granted. Otherwise no consent is claimed. */
+  consentGranted?: boolean;
+}
+
+/** Extra permissions a sign-in can ask for, on top of the platform's usual ones (Google: "data_manager"). */
+export type OAuthFeature = "data_manager";
+
+/**
+ * Google Data Manager API: how an accepted request ended up, read with requestStatus:retrieve. Google processes
+ * requests asynchronously, so records can still be rejected after the ingest call answered 200.
+ * https://developers.google.com/data-manager/api/devguides/diagnostics
+ */
+export type DataManagerRequestState = "PROCESSING" | "SUCCESS" | "FAILED" | "PARTIAL_SUCCESS" | "UNKNOWN" | "NOT_FOUND";
+
+export interface DataManagerRequestStatus {
+  /**
+   * Over all destinations of the request: PROCESSING while any still is, SUCCESS/FAILED when all agree, else
+   * PARTIAL_SUCCESS. NOT_FOUND: Google doesn't know the request id (never accepted, or past its retention).
+   */
+  state: DataManagerRequestState;
+  /** Records in the request (successful and failed), when Google reports it */
+  recordCount: number | null;
+  /** Records Google rejected */
+  failedCount: number;
+  /** Why, most records first (a record can be listed under several reasons) */
+  errors: { reason: string; recordCount: number }[];
+  /** Parts of records Google ignored without rejecting them */
+  warnings: { reason: string; recordCount: number }[];
+  /**
+   * The rejected records by 0-based position in the request's events / audienceMembers list (recordIndices), each
+   * with the first reason Google gave. Null (or absent) when Google gave counts without the indices.
+   */
+  rejectedRecords?: { index: number; reason: string }[] | null;
 }
 
 export interface ConversionResult {
@@ -185,7 +294,7 @@ export interface AdPlatformConnector {
   /** False when the platform's app credentials are missing from the environment. */
   isConfigured(): boolean;
 
-  getAuthUrl(params: { state: string; redirectUri: string }): string;
+  getAuthUrl(params: { state: string; redirectUri: string; features?: OAuthFeature[] }): string;
   /**
    * OAuth 1.0a platforms (X): gets a request token and the consent URL. The callback
    * brings back `oauth_token` and `oauth_verifier` but no state, so the caller keeps
@@ -237,6 +346,27 @@ export interface AdPlatformConnector {
     campaign: CampaignRef,
     amount: number,
   ): Promise<void>;
+  /**
+   * Pauses or resumes one ad / one ad group (ad set). Optional: when a platform lacks it,
+   * the caller tells the person to do it in the platform's own ads manager.
+   */
+  setAdStatus?(auth: ConnectorAuth, account: AccountRef, ad: EntityRef, status: "ACTIVE" | "PAUSED"): Promise<void>;
+  setAdGroupStatus?(auth: ConnectorAuth, account: AccountRef, adGroup: EntityRef, status: "ACTIVE" | "PAUSED"): Promise<void>;
+
+  /**
+   * Geo holdout tests: keeps a campaign from serving in these places (countries, states or cities by name)
+   * and returns what is needed to undo it exactly (the original targeting, the criteria it added), which the
+   * caller stores. With null, undoes it using that saved `restore` state. Throws UNSUPPORTED, with the reason,
+   * for campaigns whose type can't exclude places; the caller then falls back to manual steps.
+   * Optional: platforms without it get manual steps.
+   */
+  setCampaignLocationExclusions?(
+    auth: ConnectorAuth,
+    account: AccountRef,
+    campaign: CampaignRef,
+    exclusions: LocationExclusions | null,
+    restore?: LocationRestoreState | null,
+  ): Promise<LocationRestoreState | void>;
 
   /** Fresh creative media for one ad (image/video files, carousel cards), for in-app viewing and download. */
   fetchAdMedia?(auth: ConnectorAuth, account: AccountRef, ad: { externalId: string }): Promise<AdMedia>;
@@ -245,10 +375,19 @@ export interface AdPlatformConnector {
   fetchLeads?(auth: ConnectorAuth, params: { since: Date | null }): Promise<ExternalLead[]>;
 
   /** Server-side conversion events (Conversions API). Optional: platforms that accept them. */
-  sendConversions?(auth: ConnectorAuth, datasetId: string, events: ConversionPayload[], testEventCode?: string | null): Promise<ConversionResult>;
+  sendConversions?(auth: ConnectorAuth, datasetId: string, events: ConversionPayload[], testEventCode?: string | null, options?: UploadOptions): Promise<ConversionResult>;
 
   /** Datasets (pixels) of an ad account that can receive conversions. */
   listDatasets?(auth: ConnectorAuth, account: AccountRef): Promise<{ id: string; name: string }[]>;
+
+  /** Ad audiences from a customer list (Meta Custom Audience, Google Customer Match). Returns the platform's list id. */
+  createCustomerAudience?(auth: ConnectorAuth, account: AccountRef, input: { name: string; description?: string }): Promise<{ id: string }>;
+  /** Adds people to a customer list. Members carry SHA-256 hashes already normalised the platform's way. */
+  addAudienceMembers?(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[], options?: UploadOptions): Promise<AudienceUploadResult>;
+  /** Removes people from a customer list (same hashes as when they were added). */
+  removeAudienceMembers?(auth: ConnectorAuth, account: AccountRef, audienceId: string, members: AudienceMember[], options?: UploadOptions): Promise<AudienceUploadResult>;
+  /** Google Data Manager API: how a request accepted earlier (its requestId) was processed. */
+  retrieveRequestStatus?(auth: ConnectorAuth, requestId: string): Promise<DataManagerRequestStatus>;
 
   /**
    * Account billing as the platform reports it: its own spending limit, what is owed, and

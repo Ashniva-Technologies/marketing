@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { AnimatedNumber } from "@/components/animated-number";
 import { EmptyState } from "@/components/app/states";
 import { CallTrackingSettings } from "@/components/site/calls-views";
+import { LinkedDomainsCard } from "@/components/site/linked-domains";
 import { UtmBuilder } from "@/components/site/utm-views";
 import { Button } from "@/components/ui/button";
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
@@ -232,7 +233,7 @@ export function InstallView({ workspaceId, property, canManage, onRemoved }: { w
   const [copied, setCopied] = useState(false);
   const [goals, setGoals] = useState<SiteGoal[]>(property.goals);
   const src = `${typeof window === "undefined" ? "" : window.location.origin}${SITE_SCRIPT_PATH}`;
-  const snippet = `<script async src="${src}" data-key="${property.publicKey}"></script>`;
+  const snippet = `<script async src="${src}?k=${property.publicKey}" data-key="${property.publicKey}"></script>`;
   const changed = JSON.stringify(goals) !== JSON.stringify(property.goals);
   const setGoal = (i: number, patch: Partial<SiteGoal>) => setGoals((g) => g.map((x, j) => (j === i ? { ...x, ...patch } : x)));
   return (
@@ -279,6 +280,7 @@ export function InstallView({ workspaceId, property, canManage, onRemoved }: { w
       <ReplaySettings workspaceId={workspaceId} property={property} canManage={canManage} />
       <AutomationSettings workspaceId={workspaceId} property={property} canManage={canManage} />
       <CallTrackingSettings workspaceId={workspaceId} property={property} canManage={canManage} />
+      <LinkedDomainsCard workspaceId={workspaceId} property={property} canManage={canManage} />
       {canManage && <ShareLinks workspaceId={workspaceId} property={property} />}
       {canManage && (
         <SectionCard rise title="Remove this site" description="Stops collecting visits from the script. Past data is no longer shown.">

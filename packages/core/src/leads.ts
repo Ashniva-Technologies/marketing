@@ -6,6 +6,8 @@ import type { ConnectorAuth, ExternalLead } from "@ashniva/connectors";
 import { prisma, type PlatformConnection, type Prisma } from "@ashniva/db";
 import { connectors } from "./connectors";
 import { CONVERSION_MAX_AGE_MS, queueLeadConversions } from "./conversions";
+import { onLeadsArrived } from "./lead-routing";
+import { pushNewLeads } from "./push-notifications";
 
 const OVERLAP_MS = 24 * 3600_000;
 
@@ -99,7 +101,7 @@ export async function syncLeads(connection: PlatformConnection, auth: ConnectorA
 
   // New leads only; a lead's answers never change after submission. Rows that already exist are
   // skipped, never updated, so the team's status and note (left at their defaults here) survive every sync.
-  const created = await prisma.lead.createManyAndReturn({ data: rows, skipDuplicates: true, select: { id: true, createdTime: true } });
+  const created = await prisma.lead.createManyAndReturn({ data: rows, skipDuplicates: true, select: { id: true, createdTime: true, workspaceId: true, name: true, campaignName: true } });
   // A CRM may have sent one of these in before the sync saw it. Give that row the ad it came from,
   // in its own workspace only; its status and note stay as they are.
   const fromCrm = await prisma.lead.findMany({
@@ -117,9 +119,16 @@ export async function syncLeads(connection: PlatformConnection, auth: ConnectorA
   }
   // Tell Meta about the new arrivals (first stage), where that is turned on. A first sync can bring
   // in old leads, which Meta would reject. This never fails the sync.
+  // Spam check, routing, instant replies and the SLA clock, before conversions (spam is never sent). Never throws.
+  await onLeadsArrived(created.map((l) => l.id));
   const fresh = created.filter((l) => Date.now() - l.createdTime.getTime() < CONVERSION_MAX_AGE_MS);
   for (const lead of fresh) {
     await queueLeadConversions([lead.id], lead.createdTime).catch((err) => console.error("[conversions] new lead not queued", lead.id, err));
+  }
+  // "New lead" push to the team's phones, one per workspace (old leads from a first sync don't count).
+  for (const workspaceId of new Set(fresh.map((l) => l.workspaceId))) {
+    const here = fresh.filter((l) => l.workspaceId === workspaceId);
+    await pushNewLeads({ orgId: connection.orgId, workspaceId }, here.length, here[0]);
   }
   return created.length;
 }

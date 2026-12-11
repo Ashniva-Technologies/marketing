@@ -1,6 +1,6 @@
 "use client";
 
-import { CONVERSION_STATUSES, CONVERSION_STATUS_LABELS, LEAD_STATUS_LABELS, type ConversionOverviewDTO, type ConversionStatsDTO, type ConversionStatus } from "@ashniva/shared";
+import { CONVERSION_STATUSES, CONVERSION_STATUS_LABELS, GOOGLE_CHECK_LABELS, LEAD_STATUS_LABELS, type ConversionOverviewDTO, type ConversionStatsDTO, type ConversionStatus } from "@ashniva/shared";
 import { AlertTriangle, ArrowRight, Eye, Pause, Play, RotateCw, Search, Send, Settings2 } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { AnimatedNumber } from "@/components/animated-number";
@@ -359,11 +359,12 @@ export function ConversionsPanel({ overview, onSettings }: { overview: Conversio
                   <button type="button" className="min-w-0 flex-1 rounded-md text-left outline-none after:absolute after:inset-0 focus-visible:ring-3 focus-visible:ring-ring/45" onClick={() => setOpen(e.id)}>
                     <span className="block truncate text-sm font-semibold">{e.leadName}</span>
                     <span className="flex min-w-0 items-center gap-1 truncate text-[0.8125rem] text-muted-foreground">
-                      <span className="shrink-0">{LEAD_STATUS_LABELS[e.stage]}</span>
+                      <span className="shrink-0">{e.source === "website" ? "Website" : e.source === "offline" ? "Store sale" : e.predicted ? "Predicted value" : LEAD_STATUS_LABELS[e.stage]}</span>
                       <ArrowRight className="size-3 shrink-0" aria-hidden />
                       <span className="truncate">{e.eventName} · {timeAgo(e.createdAt)}{e.campaignName ? ` · ${e.campaignName}` : ""}</span>
                     </span>
                     {e.status === "FAILED" && e.error && <span className="mt-0.5 block truncate text-[0.8125rem] text-destructive">{e.error}</span>}
+                    {e.status === "SENT" && e.googleCheck && <span className="mt-0.5 block truncate text-[0.8125rem] text-muted-foreground">{GOOGLE_CHECK_LABELS[e.googleCheck]}</span>}
                   </button>
                   <ConversionStatusBadge status={e.status} />
                   {canRetry && e.status === "FAILED" && (

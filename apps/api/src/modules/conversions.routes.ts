@@ -7,9 +7,12 @@ import {
   audit,
   backfillConversions,
   connectors,
+  DATA_MANAGER_SCOPE_MISSING,
   encryptSecret,
   getConnectorAuth,
+  hasDataManagerScope,
   mappingsOf,
+  OFFLINE_EVENT_PREFIX,
   retryConversions,
   sendTestConversion,
   sweepConversions,
@@ -22,6 +25,7 @@ import {
   type ConversionGoogleDTO,
   conversionToggleSchema,
   DEFAULT_CONVERSION_MAPPINGS,
+  googleRequestCheck,
   planHasFeature,
   type ConversionDatasetDTO,
   type ConversionDestinationDTO,
@@ -60,9 +64,13 @@ const toDestination = (d: ConversionDestination): ConversionDestinationDTO => ({
 const findGoogle = (workspaceId: string) => prisma.conversionDestination.findUnique({ where: { workspaceId_platform: { workspaceId, platform: "GOOGLE" } } });
 
 async function googleOf(workspaceId: string): Promise<ConversionGoogleDTO> {
-  const [d, accounts] = await Promise.all([
+  const [d, accounts, ws] = await Promise.all([
     findGoogle(workspaceId),
-    prisma.adAccount.findMany({ where: { workspaceId, platform: "GOOGLE" }, select: { id: true, name: true, externalId: true, connectionId: true } }),
+    prisma.adAccount.findMany({
+      where: { workspaceId, platform: "GOOGLE" },
+      select: { id: true, name: true, externalId: true, connectionId: true, connection: { select: { mode: true, scopes: true } } },
+    }),
+    prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { googleUploadApi: true } }),
   ]);
   const [customer, action] = d?.datasetId.split(":") ?? [];
   const picked = accounts.find((a) => a.externalId === customer && a.connectionId === d?.connectionId);
@@ -74,7 +82,9 @@ async function googleOf(workspaceId: string): Promise<ConversionGoogleDTO> {
     privacyAccepted: Boolean(d?.privacyAckAt),
     pausedAt: d?.pausedAt?.toISOString() ?? null,
     pauseReason: d?.pauseReason ?? null,
-    accounts: accounts.map((a) => ({ id: a.id, name: a.name })),
+    api: ws.googleUploadApi,
+    consentGranted: Boolean(d?.adConsentAt),
+    accounts: accounts.map((a) => ({ id: a.id, name: a.name, dataManagerReady: hasDataManagerScope(a.connection) })),
   };
 }
 
@@ -118,7 +128,7 @@ async function stats(workspaceId: string, timezone: string): Promise<ConversionS
     sent: sent.length,
     failed: count("FAILED"),
     skipped: count("SKIPPED"),
-    queued: count("QUEUED"),
+    queued: count("QUEUED") + count("SENDING"),
     matchLeadId: share("lead_id"),
     matchEmail: share("email"),
     matchPhone: share("phone"),
@@ -214,9 +224,13 @@ conversionsRouter.put("/conversions/google", requirePermission("integrations:man
   assertFeature(req.org!, "conversions_api");
   const input = parse(googleConversionSchema, req.body);
   const workspaceId = req.workspace!.id;
-  const account = await prisma.adAccount.findFirst({ where: { id: input.adAccountId, workspaceId, platform: "GOOGLE" } });
+  const account = await prisma.adAccount.findFirst({ where: { id: input.adAccountId, workspaceId, platform: "GOOGLE" }, include: { connection: { select: { mode: true, scopes: true } } } });
   if (!account) throw badRequest("Pick a Google Ads account in this workspace.");
   if (input.enabled && !input.privacyAccepted) throw badRequest("Confirm that your privacy policy covers sharing lead data first.");
+  const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { googleUploadApi: true } });
+  const api = input.api ?? ws.googleUploadApi;
+  // Every send would fail the same way until the Google sign-in allows the Data Manager API.
+  if (input.enabled && api === "DATA_MANAGER" && !hasDataManagerScope(account.connection)) throw badRequest(DATA_MANAGER_SCOPE_MISSING);
   const login = (account.meta as { loginCustomerId?: string } | null)?.loginCustomerId;
   const before = await findGoogle(workspaceId);
   const data = {
@@ -225,6 +239,8 @@ conversionsRouter.put("/conversions/google", requirePermission("integrations:man
     datasetName: account.name,
     mappings: input.mappings as unknown as Prisma.InputJsonValue,
     privacyAckAt: input.privacyAccepted ? (before?.privacyAckAt ?? new Date()) : null,
+    // Left out keeps what was confirmed before; consent is never assumed.
+    adConsentAt: input.consentGranted === undefined ? (before?.adConsentAt ?? null) : input.consentGranted ? (before?.adConsentAt ?? new Date()) : null,
     enabled: input.enabled && input.privacyAccepted,
     ...(input.enabled ? { pausedAt: null, pauseReason: null, failuresInRow: 0 } : {}),
   };
@@ -234,6 +250,11 @@ conversionsRouter.put("/conversions/google", requirePermission("integrations:man
     update: data,
   });
   await audit({ orgId: req.org!.id, workspaceId, userId: req.userId, action: before ? "conversions.updated" : "conversions.created", entityType: "conversions", entityId: saved.id, entityName: `Google: ${account.name}`, ip: req.ip });
+  if (api !== ws.googleUploadApi) {
+    // Workspace-wide: Customer Match lists follow the same choice.
+    await prisma.workspace.update({ where: { id: workspaceId }, data: { googleUploadApi: api } });
+    await audit({ orgId: req.org!.id, workspaceId, userId: req.userId, action: "conversions.google_api_changed", entityType: "conversions", entityId: saved.id, entityName: api === "DATA_MANAGER" ? "Google: Data Manager API" : "Google: legacy Google Ads API", ip: req.ip });
+  }
   res.json(await googleOf(workspaceId));
 });
 
@@ -284,20 +305,29 @@ async function toEvents(rows: ConversionEvent[]): Promise<ConversionEventDTO[]> 
     // A lead that has since moved to another workspace is no longer shown here.
     const found = r.leadId ? byId.get(r.leadId) : undefined;
     const lead = found?.workspaceId === r.workspaceId ? found : undefined;
+    const website = !r.leadId && !!r.propertyId;
+    // Offline sales import: the event id is "offline:<order number>".
+    const offline = r.eventId.startsWith(OFFLINE_EVENT_PREFIX);
+    const check = googleRequestCheck(r.googleRequestState);
     return {
       id: r.id,
+      source: offline ? "offline" : website ? "website" : "lead",
       leadId: lead?.id ?? null,
-      leadName: lead ? lead.name?.trim() || lead.email?.trim() || lead.phone?.trim() || "Unnamed lead" : "Removed lead",
+      leadName: offline && !lead ? `Store sale ${r.eventId.slice(OFFLINE_EVENT_PREFIX.length)}` : website ? "Website visitor" : lead ? lead.name?.trim() || lead.email?.trim() || lead.phone?.trim() || "Unnamed lead" : "Removed lead",
       campaignName: lead?.campaignName ?? null,
       stage: r.stage,
       eventName: r.eventName,
-      status: r.status,
+      // On its way counts as queued until the platform answers.
+      status: r.status === "SENDING" ? "QUEUED" : r.status,
       error: r.error,
       attempts: r.attempts,
       durationMs: r.durationMs,
       simulated: r.simulated,
+      predicted: r.predicted,
       createdAt: r.createdAt.toISOString(),
       sentAt: r.sentAt?.toISOString() ?? null,
+      // Only while the row still holds that outcome: a rejected event put back in the queue waits for a new answer.
+      googleCheck: (check === "REJECTED" ? r.status === "FAILED" : r.status === "SENT") ? check : null,
     };
   });
 }
@@ -313,7 +343,7 @@ conversionsRouter.get("/conversions/events", async (req, res) => {
       })
     : null;
   const rows = await prisma.conversionEvent.findMany({
-    where: { workspaceId, ...(q.status ? { status: q.status } : {}), ...(matching ? { leadId: { in: matching.map((l) => l.id) } } : {}) },
+    where: { workspaceId, ...(q.status ? { status: q.status === "QUEUED" ? { in: ["QUEUED" as const, "SENDING" as const] } : q.status } : {}), ...(matching ? { leadId: { in: matching.map((l) => l.id) } } : {}) },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     take: q.limit,
   });

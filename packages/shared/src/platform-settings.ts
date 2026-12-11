@@ -41,6 +41,8 @@ export type CredentialGroupId =
   | "TRADEDESK"
   | "YAHOO"
   | "SHOPIFY"
+  | "REDDIT"
+  | "QUORA"
   | "AI"
   | "RAZORPAY"
   | "EMAIL"
@@ -400,6 +402,44 @@ export const CREDENTIAL_GROUPS: CredentialGroup[] = [
     ],
   },
   {
+    id: "REDDIT",
+    title: "Reddit Ads",
+    kind: "platform",
+    platform: "REDDIT",
+    purpose: "Lets customers connect Reddit ad accounts: sync, pause, resume and budgets.",
+    consoleUrl: "https://www.reddit.com/prefs/apps",
+    consoleLabel: "Reddit apps",
+    steps: [
+      "Sign in to Reddit with the account that owns your Reddit Ads business, open reddit.com/prefs/apps and create a \"web app\".",
+      "Add the redirect URL below as the app's redirect uri, then request Ads API access for the app in Reddit Ads Manager (Business settings → Developer applications).",
+      "Copy the app id (under the app name) and the secret here.",
+    ],
+    needsRedirectUrl: true,
+    fields: [
+      { key: "REDDIT_CLIENT_ID", label: "App ID (client id)" },
+      { key: "REDDIT_CLIENT_SECRET", label: "Secret", secret: true },
+    ],
+  },
+  {
+    id: "QUORA",
+    title: "Quora Ads",
+    kind: "platform",
+    platform: "QUORA",
+    purpose: "Lets customers connect Quora ad accounts read-only (campaigns and daily stats).",
+    consoleUrl: "https://www.quora.com/ads",
+    consoleLabel: "Quora Ads Manager",
+    steps: [
+      "Quora opens its Ads Reporting API to approved partners only: ask your Quora account team (or ads-api-help@quora.com) for API access and an OAuth client with the ads_read scope.",
+      "Give Quora the redirect URL below for that OAuth client.",
+      "Paste the client id and client secret here. Quora's API is read-only: pausing and budgets stay in Quora Ads Manager.",
+    ],
+    needsRedirectUrl: true,
+    fields: [
+      { key: "QUORA_CLIENT_ID", label: "Client ID" },
+      { key: "QUORA_CLIENT_SECRET", label: "Client secret", secret: true },
+    ],
+  },
+  {
     id: "AI",
     title: "AI provider",
     kind: "ai",
@@ -427,6 +467,14 @@ export const CREDENTIAL_GROUPS: CredentialGroup[] = [
       { key: "AI_API_KEY", label: "API key", secret: true },
       { key: "AI_MODEL", label: "Model", optional: true, placeholder: "Recommended model", help: "Defaults: gemini-3.8-flash · gpt-6.1-sol · claude-sonnet-5-5." },
       { key: "AI_BASE_URL", label: "Base URL", placeholder: "https://openrouter.ai/api/v1", help: "Where the OpenAI-compatible service answers.", showWhen: { key: "AI_PROVIDER", values: ["OPENAI_COMPATIBLE"] } },
+      {
+        key: "AI_IMAGE_MODEL",
+        label: "Image model (optional)",
+        optional: true,
+        placeholder: "Off",
+        help: "Turns on AI images for ad variants with the same key, e.g. gemini-3.1-flash-image or gpt-image-2.5-flare. Each image costs 10,000 AI tokens. Leave empty to keep it off: people copy the prompt and upload their own image.",
+        showWhen: { key: "AI_PROVIDER", values: ["GEMINI", "OPENAI"] },
+      },
     ],
   },
   {

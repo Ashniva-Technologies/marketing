@@ -18,10 +18,12 @@ import {
   ruleActionSchema,
   ruleConditionSchema,
   ruleScopeSchema,
+  isEntityAction,
   type RuleRunDetail,
+  type SuggestionAction,
 } from "@ashniva/shared";
 import { z } from "zod";
-import { campaignWithConnection, changeCampaignBudget, changeCampaignStatus } from "./campaign-actions";
+import { campaignWithConnection, changeCampaignBudget, changeCampaignStatus, changeEntityStatus } from "./campaign-actions";
 import { isOrgLocked } from "./entitlements";
 import { addTotals, convert, fxContext, scaleMoney } from "./fx";
 import { notify } from "./notifications";
@@ -63,8 +65,10 @@ export async function applyRuleAction(c: CampaignForAction, action: RuleAction, 
   } else if (action.type === "INCREASE_BUDGET" || action.type === "DECREASE_BUDGET") {
     const current = c.dailyBudget == null ? null : num(c.dailyBudget);
     if (current == null) throw new Error("Campaign has no daily budget");
-    const factor = 1 + ((action.type === "INCREASE_BUDGET" ? 1 : -1) * (action.percent ?? 10)) / 100;
-    let next = Math.round(current * factor * 100) / 100;
+    const sign = action.type === "INCREASE_BUDGET" ? 1 : -1;
+    // A balanced move carries the exact amount (ad account currency); rules change by a percentage.
+    let next = action.amount != null ? Math.round((current + sign * action.amount) * 100) / 100 : Math.round(current * (1 + (sign * (action.percent ?? 10)) / 100) * 100) / 100;
+    if (next <= 0) throw new Error("The cut would leave the campaign without a budget; its budget changed since the move was suggested.");
     // The cap limits how far an increase goes; it never lowers a budget that is already above it.
     if (action.maxBudget) {
       // The cap is entered in the workspace currency; the budget is in the ad account's.
@@ -78,6 +82,15 @@ export async function applyRuleAction(c: CampaignForAction, action: RuleAction, 
     return `${current} → ${next}`;
   }
   return undefined;
+}
+
+/** Applies one action of an approved suggestion: a campaign rule action, or an ad / ad group status change. */
+export async function applySuggestionAction(c: CampaignForAction, action: SuggestionAction, actor: ActionActor): Promise<string | undefined> {
+  if (!isEntityAction(action)) return applyRuleAction(c, action, actor);
+  const level = action.type.endsWith("AD_GROUP") ? "AD_GROUP" : "AD";
+  const status = action.type.startsWith("PAUSE") ? "PAUSED" : "ACTIVE";
+  const changed = await changeEntityStatus(c, level, action.entityId, status, actor);
+  return changed ? action.entityName : `${action.entityName}: already ${status === "PAUSED" ? "paused" : "running"}`;
 }
 
 export interface EvaluateOptions {

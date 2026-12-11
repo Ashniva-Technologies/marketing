@@ -12,6 +12,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toastError } from "@/lib/forms";
 import { useDeleteReplay, useSiteReplay } from "@/lib/site-queries";
+import { ReplaySummaryPanel } from "./replay-summary-panel";
 import { cn } from "@/lib/utils";
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -113,6 +114,7 @@ export function ReplaysView({ workspaceId, propertyId, list, enabled, canManage 
       </SectionCard>
       <div className="min-w-0 space-y-3">
         {current ? <Player key={current} workspaceId={workspaceId} propertyId={propertyId} sessionId={current} /> : null}
+        {current ? <ReplaySummaryPanel key={`s-${current}`} workspaceId={workspaceId} propertyId={propertyId} sessionId={current} path={list.find((r) => r.sessionId === current)?.firstPath ?? null} /> : null}
         {current && canManage && (
           <Button variant="outline" size="sm" disabled={del.isPending} onClick={() => { if (window.confirm("Delete this recording? This cannot be undone.")) del.mutate(current, { onSuccess: () => { setOpen(null); toast.success("Recording deleted"); }, onError: toastError }); }}><Trash2 />Delete recording</Button>
         )}

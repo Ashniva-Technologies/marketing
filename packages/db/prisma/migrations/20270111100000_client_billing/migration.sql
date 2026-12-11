@@ -1,0 +1,318 @@
+-- Client billing: agency → client invoices (GST), fees, payments, reminders, team time and costs for profit per client.
+-- CreateEnum
+CREATE TYPE "ClientTaxMode" AS ENUM ('GST', 'EXPORT_LUT', 'NONE');
+
+-- CreateEnum
+CREATE TYPE "ClientFeeKind" AS ENUM ('RETAINER', 'SPEND_PERCENT', 'PERFORMANCE', 'ONE_TIME', 'PASS_THROUGH');
+
+-- CreateEnum
+CREATE TYPE "InvoiceKind" AS ENUM ('INVOICE', 'CREDIT_NOTE');
+
+-- CreateEnum
+CREATE TYPE "InvoiceStatus" AS ENUM ('DRAFT', 'ISSUED', 'PARTLY_PAID', 'PAID', 'OVERDUE', 'VOID');
+
+-- CreateEnum
+CREATE TYPE "InvoicePaymentMode" AS ENUM ('UPI', 'BANK_TRANSFER', 'CHEQUE', 'CASH', 'CARD', 'OTHER');
+
+-- CreateTable
+CREATE TABLE "agency_billing_profiles" (
+    "orgId" TEXT NOT NULL,
+    "legalName" TEXT NOT NULL,
+    "gstin" TEXT,
+    "pan" TEXT,
+    "addressLine1" TEXT NOT NULL,
+    "addressLine2" TEXT,
+    "city" TEXT NOT NULL,
+    "postalCode" TEXT,
+    "stateCode" TEXT NOT NULL,
+    "country" TEXT NOT NULL DEFAULT 'India',
+    "email" TEXT,
+    "phone" TEXT,
+    "currency" TEXT NOT NULL DEFAULT 'INR',
+    "invoicePrefix" TEXT NOT NULL DEFAULT 'INV',
+    "creditNotePrefix" TEXT NOT NULL DEFAULT 'CN',
+    "defaultSac" TEXT NOT NULL DEFAULT '998361',
+    "gstRate" DECIMAL(5,2) NOT NULL DEFAULT 18,
+    "roundTotal" BOOLEAN NOT NULL DEFAULT true,
+    "lutNumber" TEXT,
+    "notes" TEXT,
+    "terms" TEXT,
+    "remindersEnabled" BOOLEAN NOT NULL DEFAULT true,
+    "reminderDays" INTEGER[] DEFAULT ARRAY[-3, 0, 3, 7, 15]::INTEGER[],
+    "payToEnc" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "agency_billing_profiles_pkey" PRIMARY KEY ("orgId")
+);
+
+-- CreateTable
+CREATE TABLE "invoice_sequences" (
+    "orgId" TEXT NOT NULL,
+    "series" TEXT NOT NULL,
+    "fy" TEXT NOT NULL,
+    "last" INTEGER NOT NULL DEFAULT 0,
+
+    CONSTRAINT "invoice_sequences_pkey" PRIMARY KEY ("orgId","series","fy")
+);
+
+-- CreateTable
+CREATE TABLE "client_billing_profiles" (
+    "workspaceId" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "legalName" TEXT NOT NULL,
+    "gstin" TEXT,
+    "addressLine1" TEXT NOT NULL,
+    "addressLine2" TEXT,
+    "city" TEXT NOT NULL,
+    "postalCode" TEXT,
+    "stateCode" TEXT NOT NULL,
+    "country" TEXT NOT NULL DEFAULT 'India',
+    "placeOfSupply" TEXT,
+    "currency" TEXT NOT NULL DEFAULT 'INR',
+    "taxMode" "ClientTaxMode" NOT NULL DEFAULT 'GST',
+    "paymentTermsDays" INTEGER NOT NULL DEFAULT 15,
+    "billingEmails" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "contactName" TEXT,
+    "contactPhone" TEXT,
+    "autoDraft" BOOLEAN NOT NULL DEFAULT true,
+    "draftDay" INTEGER NOT NULL DEFAULT 2,
+    "showInPortal" BOOLEAN NOT NULL DEFAULT true,
+    "remindersEnabled" BOOLEAN NOT NULL DEFAULT true,
+    "notes" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "client_billing_profiles_pkey" PRIMARY KEY ("workspaceId")
+);
+
+-- CreateTable
+CREATE TABLE "client_fees" (
+    "id" TEXT NOT NULL,
+    "workspaceId" TEXT NOT NULL,
+    "kind" "ClientFeeKind" NOT NULL,
+    "label" TEXT NOT NULL,
+    "amount" DECIMAL(14,2),
+    "percent" DECIMAL(6,3),
+    "minAmount" DECIMAL(14,2),
+    "maxAmount" DECIMAL(14,2),
+    "unit" TEXT,
+    "startDate" DATE,
+    "endDate" DATE,
+    "prorate" BOOLEAN NOT NULL DEFAULT true,
+    "taxable" BOOLEAN NOT NULL DEFAULT true,
+    "sacCode" TEXT,
+    "active" BOOLEAN NOT NULL DEFAULT true,
+    "position" INTEGER NOT NULL DEFAULT 0,
+    "billedInvoiceId" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "client_fees_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "invoices" (
+    "id" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "workspaceId" TEXT NOT NULL,
+    "kind" "InvoiceKind" NOT NULL DEFAULT 'INVOICE',
+    "number" TEXT,
+    "fy" TEXT,
+    "status" "InvoiceStatus" NOT NULL DEFAULT 'DRAFT',
+    "periodKey" TEXT,
+    "periodStart" DATE,
+    "periodEnd" DATE,
+    "issueDate" DATE,
+    "dueDate" DATE,
+    "currency" TEXT NOT NULL,
+    "taxMode" "ClientTaxMode" NOT NULL,
+    "supplyType" TEXT NOT NULL DEFAULT 'INTER',
+    "placeOfSupply" TEXT,
+    "gstRate" DECIMAL(5,2) NOT NULL,
+    "roundTotal" BOOLEAN NOT NULL DEFAULT true,
+    "subtotal" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "taxableValue" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "cgst" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "sgst" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "igst" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "roundOff" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "total" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "feeRevenue" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "settled" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "credited" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "supplier" JSONB,
+    "buyer" JSONB,
+    "payToEnc" TEXT,
+    "notes" TEXT,
+    "terms" TEXT,
+    "originalInvoiceId" TEXT,
+    "reason" TEXT,
+    "voidReason" TEXT,
+    "voidedAt" TIMESTAMP(3),
+    "autoGenerated" BOOLEAN NOT NULL DEFAULT false,
+    "remindersPaused" BOOLEAN NOT NULL DEFAULT false,
+    "remindersSent" INTEGER[] DEFAULT ARRAY[]::INTEGER[],
+    "lastReminderAt" TIMESTAMP(3),
+    "sentAt" TIMESTAMP(3),
+    "createdById" TEXT,
+    "issuedById" TEXT,
+    "issuedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "invoices_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "invoice_lines" (
+    "id" TEXT NOT NULL,
+    "invoiceId" TEXT NOT NULL,
+    "position" INTEGER NOT NULL,
+    "kind" TEXT NOT NULL,
+    "feeId" TEXT,
+    "description" TEXT NOT NULL,
+    "sacCode" TEXT NOT NULL,
+    "quantity" DECIMAL(12,2) NOT NULL,
+    "unitPrice" DECIMAL(14,2) NOT NULL,
+    "amount" DECIMAL(14,2) NOT NULL,
+    "taxable" BOOLEAN NOT NULL DEFAULT true,
+    "note" TEXT,
+
+    CONSTRAINT "invoice_lines_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "invoice_payments" (
+    "id" TEXT NOT NULL,
+    "invoiceId" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "amount" DECIMAL(14,2) NOT NULL,
+    "tdsAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "paidOn" DATE NOT NULL,
+    "mode" "InvoicePaymentMode" NOT NULL,
+    "reference" TEXT,
+    "note" TEXT,
+    "createdById" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "invoice_payments_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "member_cost_rates" (
+    "membershipId" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "hourlyCost" DECIMAL(12,2) NOT NULL,
+    "updatedById" TEXT,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "member_cost_rates_pkey" PRIMARY KEY ("membershipId")
+);
+
+-- CreateTable
+CREATE TABLE "time_entries" (
+    "id" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "workspaceId" TEXT NOT NULL,
+    "userId" TEXT,
+    "userName" TEXT NOT NULL,
+    "date" DATE NOT NULL,
+    "hours" DECIMAL(6,2) NOT NULL,
+    "hourlyCost" DECIMAL(12,2) NOT NULL DEFAULT 0,
+    "note" TEXT,
+    "createdById" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "time_entries_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "client_costs" (
+    "id" TEXT NOT NULL,
+    "orgId" TEXT NOT NULL,
+    "workspaceId" TEXT NOT NULL,
+    "category" TEXT NOT NULL,
+    "description" TEXT NOT NULL,
+    "amount" DECIMAL(14,2) NOT NULL,
+    "month" TEXT NOT NULL,
+    "recurring" BOOLEAN NOT NULL DEFAULT false,
+    "endMonth" TEXT,
+    "createdById" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "client_costs_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE INDEX "client_billing_profiles_orgId_idx" ON "client_billing_profiles"("orgId");
+
+-- CreateIndex
+CREATE INDEX "client_fees_workspaceId_idx" ON "client_fees"("workspaceId");
+
+-- CreateIndex
+CREATE INDEX "invoices_orgId_status_idx" ON "invoices"("orgId", "status");
+
+-- CreateIndex
+CREATE INDEX "invoices_workspaceId_createdAt_idx" ON "invoices"("workspaceId", "createdAt");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "invoices_orgId_number_key" ON "invoices"("orgId", "number");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "invoices_workspaceId_periodKey_key" ON "invoices"("workspaceId", "periodKey");
+
+-- CreateIndex
+CREATE INDEX "invoice_lines_invoiceId_idx" ON "invoice_lines"("invoiceId");
+
+-- CreateIndex
+CREATE INDEX "invoice_payments_invoiceId_idx" ON "invoice_payments"("invoiceId");
+
+-- CreateIndex
+CREATE INDEX "invoice_payments_orgId_paidOn_idx" ON "invoice_payments"("orgId", "paidOn");
+
+-- CreateIndex
+CREATE INDEX "member_cost_rates_orgId_idx" ON "member_cost_rates"("orgId");
+
+-- CreateIndex
+CREATE INDEX "time_entries_workspaceId_date_idx" ON "time_entries"("workspaceId", "date");
+
+-- CreateIndex
+CREATE INDEX "time_entries_orgId_date_idx" ON "time_entries"("orgId", "date");
+
+-- CreateIndex
+CREATE INDEX "client_costs_workspaceId_month_idx" ON "client_costs"("workspaceId", "month");
+
+-- AddForeignKey
+ALTER TABLE "agency_billing_profiles" ADD CONSTRAINT "agency_billing_profiles_orgId_fkey" FOREIGN KEY ("orgId") REFERENCES "organizations"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "invoice_sequences" ADD CONSTRAINT "invoice_sequences_orgId_fkey" FOREIGN KEY ("orgId") REFERENCES "agency_billing_profiles"("orgId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "client_billing_profiles" ADD CONSTRAINT "client_billing_profiles_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "workspaces"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "client_fees" ADD CONSTRAINT "client_fees_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "client_billing_profiles"("workspaceId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "invoices" ADD CONSTRAINT "invoices_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "workspaces"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "invoices" ADD CONSTRAINT "invoices_originalInvoiceId_fkey" FOREIGN KEY ("originalInvoiceId") REFERENCES "invoices"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "invoice_lines" ADD CONSTRAINT "invoice_lines_invoiceId_fkey" FOREIGN KEY ("invoiceId") REFERENCES "invoices"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "invoice_payments" ADD CONSTRAINT "invoice_payments_invoiceId_fkey" FOREIGN KEY ("invoiceId") REFERENCES "invoices"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "member_cost_rates" ADD CONSTRAINT "member_cost_rates_membershipId_fkey" FOREIGN KEY ("membershipId") REFERENCES "memberships"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "time_entries" ADD CONSTRAINT "time_entries_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "workspaces"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "client_costs" ADD CONSTRAINT "client_costs_workspaceId_fkey" FOREIGN KEY ("workspaceId") REFERENCES "workspaces"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+

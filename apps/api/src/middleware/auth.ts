@@ -27,8 +27,9 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   const token = req.cookies?.[ACCESS_COOKIE] as string | undefined;
   if (!token) throw unauthorized();
   const claims = verifyAccess(token);
-  const session = await prisma.session.findUnique({ where: { id: claims.sid }, select: { userId: true, revokedAt: true } });
-  if (!session || session.userId !== claims.sub || session.revokedAt) {
+  const session = await prisma.session.findUnique({ where: { id: claims.sid }, select: { userId: true, revokedAt: true, host: true, portalOrgId: true } });
+  // Client portal sessions (bound to an agency's domain) only work on the portal API.
+  if (!session || session.userId !== claims.sub || session.revokedAt || session.host || session.portalOrgId) {
     clearSessionCookies(res);
     throw unauthorized("Your session has ended. Please sign in again.");
   }

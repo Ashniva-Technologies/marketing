@@ -1,9 +1,10 @@
 "use client";
 
-import { VITAL_LIMITS, vitalRating, type SiteExperienceDTO, type SiteHeatmapDTO, type VitalKey, type VitalRating } from "@ashniva/shared";
+import { VITAL_LIMITS, vitalRating, type HeatmapAdFilter, type SiteExperienceDTO, type SiteHeatmapWithSourcesDTO, type VitalKey, type VitalRating } from "@ashniva/shared";
 import { AlertTriangle, MousePointerClick, Zap } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/app/states";
+import { HeatmapAdFilterControls } from "@/components/site/heatmap-ad-filter";
 import { SectionCard } from "@/components/ui/section-card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
@@ -16,7 +17,7 @@ const DEVICES = [
 ] as const;
 
 /** Page picker and device filter above the heatmap. */
-export function HeatmapView({ data, device, onDevice, onPath, domain }: { data: SiteHeatmapDTO; device: string; onDevice: (d: string) => void; onPath: (p: string) => void; domain: string }) {
+export function HeatmapView({ data, device, onDevice, onPath, domain, adFilter, onAdFilter }: { data: SiteHeatmapWithSourcesDTO; device: string; onDevice: (d: string) => void; onPath: (p: string) => void; domain: string; adFilter?: HeatmapAdFilter; onAdFilter?: (f: HeatmapAdFilter) => void }) {
   const [behind, setBehind] = useState(false);
   const height = Math.max(640, data.maxY + 240);
   const peak = Math.max(1, ...data.cells.map((c) => c.n));
@@ -33,6 +34,7 @@ export function HeatmapView({ data, device, onDevice, onPath, domain }: { data: 
             <button key={d.id} type="button" aria-pressed={device === d.id} onClick={() => onDevice(d.id)} className={cn("h-8 rounded-md px-3 text-[0.8125rem] font-semibold transition-colors", device === d.id ? "bg-card text-foreground shadow-soft-1" : "text-muted-foreground hover:text-foreground")}>{d.label}</button>
           ))}
         </div>
+        {onAdFilter && <HeatmapAdFilterControls sources={data.sources} filter={adFilter ?? {}} onFilter={onAdFilter} />}
         <label className="ml-auto flex cursor-pointer items-center gap-2 text-[0.8125rem] text-muted-foreground"><input type="checkbox" checked={behind} onChange={(e) => setBehind(e.target.checked)} />Show the page behind</label>
       </div>
       {none ? (

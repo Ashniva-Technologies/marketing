@@ -22,6 +22,8 @@ const GLYPH: Record<Platform, string> = {
   SWIGGY: "Sw",
   ZEPTO: "Z",
   NAUKRI: "N",
+  REDDIT: "R",
+  QUORA: "Q",
 };
 
 const DARK_TEXT = new Set<Platform>(["SNAPCHAT", "AMAZON"]);

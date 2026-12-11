@@ -39,7 +39,7 @@ const destination: NonNullable<ConversionOverviewDTO["destination"]> = {
 };
 
 const event = {
-  id: "e1", leadId: "l1", leadName: "Riya Sharma", campaignName: "Pune form", stage: "WON", eventName: "Converted",
+  id: "e1", source: "lead", leadId: "l1", leadName: "Riya Sharma", campaignName: "Pune form", stage: "WON", eventName: "Converted",
   status: "FAILED", error: "Meta said no", attempts: 1, durationMs: 10, simulated: false, createdAt: new Date().toISOString(), sentAt: null,
 };
 
