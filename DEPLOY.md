@@ -15,17 +15,21 @@ Only the web app is public. It forwards `/api/*` to the API, so one domain serve
 
 ## Option A: one server with Docker (recommended)
 
-Works on any Linux VPS with 2 vCPU / 4 GB RAM or more (DigitalOcean, AWS Lightsail, Hetzner, Hostinger VPS…).
+Works on any Linux VPS with 2 vCPU / 4 GB RAM or more (the first image build wants ~10 GB free disk) (DigitalOcean, AWS Lightsail, Hetzner, Hostinger VPS…).
 
 1. **Point your domain** (e.g. `ads.yourcompany.com`) to the server's IP with an A record.
 2. **Install Docker** on the server: <https://docs.docker.com/engine/install/>.
 3. **Get the code:**
    ```bash
-   git clone https://github.com/webaman453/marketing.git ashniva && cd ashniva
-   cp .env.example .env
+   git clone https://github.com/Ashniva-Technologies/marketing.git ashniva && cd ashniva
    ```
-4. **Fill in `.env`** (at minimum):
+4. **Create `.env`** with fresh random secrets (one command; it never overwrites an existing `.env`):
    ```bash
+   sh deploy/make-env.sh ads.yourcompany.com you@yourcompany.com
+   ```
+   It copies `.env.example` and sets `NODE_ENV=production`, `DOMAIN`, `WEB_URL=https://<domain>`, `APP_HOSTS`, `POSTGRES_PASSWORD`, the JWT/OAuth secrets, `TOKEN_ENCRYPTION_KEY`, `SUPER_ADMIN_EMAILS` and push (VAPID) keys. To do it by hand instead, `cp .env.example .env` and fill in at least:
+   ```bash
+   NODE_ENV=production
    DOMAIN=ads.yourcompany.com
    WEB_URL=https://ads.yourcompany.com
    POSTGRES_PASSWORD=<long random string>
@@ -35,7 +39,7 @@ Works on any Linux VPS with 2 vCPU / 4 GB RAM or more (DigitalOcean, AWS Lightsa
    TOKEN_ENCRYPTION_KEY=<openssl rand -hex 32>
    SUPER_ADMIN_EMAILS=you@yourcompany.com
    ```
-   `DATABASE_URL`, `REDIS_URL` and `API_URL` are set by `docker-compose.yml`; leave them as they are. Keep `TOKEN_ENCRYPTION_KEY` safe and never change it: saved platform logins and admin-console keys are encrypted with it.
+   `DATABASE_URL`, `REDIS_URL` and `API_URL` are set by `docker-compose.yml`; leave them as they are. Keep a copy of `.env` somewhere safe and never change `TOKEN_ENCRYPTION_KEY`: saved platform logins and admin-console keys are encrypted with it. In production the API refuses to start unless `WEB_URL` is a public `https://` address (login cookies are secure-only).
 5. **Start everything.** Pick one:
    - **The server already runs nginx** (other sites on ports 80/443):
      ```bash
@@ -187,3 +191,4 @@ Put both lines in `.env` with `VAPID_SUBJECT=mailto:you@yourcompany.com`, and re
 - [ ] Razorpay live keys and the webhook added in Admin → API keys; a test payment done.
 - [ ] Email set up in Admin → API keys → Email (SMTP server or Resend) and a test email received. Without it, password reset links and invitations are only written to the API logs (`docker compose logs api | grep -i email`).
 - [ ] Database backups scheduled.
+- [ ] Never run `pnpm db:seed` or `seed:demo` on the production database: they create the demo account and demo data.

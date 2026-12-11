@@ -13,6 +13,11 @@ const schema = z.object({
   OAUTH_STATE_SECRET: z.string().min(32),
   TOKEN_ENCRYPTION_KEY: z.string().length(64),
   TRUST_PROXY: z.coerce.number().default(1),
+}).superRefine((env, ctx) => {
+  // Production cookies are secure-only, so a missing or http WEB_URL would let the API start while nobody can sign in.
+  if (env.NODE_ENV === "production" && !/^https:\/\/(?!localhost[:/]|localhost$|127\.)/.test(env.WEB_URL)) {
+    ctx.addIssue({ code: "custom", path: ["WEB_URL"], message: "must be your public https:// address in production, e.g. https://ads.yourcompany.com" });
+  }
 });
 
 export type Config = z.infer<typeof schema>;
