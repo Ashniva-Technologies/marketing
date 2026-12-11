@@ -74,6 +74,9 @@ Dhyan dein: web production mode mein chalta hai, yaani pehle se build hona chahi
 - Integrations → **Load sample data** se "sample" ad accounts bante hain (Meta, Google aur doosre platforms ke nakli lekin realistic campaigns, metrics aur leads).
 - Sample accounts **simulated** hain: pause, budget change, publish, Conversions test, audience sync — kuch bhi asli Meta/Google ya kisi platform ko nahi jaata. Isliye bina dar ke test karein.
 - Test ke baad koi demo campaign pause kiya ho to use wapas Active kar dein.
+- **Poora dummy data (har feature ke liye):** `. .data/tester/env.sh && pnpm --filter @ashniva/core seed:demo` (pehle `pnpm db:seed`). Dobara chalane par copy nahi banti. Ye "Ashniva Retail" mein bharta hai: approvals, tasks, invoices, time log, playbooks, media plan, NPS, client updates, onboarding, client portal, routing/SLA, calls, WhatsApp, offline sales, short links/QR, competitors, creative tags, tired ads, budget optimizer, GA4/Search Console, MMM, incrementality, site analytics traffic, landing page, ad audiences, Shopify sample store, Ask AI chats, Ashniva agent runs aur CRM (LeadSquared demo, paused). Files: `packages/core/scripts/demo/agency.ts`, `marketing.ts`, `index.ts`. Koi asli network call nahi.
+- **Team logins (password `Demo@12345`):** priya.sharma@example.com (Admin), rahul.verma@example.com (Manager), sneha.iyer@example.com (Analyst), arjun.nair@example.com (Manager, sirf Urban Threads). **Client portal:** client@example.com / `Client@12345` — Mac par http://portal.localhost:3300/login, doosre computer se hosts file mein `<Mac ka IP> portal.ashniva.test` jod kar http://portal.ashniva.test:3300/login.
+- **Tester guide** (step-by-step checklist, Hinglish): https://claude.ai/artifact/WtPJX18RFMR7a3iLPENvxj
 
 ---
 
@@ -1873,6 +1876,7 @@ Naye OAuth redirect URLs: `<web>/api/oauth/crm/{hubspot,zoho,salesforce}/callbac
 | Fake / spam lead detection (C6) | Ready |
 | WhatsApp inbox + CTWA conversions (C7) | Needs real-account setup |
 | Two-way CRM sync + write-back + send existing leads (C8) | Needs real-account setup (LeadSquared trial se test ho sakta hai) |
+| CRM mein seedhe bani leads yahan aana + status sync, Bring in existing leads (C8) | Needs real-account setup (mock tests pass; LeadSquared trial se test ho sakta hai) |
 | Predicted lead value / lead scoring (C9) | Ready |
 | Predicted value to Meta/Google + retractions (C9) | Needs real-account setup |
 | AI copilot + ad-level pause (D7) | Needs real-account setup (AI key; ad pause sirf Meta/Google/Demo) |

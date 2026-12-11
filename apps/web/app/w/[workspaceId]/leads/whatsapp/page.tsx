@@ -142,7 +142,10 @@ function Thread({ conversation: c }: { conversation: WhatsAppConversationDTO }) 
   const [text, setText] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const count = messages.data?.length ?? 0;
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [count]);
+  // Braces matter: newer browsers return a Promise from scrollIntoView, and React would call a returned value as the cleanup.
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [count]);
 
   const file = useRef<HTMLInputElement>(null);
   const reply = () =>

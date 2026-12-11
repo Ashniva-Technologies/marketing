@@ -10,6 +10,7 @@
   },
   "scripts": {
     "seed": "tsx scripts/seed.ts",
+    "seed:demo": "tsx scripts/demo/index.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
