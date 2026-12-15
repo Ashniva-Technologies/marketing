@@ -1,5 +1,6 @@
 /** Leads another system (a CRM, a website) sends in. */
 import { z } from "zod";
+import { LEAD_STATUSES } from "./dto";
 import type { Platform } from "./platforms";
 
 /** Leads that belong to no ad platform are grouped under this in the Leads screens. */
@@ -22,19 +23,107 @@ export const createLeadSourceSchema = z.object({
   name: z.string().trim().min(2, "Give it a name, e.g. the CRM it comes from.").max(60, "Keep the name under 60 characters."),
 });
 
+/** What a source's own fields can be pointed at. */
+export const LEAD_MAP_TARGETS = ["id", "name", "firstName", "lastName", "email", "phone", "status", "note", "source", "campaignName", "createdAt", "value"] as const;
+export type LeadMapTarget = (typeof LEAD_MAP_TARGETS)[number];
+export const LEAD_MAP_LABELS: Record<LeadMapTarget, string> = {
+  id: "Lead id",
+  name: "Full name",
+  firstName: "First name",
+  lastName: "Last name",
+  email: "Email",
+  phone: "Phone",
+  status: "Status / stage",
+  note: "Note",
+  source: "Source",
+  campaignName: "Campaign",
+  createdAt: "Created date",
+  value: "Deal value",
+};
+
+/** `fields`: our field -> where to find it in the sender's JSON (a dotted path like "contact.mobile"). `statusMap`: their stage text -> ours. */
+export const leadFieldMapSchema = z
+  .object({
+    fields: z.partialRecord(z.enum(LEAD_MAP_TARGETS), z.string().trim().min(1).max(200)).default({}),
+    statusMap: z.record(z.string().trim().min(1).max(60), z.enum(LEAD_STATUSES)).default({}),
+  })
+  .strict();
+export type LeadFieldMap = z.infer<typeof leadFieldMapSchema>;
+
+/** Where and how to read leads from a CRM's own API. */
+export const PULL_FORMATS = ["iso", "unix", "unix_ms"] as const;
+export const pullConfigSchema = z
+  .object({
+    url: z.string().trim().min(8, "Paste the full address of the CRM's leads endpoint.").max(1000).refine((v) => /^https:\/\//i.test(v), "The address must start with https://"),
+    authHeader: z.string().trim().regex(/^[A-Za-z0-9-]{1,60}$/, "Header names use letters, digits and dashes, like Authorization or X-Api-Key.").optional(),
+    /** The secret that goes in that header, e.g. "Bearer abc123". Stored encrypted and never shown again. */
+    authValue: z.string().trim().max(2000).optional(),
+    /** Where the list of leads is in the response: "data.items". Empty when the response itself is the list. */
+    listPath: z.string().trim().max(200).default(""),
+    /** Query parameter that asks only for leads changed since the last read, e.g. "updated_since". */
+    sinceParam: z.string().trim().max(60).optional(),
+    sinceFormat: z.enum(PULL_FORMATS).default("iso"),
+    pageParam: z.string().trim().max(60).optional(),
+    pageSizeParam: z.string().trim().max(60).optional(),
+    pageSize: z.number().int().min(10).max(200).default(100),
+    firstPage: z.number().int().min(0).max(1).default(1),
+    everyMinutes: z.number().int().min(15).max(1440).default(30),
+  })
+  .strict();
+export type PullConfigInput = z.infer<typeof pullConfigSchema>;
+/** What is kept in the database (no secret). */
+export type PullConfig = Omit<PullConfigInput, "authValue">;
+
+export const createPullSourceSchema = z.object({
+  name: createLeadSourceSchema.shape.name,
+  pull: pullConfigSchema,
+  fieldMap: leadFieldMapSchema.optional(),
+});
+
 /** Where Google Ads sends lead form submissions: this path, then the source's token. */
 export const GOOGLE_LEAD_PATH = "/api/inbound/leads/google";
 
 export interface LeadSourceDTO {
   id: string;
   name: string;
-  /** CRM (default) or GOOGLE (a Google Ads lead form webhook) */
-  kind: "CRM" | "GOOGLE";
+  /** CRM (default: it sends to us), GOOGLE (a Google Ads lead form webhook) or PULL (we read the CRM's own API) */
+  kind: "CRM" | "GOOGLE" | "PULL";
+  fieldMap: LeadFieldMap | null;
+  pull: LeadSourcePullDTO | null;
   keyPrefix: string;
   createdAt: string;
   lastReceivedAt: string | null;
   /** Leads this source has added */
   leads: number;
+}
+
+export interface LeadSourcePullDTO extends Omit<PullConfig, "url"> {
+  /** Host and path only: the query string may carry something private */
+  url: string;
+  hasSecret: boolean;
+  lastRunAt: string | null;
+  lastError: string | null;
+  paused: boolean;
+}
+
+/** How one sample would be read, shown before anything is saved. */
+export interface LeadMapPreviewDTO {
+  ok: boolean;
+  /** Why it would be refused */
+  message: string | null;
+  read: { name: string | null; email: string | null; phone: string | null; status: string | null; value: number | null; note: string | null; source: string | null; campaignName: string | null; reference: string | null } | null;
+  /** Answers kept as form answers because nothing in the mapping or the usual names claimed them */
+  extra: string[];
+}
+
+export interface PullTestDTO {
+  ok: boolean;
+  message: string | null;
+  /** How many leads the first page had */
+  found: number;
+  /** The first lead, as the CRM sent it (long values cut) */
+  sample: unknown;
+  preview: LeadMapPreviewDTO | null;
 }
 
 export interface LeadSourceRequestDTO {

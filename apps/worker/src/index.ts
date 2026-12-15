@@ -42,7 +42,7 @@ const {
 } = await import("@ashniva/core");
 const { queueDueExports, runDataExport } = await import("@ashniva/core");
 const { runDueOptimizers, runDueGeoTests } = await import("@ashniva/core");
-const { crmTick, runCrmSync, scoreNewLeads, retrainAllModels } = await import("@ashniva/core");
+const { crmTick, pullTick, runCrmSync, scoreNewLeads, retrainAllModels } = await import("@ashniva/core");
 const { checkLeadSla } = await import("@ashniva/core");
 const { syncDueShopifyStores, runHooksTick } = await import("@ashniva/core");
 const { processCallAi, sweepCallAi } = await import("@ashniva/core"); // Call tracking
@@ -222,7 +222,8 @@ const automationWorker = new Worker(
       }
       case "crm-tick": {
         // Two-way CRM sync: push new leads every 5 minutes; pull CRM changes every 15 (sooner after a CRM webhook).
-        return crmTick(now);
+        // Sources that read a CRM's own API ride on the same tick; each has its own interval.
+        return { ...(await crmTick(now)), ...(await pullTick(now)) };
       }
       case "crm-sync": {
         const run = await runCrmSync(job.data.connectionId, { forcePull: Boolean(job.data.forcePull) });

@@ -1461,6 +1461,18 @@ model LeadSource {
   createdAt      DateTime  @default(now())
   lastReceivedAt DateTime?
   revokedAt      DateTime?
+  /// How this source's own field names map to ours: { fields: { email: "contact.mail" }, statusMap: { "hot": "QUALIFIED" } }
+  fieldMap       Json?
+  /// PULL sources: where and how we read leads from the CRM's own API (everything except the secret)
+  pullConfig     Json?
+  /// PULL sources: the auth header's value, encrypted
+  pullSecretEnc  String?
+  /// Leads changed since this are asked for next
+  pullCursor     DateTime?
+  pullLastRunAt  DateTime?
+  pullLastError  String?
+  pullFailures   Int       @default(0)
+  pullPausedAt   DateTime?
 
   workspace Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   leads     Lead[]

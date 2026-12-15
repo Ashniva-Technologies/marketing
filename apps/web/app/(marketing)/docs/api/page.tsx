@@ -117,7 +117,17 @@ export default function ApiDocsPage() {
           <li>Tools that only accept a URL can use <code>/api/inbound/leads/lk_live_…</code>. Treat that URL like a password.</li>
           <li>A <code>GET</code> on the same address checks the key without adding anything.</li>
           <li>Limit: 300 requests a minute. A request where every lead is rejected returns <code>422</code> with the reasons.</li>
+          <li>
+            A CRM that already uses its own field names does not need to change: send them as they are, then open <strong>Map fields</strong> on the connection and
+            point each of ours (email, phone, status, value…) at the CRM&apos;s field, for example <code>contact.mobile</code>. Their stage words (&ldquo;Hot lead&rdquo;) map to ours. Anything not mapped is kept as a form answer.
+          </li>
         </ul>
+        <h3 className="pt-2 text-base font-bold">Or let us read the CRM</h3>
+        <p className="text-[15px] leading-7 text-foreground/85">
+          If the CRM can&apos;t send leads out, use <strong>Read a CRM&apos;s API</strong> in the same place. Give the address that returns its leads as JSON (https only),
+          the header and key it expects, and where the list sits in the answer. We read it every 15 minutes or more, ask only for what changed when the CRM
+          supports a &ldquo;changed since&rdquo; parameter, and use the same field mapping. A key the CRM refuses pauses the connection until you fix it.
+        </p>
       </section>
 
       <section className="mt-12 space-y-3 animate-rise [--i:4]">
