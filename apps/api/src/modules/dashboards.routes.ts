@@ -5,7 +5,7 @@
  * Viewers read published dashboards only, and widget data is fetched with GET (a saved query the server looks up), so
  * a locked organization can still look at its dashboards and a viewer never sends a query of their own.
  */
-import { audit, EntitlementError, hashPassword, randomToken, runStudioQuery, StudioError, todayIn } from "@ashniva/core";
+import { assertFeature, audit, deliverDashboard, EntitlementError, hashPassword, nextDashboardRun, randomToken, runStudioQuery, StudioError, todayIn } from "@ashniva/core";
 import { prisma, Prisma, type Dashboard } from "@ashniva/db";
 import {
   DASHBOARDS_PER_WORKSPACE,
@@ -14,6 +14,8 @@ import {
   STUDIO_SOURCE_KEYS,
   createDashboardSchema,
   createShareSchema,
+  dashboardScheduleSchema,
+  type DashboardScheduleDTO,
   updateShareSchema,
   type DashboardShareDTO,
   dashboardDocSchema,
@@ -401,4 +403,62 @@ dashboardsRouter.delete("/dashboards/:id/shares/:shareId", requirePermission("da
   await prisma.dashboardShare.update({ where: { id: cur.id }, data: { revokedAt: new Date() } });
   await audit({ orgId: d.orgId, workspaceId: d.workspaceId, userId: req.userId, action: "dashboard.unshared", entityType: "dashboard", entityId: d.id, entityName: d.name });
   res.status(204).end();
+});
+
+// ───────── Email schedule ─────────
+
+const scheduleDto = (s: { frequency: string; hour: number; dayOfWeek: number; dayOfMonth: number; recipients: string[]; nextRunAt: Date; lastRunAt: Date | null; lastStatus: string | null; lastError: string | null }): DashboardScheduleDTO => ({
+  frequency: s.frequency as DashboardScheduleDTO["frequency"],
+  hour: s.hour,
+  dayOfWeek: s.dayOfWeek,
+  dayOfMonth: s.dayOfMonth,
+  recipients: s.recipients,
+  nextRunAt: s.nextRunAt.toISOString(),
+  lastRunAt: s.lastRunAt?.toISOString() ?? null,
+  lastStatus: s.lastStatus as DashboardScheduleDTO["lastStatus"],
+  lastError: s.lastError,
+});
+
+dashboardsRouter.get("/dashboards/:id/schedule", requirePermission("dashboards:edit"), async (req, res) => {
+  requirePlan(req);
+  const d = await find(req, String(req.params.id));
+  const s = await prisma.dashboardSchedule.findUnique({ where: { dashboardId: d.id } });
+  res.json(s ? scheduleDto(s) : null);
+});
+
+dashboardsRouter.put("/dashboards/:id/schedule", requirePermission("dashboards:edit"), async (req, res) => {
+  requirePlan(req);
+  assertFeature(req.org!, "scheduled_reports");
+  const b = parse(dashboardScheduleSchema, req.body);
+  const d = await find(req, String(req.params.id));
+  if (d.publishedVersion == null) throw badRequest("Publish the dashboard before scheduling it.");
+  const next = nextDashboardRun(b, req.workspace!.timezone);
+  const data = { ...b, recipients: [...new Set(b.recipients.map((r) => r.toLowerCase()))], nextRunAt: next };
+  const s = await prisma.dashboardSchedule.upsert({ where: { dashboardId: d.id }, create: { ...data, dashboardId: d.id, createdById: req.userId }, update: data });
+  await audit({ orgId: d.orgId, workspaceId: d.workspaceId, userId: req.userId, action: "dashboard.scheduled", entityType: "dashboard", entityId: d.id, entityName: d.name });
+  res.json(scheduleDto(s));
+});
+
+dashboardsRouter.delete("/dashboards/:id/schedule", requirePermission("dashboards:edit"), async (req, res) => {
+  requirePlan(req);
+  const d = await find(req, String(req.params.id));
+  await prisma.dashboardSchedule.deleteMany({ where: { dashboardId: d.id } });
+  res.status(204).end();
+});
+
+/** Sends the email now, without moving the schedule's next time, so the owner can see what recipients get. */
+dashboardsRouter.post("/dashboards/:id/schedule/send-now", requirePermission("dashboards:edit"), async (req, res) => {
+  requirePlan(req);
+  assertFeature(req.org!, "scheduled_reports");
+  const d = await find(req, String(req.params.id));
+  const s = await prisma.dashboardSchedule.findUnique({ where: { dashboardId: d.id } });
+  if (!s) throw notFound("Schedule");
+  const before = s.nextRunAt;
+  try {
+    const status = await deliverDashboard(s.id);
+    if (status === "SKIPPED") throw badRequest("Nothing was sent: the dashboard isn't published or every recipient turned off report emails.");
+  } finally {
+    await prisma.dashboardSchedule.update({ where: { id: s.id }, data: { nextRunAt: before } });
+  }
+  res.json(scheduleDto(await prisma.dashboardSchedule.findUniqueOrThrow({ where: { id: s.id } })));
 });

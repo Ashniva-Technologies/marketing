@@ -22,6 +22,7 @@ const {
   checkSpendBudgets,
   deliverConversion,
   deliverReport,
+  deliverDashboard,
   enqueueSync,
   evaluateRule,
   getAutomationQueue,
@@ -137,6 +138,20 @@ const automationWorker = new Worker(
         const due = scheduled.filter((r) => !isOrgLocked(r.org));
         for (const r of due) await queue.add("report", { reportId: r.id }, { jobId: `report-${r.id}-${r.nextRunAt?.getTime() ?? 0}` });
         return { queued: due.length };
+      }
+      case "dashboards-tick": {
+        const scheduled = await prisma.dashboardSchedule.findMany({
+          where: { nextRunAt: { lte: now }, dashboard: { archivedAt: null, workspace: { archivedAt: null } } },
+          select: { id: true, nextRunAt: true, dashboard: { select: { org: { select: { plan: true, trialEndsAt: true, subscriptionStatus: true, currentPeriodEnd: true } } } } },
+        });
+        const due = scheduled.filter((r) => !isOrgLocked(r.dashboard.org));
+        for (const r of due) await queue.add("dashboard-email", { scheduleId: r.id }, { jobId: `dashboard-${r.id}-${r.nextRunAt.getTime()}` });
+        return { queued: due.length };
+      }
+      case "dashboard-email": {
+        const status = await deliverDashboard(job.data.scheduleId);
+        log(`dashboard schedule ${job.data.scheduleId}: ${status}`);
+        return { status };
       }
       case "rule": {
         const run = await evaluateRule(job.data.ruleId);
@@ -435,6 +450,7 @@ if (activeIntervalMin > 0 && activeIntervalMin < intervalMin) {
 }
 await getAutomationQueue().upsertJobScheduler("rules-tick", { every: 5 * 60_000 }, { name: "rules-tick" });
 await getAutomationQueue().upsertJobScheduler("reports-tick", { every: 5 * 60_000 }, { name: "reports-tick" });
+await getAutomationQueue().upsertJobScheduler("dashboards-tick", { every: 5 * 60_000 }, { name: "dashboards-tick" });
 // Spend comes in with each sync; checking budgets every 15 minutes keeps a pause close to the limit.
 await getAutomationQueue().upsertJobScheduler("spend-tick", { every: 15 * 60_000 }, { name: "spend-tick" });
 await getAutomationQueue().upsertJobScheduler("audiences-tick", { every: 30 * 60_000 }, { name: "audiences-tick" });

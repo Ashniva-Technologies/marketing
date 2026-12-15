@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { anon, as } from "../helpers/api";
 import { prisma, resetDb } from "../helpers/db";
-import { createOrg, createUser } from "../helpers/factories";
+import { addMember, createOrg, createUser } from "../helpers/factories";
 
 beforeEach(async () => {
   await resetDb();
@@ -168,5 +168,35 @@ describe("plans and permissions", () => {
     expect((await a.get(`/api/public/dashboards/${embed.token}/origins`)).body.origins).toEqual(["https://client.example.com"]);
     expect((await a.get(`/api/public/dashboards/${link.token}/origins`)).body.origins).toEqual([]);
     expect((await a.get(`/api/public/dashboards/unknown-token-unknown-token/origins`)).body.origins).toEqual([]);
+  });
+});
+
+describe("email schedule", () => {
+  it("needs a published dashboard, validates recipients, and can be changed or removed", async () => {
+    const s = await setup("GROWTH");
+    const url = `${s.base}/dashboards/${s.id}/schedule`;
+    expect((await s.api.get(url)).body).toBeNull();
+    expect((await s.api.put(url).send({ frequency: "WEEKLY", recipients: ["a@example.com"] })).status).toBe(400);
+    await publish(s);
+    expect((await s.api.put(url).send({ frequency: "WEEKLY", recipients: [] })).status).toBe(422);
+    expect((await s.api.put(url).send({ frequency: "WEEKLY", recipients: ["not-an-email"] })).status).toBe(422);
+
+    const ok = await s.api.put(url).send({ frequency: "WEEKLY", hour: 8, dayOfWeek: 1, recipients: ["A@Example.com", "a@example.com", "b@example.com"] });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ frequency: "WEEKLY", hour: 8, recipients: ["a@example.com", "b@example.com"], lastStatus: null });
+    expect(new Date(ok.body.nextRunAt).getTime()).toBeGreaterThan(Date.now());
+    expect((await s.api.put(url).send({ frequency: "DAILY", recipients: ["c@example.com"] })).body.frequency).toBe("DAILY");
+    expect(await prisma.dashboardSchedule.count()).toBe(1);
+
+    expect((await s.api.delete(url)).status).toBe(204);
+    expect((await s.api.get(url)).body).toBeNull();
+  });
+
+  it("is for editors only", async () => {
+    const s = await setup("GROWTH");
+    await publish(s);
+    const client = await createUser();
+    await addMember(s.org.id, client, "CLIENT", [s.workspace.id]);
+    expect((await (await as(client)).put(`${s.base}/dashboards/${s.id}/schedule`).send({ frequency: "DAILY", recipients: ["a@example.com"] })).status).toBe(403);
   });
 });

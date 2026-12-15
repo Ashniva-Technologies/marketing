@@ -7,7 +7,7 @@ import { renderReportPdf } from "./report-pdf";
 import { nextRunAt, runReport } from "./reports";
 
 /** Recipients minus team members of the report's organization who turned off report emails. */
-async function wantedRecipients(orgId: string, recipients: string[]) {
+export async function wantedRecipients(orgId: string, recipients: string[]) {
   const members = await prisma.membership.findMany({
     where: { orgId, user: { email: { in: recipients, mode: "insensitive" } } },
     select: { userId: true, user: { select: { email: true } } },

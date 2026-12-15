@@ -1,0 +1,67 @@
+/** Emailing a dashboard's published version as a PDF on a schedule. */
+import { prisma } from "@ashniva/db";
+import { BRAND, dashboardDocSchema, planHasFeature, type PlanId } from "@ashniva/shared";
+import { isOrgLocked } from "../entitlements";
+import { esc, sendMail } from "../mailer";
+import { wantedRecipients } from "../report-delivery";
+import { nextRunAt } from "../reports";
+import { dashboardRange, queryWidgets, runWidget } from "./dashboard";
+import { renderDashboardPdf } from "./export";
+
+export const dashboardBranding = (org: { plan: string; name: string | null; brandName: string | null; brandColor: string | null; brandLogoUrl: string | null; reportFooter: string | null }) =>
+  planHasFeature(org.plan as PlanId, "white_label")
+    ? { name: org.brandName || org.name || BRAND.name, color: org.brandColor || "#3b5bdb", logoUrl: org.brandLogoUrl, footer: org.reportFooter }
+    : { name: org.name || BRAND.name, color: "#3b5bdb", logoUrl: null, footer: null };
+
+type Sched = { frequency: "DAILY" | "WEEKLY" | "MONTHLY"; hour: number; dayOfWeek: number; dayOfMonth: number };
+export const nextDashboardRun = (s: Sched, timezone: string, from = new Date()) => nextRunAt(s, timezone, from);
+
+/** Sends one schedule's email now and moves it to its next time, whatever happens, so a failure can't cause a retry storm. */
+export async function deliverDashboard(scheduleId: string): Promise<"SUCCESS" | "SKIPPED"> {
+  const s = await prisma.dashboardSchedule.findUniqueOrThrow({ where: { id: scheduleId }, include: { dashboard: { include: { workspace: true, org: true } } } });
+  const d = s.dashboard;
+  let status: "SUCCESS" | "SKIPPED" | "FAILED" = "SUCCESS";
+  let error: string | null = null;
+  try {
+    if (isOrgLocked(d.org)) throw new Error("Organization is on an inactive plan; scheduled emails are paused.");
+    if (!planHasFeature(d.org.plan as PlanId, "dashboards") || !planHasFeature(d.org.plan as PlanId, "scheduled_reports")) throw new Error("Scheduled dashboards aren't part of your current plan.");
+    if (d.archivedAt || d.publishedVersion == null) {
+      status = "SKIPPED";
+      error = "Skipped: the dashboard isn't published.";
+      return "SKIPPED";
+    }
+    const recipients = await wantedRecipients(d.orgId, s.recipients);
+    if (recipients.length === 0) {
+      status = "SKIPPED";
+      error = "Skipped: every recipient turned off report emails.";
+      return "SKIPPED";
+    }
+    const v = await prisma.dashboardVersion.findUniqueOrThrow({ where: { dashboardId_version: { dashboardId: d.id, version: d.publishedVersion } } });
+    const doc = dashboardDocSchema.parse(v.doc);
+    const range = dashboardRange(doc, d.workspace.timezone);
+    const results = new Map<string, Awaited<ReturnType<typeof runWidget>> | null>();
+    await Promise.all(queryWidgets(doc).map(async (w) => void results.set(w.id, await runWidget(d.workspace, doc, w).catch(() => null))));
+    const branding = dashboardBranding(d.org);
+    const pdf = await renderDashboardPdf({ name: d.name, workspaceName: d.workspace.name, range, branding, doc, results });
+    const web = process.env.WEB_URL || "http://localhost:3100";
+    await sendMail({
+      to: recipients,
+      subject: `${d.name} · ${range.from} to ${range.to}`,
+      heading: esc(d.name),
+      body: `Your ${esc(s.frequency.toLowerCase())} dashboard for <strong>${esc(d.workspace.name)}</strong> is attached (${range.from} to ${range.to}).`,
+      cta: { label: "Open dashboard", url: `${web}/w/${d.workspaceId}/dashboards/${d.id}` },
+      attachments: [{ filename: `${d.name.replace(/[^\w\- ]+/g, "").trim() || "dashboard"} ${range.from} to ${range.to}.pdf`, content: pdf }],
+      brand: { name: branding.name, color: branding.color, logoUrl: branding.logoUrl },
+    });
+    return "SUCCESS";
+  } catch (e) {
+    status = "FAILED";
+    error = (e instanceof Error ? e.message : String(e)).slice(0, 1000);
+    throw e;
+  } finally {
+    await prisma.dashboardSchedule.update({
+      where: { id: s.id },
+      data: { lastRunAt: new Date(), lastStatus: status, lastError: error, nextRunAt: nextDashboardRun(s, d.workspace.timezone) },
+    });
+  }
+}

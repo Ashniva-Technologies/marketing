@@ -100,3 +100,4 @@ export * from "./campaign-agent"; // AI campaign agent (Ashniva)
 export * from "./studio/engine";
 export * from "./studio/dashboard";
 export * from "./studio/export";
+export * from "./studio/schedule";

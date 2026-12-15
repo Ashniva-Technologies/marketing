@@ -4515,6 +4515,7 @@ model Dashboard {
   workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   versions  DashboardVersion[]
   shares    DashboardShare[]
+  schedule  DashboardSchedule?
 
   @@index([workspaceId, archivedAt])
   @@map("dashboards")
@@ -4560,4 +4561,27 @@ model DashboardShare {
 
   @@index([dashboardId])
   @@map("dashboard_shares")
+}
+
+/// Emails the published dashboard as a PDF on a schedule. One per dashboard.
+model DashboardSchedule {
+  id          String          @id @default(cuid())
+  dashboardId String          @unique
+  frequency   ReportFrequency
+  hour        Int             @default(9)
+  dayOfWeek   Int             @default(1)
+  dayOfMonth  Int             @default(1)
+  recipients  String[]
+  nextRunAt   DateTime
+  lastRunAt   DateTime?
+  /// "SUCCESS", "FAILED" or "SKIPPED"
+  lastStatus  String?
+  lastError   String?
+  createdById String?
+  createdAt   DateTime        @default(now())
+
+  dashboard Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+
+  @@index([nextRunAt])
+  @@map("dashboard_schedules")
 }

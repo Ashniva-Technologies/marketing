@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { PageHeader } from "@/components/app/page-header";
 import { ErrorState, LoadingState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
+import { ScheduleDialog } from "@/components/studio/schedule-dialog";
 import { ShareDialog } from "@/components/studio/share-dialog";
 import { DashboardViewer } from "@/components/studio/viewer";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +29,7 @@ export default function DashboardPage() {
         actions={
           <>
             {d.publishedVersion == null ? <Badge variant="outline">Draft</Badge> : d.hasUnpublishedChanges && d.canEdit ? <Badge variant="info">Unpublished changes</Badge> : null}
+            {d.canEdit && d.publishedVersion != null && <ScheduleDialog ws={workspace.id} dashboardId={d.id} />}
             {d.canEdit && d.publishedVersion != null && <ShareDialog ws={workspace.id} dashboardId={d.id} />}
             {d.canEdit && <Button asChild variant="outline"><Link href={`/w/${workspace.id}/dashboards/${d.id}/edit`}><Pencil /> Edit</Link></Button>}
           </>

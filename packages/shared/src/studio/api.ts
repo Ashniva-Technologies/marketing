@@ -120,3 +120,24 @@ export interface PublicDashboardDTO extends PublicDashboardMetaDTO {
   maxLookbackDays: number;
   allowFilters: boolean;
 }
+
+// ───────── Email schedule ─────────
+
+export const dashboardScheduleSchema = z.object({
+  frequency: z.enum(["DAILY", "WEEKLY", "MONTHLY"]),
+  hour: z.number().int().min(0).max(23).default(9),
+  dayOfWeek: z.number().int().min(0).max(6).default(1),
+  dayOfMonth: z.number().int().min(1).max(28).default(1),
+  recipients: z.array(z.email("Enter valid email addresses")).min(1, "Add at least one recipient").max(20),
+});
+export interface DashboardScheduleDTO {
+  frequency: "DAILY" | "WEEKLY" | "MONTHLY";
+  hour: number;
+  dayOfWeek: number;
+  dayOfMonth: number;
+  recipients: string[];
+  nextRunAt: string;
+  lastRunAt: string | null;
+  lastStatus: "SUCCESS" | "FAILED" | "SKIPPED" | null;
+  lastError: string | null;
+}

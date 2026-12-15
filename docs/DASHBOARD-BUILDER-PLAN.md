@@ -241,10 +241,11 @@ Agencies want buckets such as "Brand vs Performance" campaigns. Design: a **decl
   - Calculated fields (formula editor with live checks) and custom groupings (named buckets with contains / is / starts with / is one of, first match wins, "everything else" bucket); both usable in widgets, sorts and filters.
   - Filters for viewers: platform, campaign, lead source, site, with a searchable value picker (team only; clients see the published view).
   - Templates: Website & leads, Calls. Found and fixed: control values with dashes or accents broke encoding.
-- **Phase 4 (sharing and export)** done, except email schedules:
+- **Phase 4 (sharing and export)** done:
   - Public links with optional password (signed 12 h pass, 10 tries per 15 min), expiry and turn-off; fixed range or a range within a lookback; optional platform filter.
   - Embeds (Agency): only the sites the owner lists may frame it (frame-ancestors set per link in `proxy.ts`, closed when unknown).
   - PDF of the whole dashboard (branded, CSV-safe) and CSV per widget, from public links and the client portal.
   - Client portal: "Dashboards" tab (shown only when something is shared), published range, no filters of their own.
-  - Left: email schedules, per-widget CSV button in the app, PNG export.
+  - Email schedule: one per dashboard (daily/weekly/monthly, workspace timezone), PDF of the published version, "Send now"; worker `dashboards-tick` every 5 min; skips unpublished, opted-out and locked orgs, always moves to the next time.
+  - Left: per-widget CSV button in the app, PNG export.
 - Left after Phase 3: "view as table" and CSV per widget, sharing, export, schedules, portal navigation, Playwright suite.
