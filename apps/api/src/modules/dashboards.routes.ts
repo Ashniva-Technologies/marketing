@@ -14,6 +14,7 @@ import {
   STUDIO_SOURCE_KEYS,
   createDashboardSchema,
   createShareSchema,
+  reportToDashboardDoc,
   dashboardScheduleSchema,
   type DashboardScheduleDTO,
   updateShareSchema,
@@ -24,6 +25,7 @@ import {
   parseControls,
   patchDashboardSchema,
   planHasFeature,
+  reportConfigSchema,
   previewSchema,
   previousPeriod,
   previousYear,
@@ -168,6 +170,27 @@ dashboardsRouter.post("/dashboards", requirePermission("dashboards:edit"), async
   }
   const d = await prisma.dashboard.create({
     data: { orgId: req.org!.id, workspaceId: req.workspace!.id, name: input.name, description: input.description ?? null, draft: blankDoc() as unknown as Prisma.InputJsonValue, templateKey: input.templateKey ?? null, createdById: req.userId, updatedById: req.userId },
+  });
+  await audit({ orgId: d.orgId, workspaceId: d.workspaceId, userId: req.userId, action: "dashboard.created", entityType: "dashboard", entityId: d.id, entityName: d.name, ip: req.ip });
+  res.status(201).json(summary(d, await names([req.userId ?? null])));
+});
+
+/** A copy of a saved report as a dashboard. The report, its schedule and its share links are left exactly as they were. */
+dashboardsRouter.post("/dashboards/from-report", requirePermission("dashboards:edit"), async (req, res) => {
+  requirePlan(req);
+  const { reportId } = parse(z.object({ reportId: z.string().min(1).max(40) }), req.body);
+  const report = await prisma.report.findFirst({ where: { id: reportId, workspaceId: req.workspace!.id } });
+  if (!report) throw notFound("Report");
+  const limit = DASHBOARDS_PER_WORKSPACE[req.org!.plan as PlanId];
+  if ((await prisma.dashboard.count({ where: { workspaceId: req.workspace!.id, archivedAt: null } })) >= limit) {
+    throw new EntitlementError("PLAN_LIMIT", `This workspace can have ${limit} dashboards on your plan. Archive one or upgrade.`);
+  }
+  const config = reportConfigSchema.safeParse(report.config);
+  if (!config.success) throw badRequest("This report's settings can't be converted.");
+  let n = 0;
+  const doc = reportToDashboardDoc(config.data, () => `w${Date.now().toString(36)}${(n++).toString(36)}${randomToken(3)}`);
+  const d = await prisma.dashboard.create({
+    data: { orgId: req.org!.id, workspaceId: req.workspace!.id, name: report.name.slice(0, 80), description: report.description?.slice(0, 300) ?? null, draft: doc as unknown as Prisma.InputJsonValue, templateKey: "from_report", createdById: req.userId, updatedById: req.userId },
   });
   await audit({ orgId: d.orgId, workspaceId: d.workspaceId, userId: req.userId, action: "dashboard.created", entityType: "dashboard", entityId: d.id, entityName: d.name, ip: req.ip });
   res.status(201).json(summary(d, await names([req.userId ?? null])));

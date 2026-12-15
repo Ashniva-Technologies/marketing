@@ -129,6 +129,7 @@ Dhyan dein: web production mode mein chalta hai, yaani pehle se build hona chahi
 - [D11. GA4 + Google Search Console import](#d11-ga4--google-search-console-import)
 - [D12. "Why did this change?" (root cause analysis)](#d12-why-did-this-change-root-cause-analysis)
 - [D13. Marketing mix model (MMM, lightweight)](#d13-marketing-mix-model-mmm-lightweight)
+- [D14. Dashboards (Studio)](#d14-dashboards-studio)
 
 **E. Conversions aur audiences**
 - [E1. Meta Conversions API (CAPI)](#e1-meta-conversions-api-capi)
@@ -795,6 +796,24 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 - **Model estimate hai, measurement nahi.** Channels saath upar-neeche jaayein to effect alag nahi hota — geo test (D9) se confirm karein.
 - Proper Bayesian MMM (priors, full posterior) nahi; bootstrap ranges approximate.
 - Har platform ek channel; campaign level par model nahi.
+
+---
+
+### D14. Dashboards (Studio)
+**Kya hai:** Data Studio jaisa dashboard builder, apne platform ke data par: ads, leads, lead ROI, website, calls, offline sales. Drag-drop grid, charts, tables, funnel, calculated fields, custom groupings, filters, templates. Growth se upar (Growth: 10 dashboards per workspace, Agency: 50; embed sirf Agency).
+**Kahan milega:** Sidebar → **Dashboards** (`/w/<id>/dashboards`). Client portal me **Dashboards** tab (jab kuch share ho).
+**Kaise kaam karta hai:**
+- **Draft aur publish:** editor autosave karta hai (409 conflict banner), publish karne par version banta hai. Viewer sirf published dekhta hai.
+- **Data:** widget ki query safe parameterised SQL me badalti hai (sab values placeholders); ratios aur calc fields JS me sums par. Cache 5 min (aaj shaamil) ya 6 ghante; 8 s statement timeout; range max 3 saal (Website 180 din).
+- **Share:** public link `/d/<token>` (password, expiry, turn-off, fixed ya lookback ke andar range, platform filter), embed `/embed/<token>` (Agency; sirf likhi hui sites frame kar sakti hain), client portal, email schedule (daily/weekly/monthly PDF), PDF aur widget CSV.
+- **Report se:** Reports editor me **Convert to dashboard** ek copy banata hai; report, uska schedule aur share link jaise the waise rehte hain. Totals report ke barabar (test se verify).
+**Setup chahiye:** Migrations `dashboards` aur `dashboard_schedules`. Email ke liye SMTP. Website source ke liye site tracking code.
+**Kaise test karein:** `pnpm exec vitest run --project integration test/integration/dashboards.int.test.ts test/integration/dashboard-sharing.int.test.ts test/integration/studio-engine.int.test.ts packages/core/test/dashboard-schedule.int.test.ts`; web: `--project web apps/web/components/studio`.
+**Limits:**
+- Ek dashboard = ek workspace; agency roll-up nahi.
+- Per-widget CSV sirf API par (public link/portal), app me button nahi; PNG export nahi.
+- Embed ki frame-ancestors `proxy.ts` set karta hai; asli iframe me browser se check nahi hua.
+- Playwright suite abhi nahi hai (Playwright install nahi); verification vitest + manual browser.
 
 ---
 
@@ -1917,6 +1936,7 @@ Naye OAuth redirect URLs: `<web>/api/oauth/crm/{hubspot,zoho,salesforce}/callbac
 | GA4 + Search Console import + reports (D11) | Needs real-account setup (Google APIs + OAuth client) |
 | "Why did this change?" decomposition + signals (D12) | Ready (AI narrative ke liye key) |
 | Marketing mix model (D13) | Partly verified (synthetic data tests; model estimate) |
+| Dashboards Studio (D14) | Mostly verified (tests + browser; asli email/iframe embed nahi) |
 | Offline sales import: file, Sheet, API, matching, report, LTV (E6) | Ready |
 | Offline sales to Meta/Google (E6) | Needs real-account setup |
 | UTM link builder, naming rules, short links, ads check (F23) | Ready (custom short domain ke liye DNS) |

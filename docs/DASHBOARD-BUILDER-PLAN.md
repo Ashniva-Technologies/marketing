@@ -248,4 +248,8 @@ Agencies want buckets such as "Brand vs Performance" campaigns. Design: a **decl
   - Client portal: "Dashboards" tab (shown only when something is shared), published range, no filters of their own.
   - Email schedule: one per dashboard (daily/weekly/monthly, workspace timezone), PDF of the published version, "Send now"; worker `dashboards-tick` every 5 min; skips unpublished, opted-out and locked orgs, always moves to the next time.
   - Left: per-widget CSV button in the app, PNG export.
+- **Phase 5 (convert and hardening)** done in part:
+  - `reportToDashboardDoc` + "Convert to dashboard" on a report (copy; report and its links untouched). A test checks scorecards and table rows equal the report's for campaign, platform (with filter), date and ad account.
+  - FEATURES.md D14 written.
+  - Not done: Playwright suite (not installed here), nightly `site_daily_rollup` (needs real website volume to measure p95), per-widget CSV button, PNG export.
 - Left after Phase 3: "view as table" and CSV per widget, sharing, export, schedules, portal navigation, Playwright suite.

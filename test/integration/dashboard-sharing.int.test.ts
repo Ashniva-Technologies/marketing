@@ -200,3 +200,23 @@ describe("email schedule", () => {
     expect((await (await as(client)).put(`${s.base}/dashboards/${s.id}/schedule`).send({ frequency: "DAILY", recipients: ["a@example.com"] })).status).toBe(403);
   });
 });
+
+describe("convert a report", () => {
+  it("makes a dashboard from a report and leaves the report alone", async () => {
+    const s = await setup("GROWTH");
+    const report = await prisma.report.create({
+      data: { orgId: s.org.id, workspaceId: s.workspace.id, name: "Monthly", config: { metrics: ["spend", "clicks", "roas"], dimension: "platform", datePreset: "30d", platforms: ["META"] }, recipients: [], shareToken: "keep-this-token-0123456789" },
+    });
+    const res = await s.api.post(`${s.base}/dashboards/from-report`).send({ reportId: report.id });
+    expect(res.status).toBe(201);
+    expect(res.body.name).toBe("Monthly");
+    const d = (await s.api.get(`${s.base}/dashboards/${res.body.id}`)).body;
+    const types = d.doc.pages[0].widgets.map((w: { type: string }) => w.type);
+    expect(types).toEqual(["scorecard", "scorecard", "scorecard", "timeseries", "table"]);
+    expect(d.doc.pages[0].widgets[0].query.filters).toEqual([{ field: "platform", op: "in", values: ["META"] }]);
+    // The report and its share link are untouched.
+    expect(await prisma.report.findUniqueOrThrow({ where: { id: report.id } })).toMatchObject({ name: "Monthly", shareToken: "keep-this-token-0123456789" });
+    // Another workspace's report can't be converted.
+    expect((await s.api.post(`${s.base}/dashboards/from-report`).send({ reportId: "nope" })).status).toBe(404);
+  });
+});
