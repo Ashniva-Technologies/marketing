@@ -71,3 +71,52 @@ export const previewSchema = z.object({
   controls: controlValues.default({}),
   refresh: z.boolean().default(false),
 });
+
+// ───────── Sharing ─────────
+
+export const createShareSchema = z.object({
+  kind: z.enum(["link", "embed"]),
+  /** Empty or absent: no password */
+  password: z.string().min(6).max(100).optional(),
+  expiresAt: z.string().datetime().nullable().default(null),
+  /** "fixed": viewers see the published range. "within": they may pick a range up to maxLookbackDays back. */
+  rangePolicy: z.enum(["fixed", "within"]).default("fixed"),
+  maxLookbackDays: z.number().int().min(7).max(1096).default(365),
+  allowFilters: z.boolean().default(false),
+  embedOrigins: z.array(z.string().trim().url().max(200)).max(10).default([]),
+});
+export const updateShareSchema = createShareSchema.partial().omit({ kind: true }).extend({ password: z.string().min(6).max(100).nullable().optional() });
+export const unlockSchema = z.object({ password: z.string().max(100) });
+
+export interface DashboardShareDTO {
+  id: string;
+  kind: "link" | "embed";
+  token: string;
+  hasPassword: boolean;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  rangePolicy: "fixed" | "within";
+  maxLookbackDays: number;
+  allowFilters: boolean;
+  embedOrigins: string[];
+  viewCount: number;
+  lastViewedAt: string | null;
+  createdAt: string;
+}
+
+/** What anyone with a link can learn before signing in: only the dashboard's name and the owner's branding. */
+export interface PublicDashboardMetaDTO {
+  name: string;
+  requiresPassword: boolean;
+  branding: { name: string; color: string; logoUrl: string | null; footer: string | null };
+}
+
+export interface PublicDashboardDTO extends PublicDashboardMetaDTO {
+  doc: DashboardDoc;
+  workspaceName: string;
+  currency: string;
+  range: { from: string; to: string };
+  rangePolicy: "fixed" | "within";
+  maxLookbackDays: number;
+  allowFilters: boolean;
+}

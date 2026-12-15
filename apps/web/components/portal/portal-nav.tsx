@@ -32,10 +32,13 @@ export interface PortalNavItem {
   label: string;
   /** A number shown next to the label (hidden when 0) */
   count?: (summary: PortalWorkSummary | undefined) => number | undefined;
+  /** Shown only when the agency has shared at least one dashboard */
+  needsDashboards?: boolean;
 }
 
 export const PORTAL_NAV: PortalNavItem[] = [
   { href: "/", label: "Dashboard" },
+  { href: "/dashboards", label: "Dashboards", needsDashboards: true },
   { href: "/approvals", label: "Approvals", count: (s) => s?.approvalsWaiting },
   { href: "/requests", label: "Requests", count: (s) => s?.openTasks },
   { href: "/changes", label: "What we changed" }, // Change log
@@ -76,9 +79,15 @@ export function PortalNav({ workspaceId }: { workspaceId?: string | null }) {
     enabled: !!workspaceId,
     refetchInterval: 60_000,
   });
+  const dashboards = useQuery({
+    queryKey: ["portal", workspaceId, "dashboards"],
+    queryFn: () => portalApi<{ id: string }[]>(`/w/${workspaceId}/dashboards`),
+    enabled: !!workspaceId,
+    staleTime: 5 * 60_000,
+  });
   return (
     <nav aria-label="Portal" className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2 sm:px-5">
-      {PORTAL_NAV.map((item) => {
+      {PORTAL_NAV.filter((item) => !item.needsDashboards || (dashboards.data?.length ?? 0) > 0).map((item) => {
         const active = item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(`${item.href}/`);
         const n = item.count?.(summary.data);
         return (

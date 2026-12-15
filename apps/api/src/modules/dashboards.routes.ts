@@ -5,7 +5,7 @@
  * Viewers read published dashboards only, and widget data is fetched with GET (a saved query the server looks up), so
  * a locked organization can still look at its dashboards and a viewer never sends a query of their own.
  */
-import { audit, EntitlementError, runStudioQuery, StudioError, todayIn } from "@ashniva/core";
+import { audit, EntitlementError, hashPassword, randomToken, runStudioQuery, StudioError, todayIn } from "@ashniva/core";
 import { prisma, Prisma, type Dashboard } from "@ashniva/db";
 import {
   DASHBOARDS_PER_WORKSPACE,
@@ -13,6 +13,9 @@ import {
   STUDIO_SOURCES,
   STUDIO_SOURCE_KEYS,
   createDashboardSchema,
+  createShareSchema,
+  updateShareSchema,
+  type DashboardShareDTO,
   dashboardDocSchema,
   duplicateSchema,
   hasAllWorkspaceAccess,
@@ -309,4 +312,93 @@ dashboardsRouter.post("/dashboards/preview", requirePermission("dashboards:edit"
   const range = { from: b.from, to: b.to };
   const compareRange = b.query.compare && b.compare ? (b.compare === "previous_year" ? previousYear(range.from, range.to) : previousPeriod(range.from, range.to)) : null;
   res.json(await run(req.workspace!.id, { query: b.query, range, compareRange, controls: b.controls }, { calcs: b.calcs, groupings: b.groupings, refresh: b.refresh }));
+});
+
+// ───────── Sharing ─────────
+
+const shareDto = (s: { id: string; kind: string; token: string; passwordHash: string | null; expiresAt: Date | null; revokedAt: Date | null; rangePolicy: string; maxLookbackDays: number; allowFilters: boolean; embedOrigins: string[]; viewCount: number; lastViewedAt: Date | null; createdAt: Date }): DashboardShareDTO => ({
+  id: s.id,
+  kind: s.kind as "link" | "embed",
+  token: s.token,
+  hasPassword: Boolean(s.passwordHash),
+  expiresAt: s.expiresAt?.toISOString() ?? null,
+  revokedAt: s.revokedAt?.toISOString() ?? null,
+  rangePolicy: s.rangePolicy as "fixed" | "within",
+  maxLookbackDays: s.maxLookbackDays,
+  allowFilters: s.allowFilters,
+  embedOrigins: s.embedOrigins,
+  viewCount: s.viewCount,
+  lastViewedAt: s.lastViewedAt?.toISOString() ?? null,
+  createdAt: s.createdAt.toISOString(),
+});
+
+/** Embeds (and their custom origins) are an Agency feature, like white labelling. */
+function requireEmbed(req: Request) {
+  if (!planHasFeature(req.org!.plan as PlanId, "white_label")) throw new EntitlementError("FEATURE_LOCKED", "Embedding dashboards is available on the Agency plan.");
+}
+
+dashboardsRouter.get("/dashboards/:id/shares", requirePermission("dashboards:edit"), async (req, res) => {
+  requirePlan(req);
+  const d = await find(req, String(req.params.id));
+  const list = await prisma.dashboardShare.findMany({ where: { dashboardId: d.id, revokedAt: null }, orderBy: { createdAt: "desc" } });
+  res.json(list.map(shareDto));
+});
+
+dashboardsRouter.post("/dashboards/:id/shares", requirePermission("dashboards:edit"), async (req, res) => {
+  requirePlan(req);
+  const b = parse(createShareSchema, req.body);
+  if (b.kind === "embed") requireEmbed(req);
+  const d = await find(req, String(req.params.id));
+  if (d.publishedVersion == null) throw badRequest("Publish the dashboard before sharing it.");
+  if (b.expiresAt && new Date(b.expiresAt) <= new Date()) throw badRequest("The expiry date must be in the future.");
+  if (b.kind === "link" && b.embedOrigins.length) throw badRequest("Only embeds have allowed sites.");
+  const share = await prisma.dashboardShare.create({
+    data: {
+      dashboardId: d.id,
+      kind: b.kind,
+      token: randomToken(24),
+      passwordHash: b.password ? await hashPassword(b.password) : null,
+      expiresAt: b.expiresAt ? new Date(b.expiresAt) : null,
+      rangePolicy: b.rangePolicy,
+      maxLookbackDays: b.maxLookbackDays,
+      allowFilters: b.allowFilters,
+      embedOrigins: b.embedOrigins,
+      createdById: req.userId,
+    },
+  });
+  await audit({ orgId: d.orgId, workspaceId: d.workspaceId, userId: req.userId, action: "dashboard.shared", entityType: "dashboard", entityId: d.id, entityName: d.name });
+  res.status(201).json(shareDto(share));
+});
+
+dashboardsRouter.patch("/dashboards/:id/shares/:shareId", requirePermission("dashboards:edit"), async (req, res) => {
+  requirePlan(req);
+  const b = parse(updateShareSchema, req.body);
+  const d = await find(req, String(req.params.id));
+  const cur = await prisma.dashboardShare.findFirst({ where: { id: String(req.params.shareId), dashboardId: d.id, revokedAt: null } });
+  if (!cur) throw notFound("Link");
+  if (b.expiresAt && new Date(b.expiresAt) <= new Date()) throw badRequest("The expiry date must be in the future.");
+  if (cur.kind === "link" && b.embedOrigins?.length) throw badRequest("Only embeds have allowed sites.");
+  const updated = await prisma.dashboardShare.update({
+    where: { id: cur.id },
+    data: {
+      ...(b.password !== undefined ? { passwordHash: b.password ? await hashPassword(b.password) : null } : {}),
+      ...(b.expiresAt !== undefined ? { expiresAt: b.expiresAt ? new Date(b.expiresAt) : null } : {}),
+      ...(b.rangePolicy ? { rangePolicy: b.rangePolicy } : {}),
+      ...(b.maxLookbackDays ? { maxLookbackDays: b.maxLookbackDays } : {}),
+      ...(b.allowFilters !== undefined ? { allowFilters: b.allowFilters } : {}),
+      ...(b.embedOrigins ? { embedOrigins: b.embedOrigins } : {}),
+    },
+  });
+  res.json(shareDto(updated));
+});
+
+/** Turning a link off keeps its row (and view count) but the token stops working at once. */
+dashboardsRouter.delete("/dashboards/:id/shares/:shareId", requirePermission("dashboards:edit"), async (req, res) => {
+  requirePlan(req);
+  const d = await find(req, String(req.params.id));
+  const cur = await prisma.dashboardShare.findFirst({ where: { id: String(req.params.shareId), dashboardId: d.id, revokedAt: null } });
+  if (!cur) throw notFound("Link");
+  await prisma.dashboardShare.update({ where: { id: cur.id }, data: { revokedAt: new Date() } });
+  await audit({ orgId: d.orgId, workspaceId: d.workspaceId, userId: req.userId, action: "dashboard.unshared", entityType: "dashboard", entityId: d.id, entityName: d.name });
+  res.status(204).end();
 });

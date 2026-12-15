@@ -18,6 +18,7 @@ import { filesRouter } from "./modules/files.routes";
 import { leadIntakeRouter } from "./modules/lead-intake.routes";
 import { whatsappWebhookRouter } from "./modules/whatsapp-inbox.routes";
 import { notificationsRouter } from "./modules/notifications.routes";
+import { publicDashboardsRouter } from "./modules/dashboards-public.routes";
 import { publicApiRouter } from "./modules/public-api.routes";
 import { integrationsApiRouter } from "./modules/integrations-api.routes";
 import { shopifyWebhooksRouter } from "./modules/shopify-webhooks.routes";
@@ -114,6 +115,7 @@ export function createApp() {
   app.use("/api/portal/feedback", feedbackPublicRouter); // Feedback (NPS) survey links (app host and portal domains)
   app.use("/api/portal", portalRouter);
   app.use("/api/public/reports", publicReportsRouter);
+  app.use("/api/public/dashboards", publicDashboardsRouter); // Dashboard public links and embeds
   app.use("/api/public/pages", landingPublicRouter); // Landing pages: render, form submits, phone codes
   app.use("/api/v1", integrationsApiRouter); // Looker Studio, Zapier / Make (own key check per route)
   app.use("/api/v1", offlineSalesApiRouter); // Offline sales via the Developer API (own key check)

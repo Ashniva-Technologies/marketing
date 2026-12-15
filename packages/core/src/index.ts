@@ -98,3 +98,5 @@ export * from "./root-cause"; // Why did this change? (root cause analysis)
 export * from "./mmm"; // Marketing mix model
 export * from "./campaign-agent"; // AI campaign agent (Ashniva)
 export * from "./studio/engine";
+export * from "./studio/dashboard";
+export * from "./studio/export";
