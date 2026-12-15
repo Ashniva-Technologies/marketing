@@ -619,7 +619,7 @@ export const catalogPlanSchema = z.object({
   priceMonthly: z.number().int().min(0).max(10_000_000),
   /** `null` means unlimited */
   limits: z.object({ workspaces: limit, adAccounts: limit, members: limit }),
-  features: z.array(z.enum(["campaign_builder", "scheduled_reports", "automation_rules", "ai_assistant", "white_label", "public_api", "conversions_api"])),
+  features: z.array(z.enum(["campaign_builder", "scheduled_reports", "automation_rules", "ai_assistant", "white_label", "public_api", "conversions_api", "dashboards"])),
   highlights: z.array(z.string().trim().min(1).max(80)).max(12),
   popular: z.boolean().default(false),
 });

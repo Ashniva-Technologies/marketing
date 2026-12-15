@@ -249,6 +249,7 @@ model Organization {
   creatives           Creative[]
   drafts              CampaignDraft[]
   reports             Report[]
+  dashboards          Dashboard[]
   rules               Rule[]
   notifications       Notification[]
   apiKeys             ApiKey[]
@@ -349,6 +350,7 @@ model Workspace {
   creatives              Creative[]
   drafts                 CampaignDraft[]
   reports                Report[]
+  dashboards             Dashboard[]
   rules                  Rule[]
   leads                  Lead[]
   conversionDestinations ConversionDestination[]
@@ -4481,4 +4483,81 @@ model AgentSettings {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@map("agent_settings")
+}
+
+// ───────────────────────── Dashboards (Studio) ─────────────────────────
+
+/// A dashboard built from the workspace's own data. `draft` is the working copy (DashboardDoc in @ashniva/shared);
+/// each publish stores a numbered snapshot in DashboardVersion, and viewers only ever see the published one.
+model Dashboard {
+  id               String    @id @default(cuid())
+  orgId            String
+  workspaceId      String
+  name             String
+  description      String?
+  draft            Json
+  /// Bumped on every autosave; a save carrying an older number is refused so two tabs can't overwrite each other silently
+  draftRevision    Int       @default(1)
+  /// Latest published version number; null until first published
+  publishedVersion Int?
+  /// The draftRevision that was published, so "unpublished changes" is a number comparison
+  publishedRevision Int?
+  /// Shown to clients in their portal (published dashboards only)
+  portalVisible    Boolean   @default(false)
+  templateKey      String?
+  createdById      String?
+  updatedById      String?
+  archivedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  org       Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  versions  DashboardVersion[]
+  shares    DashboardShare[]
+
+  @@index([workspaceId, archivedAt])
+  @@map("dashboards")
+}
+
+/// A published snapshot (the last 50 are kept).
+model DashboardVersion {
+  id            String   @id @default(cuid())
+  dashboardId   String
+  version       Int
+  doc           Json
+  note          String?
+  publishedById String?
+  createdAt     DateTime @default(now())
+
+  dashboard Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+
+  @@unique([dashboardId, version])
+  @@map("dashboard_versions")
+}
+
+/// A public link or embed to the published version. The token is kept readable (like report share links) so it can be copied again.
+model DashboardShare {
+  id              String    @id @default(cuid())
+  dashboardId     String
+  /// "link" or "embed"
+  kind            String
+  token           String    @unique
+  passwordHash    String?
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  /// "fixed": the viewer sees the published range; "within": the viewer may change it up to maxLookbackDays back
+  rangePolicy     String    @default("fixed")
+  maxLookbackDays Int       @default(365)
+  allowFilters    Boolean   @default(false)
+  embedOrigins    String[]  @default([])
+  viewCount       Int       @default(0)
+  lastViewedAt    DateTime?
+  createdById     String?
+  createdAt       DateTime  @default(now())
+
+  dashboard Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+
+  @@index([dashboardId])
+  @@map("dashboard_shares")
 }

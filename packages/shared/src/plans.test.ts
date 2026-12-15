@@ -7,7 +7,7 @@ describe("planHasFeature", () => {
   const matrix: Record<PlanId, Feature[]> = {
     TRIAL: FEATURES,
     STARTER: ["campaign_builder", "ai_assistant"],
-    GROWTH: ["campaign_builder", "scheduled_reports", "automation_rules", "ai_assistant", "conversions_api"],
+    GROWTH: ["campaign_builder", "scheduled_reports", "automation_rules", "ai_assistant", "conversions_api", "dashboards"],
     AGENCY: FEATURES,
   };
   const cells = (Object.keys(matrix) as PlanId[]).flatMap((plan) => FEATURES.map((feature) => ({ plan, feature, has: matrix[plan].includes(feature) })));
@@ -23,6 +23,7 @@ describe("minimumPlanFor", () => {
     ["scheduled_reports", "GROWTH"],
     ["automation_rules", "GROWTH"],
     ["conversions_api", "GROWTH"],
+    ["dashboards", "GROWTH"],
     ["white_label", "AGENCY"],
     ["public_api", "AGENCY"],
   ] as const)("%s → %s", (feature, plan) => {

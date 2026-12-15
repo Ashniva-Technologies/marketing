@@ -27,3 +27,15 @@ export function previousPeriod(from: string, to: string) {
   const len = daysBetween(from, to);
   return { from: addDays(from, -len), to: addDays(from, -1) };
 }
+
+/** The same dates one year earlier (29 February becomes 28 February). */
+export function previousYear(from: string, to: string) {
+  const back = (iso: string) => {
+    const d = parseISODate(iso);
+    const m = d.getUTCMonth();
+    d.setUTCFullYear(d.getUTCFullYear() - 1);
+    if (d.getUTCMonth() !== m) d.setUTCDate(0);
+    return toISODate(d);
+  };
+  return { from: back(from), to: back(to) };
+}
