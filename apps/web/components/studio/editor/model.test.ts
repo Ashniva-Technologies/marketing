@@ -1,0 +1,93 @@
+import { dashboardDocSchema, type DashboardDoc, type WidgetType, WIDGET_TYPES } from "@ashniva/shared";
+import { beforeEach, describe, expect, it } from "vitest";
+import { addWidget, applyLayout, cloneWidget, defaultWidget, nextFreeY, nudge, removeWidget, withSource } from "./model";
+import { useEditor } from "./store";
+
+const blank = (): DashboardDoc => dashboardDocSchema.parse({ pages: [{ id: "p1", title: "Overview", widgets: [] }] });
+
+describe("default widgets", () => {
+  it.each(WIDGET_TYPES.flatMap((t) => (["ads", "leads", "lead_roi"] as const).map((s) => [t, s] as const)))("%s on %s passes the dashboard schema", (type, source) => {
+    const doc = addWidget(blank(), "p1", defaultWidget(type as WidgetType, source, 0));
+    const r = dashboardDocSchema.safeParse(doc);
+    expect(r.success, r.success ? "" : JSON.stringify(r.error.issues)).toBe(true);
+  });
+
+  it("places new widgets below the existing ones", () => {
+    let doc = addWidget(blank(), "p1", defaultWidget("scorecard", "ads", 0));
+    expect(nextFreeY(doc.pages[0]!)).toBe(3);
+    doc = addWidget(doc, "p1", defaultWidget("table", "ads", nextFreeY(doc.pages[0]!)));
+    expect(nextFreeY(doc.pages[0]!)).toBe(11);
+  });
+
+  it("switching source starts the query over but keeps compare", () => {
+    const w = defaultWidget("scorecard", "ads", 0);
+    if (!("query" in w)) throw new Error();
+    const next = withSource(w, "leads");
+    expect("query" in next && next.query.source).toBe("leads");
+    expect("query" in next && next.query.metrics).toEqual(["leads"]);
+    expect("query" in next && next.query.compare).toBe(true);
+  });
+});
+
+describe("layout", () => {
+  it("returns the same document when the grid reports nothing new", () => {
+    const doc = addWidget(blank(), "p1", defaultWidget("scorecard", "ads", 0));
+    const w = doc.pages[0]!.widgets[0]!;
+    expect(applyLayout(doc, "p1", [{ i: w.id, ...w.layout }])).toBe(doc);
+    const moved = applyLayout(doc, "p1", [{ i: w.id, x: 4, y: 2, w: 3, h: 3 }]);
+    expect(moved.pages[0]!.widgets[0]!.layout).toEqual({ x: 4, y: 2, w: 3, h: 3 });
+  });
+
+  it("keeps a widget inside the 12 columns when nudged or resized", () => {
+    const w = defaultWidget("scorecard", "ads", 0);
+    expect(nudge(w, -1, 0, false).x).toBe(0);
+    expect(nudge({ ...w, layout: { x: 9, y: 0, w: 3, h: 3 } }, 1, 0, false).x).toBe(9);
+    expect(nudge({ ...w, layout: { x: 9, y: 0, w: 3, h: 3 } }, 1, 0, true).w).toBe(3);
+    expect(nudge(w, -5, -5, true)).toMatchObject({ w: 2, h: 2 });
+  });
+
+  it("clones with a new id under the content", () => {
+    const w = defaultWidget("bar", "ads", 0);
+    const c = cloneWidget(w, 9);
+    expect(c.id).not.toBe(w.id);
+    expect(c.layout).toMatchObject({ x: 0, y: 9 });
+  });
+});
+
+describe("editor store history", () => {
+  beforeEach(() => useEditor.getState().init("d1", blank(), 1));
+
+  it("undoes and redoes, and a new edit clears redo", () => {
+    const { commit } = useEditor.getState();
+    const a = addWidget(useEditor.getState().doc, "p1", defaultWidget("scorecard", "ads", 0));
+    commit(a);
+    expect(useEditor.getState().save).toBe("dirty");
+    useEditor.getState().undo();
+    expect(useEditor.getState().doc.pages[0]!.widgets).toHaveLength(0);
+    useEditor.getState().redo();
+    expect(useEditor.getState().doc.pages[0]!.widgets).toHaveLength(1);
+    useEditor.getState().undo();
+    commit(addWidget(useEditor.getState().doc, "p1", defaultWidget("pie", "ads", 0)));
+    expect(useEditor.getState().future).toHaveLength(0);
+  });
+
+  it("groups quick typing into one undo step", () => {
+    const w = defaultWidget("text", "ads", 0);
+    useEditor.getState().commit(addWidget(useEditor.getState().doc, "p1", w));
+    const retitle = (t: string) => ({ ...useEditor.getState().doc, pages: [{ ...useEditor.getState().doc.pages[0]!, title: t }] });
+    useEditor.getState().commit(retitle("A"), "title");
+    useEditor.getState().commit(retitle("AB"), "title");
+    useEditor.getState().commit(retitle("ABC"), "title");
+    useEditor.getState().undo();
+    expect(useEditor.getState().doc.pages[0]!.title).toBe("Overview");
+  });
+
+  it("ignores a commit that changes nothing and removes a widget cleanly", () => {
+    const doc = useEditor.getState().doc;
+    useEditor.getState().commit(doc);
+    expect(useEditor.getState().save).toBe("saved");
+    const w = defaultWidget("divider", "ads", 0);
+    const withW = addWidget(doc, "p1", w);
+    expect(removeWidget(withW, "p1", w.id).pages[0]!.widgets).toHaveLength(0);
+  });
+});

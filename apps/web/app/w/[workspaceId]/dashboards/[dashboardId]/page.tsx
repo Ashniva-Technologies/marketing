@@ -1,0 +1,37 @@
+"use client";
+
+import { Pencil } from "lucide-react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { PageHeader } from "@/components/app/page-header";
+import { ErrorState, LoadingState } from "@/components/app/states";
+import { useWorkspace } from "@/components/app/workspace-context";
+import { DashboardViewer } from "@/components/studio/viewer";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { useDashboard } from "@/lib/studio-queries";
+
+export default function DashboardPage() {
+  const { dashboardId } = useParams<{ dashboardId: string }>();
+  const { workspace, org } = useWorkspace();
+  const dash = useDashboard(workspace.id, dashboardId);
+  if (dash.isError) return <Card><ErrorState message={dash.error.message} onRetry={() => dash.refetch()} /></Card>;
+  if (!dash.data) return <LoadingState variant="cards" rows={4} label="Loading dashboard" />;
+  const d = dash.data;
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title={d.name}
+        description={d.description ?? undefined}
+        actions={
+          <>
+            {d.publishedVersion == null ? <Badge variant="outline">Draft</Badge> : d.hasUnpublishedChanges && d.canEdit ? <Badge variant="info">Unpublished changes</Badge> : null}
+            {d.canEdit && <Button asChild variant="outline"><Link href={`/w/${workspace.id}/dashboards/${d.id}/edit`}><Pencil /> Edit</Link></Button>}
+          </>
+        }
+      />
+      <DashboardViewer key={`${d.id}-${d.viewing}`} ws={workspace.id} dash={d} isClient={org.role === "CLIENT"} />
+    </div>
+  );
+}

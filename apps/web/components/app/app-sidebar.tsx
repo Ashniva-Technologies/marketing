@@ -11,6 +11,7 @@ import {
   FileText,
   History,
   LayoutDashboard,
+  LayoutPanelTop,
   LayoutGrid,
   LayoutTemplate,
   ListTodo,
@@ -91,6 +92,7 @@ const NAV_GROUPS = [
     items: [
       { href: "overview", label: "Overview", icon: LayoutDashboard },
       { href: "site", label: "Site analytics", icon: Globe, permission: "data:view" },
+      { href: "dashboards", label: "Dashboards", icon: LayoutPanelTop, permission: "data:view" },
       { href: "reports", label: "Reports", icon: FileText },
       { href: "ltv", label: "LTV & true ROAS", icon: ShoppingBag, permission: "data:view" },
       { href: "creative-insights", label: "Creative insights", icon: Lightbulb, permission: "data:view" }, // Creative analytics + competitor ads

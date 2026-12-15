@@ -227,3 +227,13 @@ Agencies want buckets such as "Brand vs Performance" campaigns. Design: a **decl
 - Phase 3: 8 -> **14 days** (custom grouping).
 - Phase 5: 6 -> **4 days** (no removal or rename of Reports).
 - Total about **54 days** for 1.5–2 developers.
+
+## 9. Status
+
+- **Phase 0 and 1** done: data model, plan and permissions, query engine, API, tests.
+- **Phase 2 (editor and viewer MVP)** done, checked on real data in the browser:
+  - Dashboards in the sidebar under Analyze; list with five templates (Blank, Ads performance, Lead ROI, Lead funnel, Client monthly report; widgets whose source is unavailable are dropped).
+  - Viewer: date preset, platform filter (team only; clients see the published range and filters fixed), page tabs, 12-column grid on desktop and one column on phones.
+  - Editor (desktop only): add panel, grid with drag and resize (`react-grid-layout` 2.4 works on React 19, no fallback needed), properties panel per widget (source, grouping, metrics, sort, filters with value picker, display), dashboard settings, pages, undo/redo (100 steps, typing grouped), autosave after 1.5 s, 409 banner with "Reload theirs" / "Keep mine", publish with note, version history and restore, keyboard move/resize/delete/duplicate/copy/paste with a live-region announcement.
+  - Widgets: scorecard, time series, bar, stacked bar, pie/donut, table (paged), funnel, text, image, divider.
+- Left for Phase 3 and after: calculated-field editor and custom grouping, more sources and controls, "view as table" and CSV per widget, sharing, export, schedules, portal navigation, Playwright suite.
