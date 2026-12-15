@@ -38,7 +38,7 @@ export function briefFacts(brief: AgentBrief, currency: string): { key: keyof Ag
       case "locations":
         return brief.locations?.length ? brief.locations.map((l) => l.name).join(", ") : null;
       case "budget":
-        return brief.budget ? `${money(brief.budget.amount, brief.currency ?? currency, { decimals: 0 })} ${brief.budget.period === "DAILY" ? "/ din" : "kul"}` : null;
+        return brief.budget ? `${money(brief.budget.amount, brief.currency ?? currency, { decimals: 0 })} ${brief.budget.period === "DAILY" ? "/ day" : "total"}` : null;
       case "ageMin":
         return brief.ageMin || brief.ageMax ? `${brief.ageMin ?? 18}–${brief.ageMax ?? 65}` : null;
       case "gender":
@@ -78,7 +78,7 @@ export function BriefFacts({ brief, asking, currency }: { brief: AgentBrief; ask
               className={cn("rounded-2xl px-3.5 py-3", missing ? "border border-dashed border-warning/70 bg-warning-soft" : "bg-muted")}
             >
               <dt className="text-xs text-muted-foreground">{r.label}</dt>
-              <dd className="mt-0.5 font-bold">{r.value ?? "? poochna hai"}</dd>
+              <dd className="mt-0.5 font-bold">{r.value ?? "? to be asked"}</dd>
             </motion.div>
           );
         })}

@@ -3,7 +3,7 @@
 import { BRAND } from "@ashniva/shared";
 import { Building2 } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { LogoMark } from "@/components/brand";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const me = useMe();
 
+  const pathname = usePathname();
   const org = me.data?.orgs.find((o) => o.workspaces.some((w) => w.id === workspaceId));
   const workspace = org?.workspaces.find((w) => w.id === workspaceId);
 
@@ -83,7 +84,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </header>
           {!me.data.user.emailVerified && <VerifyEmailBanner email={me.data.user.email} />}
-          {org.locked && (
+          {/* Not on the page where the plan is chosen: it already says so. */}
+          {org.locked && !pathname.endsWith("/settings/billing") && (
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-warning/25 bg-warning-soft px-4 py-2.5 text-center text-sm">
               <span className="font-medium">
                 {org.plan === "TRIAL" && org.trialEndsAt
@@ -100,9 +102,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
           )}
-          <main className="flex-1 px-3.5 pt-5 pb-20 sm:px-6 sm:pt-7 sm:pb-16 lg:px-9">
+          <div className="flex-1 px-3.5 pt-5 pb-20 sm:px-6 sm:pt-7 sm:pb-16 lg:px-9">
             <div className="mx-auto w-full max-w-[1400px]">{children}</div>
-          </main>
+          </div>
         </SidebarInset>
         <AgentBubble />
       </SidebarProvider>

@@ -26,7 +26,7 @@ describe("ReviewBoard", () => {
     renderWithProviders(<ReviewBoard review={makeReview()} {...props} />, { noWorkspace: true });
     const issues = screen.getByRole("list", { name: "Google issues" });
     expect(within(issues).getByText("Final URL missing hai")).toBeInTheDocument();
-    expect(within(issues).getByRole("link", { name: "Builder mein theek karo" })).toHaveAttribute("href", "/w/ws_1/campaigns/new?draft=d_google");
+    expect(within(issues).getByRole("link", { name: "Fix in the builder" })).toHaveAttribute("href", "/w/ws_1/campaigns/new?draft=d_google");
   });
 
   it("previews the picked ad and rewrites one ad", async () => {
@@ -36,7 +36,7 @@ describe("ReviewBoard", () => {
     expect(within(preview).getAllByText(/Form bhariye, hum call karenge/).length).toBeGreaterThan(0);
     await user.click(screen.getByRole("button", { name: /^Ghar laayein khushiyan/, pressed: false }));
     expect(within(screen.getByRole("complementary", { name: "Ad preview" })).getAllByText(/Sirf Jaipur mein/).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole("button", { name: "Ek ad dobara likho: Ghar laayein khushiyan" }));
+    await user.click(screen.getByRole("button", { name: "Rewrite one ad: Ghar laayein khushiyan" }));
     expect(onRegenerate).toHaveBeenCalledWith({ draftId: "d_meta", adGroupKey: "g1", adKey: "a2" });
   });
 
@@ -44,8 +44,8 @@ describe("ReviewBoard", () => {
     const review = makeReview();
     review.drafts[0]!.approval = { status: "PENDING", approvalId: "ap_1" };
     renderWithProviders(<ReviewBoard review={review} {...props} canEdit={false} />, { noWorkspace: true });
-    expect(screen.queryByRole("button", { name: /Ek ad dobara likho/ })).not.toBeInTheDocument();
-    expect(screen.getByText("Client approval baaki")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Rewrite one ad/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Client approval pending")).toBeInTheDocument();
   });
 
   it("draftBlocked: errors or a pending approval block launch", () => {

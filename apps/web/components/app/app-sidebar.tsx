@@ -82,6 +82,7 @@ import {
 } from "@/components/ui/sidebar";
 import { api } from "@/lib/api";
 import { initials } from "@/lib/format";
+import { useWorkspaceLimit } from "@/lib/plan-limits";
 import { useWorkspace } from "./workspace-context";
 
 const NAV_GROUPS = [
@@ -234,6 +235,7 @@ export function AppSidebar() {
 
 function WorkspaceSwitcher() {
   const { me, org, workspace, can } = useWorkspace();
+  const wsLimit = useWorkspaceLimit();
   const { isMobile } = useSidebar();
   const router = useRouter();
 
@@ -274,11 +276,17 @@ function WorkspaceSwitcher() {
             {can("workspaces:manage") && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => router.push(`/w/${workspace.id}/settings/workspaces?new=1`)} className="gap-2.5">
+                <DropdownMenuItem
+                  onSelect={() => router.push(wsLimit.atLimit ? `/w/${workspace.id}/settings/billing` : `/w/${workspace.id}/settings/workspaces?new=1`)}
+                  className="gap-2.5"
+                >
                   <span className="flex size-7 items-center justify-center rounded-lg border border-dashed border-input">
                     <Plus className="size-3.5" />
                   </span>
-                  <span>New workspace</span>
+                  <span className="flex flex-col">
+                    <span>New workspace</span>
+                    {wsLimit.atLimit && <span className="text-xs text-muted-foreground">Plan limit reached. View plans</span>}
+                  </span>
                 </DropdownMenuItem>
               </>
             )}

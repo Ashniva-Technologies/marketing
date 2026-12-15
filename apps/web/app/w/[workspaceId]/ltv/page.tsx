@@ -101,6 +101,18 @@ export default function LtvPage() {
   return (
     <div className="space-y-6">
       {header}
+      {data.stores.length === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-primary-soft/40 px-4 py-3" data-testid="ltv-no-store">
+          <p className="min-w-0 text-sm">
+            <span className="font-semibold">No Shopify store connected.</span>{" "}
+            <span className="text-muted-foreground">These numbers come from your offline sales. Connect Shopify to include online orders and refunds.</span>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm"><Link href={`/w/${workspace.id}/integrations`}><ShoppingBag /> Connect Shopify</Link></Button>
+            <Button asChild size="sm" variant="outline"><Link href={`/w/${workspace.id}/offline-sales`}>Offline sales</Link></Button>
+          </div>
+        </div>
+      )}
       <Headline data={data} />
       <Breakdown data={data} />
       <Cohorts cohorts={data.cohorts} currency={data.currency} />

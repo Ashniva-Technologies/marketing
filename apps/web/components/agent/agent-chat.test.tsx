@@ -24,31 +24,31 @@ describe("AgentChat", () => {
   it("welcomes, offers example chips that prefill the box, and sends the brief", async () => {
     const { user, h } = renderChat();
     expect(screen.getByText(TARA_WELCOME)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Leads chahiye" }));
-    const box = screen.getByRole("textbox", { name: "Ashniva ko batao" });
-    expect(box).toHaveValue("Leads chahiye — ");
+    await user.click(screen.getByRole("button", { name: "Get leads" }));
+    const box = screen.getByRole("textbox", { name: "Tell Ashniva" });
+    expect(box).toHaveValue("I want more leads — ");
     await user.type(box, "Jaipur, ₹50k{Enter}");
-    expect(h.onSend).toHaveBeenCalledWith("Leads chahiye — Jaipur, ₹50k");
+    expect(h.onSend).toHaveBeenCalledWith("I want more leads — Jaipur, ₹50k");
     expect(box).toHaveValue("");
   });
 
   it("puts the text back when sending fails", async () => {
     const { user } = renderChat({ onSend: vi.fn().mockRejectedValue(new Error("nope")) });
-    const box = screen.getByRole("textbox", { name: "Ashniva ko batao" });
+    const box = screen.getByRole("textbox", { name: "Tell Ashniva" });
     await user.type(box, "Meta par leads");
-    await user.click(screen.getByRole("button", { name: "Bhejo" }));
+    await user.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(box).toHaveValue("Meta par leads"));
   });
 
   it("mic is a disabled Phase 2 placeholder", () => {
     renderChat();
-    expect(screen.getByLabelText(/Bol kar batao — Phase 2/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Voice input is coming soon/)).toBeInTheDocument();
   });
 
   it("shows the pending message and typing dots while waiting", () => {
     renderChat({ pendingAction: "start", pendingText: "Diwali offer chalana hai" });
     expect(screen.getByText("Diwali offer chalana hai")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Soch rahi hoon…");
+    expect(screen.getByRole("status")).toHaveTextContent("Thinking…");
   });
 
   it("answers Ashniva's latest questions with chips", async () => {
@@ -57,7 +57,7 @@ describe("AgentChat", () => {
     const { user } = renderChat({ run, onAnswer });
     await user.click(screen.getByRole("button", { name: "Platform ka lead form" }));
     await user.click(screen.getByRole("button", { name: "25–45" }));
-    await user.click(screen.getByRole("button", { name: "Jawab bhejo" }));
+    await user.click(screen.getByRole("button", { name: "Send answers" }));
     expect(onAnswer).toHaveBeenCalledWith({ answers: { q_dest: "LEAD_FORM", q_age: ["25-45"] } });
   });
 
@@ -71,14 +71,14 @@ describe("AgentChat", () => {
     unmount();
     renderChat({ run, canEdit: false });
     expect(screen.queryByRole("button", { name: "Theek hai, banao" })).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Ashniva ko batao" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Tell Ashniva" })).toBeDisabled();
   });
 
   it("compact mode links to the full board", () => {
     const run = makeRun({ status: "REVIEW", messages: [makeMessage({ kind: "review", text: "Ho gaya! Review karo." })] });
     renderChat({ run, compact: true, boardHref: "/w/ws_1/agent?run=run_1" });
     expect(screen.getByRole("link", { name: /Review board kholo/ })).toHaveAttribute("href", "/w/ws_1/agent?run=run_1");
-    expect(screen.getByRole("textbox", { name: "Ashniva ko batao" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Tell Ashniva" })).toBeDisabled();
   });
 
   it("offers a gentle retry when the run failed", async () => {
@@ -86,7 +86,7 @@ describe("AgentChat", () => {
     const run = makeRun({ status: "FAILED", plan: makePlan(), error: "Meta ne token reject kiya" });
     const { user } = renderChat({ run, onRetry });
     expect(screen.getByText("Meta ne token reject kiya")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Main theek kar deti hoon/ }));
+    await user.click(screen.getByRole("button", { name: /Fix it for me/ }));
     expect(onRetry).toHaveBeenCalled();
   });
 

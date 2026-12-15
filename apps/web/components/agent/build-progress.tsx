@@ -8,11 +8,11 @@ import { cn } from "@/lib/utils";
 import { platformColor, platformName } from "./agent-ui";
 
 export const STEP_LABEL: Record<AgentBuildStep, { doing: string; done: string }> = {
-  locations: { doing: "Locations dhoondh rahi hoon", done: "Locations mil gayi" },
-  audience: { doing: "Audience set kar rahi hoon", done: "Audience set ho gayi" },
-  copy: { doing: "Copy likh rahi hoon", done: "Ads ki copy likh di" },
-  creative: { doing: "Images chun rahi hoon", done: "Images jod di" },
-  checks: { doing: "Sab check kar rahi hoon", done: "Check pass" },
+  locations: { doing: "Finding locations", done: "Locations found" },
+  audience: { doing: "Setting up the audience", done: "Audience ready" },
+  copy: { doing: "Writing the copy", done: "Ad copy written" },
+  creative: { doing: "Choosing images", done: "Images added" },
+  checks: { doing: "Running checks", done: "Checks passed" },
 };
 
 /** Spinner that matches the mockup: a muted ring with a coloured arc. */
@@ -29,7 +29,7 @@ export function Spinner({ color = "var(--primary)", className, label }: { color?
 export function BuildProgress({ platforms, steps, building }: { platforms: AgentPlatform[]; steps: BuildSteps; building: boolean }) {
   return (
     <div className="flex flex-col gap-4">
-      <h2 className="type-section-title">{building ? "Bana rahi hoon…" : "Build"}</h2>
+      <h2 className="type-section-title">{building ? "Building…" : "Build"}</h2>
       {platforms.map((p, i) => {
         const color = platformColor(p, i);
         const progress = stepProgress(steps, p);
@@ -50,7 +50,7 @@ export function BuildProgress({ platforms, steps, building }: { platforms: Agent
                   <Check className="size-4" aria-hidden /> Ready
                 </span>
               ) : building ? (
-                <Spinner color={color} label={`${platformName(p)} ban raha hai`} />
+                <Spinner color={color} label={`${platformName(p)} is being built`} />
               ) : null}
             </div>
             <div
@@ -104,7 +104,7 @@ function StepRow({ step, state, detail }: { step: AgentBuildStep; state: StepSta
         </AnimatePresence>
       </span>
       <span>{label}</span>
-      <span className="sr-only">{state === "done" ? "(ho gaya)" : state === "warn" ? "(dhyan dein)" : state === "active" ? "(chal raha hai)" : "(baaki)"}</span>
+      <span className="sr-only">{state === "done" ? "(done)" : state === "warn" ? "(needs attention)" : state === "active" ? "(in progress)" : "(pending)"}</span>
     </li>
   );
 }

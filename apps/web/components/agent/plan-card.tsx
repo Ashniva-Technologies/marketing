@@ -119,7 +119,7 @@ export function PlanCard({
           center={
             <span>
               <b className="block text-lg font-extrabold text-foreground tabular">{moneyCompact(total, currency)}</b>
-              {period === "DAILY" ? "har din" : "kul budget"}
+              {period === "DAILY" ? "per day" : "total budget"}
             </span>
           }
         />
@@ -147,15 +147,15 @@ export function PlanCard({
 
       {fc.results ? (
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <Stat label="Anumaan results" value={`${number(fc.results.low)}–${number(fc.results.high)}`} />
-          <Stat label="Anumaan cost / result" value={fc.costPerResult ? `${money(fc.costPerResult.low, currency, { decimals: 0 })}–${money(fc.costPerResult.high, currency, { decimals: 0 })}` : "—"} />
+          <Stat label="Estimated results" value={`${number(fc.results.low)}–${number(fc.results.high)}`} />
+          <Stat label="Estimated cost / result" value={fc.costPerResult ? `${money(fc.costPerResult.low, currency, { decimals: 0 })}–${money(fc.costPerResult.high, currency, { decimals: 0 })}` : "—"} />
           <Stat label="AI tokens" value={`~${tokenCount(plan.estimatedTokens)}`} />
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[2fr_1fr]">
           <div className="rounded-2xl bg-muted px-3.5 py-3 text-sm">
-            <div className="font-bold">Anumaan ke liye data kam hai</div>
-            <div className="mt-0.5 text-xs text-muted-foreground">Campaign chalne ke kuch din baad Ashniva asli data se anumaan degi.</div>
+            <div className="font-bold">Not enough data to forecast yet</div>
+            <div className="mt-0.5 text-xs text-muted-foreground">A few days after the campaign runs, Ashniva will forecast from real data.</div>
           </div>
           <Stat label="AI tokens" value={`~${tokenCount(plan.estimatedTokens)}`} />
         </div>
@@ -163,7 +163,7 @@ export function PlanCard({
       {fc.basis && <p className="-mt-2 text-[0.8125rem] text-muted-foreground">{fc.basis}</p>}
 
       {plan.warnings.length > 0 && (
-        <ul className="flex flex-col gap-1.5" aria-label="Dhyan dein">
+        <ul className="flex flex-col gap-1.5" aria-label="Warnings">
           {plan.warnings.map((w) => (
             <li key={w} className="flex gap-2 rounded-xl bg-warning-soft px-3 py-2 text-[0.8125rem] text-warning">
               <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -175,7 +175,7 @@ export function PlanCard({
 
       {plan.skipped.length > 0 && (
         <div className="text-[0.8125rem]">
-          <div className="mb-1 font-semibold">Ye platforms abhi nahi:</div>
+          <div className="mb-1 font-semibold">Not included for now:</div>
           <ul className="flex flex-col gap-1">
             {plan.skipped.map((s) => (
               <li key={s.platform} className="flex gap-2 text-muted-foreground">
@@ -259,7 +259,7 @@ export function BudgetEditor({
           aria-invalid={!validBudget}
           className="max-w-48 tabular"
         />
-        {!validBudget && <span className="text-xs text-destructive">Sahi budget likho</span>}
+        {!validBudget && <span className="text-xs text-destructive">Enter a valid budget</span>}
       </div>
       {plan.allocations.length > 1 &&
         plan.allocations.map((a, i) => (
@@ -287,7 +287,7 @@ export function BudgetEditor({
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" className="rounded-full" disabled={!validBudget || pending}>
           {pending ? <Loader2 className="animate-spin" /> : <Coins />}
-          Plan update karo
+          Update plan
         </Button>
         <Button type="button" variant="ghost" className="rounded-full" onClick={onCancel} disabled={pending}>
           Rehne do

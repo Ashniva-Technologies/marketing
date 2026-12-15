@@ -74,9 +74,14 @@ export function TagControls({ data }: { data: Pick<CreativeInsightsDTO, "autoTag
           Tag new ads automatically
         </Label>
       </div>
-      <Button onClick={() => run.mutate(false)} disabled={run.isPending || Boolean(data.aiBlocked)} title={data.aiBlocked ?? undefined}>
+      <Button onClick={() => run.mutate(false)} disabled={run.isPending || Boolean(data.aiBlocked)} aria-describedby={data.aiBlocked ? "tag-blocked" : undefined}>
         {run.isPending ? <Loader2 className="animate-spin" /> : <Sparkles />} Tag ads
       </Button>
+      {data.aiBlocked && (
+        <p id="tag-blocked" className="basis-full text-xs text-muted-foreground">
+          Tagging is paused: {data.aiBlocked}
+        </p>
+      )}
     </div>
   );
 }

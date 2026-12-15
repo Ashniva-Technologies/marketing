@@ -137,7 +137,11 @@ export function RootCausePanel({ initial, compact = false }: { initial: RcaParam
 
       <p className="text-[0.9375rem] font-semibold" data-testid="rca-verdict">{r.verdict}</p>
 
-      {narrative && (
+      {narrative && narrative.source !== "AI" && narrative.text.trim() === r.verdict.trim() && (
+        // The plain summary would only repeat the line above; say why there is no AI write-up instead.
+        <p className="text-xs text-muted-foreground" data-testid="rca-narrative">{narrative.fallbackReason ?? "There is nothing more to add to the line above."}</p>
+      )}
+      {narrative && !(narrative.source !== "AI" && narrative.text.trim() === r.verdict.trim()) && (
         <div className="rounded-xl border bg-primary-soft/40 p-4 text-sm">
           <div className="mb-1 flex items-center gap-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
             <Sparkles className="size-3.5" aria-hidden /> {narrative.source === "AI" ? "Written by AI from these numbers" : "Summary"}

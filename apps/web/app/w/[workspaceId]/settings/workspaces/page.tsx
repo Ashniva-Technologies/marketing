@@ -27,6 +27,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { api, errorMessage } from "@/lib/api";
 import { initials, longDate } from "@/lib/format";
 import { toastError } from "@/lib/forms";
+import { useWorkspaceLimit } from "@/lib/plan-limits";
 import { useArchivedWorkspaces } from "@/lib/queries";
 
 export default function WorkspacesPage() {
@@ -44,8 +45,14 @@ function Workspaces() {
   const params = useSearchParams();
   const canManage = can("workspaces:manage");
 
-  // ?new=1 (from the workspace switcher) opens the create dialog straight away.
-  const [creating, setCreating] = useState(() => params.get("new") === "1" && canManage);
+  const limit = useWorkspaceLimit();
+  // ?new=1 (from the workspace switcher) opens the create dialog, even when this page is already open.
+  const [opened, setOpened] = useState(false);
+  const creating = opened || (params.get("new") === "1" && canManage && !limit.atLimit);
+  function setCreating(next: boolean) {
+    setOpened(next);
+    if (!next && params.get("new")) router.replace(`/w/${current.id}/settings/workspaces`);
+  }
   const [editing, setEditing] = useState<WorkspaceDTO | null>(null);
   const [archiving, setArchiving] = useState<WorkspaceDTO | null>(null);
   const [busy, setBusy] = useState(false);
@@ -109,13 +116,26 @@ function Workspaces() {
           <CardTitle>Workspaces</CardTitle>
           <CardDescription>One workspace per brand or client. Each has its own ad accounts, dashboards and access list.</CardDescription>
           {canManage && (
-            <CardAction>
-              <Button size="sm" onClick={() => setCreating(true)}>
+            <CardAction className="flex flex-wrap items-center justify-end gap-2">
+              {limit.atLimit && (
+                limit.canUpgrade ? (
+                  <Button asChild size="sm" variant="outline">
+                    <Link href={`/w/${current.id}/settings/billing`}>Upgrade plan</Link>
+                  </Button>
+                ) : null
+              )}
+              <Button size="sm" disabled={limit.atLimit} title={limit.atLimit ? `Your ${limit.planName} plan includes ${limit.limit} ${limit.limit === 1 ? "workspace" : "workspaces"}.` : undefined} onClick={() => setCreating(true)}>
                 <Plus /> New workspace
               </Button>
             </CardAction>
           )}
         </CardHeader>
+        {limit.atLimit && (
+          <p className="border-b bg-warning-soft px-5 py-2.5 text-[0.8125rem] sm:px-6" role="status">
+            Your {limit.planName} plan includes {limit.limit} {limit.limit === 1 ? "workspace" : "workspaces"}, and you are using {limit.used}.{" "}
+            {limit.canUpgrade ? "Upgrade your plan to add more." : "Ask the organization owner to upgrade the plan to add more."}
+          </p>
+        )}
         <ul className="stagger divide-y">
           {org.workspaces.map((w) => (
             <li key={w.id} className="flex items-center gap-3 px-5 py-3.5 transition-colors duration-150 hover:bg-[color-mix(in_oklch,var(--primary-soft)_35%,var(--card))] sm:px-6">
@@ -151,6 +171,7 @@ function Workspaces() {
                     </DropdownMenuItem>
                     <DropdownMenuItem variant="destructive" disabled={org.workspaces.length <= 1} onSelect={() => setArchiving(w)}>
                       <Archive /> Archive
+                      {org.workspaces.length <= 1 && <span className="ml-1 text-xs text-muted-foreground">(your only workspace)</span>}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>

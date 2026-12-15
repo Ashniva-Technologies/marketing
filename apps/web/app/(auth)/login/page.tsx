@@ -5,7 +5,7 @@ import { loginSchema, type LoginInput, type MeResponse } from "@ashniva/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { AuthAlert, AuthHeading } from "@/components/auth/auth-ui";
 import { FormField } from "@/components/form-field";
@@ -46,6 +46,20 @@ function LoginForm() {
   const params = useSearchParams();
   const queryClient = useQueryClient();
   const sessionExpired = params.get("error") === "session";
+
+  // Already signed in (open tab, bookmark, back button): skip the form. A plain fetch so a 401 can't bounce us anywhere.
+  useEffect(() => {
+    if (sessionExpired) return;
+    let cancelled = false;
+    fetch("/api/auth/me", { credentials: "include" })
+      .then((r) => {
+        if (r.ok && !cancelled) router.replace(safeNext(params.get("next")));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [router, params, sessionExpired]);
 
   const form = useForm<LoginInput>({ resolver: zodResolver(loginSchema), defaultValues: { email: "", password: "" } });
   const { errors, isSubmitting } = form.formState;

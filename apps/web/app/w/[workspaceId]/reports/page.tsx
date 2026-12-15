@@ -33,9 +33,7 @@ export default function ReportsPage() {
         }
       />
 
-      {org.role !== "CLIENT" && <IncrementalityCard />}
-      {org.role !== "CLIENT" && <MeasurementCards />}
-
+      <SectionTitle title="Your reports" description="Reports you or your team saved. Open one to see it, download it, schedule it by email or share a link." />
       {reports.isError ? (
         <Card><ErrorState message={reports.error.message} onRetry={() => reports.refetch()} /></Card>
       ) : !reports.data ? (
@@ -80,6 +78,23 @@ export default function ReportsPage() {
           ))}
         </div>
       )}
+
+      {org.role !== "CLIENT" && (
+        <>
+          <SectionTitle title="Analysis tools" description="Ready-made analyses that work on your live data. They are not saved reports: open one to explore." className="pt-2" />
+          <IncrementalityCard />
+          <MeasurementCards />
+        </>
+      )}
+    </div>
+  );
+}
+
+function SectionTitle({ title, description, className }: { title: string; description: string; className?: string }) {
+  return (
+    <div className={className}>
+      <h2 className="text-base font-bold tracking-[-0.01em]">{title}</h2>
+      <p className="text-[0.8125rem] text-muted-foreground">{description}</p>
     </div>
   );
 }

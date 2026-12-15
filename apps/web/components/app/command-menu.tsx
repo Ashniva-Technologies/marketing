@@ -4,7 +4,7 @@ import { isPlatformShown } from "@ashniva/shared";
 import { Bot, Contact, FileText, History, LayoutDashboard, LayoutGrid, Megaphone, Moon, Plug, Search, Settings, ShieldCheck, Sun, Users, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { PlatformIcon } from "@/components/platform-icon";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +23,12 @@ import { useWorkspace } from "./workspace-context";
 /** ⌘K palette: jump to pages, campaigns and workspaces. */
 export function CommandMenu() {
   const [open, setOpen] = useState(false);
+  // Server render assumes a Mac, then the browser's real answer takes over without a hydration mismatch.
+  const mac = useSyncExternalStore(
+    () => () => {},
+    () => /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent),
+    () => true,
+  );
   const router = useRouter();
   const { me, workspace, can } = useWorkspace();
   const { setTheme, resolvedTheme } = useTheme();
@@ -55,7 +61,7 @@ export function CommandMenu() {
         <Search />
         <span className="hidden md:inline">Search…</span>
         <kbd className="kbd ml-auto hidden gap-0.5 md:inline-flex">
-          ⌘K
+          {mac ? "⌘K" : "Ctrl K"}
         </kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Jump to a page, campaign or workspace">

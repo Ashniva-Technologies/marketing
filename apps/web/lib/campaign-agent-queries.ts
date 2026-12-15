@@ -211,7 +211,7 @@ export function composerMode(status: AgentRunStatus | null | undefined): Compose
   return "locked";
 }
 
-export const AGENT_STEPS = ["Brief", "Sawaal", "Plan", "Build", "Review", "Launch"] as const;
+export const AGENT_STEPS = ["Brief", "Questions", "Plan", "Build", "Review", "Launch"] as const;
 
 /**
  * The stepper position: index of the current step (0 = Brief … 5 = Launch; 6 = all done) and whether the
@@ -297,9 +297,9 @@ export type AgentController = ReturnType<typeof useAgentController>;
 /** A failed action in plain words, with what to do next. */
 export function agentErrorText(err: unknown): string {
   const code = err instanceof ApiError ? err.code : "";
-  if (code === "AI_NOT_CONFIGURED") return "Sorry, AI abhi is setup par chalu nahi hai. Admin → API keys → AI mein key daalo, phir dobara bhejo.";
-  if (code === "AI_TOKENS_EXHAUSTED") return "AI tokens khatam ho gaye. Settings → AI se tokens lo, phir dobara bhejo.";
-  if (err instanceof ApiError && err.status === 429) return "Aaj ke runs ki limit poori ho gayi. Kal phir try karo.";
-  const msg = err instanceof Error && err.message ? err.message : "Kuch gadbad ho gayi.";
-  return `Sorry, ye nahi ho paaya: ${msg} Thodi der mein dobara try karo.`;
+  if (code === "AI_NOT_CONFIGURED") return "Sorry, AI isn't switched on for this server yet. Ask the platform administrator to add an AI key, then send again.";
+  if (code === "AI_TOKENS_EXHAUSTED") return "You're out of AI tokens. Add tokens in Settings → AI, then send again.";
+  if (err instanceof ApiError && err.status === 429) return "You've reached today's limit for runs. Try again tomorrow.";
+  const msg = err instanceof Error && err.message ? err.message : "Something went wrong.";
+  return `Sorry, that didn't work: ${msg} Please try again in a moment.`;
 }

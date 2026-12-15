@@ -51,7 +51,7 @@ export function AgentBubble() {
           <motion.button
             type="button"
             onClick={() => setOpen(true)}
-            aria-label="Ashniva se baat karo — AI Campaign Agent"
+            aria-label="Talk to Ashniva, the AI campaign agent"
             aria-haspopup="dialog"
             aria-expanded={open}
             initial={{ scale: 0, opacity: 0 }}
@@ -63,7 +63,7 @@ export function AgentBubble() {
             <TaraAvatar size="md" />
           </motion.button>
         </TooltipTrigger>
-        <TooltipContent side="left">Ashniva se campaign banwao</TooltipContent>
+        <TooltipContent side="left">Build a campaign with Ashniva</TooltipContent>
       </Tooltip>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="right" className="gap-0 p-0 data-[side=right]:w-[min(30rem,100vw)] data-[side=right]:sm:max-w-[30rem]">
@@ -100,7 +100,7 @@ function BubbleChat({ onNavigate }: { onNavigate: () => void }) {
           <TaraAvatar size="sm" mood={taraMood(run, ctl.pendingAction !== null)} />
           Ashniva · AI Campaign Agent
         </SheetTitle>
-        <SheetDescription>Batao kya chalana hai — Ashniva Meta aur Google par campaign bana degi. Kuch bhi bina aapke approve kiye live nahi hoga.</SheetDescription>
+        <SheetDescription>Tell me what to run and Ashniva will build the campaign on Meta and Google. Nothing goes live without your approval.</SheetDescription>
         <div className="mt-1.5 flex items-center gap-1.5 pr-8">
           <Button size="xs" variant="outline" onClick={() => setRunId(null)} disabled={!runId}>
             <MessageSquarePlus /> Naya

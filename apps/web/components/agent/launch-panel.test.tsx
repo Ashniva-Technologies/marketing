@@ -13,10 +13,10 @@ describe("LaunchPanel", () => {
   it("before launch: safety checklist and launches only the drafts that are ready", async () => {
     const onLaunch = vi.fn();
     const { user } = renderWithProviders(<LaunchPanel review={makeReview()} results={null} status="REVIEW" {...props} onLaunch={onLaunch} />, { noWorkspace: true });
-    expect(screen.getByText(/Kuch drafts mein zaroori issue hai/)).toBeInTheDocument();
-    expect(screen.getByText(/Sab paused banega/)).toBeInTheDocument();
-    expect(screen.getByText(/Sirf Meta jayega/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Paused mein launch karo/ }));
+    expect(screen.getByText(/Some drafts have a required issue/)).toBeInTheDocument();
+    expect(screen.getByText(/Everything is created paused/)).toBeInTheDocument();
+    expect(screen.getByText(/Only Meta will launch/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Launch as paused/ }));
     expect(onLaunch).toHaveBeenCalledWith(["d_meta"]);
   });
 
@@ -25,15 +25,15 @@ describe("LaunchPanel", () => {
     const review = makeReview();
     review.drafts[1]!.issues = [];
     const { user, unmount } = renderWithProviders(<LaunchPanel review={review} results={null} status="REVIEW" {...props} onLaunch={onLaunch} />, { noWorkspace: true });
-    expect(screen.getByText("Validation pass")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Paused mein launch karo/ }));
+    expect(screen.getByText("Validation passed")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Launch as paused/ }));
     expect(onLaunch).toHaveBeenCalledWith(undefined);
     unmount();
 
     const blocked = makeReview();
     blocked.drafts[0]!.issues = [{ level: "error", message: "Image missing" }];
     renderWithProviders(<LaunchPanel review={blocked} results={null} status="REVIEW" {...props} />, { noWorkspace: true });
-    expect(screen.getByRole("button", { name: /Paused mein launch karo/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Launch as paused/ })).toBeDisabled();
   });
 
   it("shows per-platform results, builder links, confetti and a retry for failures", async () => {
@@ -51,21 +51,21 @@ describe("LaunchPanel", () => {
       />,
       { noWorkspace: true },
     );
-    expect(screen.getByRole("heading", { name: "Ho gaya!" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Done!" })).toBeInTheDocument();
     expect(screen.getByText("Paused")).toBeInTheDocument();
     expect(screen.getByText("Payment method missing")).toBeInTheDocument();
     expect(screen.getByTestId("confetti")).toBeInTheDocument();
     const links = screen.getAllByRole("link", { name: /Builder mein kholo/ });
     expect(links.map((l) => l.getAttribute("href"))).toEqual(["/w/ws_1/campaigns/new?draft=d_meta", "/w/ws_1/campaigns/new?draft=d_google"]);
-    await user.click(screen.getByRole("button", { name: /Dobara try karo/ }));
+    await user.click(screen.getByRole("button", { name: /Try again/ }));
     expect(onLaunch).toHaveBeenCalledWith(["d_google"]);
   });
 
   it("no launch button without permission; a status line while launching", () => {
     const { unmount } = renderWithProviders(<LaunchPanel review={makeReview()} results={null} status="REVIEW" {...props} canEdit={false} />, { noWorkspace: true });
-    expect(screen.queryByRole("button", { name: /Paused mein launch karo/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Launch as paused/ })).not.toBeInTheDocument();
     unmount();
     renderWithProviders(<LaunchPanel review={makeReview()} results={null} status="LAUNCHING" {...props} />, { noWorkspace: true });
-    expect(screen.getByRole("status")).toHaveTextContent(/Platforms par bana rahi hoon/);
+    expect(screen.getByRole("status")).toHaveTextContent(/Building on the platforms/);
   });
 });

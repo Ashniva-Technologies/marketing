@@ -17,6 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ContactSales } from "@/components/settings/contact-sales";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -183,7 +184,7 @@ export default function BillingPage() {
           const current = b.plan === id && b.subscriptionStatus === "ACTIVE";
           const featured = Boolean(p.popular);
           return (
-            <Card key={id} className={cn("lift gap-4 p-5", featured && "border-primary/60 ring-2 ring-primary", current && "bg-primary-soft/30")}>
+            <Card key={id} className={cn("lift gap-4 p-5 transition-[box-shadow,border-color] duration-150 hover:border-primary/60 hover:ring-2 hover:ring-primary", featured && "border-primary/60 ring-2 ring-primary", current && "bg-primary-soft/30")}>
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <h3 className="text-[1.0625rem] font-bold">{p.name}</h3>
@@ -205,17 +206,13 @@ export default function BillingPage() {
                   <Button variant="outline" className="w-full" disabled>Your plan</Button>
                 ) : b.provider === "razorpay" && b.subscriptionStatus === "ACTIVE" ? (
                   // The API refuses a second checkout while a subscription is active.
-                  <Button asChild variant="outline" className="w-full">
-                    <a href={contact}>Contact us to switch</a>
-                  </Button>
+                  <ContactSales email={BRAND.supportEmail} href={contact} label="Contact us to switch" variant="outline" subject={`${p.name} plan`} />
                 ) : b.checkoutEnabled && isOwner ? (
                   <Button variant={featured ? "default" : "outline"} className="w-full" loading={busy === id} disabled={!!busy} onClick={() => subscribe(id)}>
                     {b.subscriptionStatus === "ACTIVE" ? "Switch plan" : `Choose ${p.name}`}
                   </Button>
                 ) : (
-                  <Button asChild variant={featured ? "default" : "outline"} className="w-full">
-                    <a href={contact}>Talk to sales</a>
-                  </Button>
+                  <ContactSales email={BRAND.supportEmail} href={contact} label="Talk to sales" variant={featured ? "default" : "outline"} subject={`${p.name} plan`} />
                 )}
               </div>
             </Card>
@@ -248,3 +245,4 @@ export default function BillingPage() {
     </div>
   );
 }
+

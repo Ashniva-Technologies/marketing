@@ -72,7 +72,7 @@ export default function OverviewPage() {
             <TodayList />
             <SetupChecklist hasCampaigns={data.topCampaigns.length > 0 || data.totals.spend > 0} />
           </div>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))] gap-3.5">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-3.5">
             {KPIS.map((k, i) => (
               <KpiCard
                 key={k.metric}
@@ -128,7 +128,7 @@ function SyncStatus({ failing, lastSyncedAt, workspaceId }: { failing: number; l
 function OverviewSkeleton() {
   return (
     <div className="space-y-6" role="status" aria-busy="true" aria-label="Loading overview">
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))] gap-3.5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-3.5">
         {Array.from({ length: 8 }).map((_, i) => (
           <KpiCardSkeleton key={i} />
         ))}

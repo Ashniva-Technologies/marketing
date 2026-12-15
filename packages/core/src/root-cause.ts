@@ -407,7 +407,8 @@ export async function rootCauseAnalysis(workspaceId: string, q: RcaQuery, opts: 
     after: after == null ? null : round(after, 6),
     change: change == null ? null : round(change, 6),
     changePct: changePct == null ? null : round(changePct, 1),
-    verdict: campaignDecomp.undefinedReason ? `${verdict} ${campaignDecomp.undefinedReason}` : verdict,
+    // The reason already says the KPI can't be compared, so don't say it twice.
+    verdict: campaignDecomp.undefinedReason ?? verdict,
     totals: { before: roundTotals(T0), after: roundTotals(T1) },
     drivers: drivers.slice(0, 14),
     breakdowns: breakdowns.map((b) => ({ ...b, decomposition: { ...b.decomposition, segments: b.decomposition.segments.slice(0, 25) } })),

@@ -10,6 +10,7 @@ export default function LinksPage() {
     <div className="space-y-6">
       <PageHeader title="Links & QR codes" description="Tagged links that follow your naming rules, short links that count clicks, and QR codes for posters, flyers and hoardings." />
       <Tabs defaultValue="builder" className="space-y-5">
+        <div className="max-w-full overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <TabsList>
           <TabsTrigger value="builder">Builder</TabsTrigger>
           <TabsTrigger value="links">Short links</TabsTrigger>
@@ -17,6 +18,7 @@ export default function LinksPage() {
           <TabsTrigger value="check">Check ads</TabsTrigger>
           <TabsTrigger value="rules">Naming rules</TabsTrigger>
         </TabsList>
+        </div>
         <TabsContent value="builder" className="space-y-6">
           <LinkBuilder />
           <BulkCard />

@@ -66,7 +66,12 @@ export async function assertWithinLimit(org: OrgBilling & { id: string }, resour
   if (!Number.isFinite(limit)) return;
   const usage = await orgUsage(org.id, db);
   if (usage[resource] >= limit) {
-    const label = { workspaces: "workspaces", adAccounts: "connected ad accounts", members: "team members" }[resource];
+    const noun = {
+      workspaces: ["workspace", "workspaces"],
+      adAccounts: ["connected ad account", "connected ad accounts"],
+      members: ["team member", "team members"],
+    }[resource];
+    const label = limit === 1 ? noun[0] : noun[1];
     throw new EntitlementError(
       "PLAN_LIMIT",
       `Your ${PLANS[org.plan as PlanId].name} plan includes up to ${limit} ${label}. Upgrade to add more.`,

@@ -11,6 +11,7 @@ import { useWorkspace } from "@/components/app/workspace-context";
 import { CampaignBuilder } from "@/components/builder/campaign-builder";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { NoAccess } from "@/components/settings/no-access";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDraft } from "@/lib/queries";
 
@@ -41,6 +42,20 @@ function NewCampaign() {
   const preset = presetFrom(params);
   const draft = useDraft(workspace.id, draftId);
 
+  // Viewers (Analyst, Client) can look at campaigns but not build them.
+  if (!can("campaigns:edit")) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Create campaign" description="Build a campaign on any connected platform.">
+          <Link href={`/w/${workspace.id}/campaigns`} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
+            <ArrowLeft className="size-4" /> Campaigns
+          </Link>
+        </PageHeader>
+        <NoAccess what="campaigns" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -50,7 +65,7 @@ function NewCampaign() {
           !draftId && can("campaigns:edit") ? (
             <Button asChild variant="secondary">
               <Link href={`/w/${workspace.id}/agent`}>
-                <WandSparkles /> AI se banwao
+                <WandSparkles /> Build with AI
               </Link>
             </Button>
           ) : undefined

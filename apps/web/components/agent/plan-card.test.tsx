@@ -27,11 +27,11 @@ describe("plan shares math", () => {
 describe("PlanCard", () => {
   it("shows allocations, structure, warnings, skipped platforms and the no-forecast note", () => {
     render(<PlanCard plan={makePlan()} editing={false} {...base} />);
-    expect(screen.getByRole("heading", { name: /Plan · ₹50,000 kul/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Plan · ₹50,000 total/ })).toBeInTheDocument();
     expect(screen.getByText(/Meta · ₹30,000 \(60%\)/)).toBeInTheDocument();
     expect(screen.getByText(/Google · ₹20,000 \(40%\)/)).toBeInTheDocument();
     expect(screen.getByText(/1 Leads campaign → 2 ad sets/)).toBeInTheDocument();
-    expect(screen.getByText("Anumaan ke liye data kam hai")).toBeInTheDocument();
+    expect(screen.getByText("Not enough data to forecast yet")).toBeInTheDocument();
     expect(screen.getByText("Budget kam hai, results dheere aayenge")).toBeInTheDocument();
     expect(screen.getByText(/Phase 2 mein aayega/)).toBeInTheDocument();
     expect(screen.getByText("~12K")).toBeInTheDocument();
@@ -74,7 +74,7 @@ describe("PlanCard", () => {
     await user.clear(total);
     await user.type(total, "60000");
     expect(screen.getByText(/80% · ₹48,000/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /Plan update karo/ }));
+    await user.click(screen.getByRole("button", { name: /Update plan/ }));
     expect(onChange).toHaveBeenCalledWith({ shares: { META: 0.8, GOOGLE: 0.2 }, budget: 60000 });
   });
 
@@ -83,7 +83,7 @@ describe("PlanCard", () => {
     const onChange = vi.fn();
     render(<PlanCard plan={makePlan()} editing {...base} onChange={onChange} />);
     await user.clear(screen.getByLabelText(/Kul budget/));
-    expect(screen.getByText("Sahi budget likho")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Plan update karo/ })).toBeDisabled();
+    expect(screen.getByText("Enter a valid budget")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Update plan/ })).toBeDisabled();
   });
 });

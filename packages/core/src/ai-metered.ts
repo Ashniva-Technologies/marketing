@@ -20,7 +20,7 @@ export interface AiCaller {
 
 /** Why AI can't run for this organization right now, or null when it can. */
 export async function aiBlockedReason(orgId: string, hasOverride: boolean, now = new Date()): Promise<string | null> {
-  if (!hasOverride && !aiAvailable()) return "AI isn't set up on this deployment yet.";
+  if (!hasOverride && !aiAvailable()) return "AI isn't switched on for this server yet. The platform administrator needs to add an AI key.";
   const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true, trialEndsAt: true, subscriptionStatus: true, currentPeriodEnd: true, aiTokenBalance: true } });
   if (!org || isOrgLocked(org, now)) return "Your organization is read-only until a plan is active.";
   if (!planHasFeature(org.plan as PlanId, "ai_assistant")) return "Your plan doesn't include the AI assistant.";

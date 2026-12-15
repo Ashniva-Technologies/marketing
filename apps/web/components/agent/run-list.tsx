@@ -9,14 +9,14 @@ import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const RUN_STATUS: Record<AgentRunStatus, { label: string; variant: "default" | "secondary" | "success" | "warning" | "destructive" | "info" | "violet" }> = {
-  ASKING: { label: "Sawaal", variant: "info" },
+  ASKING: { label: "Questions", variant: "info" },
   PLANNED: { label: "Plan ready", variant: "violet" },
-  BUILDING: { label: "Ban raha hai", variant: "default" },
+  BUILDING: { label: "Building", variant: "default" },
   REVIEW: { label: "Review", variant: "warning" },
-  LAUNCHING: { label: "Launch ho raha hai", variant: "default" },
-  DONE: { label: "Ho gaya", variant: "success" },
-  FAILED: { label: "Ruk gaya", variant: "destructive" },
-  CANCELLED: { label: "Band", variant: "secondary" },
+  LAUNCHING: { label: "Launching", variant: "default" },
+  DONE: { label: "Done", variant: "success" },
+  FAILED: { label: "Stopped", variant: "destructive" },
+  CANCELLED: { label: "Cancelled", variant: "secondary" },
 };
 
 /** Previous runs, newest first; each opens on the agent page (?run=<id>). */
@@ -45,7 +45,7 @@ export function RunList({
           ))}
         </div>
       ) : !runs?.length ? (
-        <p className="text-[0.8125rem] text-muted-foreground">Abhi koi run nahi. Pehla brief likho!</p>
+        <p className="text-[0.8125rem] text-muted-foreground">No runs yet. Write your first brief!</p>
       ) : (
         <ul className="flex flex-col gap-1.5">
           {runs.map((r) => {
