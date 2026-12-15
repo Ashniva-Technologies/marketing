@@ -1473,6 +1473,10 @@ model LeadSource {
   pullLastError  String?
   pullFailures   Int       @default(0)
   pullPausedAt   DateTime?
+  /// Sending a lead's changes back to the CRM record it came from (see custom-crm.ts)
+  writeConfig    Json?
+  writeLastAt    DateTime?
+  writeLastError String?
 
   workspace Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   leads     Lead[]

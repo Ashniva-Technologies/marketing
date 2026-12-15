@@ -42,7 +42,7 @@ const {
 } = await import("@ashniva/core");
 const { queueDueExports, runDataExport } = await import("@ashniva/core");
 const { runDueOptimizers, runDueGeoTests } = await import("@ashniva/core");
-const { crmTick, pullTick, runCrmSync, scoreNewLeads, retrainAllModels } = await import("@ashniva/core");
+const { crmTick, pullTick, writeBackLead, runCrmSync, scoreNewLeads, retrainAllModels } = await import("@ashniva/core");
 const { checkLeadSla } = await import("@ashniva/core");
 const { syncDueShopifyStores, runHooksTick } = await import("@ashniva/core");
 const { processCallAi, sweepCallAi } = await import("@ashniva/core"); // Call tracking
@@ -230,6 +230,12 @@ const automationWorker = new Worker(
         // Write-back and "Send existing leads" run inside it too; a busy connection (another run holds it) is left to that run.
         if ((!run.ok && !run.busy) || run.pushed?.created || run.pulled?.updated || run.wrote?.written || run.backfill?.created) log(`crm ${job.data.connectionId}`, run);
         return run;
+      }
+      case "source-writeback": {
+        // A change made in the app, sent back to the CRM the lead came from (any CRM set up with "Send changes back").
+        const r = await writeBackLead(job.data.sourceId, job.data.leadId);
+        if (!r.ok && r.retry) throw new Error(r.message ?? "write-back failed");
+        return r;
       }
       case "lead-scoring-tick": {
         // Predicted lead value for leads that just arrived (and the early conversion, where a workspace turned it on).

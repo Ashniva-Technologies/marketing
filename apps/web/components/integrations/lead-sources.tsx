@@ -2,7 +2,7 @@
 
 import { GOOGLE_LEAD_PATH, LEAD_INTAKE_PATH, planHasFeature, type CreatedGoogleLeadSourceDTO, type CreatedLeadSourceDTO, type LeadSourceDTO, type LeadSourceRequestDTO } from "@ashniva/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Copy, DownloadCloud, History, ListChecks, Pause, Plus, RefreshCw, Settings2, Trash2, Webhook } from "lucide-react";
+import { Check, ChevronDown, Copy, DownloadCloud, History, ListChecks, Pause, Send, Plus, RefreshCw, Settings2, Trash2, Webhook } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -21,7 +21,7 @@ import { useCatalog } from "@/lib/catalog";
 import { timeAgo } from "@/lib/format";
 import { toastError } from "@/lib/forms";
 import { cn } from "@/lib/utils";
-import { CodeSamples, MappingDialog, PullDialog } from "./lead-source-tools";
+import { CodeSamples, MappingDialog, PullDialog, WriteBackDialog } from "./lead-source-tools";
 
 const key = (workspaceId: string) => ["lead-sources", workspaceId] as const;
 
@@ -159,6 +159,7 @@ export function LeadSourcesSection() {
   const [mapping, setMapping] = useState<LeadSourceDTO | null>(null);
   const [pulling, setPulling] = useState<"new" | LeadSourceDTO | null>(null);
   const [reading, setReading] = useState<string | null>(null);
+  const [writing, setWriting] = useState<LeadSourceDTO | null>(null);
 
   if (!allowed) return null;
   const crmSources = (sources.data ?? []).filter((s) => s.kind !== "GOOGLE");
@@ -253,6 +254,11 @@ export function LeadSourcesSection() {
                           </>
                         )}
                       </div>
+                      {s.write?.lastError && (
+                        <div className="mt-1 flex items-start gap-1.5 text-xs text-destructive">
+                          <span>Last change couldn&apos;t be sent back: {s.write.lastError}</span>
+                        </div>
+                      )}
                       {s.pull?.lastError && (
                         <div className="mt-1 flex items-start gap-1.5 text-xs text-destructive">
                           {s.pull.paused && <Pause className="mt-0.5 size-3 shrink-0" aria-hidden />}
@@ -268,6 +274,9 @@ export function LeadSourcesSection() {
                         <Button size="sm" variant="ghost" onClick={() => setPulling(s)}><Settings2 /> Settings</Button>
                       </>
                     )}
+                    <Button size="sm" variant="ghost" onClick={() => setWriting(s)}>
+                      <Send /> Send back{s.write ? " ✓" : ""}
+                    </Button>
                     <Button size="sm" variant="ghost" onClick={() => setMapping(s)}>
                       <ListChecks /> Map fields{s.fieldMap ? " ✓" : ""}
                     </Button>
@@ -325,6 +334,7 @@ export function LeadSourcesSection() {
         </DialogContent>
       </Dialog>
 
+      {writing && <WriteBackDialog key={writing.id} source={writing} open onOpenChange={(o) => !o && setWriting(null)} />}
       {mapping && <MappingDialog key={mapping.id} source={mapping} open onOpenChange={(o) => !o && setMapping(null)} />}
       {pulling && <PullDialog key={pulling === "new" ? "new" : pulling.id} source={pulling === "new" ? undefined : pulling} open onOpenChange={(o) => !o && setPulling(null)} />}
 

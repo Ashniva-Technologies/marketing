@@ -52,12 +52,34 @@ export type LeadFieldMap = z.infer<typeof leadFieldMapSchema>;
 
 /** Where and how to read leads from a CRM's own API. */
 export const PULL_FORMATS = ["iso", "unix", "unix_ms"] as const;
+
+const httpsAddress = (what: string) => z.string().trim().min(8, `Paste the full address of ${what}.`).max(1000).refine((v) => /^https:\/\//i.test(v), "The address must start with https://");
+
+/**
+ * How we prove who we are to the CRM: a key in a header, or, when `tokenUrl` is set, a login first. The login sends
+ * `tokenBody` to `tokenUrl` (with {{secret}} replaced by the saved secret), takes the token from `tokenPath` in the answer
+ * and sends `authPrefix + token` in the header.
+ */
+const crmAuthShape = {
+  authHeader: z.string().trim().regex(/^[A-Za-z0-9-]{1,60}$/, "Header names use letters, digits and dashes, like Authorization or X-Api-Key.").optional(),
+  /** The secret: a key such as "Bearer abc123", or with a login the client secret or password. Stored encrypted and never shown again. */
+  authValue: z.string().trim().max(2000).optional(),
+  tokenUrl: httpsAddress("the CRM's login (token) endpoint").optional(),
+  tokenBody: z.string().max(2000).optional(),
+  tokenFormat: z.enum(["form", "json"]).default("form"),
+  tokenPath: z.string().trim().max(100).default("access_token"),
+  authPrefix: z.string().max(30).default("Bearer "),
+};
+
+export const HTTP_BODY_METHODS = ["GET", "POST"] as const;
 export const pullConfigSchema = z
   .object({
-    url: z.string().trim().min(8, "Paste the full address of the CRM's leads endpoint.").max(1000).refine((v) => /^https:\/\//i.test(v), "The address must start with https://"),
-    authHeader: z.string().trim().regex(/^[A-Za-z0-9-]{1,60}$/, "Header names use letters, digits and dashes, like Authorization or X-Api-Key.").optional(),
-    /** The secret that goes in that header, e.g. "Bearer abc123". Stored encrypted and never shown again. */
-    authValue: z.string().trim().max(2000).optional(),
+    url: httpsAddress("the CRM's leads endpoint"),
+    ...crmAuthShape,
+    /** GET (default) or POST, for CRMs that search with a request body */
+    method: z.enum(HTTP_BODY_METHODS).default("GET"),
+    /** JSON sent with a POST. {{since}}, {{page}}, {{pageSize}} and {{cursor}} are replaced; put quotes around text ones. */
+    bodyTemplate: z.string().max(4000).optional(),
     /** Where the list of leads is in the response: "data.items". Empty when the response itself is the list. */
     listPath: z.string().trim().max(200).default(""),
     /** Query parameter that asks only for leads changed since the last read, e.g. "updated_since". */
@@ -67,12 +89,40 @@ export const pullConfigSchema = z
     pageSizeParam: z.string().trim().max(60).optional(),
     pageSize: z.number().int().min(10).max(200).default(100),
     firstPage: z.number().int().min(0).max(1).default(1),
+    /** Cursor paging: the parameter to send, and where the next cursor is in the answer. */
+    cursorParam: z.string().trim().max(60).optional(),
+    nextCursorPath: z.string().trim().max(200).optional(),
+    /** Link paging: where the full address of the next page is in the answer. */
+    nextLinkPath: z.string().trim().max(200).optional(),
     everyMinutes: z.number().int().min(15).max(1440).default(30),
   })
   .strict();
 export type PullConfigInput = z.infer<typeof pullConfigSchema>;
 /** What is kept in the database (no secret). */
 export type PullConfig = Omit<PullConfigInput, "authValue">;
+
+/** Our stage words: what to call each of them in the CRM. */
+export const writeStatusOutSchema = z.partialRecord(z.enum(["NEW", "CONTACTED", "QUALIFIED", "WON", "LOST"]), z.string().trim().max(60));
+
+export const WRITE_METHODS = ["PATCH", "PUT", "POST"] as const;
+/** Sending a lead's stage, value or note back to the CRM record it came from. */
+export const writeConfigSchema = z
+  .object({
+    /** The record's address; {{id}} is the CRM's own id for the lead */
+    url: httpsAddress("the CRM's update endpoint"),
+    method: z.enum(WRITE_METHODS).default("PATCH"),
+    /** JSON sent. {{status}}, {{value}}, {{note}}, {{name}}, {{email}}, {{phone}} and {{id}} are replaced; put quotes around text ones, none around {{value}}. */
+    bodyTemplate: z.string().trim().min(2, "Write the JSON to send, for example {\"stage\": \"{{status}}\"}").max(4000),
+    statusOut: writeStatusOutSchema.default({}),
+    /** Use the key and login of the "read the CRM" settings (only for a source that reads the CRM) */
+    sameAuth: z.boolean().default(true),
+    ...crmAuthShape,
+  })
+  .strict();
+export type WriteConfigInput = z.infer<typeof writeConfigSchema>;
+export type WriteConfig = Omit<WriteConfigInput, "authValue">;
+
+export const WRITE_FIELDS = ["status", "value", "note", "name", "email", "phone", "id"] as const;
 
 export const createPullSourceSchema = z.object({
   name: createLeadSourceSchema.shape.name,
@@ -90,6 +140,8 @@ export interface LeadSourceDTO {
   kind: "CRM" | "GOOGLE" | "PULL";
   fieldMap: LeadFieldMap | null;
   pull: LeadSourcePullDTO | null;
+  /** Sending changes back to the CRM, when set up */
+  write: LeadSourceWriteDTO | null;
   keyPrefix: string;
   createdAt: string;
   lastReceivedAt: string | null;
@@ -104,6 +156,22 @@ export interface LeadSourcePullDTO extends Omit<PullConfig, "url"> {
   lastRunAt: string | null;
   lastError: string | null;
   paused: boolean;
+}
+
+export interface LeadSourceWriteDTO extends Omit<WriteConfig, "url"> {
+  url: string;
+  hasSecret: boolean;
+  lastAt: string | null;
+  lastError: string | null;
+}
+
+/** What would be sent for a sample lead, shown before anything is saved. */
+export interface WritePreviewDTO {
+  ok: boolean;
+  message: string | null;
+  method: string;
+  url: string;
+  body: string;
 }
 
 /** How one sample would be read, shown before anything is saved. */

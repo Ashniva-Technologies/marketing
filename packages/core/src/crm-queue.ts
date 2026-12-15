@@ -54,3 +54,25 @@ export async function queueCrmWriteBack(leadId: string, fields: CrmWriteField[],
   }
   return links.length;
 }
+
+/**
+ * A lead that came from a lead source (inbound or read from a CRM's API) changed in the app: if that source sends changes
+ * back, queues the send. The job reads the lead's values when it runs, so changes in the same few seconds go together.
+ */
+export async function queueSourceWriteBack(leadId: string, fields: CrmWriteField[]) {
+  if (!fields.length) return false;
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, select: { leadSourceId: true, crmId: true } });
+  if (!lead?.leadSourceId || !lead.crmId) return false;
+  const source = await prisma.leadSource.findUnique({ where: { id: lead.leadSourceId }, select: { id: true, revokedAt: true, writeConfig: true } });
+  const template = source && !source.revokedAt ? (source.writeConfig as { bodyTemplate?: string; url?: string } | null) : null;
+  if (!template) return false;
+  // Only when what changed is something the CRM is sent.
+  const text = `${template.bodyTemplate ?? ""}${template.url ?? ""}`;
+  if (!fields.some((f) => text.includes(`{{${f}}}`))) return false;
+  await getAutomationQueue().add(
+    "source-writeback",
+    { sourceId: source!.id, leadId },
+    { jobId: `src-wb-${leadId}-${Math.floor(Date.now() / 10_000)}`, delay: 10_000, attempts: 4, backoff: { type: "exponential", delay: 60_000 } },
+  );
+  return true;
+}

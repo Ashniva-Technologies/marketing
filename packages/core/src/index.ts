@@ -23,6 +23,7 @@ export * from "./ad-media";
 export * from "./leads";
 export * from "./lead-intake";
 export * from "./custom-crm";
+export { queueSourceWriteBack } from "./crm-queue";
 export * from "./google-lead-form";
 export * from "./fx";
 export * from "./spend";

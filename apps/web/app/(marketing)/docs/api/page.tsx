@@ -128,6 +128,18 @@ export default function ApiDocsPage() {
           the header and key it expects, and where the list sits in the answer. We read it every 15 minutes or more, ask only for what changed when the CRM
           supports a &ldquo;changed since&rdquo; parameter, and use the same field mapping. A key the CRM refuses pauses the connection until you fix it.
         </p>
+        <ul className="list-disc space-y-1.5 pl-5 text-[15px] leading-7 text-foreground/85 [overflow-wrap:anywhere]">
+          <li>Some CRMs search with a <code>POST</code> body: choose POST and write the JSON, using <code>{`{{since}}`}</code>, <code>{`{{page}}`}</code>, <code>{`{{pageSize}}`}</code> and <code>{`{{cursor}}`}</code>.</li>
+          <li>A CRM that wants a login first (OAuth client credentials, or a username and password that return a token): give the login address and body, with <code>{`{{secret}}`}</code> where the secret goes. We log in, take the token from the answer and send it in the header.</li>
+          <li>Paging by page number, by a cursor in the answer, or by a ready-made next-page link are all supported.</li>
+        </ul>
+        <h3 className="pt-2 text-base font-bold">Send changes back to the CRM</h3>
+        <p className="text-[15px] leading-7 text-foreground/85">
+          Open <strong>Send back</strong> on any connection, read or inbound. Give the address that updates a record (<code>{`{{id}}`}</code> is the CRM&apos;s own id for the lead),
+          the method, and the JSON to send, using <code>{`{{status}}`}</code>, <code>{`{{value}}`}</code>, <code>{`{{note}}`}</code>, <code>{`{{name}}`}</code>, <code>{`{{email}}`}</code> and <code>{`{{phone}}`}</code>. Tell us what the CRM calls each stage. When someone here
+          changes a lead&apos;s stage, value or note, we update that record a few seconds later and try again if the CRM is busy. Use <strong>Show what would be sent</strong> to see the exact request first.
+          The CRM must have an API that updates a record; SOAP and XML-only APIs are not supported.
+        </p>
       </section>
 
       <section className="mt-12 space-y-3 animate-rise [--i:4]">

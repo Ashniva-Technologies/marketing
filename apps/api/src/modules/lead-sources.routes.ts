@@ -1,7 +1,7 @@
 /** Managing the addresses a workspace receives CRM leads on. Mounted under the workspace router. */
-import { assertFeature, audit, CustomCrmError, encryptSecret, previewLead, randomToken, resolvePublic, runPull, sha256, testPull } from "@ashniva/core";
+import { assertFeature, audit, CustomCrmError, encryptSecret, previewLead, previewWrite, randomToken, resolvePublic, runPull, sha256, testPull } from "@ashniva/core";
 import { Prisma, prisma, type LeadSource } from "@ashniva/db";
-import { createLeadSourceSchema, createPullSourceSchema, INTERNAL_LEAD_SOURCE_KINDS, LEAD_SOURCES_MAX, leadFieldMapSchema, pullConfigSchema, type LeadFieldMap, type LeadSourcePullDTO, type PullConfig, type CreatedGoogleLeadSourceDTO, type CreatedLeadSourceDTO, type LeadSourceDTO, type LeadSourceRequestDTO } from "@ashniva/shared";
+import { createLeadSourceSchema, createPullSourceSchema, INTERNAL_LEAD_SOURCE_KINDS, LEAD_SOURCES_MAX, leadFieldMapSchema, pullConfigSchema, writeConfigSchema, type LeadFieldMap, type LeadSourceWriteDTO, type WriteConfig, type WritePreviewDTO, type LeadSourcePullDTO, type PullConfig, type CreatedGoogleLeadSourceDTO, type CreatedLeadSourceDTO, type LeadSourceDTO, type LeadSourceRequestDTO } from "@ashniva/shared";
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { badRequest, notFound, parse } from "../lib/errors";
@@ -23,12 +23,17 @@ const toDTO = (s: LeadSource & { _count: { leads: number } }): LeadSourceDTO => 
     s.kind === "PULL" && cfg
       ? { ...cfg, url: shownUrl(cfg.url), hasSecret: Boolean(s.pullSecretEnc), lastRunAt: s.pullLastRunAt?.toISOString() ?? null, lastError: s.pullLastError, paused: Boolean(s.pullPausedAt) }
       : null;
+  const wc = s.writeConfig as unknown as WriteConfig | null;
+  const write: LeadSourceWriteDTO | null = wc
+    ? { ...wc, url: decodeURIComponent(shownUrl(wc.url)), hasSecret: Boolean(s.pullSecretEnc), lastAt: s.writeLastAt?.toISOString() ?? null, lastError: s.writeLastError }
+    : null;
   return {
     id: s.id,
     name: s.name,
     kind: s.kind === "GOOGLE" ? "GOOGLE" : s.kind === "PULL" ? "PULL" : "CRM",
     fieldMap: (s.fieldMap as LeadFieldMap | null) ?? null,
     pull,
+    write,
     keyPrefix: s.keyPrefix,
     createdAt: s.createdAt.toISOString(),
     lastReceivedAt: s.lastReceivedAt?.toISOString() ?? null,
@@ -78,6 +83,7 @@ leadSourcesRouter.post("/lead-sources/pull", requirePermission("integrations:man
   const active = await prisma.leadSource.count({ where: managed(req) });
   if (active >= LEAD_SOURCES_MAX) throw badRequest(`A workspace can have ${LEAD_SOURCES_MAX} lead sources. Remove one you no longer use.`);
   await checkAddress(pull.url);
+  if (pull.tokenUrl) await checkAddress(pull.tokenUrl);
   const { authValue, ...config } = pull;
   const token = `lk_pull_${randomToken(30)}`;
   const source = await prisma.leadSource.create({
@@ -101,6 +107,13 @@ leadSourcesRouter.post("/lead-sources/pull", requirePermission("integrations:man
   res.status(201).json(toDTO(source));
 });
 
+/** The edit form shows only host and path; unchanged, the saved address (with its query) stays. */
+function keepStoredUrl(submitted: string, stored: string | undefined) {
+  if (!stored) return submitted;
+  const shown = shownUrl(stored);
+  return submitted.replace(/^https:\/\//i, "") === shown || submitted === shown ? stored : submitted;
+}
+
 async function checkAddress(raw: string) {
   try {
     await resolvePublic(new URL(raw));
@@ -114,6 +127,10 @@ leadSourcesRouter.post("/lead-sources/pull/test", requirePermission("integration
   assertFeature(req.org!, "public_api");
   const body = parse(z.object({ pull: pullConfigSchema, fieldMap: leadFieldMapSchema.optional(), sourceId: z.string().optional() }), req.body);
   const { authValue, ...config } = body.pull;
+  if (body.sourceId) {
+    const stored = await sourceOf({ ...req, params: { ...req.params, sourceId: body.sourceId } } as unknown as Request);
+    config.url = keepStoredUrl(config.url, (stored.pullConfig as { url?: string } | null)?.url);
+  }
   let secret = authValue || null;
   if (!secret && body.sourceId) {
     const existing = await sourceOf({ ...req, params: { ...req.params, sourceId: body.sourceId } } as unknown as Request);
@@ -129,7 +146,9 @@ leadSourcesRouter.put("/lead-sources/:sourceId/pull", requirePermission("integra
   const source = await sourceOf(req);
   if (source.kind !== "PULL") throw badRequest("Only sources that read a CRM have these settings.");
   const { authValue, ...config } = parse(pullConfigSchema, req.body);
+  config.url = keepStoredUrl(config.url, (source.pullConfig as { url?: string } | null)?.url);
   await checkAddress(config.url);
+  if (config.tokenUrl) await checkAddress(config.tokenUrl);
   const updated = await prisma.leadSource.update({
     where: { id: source.id },
     data: { pullConfig: config, ...(authValue ? { pullSecretEnc: encryptSecret(authValue) } : {}), pullPausedAt: null, pullFailures: 0, pullLastError: null },
@@ -209,4 +228,48 @@ leadSourcesRouter.get("/lead-sources/:sourceId/requests", requirePermission("int
   const source = await sourceOf(req);
   const rows = await prisma.leadSourceRequest.findMany({ where: { sourceId: source.id }, orderBy: { createdAt: "desc" }, take: 30 });
   res.json(rows.map((r) => ({ id: r.id, createdAt: r.createdAt.toISOString(), outcome: r.outcome as LeadSourceRequestDTO["outcome"], reference: r.reference, message: r.message }) satisfies LeadSourceRequestDTO));
+});
+
+
+// ───────── Sending changes back to the CRM ─────────
+
+const sampleLead = { name: "Asha Verma", email: "asha@example.com", phone: "+919800000000", status: "QUALIFIED" as const, note: "Called, wants a quote", crmId: "CRM-1001", value: 25000 };
+
+/** Turns on (or changes) sending a lead's stage, value and note back to the CRM record it came from. */
+leadSourcesRouter.put("/lead-sources/:sourceId/write", requirePermission("integrations:manage"), async (req, res) => {
+  assertFeature(req.org!, "public_api");
+  const source = await sourceOf(req);
+  if (source.kind === "GOOGLE") throw badRequest("Google lead forms can't be written back to.");
+  const { authValue, ...config } = parse(writeConfigSchema, req.body);
+  // A source that reads the CRM has one key for both; the others keep their own.
+  if (source.kind === "PULL") config.sameAuth = true;
+  config.url = keepStoredUrl(config.url, (source.writeConfig as { url?: string } | null)?.url);
+  await checkAddress(config.url);
+  if (config.tokenUrl) await checkAddress(config.tokenUrl);
+  const check = previewWrite(config, sampleLead);
+  if (!check.ok) throw badRequest(check.message ?? "Check the body.");
+  const updated = await prisma.leadSource.update({
+    where: { id: source.id },
+    data: { writeConfig: config, ...(authValue && source.kind !== "PULL" ? { pullSecretEnc: encryptSecret(authValue) } : {}), writeLastError: null },
+    include: withCount,
+  });
+  await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "lead_source.write_back_changed", entityType: "lead_source", entityId: source.id, entityName: source.name, ip: req.ip });
+  res.json(toDTO(updated));
+});
+
+leadSourcesRouter.delete("/lead-sources/:sourceId/write", requirePermission("integrations:manage"), async (req, res) => {
+  const source = await sourceOf(req);
+  const updated = await prisma.leadSource.update({ where: { id: source.id }, data: { writeConfig: Prisma.DbNull, writeLastError: null, writeLastAt: null }, include: withCount });
+  await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "lead_source.write_back_changed", entityType: "lead_source", entityId: source.id, entityName: source.name, ip: req.ip });
+  res.json(toDTO(updated));
+});
+
+/** What would be sent, for a real lead of this workspace or a sample. Nothing is sent. */
+leadSourcesRouter.post("/lead-sources/write/preview", requirePermission("integrations:manage"), async (req, res) => {
+  assertFeature(req.org!, "public_api");
+  const body = parse(z.object({ write: writeConfigSchema.omit({ authValue: true }).partial({ url: true, bodyTemplate: true }), leadId: z.string().optional() }), req.body);
+  const lead = body.leadId ? await prisma.lead.findFirst({ where: { id: body.leadId, workspaceId: req.workspace!.id } }) : null;
+  const cfg = writeConfigSchema.omit({ authValue: true }).parse({ url: "https://crm.example.com/leads/{{id}}", bodyTemplate: "{}", ...body.write });
+  const r = previewWrite(cfg, lead ? { ...lead, crmId: lead.crmId ?? "CRM-1001" } : sampleLead);
+  res.json({ ok: r.ok, message: r.message, method: r.method, url: r.url, body: r.body } satisfies WritePreviewDTO);
 });

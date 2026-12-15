@@ -9,6 +9,7 @@ import {
   type LeadMapTarget,
   type LeadSourceDTO,
   type PullTestDTO,
+  type WritePreviewDTO,
 } from "@ashniva/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Loader2, Plus, Trash2, XCircle } from "lucide-react";
@@ -228,6 +229,53 @@ export function MappingDialog({ source, open, onOpenChange }: { source: LeadSour
   );
 }
 
+/** The CRM's login: a token got first, then sent in the header. Shared by reading and sending back. */
+interface LoginForm {
+  tokenUrl: string;
+  tokenBody: string;
+  tokenFormat: "form" | "json";
+  tokenPath: string;
+  authPrefix: string;
+}
+const blankLogin: LoginForm = { tokenUrl: "", tokenBody: "", tokenFormat: "form", tokenPath: "access_token", authPrefix: "Bearer " };
+const loginBody = (f: LoginForm) =>
+  f.tokenUrl.trim() ? { tokenUrl: f.tokenUrl.trim(), tokenBody: f.tokenBody, tokenFormat: f.tokenFormat, tokenPath: f.tokenPath.trim() || "access_token", authPrefix: f.authPrefix } : {};
+const loginFrom = (c?: Partial<LoginForm> | null): LoginForm => ({ ...blankLogin, ...(c?.tokenUrl ? { tokenUrl: c.tokenUrl, tokenBody: c.tokenBody ?? "", tokenFormat: c.tokenFormat ?? "form", tokenPath: c.tokenPath ?? "access_token", authPrefix: c.authPrefix ?? "Bearer " } : {}) });
+
+function LoginFields({ value, onChange, idPrefix }: { value: LoginForm; onChange: (v: LoginForm) => void; idPrefix: string }) {
+  const set = <K extends keyof LoginForm>(k: K, v: LoginForm[K]) => onChange({ ...value, [k]: v });
+  return (
+    <details className="rounded-lg border px-3 py-2.5 text-sm" open={Boolean(value.tokenUrl)}>
+      <summary className="cursor-pointer font-semibold">The CRM needs a login first (token / OAuth)</summary>
+      <p className="mt-2 text-[0.8125rem] text-muted-foreground">
+        We log in with the address and body below, take the token from the answer, and send it in the header above. Write <code className="rounded bg-sunken px-1">{"{{secret}}"}</code> where the client secret or password goes; the Key box holds that secret.
+      </p>
+      <div className="mt-3 grid gap-3">
+        <FormField id={`${idPrefix}-token-url`} label="Login address">
+          <Input id={`${idPrefix}-token-url`} value={value.tokenUrl} onChange={(e) => set("tokenUrl", e.target.value)} placeholder="https://api.theircrm.com/oauth/token" className="font-mono text-xs" autoComplete="off" spellCheck={false} />
+        </FormField>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <FormField id={`${idPrefix}-token-format`} label="Body is">
+            <select id={`${idPrefix}-token-format`} value={value.tokenFormat} onChange={(e) => set("tokenFormat", e.target.value as LoginForm["tokenFormat"])} className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm">
+              <option value="form">Form (client credentials)</option>
+              <option value="json">JSON</option>
+            </select>
+          </FormField>
+          <FormField id={`${idPrefix}-token-path`} label="Token is at">
+            <Input id={`${idPrefix}-token-path`} value={value.tokenPath} onChange={(e) => set("tokenPath", e.target.value)} placeholder="access_token" className="font-mono text-xs" />
+          </FormField>
+          <FormField id={`${idPrefix}-token-prefix`} label="Sent as">
+            <Input id={`${idPrefix}-token-prefix`} value={value.authPrefix} onChange={(e) => set("authPrefix", e.target.value)} placeholder="Bearer " className="font-mono text-xs" />
+          </FormField>
+        </div>
+        <FormField id={`${idPrefix}-token-body`} label="Login body">
+          <Textarea id={`${idPrefix}-token-body`} value={value.tokenBody} onChange={(e) => set("tokenBody", e.target.value)} rows={3} spellCheck={false} className="font-mono text-xs" placeholder="grant_type=client_credentials&client_id=YOUR_ID&client_secret={{secret}}" />
+        </FormField>
+      </div>
+    </details>
+  );
+}
+
 interface PullForm {
   name: string;
   url: string;
@@ -241,9 +289,15 @@ interface PullForm {
   pageSize: string;
   firstPage: "0" | "1";
   everyMinutes: string;
+  method: "GET" | "POST";
+  bodyTemplate: string;
+  cursorParam: string;
+  nextCursorPath: string;
+  nextLinkPath: string;
+  login: LoginForm;
 }
 
-const blankPull: PullForm = { name: "", url: "https://", authHeader: "Authorization", authValue: "", listPath: "", sinceParam: "", sinceFormat: "iso", pageParam: "", pageSizeParam: "", pageSize: "100", firstPage: "1", everyMinutes: "30" };
+const blankPull: PullForm = { name: "", url: "https://", authHeader: "Authorization", authValue: "", listPath: "", sinceParam: "", sinceFormat: "iso", pageParam: "", pageSizeParam: "", pageSize: "100", firstPage: "1", everyMinutes: "30", method: "GET", bodyTemplate: "", cursorParam: "", nextCursorPath: "", nextLinkPath: "", login: blankLogin };
 
 const pullBody = (f: PullForm) => ({
   url: f.url.trim(),
@@ -257,6 +311,12 @@ const pullBody = (f: PullForm) => ({
   pageSize: Number(f.pageSize) || 100,
   firstPage: Number(f.firstPage) as 0 | 1,
   everyMinutes: Number(f.everyMinutes) || 30,
+  method: f.method,
+  ...(f.method === "POST" && f.bodyTemplate.trim() ? { bodyTemplate: f.bodyTemplate } : {}),
+  ...(f.cursorParam.trim() ? { cursorParam: f.cursorParam.trim() } : {}),
+  ...(f.nextCursorPath.trim() ? { nextCursorPath: f.nextCursorPath.trim() } : {}),
+  ...(f.nextLinkPath.trim() ? { nextLinkPath: f.nextLinkPath.trim() } : {}),
+  ...loginBody(f.login),
 });
 
 /** Connect a CRM by its own API: the address, the key, where the list is, then how its fields map. */
@@ -280,6 +340,12 @@ export function PullDialog({ source, open, onOpenChange }: { source?: LeadSource
           pageSize: String(source.pull.pageSize),
           firstPage: String(source.pull.firstPage) as "0" | "1",
           everyMinutes: String(source.pull.everyMinutes),
+          method: source.pull.method ?? "GET",
+          bodyTemplate: source.pull.bodyTemplate ?? "",
+          cursorParam: source.pull.cursorParam ?? "",
+          nextCursorPath: source.pull.nextCursorPath ?? "",
+          nextLinkPath: source.pull.nextLinkPath ?? "",
+          login: loginFrom(source.pull),
         }
       : blankPull,
   );
@@ -357,11 +423,25 @@ export function PullDialog({ source, open, onOpenChange }: { source?: LeadSource
                 <Input id="pull-auth-value" type="password" value={form.authValue} onChange={(e) => set("authValue", e.target.value)} placeholder={source?.pull?.hasSecret ? "••••••••" : "Bearer …"} autoComplete="off" />
               </FormField>
             </div>
+            <LoginFields value={form.login} onChange={(login) => setForm((f) => ({ ...f, login }))} idPrefix="pull" />
+            <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
+              <FormField id="pull-method" label="Request type">
+                <select id="pull-method" value={form.method} onChange={(e) => set("method", e.target.value as PullForm["method"])} className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm">
+                  <option value="GET">GET</option>
+                  <option value="POST">POST</option>
+                </select>
+              </FormField>
+              {form.method === "POST" && (
+                <FormField id="pull-body" label="Body (JSON)" hint={'Use {{since}}, {{page}}, {{pageSize}} and {{cursor}}. Put quotes around text ones, e.g. "{{since}}".'}>
+                  <Textarea id="pull-body" value={form.bodyTemplate} onChange={(e) => set("bodyTemplate", e.target.value)} rows={3} spellCheck={false} className="font-mono text-xs" placeholder={'{"filter": {"modified_after": "{{since}}"}, "page": {{page}}, "limit": {{pageSize}}}'} />
+                </FormField>
+              )}
+            </div>
             <FormField id="pull-list" label="Where is the list of leads?" hint={'In the answer, e.g. "data.items" or "results". Leave empty if the answer is the list itself.'}>
               <Input id="pull-list" value={form.listPath} onChange={(e) => set("listPath", e.target.value)} placeholder="data.items" className="font-mono text-xs" autoComplete="off" spellCheck={false} />
             </FormField>
             <details className="rounded-lg border px-3 py-2.5 text-sm">
-              <summary className="cursor-pointer font-semibold">More options: only new leads, pages, how often</summary>
+              <summary className="cursor-pointer font-semibold">More options: only new leads, paging, how often</summary>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <FormField id="pull-since" label="Only changed since (parameter)" hint="e.g. updated_since. Saves reading everything each time.">
                   <Input id="pull-since" value={form.sinceParam} onChange={(e) => set("sinceParam", e.target.value)} placeholder="updated_since" autoComplete="off" />
@@ -387,6 +467,15 @@ export function PullDialog({ source, open, onOpenChange }: { source?: LeadSource
                     <option value="1">1</option>
                     <option value="0">0</option>
                   </select>
+                </FormField>
+                <FormField id="pull-cursor" label="Cursor parameter" hint="For CRMs that give a 'next' marker instead of page numbers.">
+                  <Input id="pull-cursor" value={form.cursorParam} onChange={(e) => set("cursorParam", e.target.value)} placeholder="cursor" autoComplete="off" />
+                </FormField>
+                <FormField id="pull-next-cursor" label="Next cursor is at" hint='In the answer, e.g. "meta.next_cursor".'>
+                  <Input id="pull-next-cursor" value={form.nextCursorPath} onChange={(e) => set("nextCursorPath", e.target.value)} placeholder="meta.next_cursor" className="font-mono text-xs" autoComplete="off" spellCheck={false} />
+                </FormField>
+                <FormField id="pull-next-link" label="Or: next page link is at" hint="When the answer carries the full address of the next page.">
+                  <Input id="pull-next-link" value={form.nextLinkPath} onChange={(e) => set("nextLinkPath", e.target.value)} placeholder="links.next" className="font-mono text-xs" autoComplete="off" spellCheck={false} />
                 </FormField>
                 <FormField id="pull-every" label="Read every (minutes)" hint="15 to 1440.">
                   <Input id="pull-every" type="number" min={15} max={1440} value={form.everyMinutes} onChange={(e) => set("everyMinutes", e.target.value)} />
@@ -419,6 +508,179 @@ export function PullDialog({ source, open, onOpenChange }: { source?: LeadSource
             </DialogFooter>
           </div>
         )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+interface WriteForm {
+  url: string;
+  method: "PATCH" | "PUT" | "POST";
+  bodyTemplate: string;
+  statusOut: Record<string, string>;
+  authHeader: string;
+  authValue: string;
+  login: LoginForm;
+}
+
+const STAGES = ["NEW", "CONTACTED", "QUALIFIED", "WON", "LOST"] as const;
+
+/** Send a lead's stage, value and note back to the CRM record it came from, in the CRM's own words. */
+export function WriteBackDialog({ source, open, onOpenChange }: { source: LeadSourceDTO; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { workspace } = useWorkspace();
+  const qc = useQueryClient();
+  const w = source.write;
+  const reads = source.kind === "PULL";
+  const [form, setForm] = useState<WriteForm>(() => {
+    // Offer their own stage words from the mapping, so most people only check them.
+    const fromMap: Record<string, string> = {};
+    for (const [theirs, ours] of Object.entries(source.fieldMap?.statusMap ?? {})) if (!fromMap[ours]) fromMap[ours] = theirs;
+    return {
+      url: w?.url.startsWith("http") ? w.url : w ? `https://${w.url}` : source.pull ? `${source.pull.url.startsWith("http") ? source.pull.url : `https://${source.pull.url}`}/{{id}}` : "https://",
+      method: w?.method ?? "PATCH",
+      bodyTemplate: w?.bodyTemplate ?? '{\n  "stage": "{{status}}",\n  "deal_value": {{value}},\n  "notes": "{{note}}"\n}',
+      statusOut: { ...fromMap, ...(w?.statusOut ?? {}) },
+      authHeader: w?.authHeader ?? "Authorization",
+      authValue: "",
+      login: loginFrom(w),
+    };
+  });
+  const [preview, setPreview] = useState<WritePreviewDTO | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const set = <K extends keyof WriteForm>(k: K, v: WriteForm[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  const body = () => ({
+    url: form.url.trim(),
+    method: form.method,
+    bodyTemplate: form.bodyTemplate,
+    statusOut: Object.fromEntries(Object.entries(form.statusOut).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()])),
+    sameAuth: reads,
+    ...(reads ? {} : { ...(form.authHeader.trim() ? { authHeader: form.authHeader.trim() } : {}), ...(form.authValue.trim() ? { authValue: form.authValue.trim() } : {}), ...loginBody(form.login) }),
+  });
+
+  async function check() {
+    setChecking(true);
+    try {
+      const { authValue: _v, ...safe } = body() as ReturnType<typeof body> & { authValue?: string };
+      void _v;
+      setPreview(await api<WritePreviewDTO>(`/workspaces/${workspace.id}/lead-sources/write/preview`, { method: "POST", body: { write: safe } }));
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function save() {
+    setSaving(true);
+    try {
+      await api(`/workspaces/${workspace.id}/lead-sources/${source.id}/write`, { method: "PUT", body: body() });
+      toast.success("Changes will be sent back", { description: "When someone changes a lead's stage, value or note here, the CRM record is updated." });
+      await qc.invalidateQueries({ queryKey: sourcesKey(workspace.id) });
+      onOpenChange(false);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function turnOff() {
+    setSaving(true);
+    try {
+      await api(`/workspaces/${workspace.id}/lead-sources/${source.id}/write`, { method: "DELETE" });
+      toast.success("No longer sending changes back");
+      await qc.invalidateQueries({ queryKey: sourcesKey(workspace.id) });
+      onOpenChange(false);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Send changes back · {source.name}</DialogTitle>
+          <DialogDescription>
+            When someone here moves a lead to another stage or edits its value or note, we update that lead in the CRM. The CRM needs an API that updates a record.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
+            <FormField id="write-method" label="Request type">
+              <select id="write-method" value={form.method} onChange={(e) => set("method", e.target.value as WriteForm["method"])} className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm">
+                <option value="PATCH">PATCH</option>
+                <option value="PUT">PUT</option>
+                <option value="POST">POST</option>
+              </select>
+            </FormField>
+            <FormField id="write-url" label="Update address" hint="{{id}} becomes the CRM's own id for the lead.">
+              <Input id="write-url" value={form.url} onChange={(e) => set("url", e.target.value)} placeholder="https://api.theircrm.com/v1/leads/{{id}}" className="font-mono text-xs" autoComplete="off" spellCheck={false} />
+            </FormField>
+          </div>
+          <FormField id="write-body" label="What to send (JSON)" hint={'Fill-ins: {{status}}, {{value}}, {{note}}, {{name}}, {{email}}, {{phone}}. Put quotes around text ones; {{value}} takes none.'}>
+            <Textarea id="write-body" value={form.bodyTemplate} onChange={(e) => set("bodyTemplate", e.target.value)} rows={6} spellCheck={false} className="font-mono text-xs" />
+          </FormField>
+          <div>
+            <h3 className="text-sm font-bold">What the CRM calls each stage</h3>
+            <p className="mb-2 text-[0.8125rem] text-muted-foreground">Leave one empty to send our word.</p>
+            <div className="grid gap-2 sm:grid-cols-5">
+              {STAGES.map((st) => (
+                <label key={st} className="grid gap-1 text-[0.8125rem]">
+                  <span className="font-semibold">{STATUS_LABEL[st]}</span>
+                  <Input value={form.statusOut[st] ?? ""} onChange={(e) => set("statusOut", { ...form.statusOut, [st]: e.target.value })} placeholder={STATUS_LABEL[st]} className="h-9" autoComplete="off" />
+                </label>
+              ))}
+            </div>
+          </div>
+          {reads ? (
+            <p className="rounded-lg bg-sunken px-3 py-2 text-[0.8125rem] text-muted-foreground">This uses the same key and login as reading the CRM.</p>
+          ) : (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FormField id="write-auth-header" label="Key goes in this header">
+                  <Input id="write-auth-header" value={form.authHeader} onChange={(e) => set("authHeader", e.target.value)} placeholder="Authorization" autoComplete="off" />
+                </FormField>
+                <FormField id="write-auth-value" label="Key" hint={w?.hasSecret ? "Saved. Leave empty to keep it." : "Include the word if there is one, e.g. Bearer abc123."}>
+                  <Input id="write-auth-value" type="password" value={form.authValue} onChange={(e) => set("authValue", e.target.value)} placeholder={w?.hasSecret ? "••••••••" : "Bearer …"} autoComplete="off" />
+                </FormField>
+              </div>
+              <LoginFields value={form.login} onChange={(login) => set("login", login)} idPrefix="write" />
+            </>
+          )}
+          <div className="space-y-2">
+            <Button type="button" size="sm" variant="secondary" onClick={() => void check()} disabled={checking || form.url.trim().length < 9}>
+              {checking && <Loader2 className="animate-spin" />} Show what would be sent
+            </Button>
+            {preview && (
+              <div className={cn("rounded-lg px-3 py-2.5 text-[0.8125rem]", preview.ok ? "border bg-card" : "bg-destructive-soft text-destructive")} role="status">
+                {preview.ok ? (
+                  <>
+                    <p className="mb-1 font-semibold">For a sample lead (qualified, ₹25,000):</p>
+                    <pre className="overflow-x-auto font-mono text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{`${preview.method} ${preview.url}\n${preview.body}`}</pre>
+                  </>
+                ) : (
+                  preview.message
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+        <DialogFooter className="sm:justify-between">
+          {w ? (
+            <Button variant="ghost" className="text-destructive hover:bg-destructive-soft hover:text-destructive" onClick={() => void turnOff()} disabled={saving}>Turn off</Button>
+          ) : (
+            <span />
+          )}
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button loading={saving} onClick={() => void save()}>{w ? "Save" : "Turn on"}</Button>
+          </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

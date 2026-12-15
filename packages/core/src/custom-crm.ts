@@ -19,12 +19,14 @@ import {
   type PlanId,
   type PullConfig,
   type PullTestDTO,
+  type WriteConfig,
 } from "@ashniva/shared";
 import { audit } from "./audit";
 import { decryptSecret } from "./crypto";
 import { isOrgLocked } from "./entitlements";
 import { ingestLeads, previewLead } from "./lead-intake";
 import { isPrivateAddress } from "./webhooks";
+import type { Lead } from "@ashniva/db";
 
 export class CustomCrmError extends Error {
   constructor(
@@ -53,7 +55,7 @@ interface Target {
 /** Lets tests swap DNS and the network without touching either. */
 export const customCrmDeps = {
   lookup: (host: string) => lookup(host, { all: true }),
-  get: pinnedGet,
+  request: pinnedRequest,
 };
 
 const bare = (host: string) => host.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
@@ -75,14 +77,19 @@ export async function resolvePublic(url: URL): Promise<Target | null> {
   return { address: addresses[0]!.address, family: addresses[0]!.family };
 }
 
-/** One GET that connects to the address already checked, so DNS can't swap in a private one afterwards. */
-function pinnedGet(url: URL, target: Target | null, headers: Record<string, string>, signal: AbortSignal): Promise<{ status: number; body: string }> {
+interface Reply {
+  status: number;
+  body: string;
+}
+
+/** One request that connects to the address already checked, so DNS can't swap in a private one afterwards. */
+function pinnedRequest(url: URL, target: Target | null, method: string, headers: Record<string, string>, body: string | null, signal: AbortSignal): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const req = https.request(
       url,
       {
-        method: "GET",
-        headers,
+        method,
+        headers: body === null ? headers : { ...headers, "Content-Length": String(Buffer.byteLength(body)) },
         signal,
         ...(target
           ? {
@@ -107,13 +114,85 @@ function pinnedGet(url: URL, target: Target | null, headers: Record<string, stri
       },
     );
     req.on("error", reject);
-    req.end();
+    req.end(body ?? undefined);
   });
 }
 
+type Vars = Record<string, string | number | null | undefined>;
+
+/**
+ * Fills {{name}} in a template. In JSON text is escaped to sit between quotes the author wrote, a number is written as is
+ * and a missing number is null. In a form or an address everything is URL-encoded.
+ */
+export function render(template: string, vars: Vars, mode: "json" | "form" | "url" = "json"): string {
+  return template.replace(/\{\{\s*([A-Za-z_]+)\s*\}\}/g, (_m, name: string) => {
+    const v = vars[name];
+    if (mode !== "json") return encodeURIComponent(v == null ? "" : String(v));
+    if (typeof v === "number") return String(v);
+    if (v == null) return name === "value" ? "null" : "";
+    return JSON.stringify(String(v)).slice(1, -1);
+  });
+}
+
+type Auth = Pick<PullConfig, "authHeader" | "tokenUrl" | "tokenBody" | "tokenFormat" | "tokenPath" | "authPrefix">;
+
+const at = (body: unknown, path: string): unknown => {
+  let cur: unknown = body;
+  for (const part of path.split(".").filter(Boolean)) {
+    if (cur === null || typeof cur !== "object") return undefined;
+    cur = (cur as Record<string, unknown>)[part];
+  }
+  return cur;
+};
+
+/** One call to the CRM, with the checks and limits every call has. Never follows a redirect. */
+async function call(url: URL, method: string, headers: Record<string, string>, body: string | null): Promise<Reply> {
+  const target = await resolvePublic(url);
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  try {
+    return await customCrmDeps.request(url, target, method, headers, body, ctl.signal);
+  } catch (err) {
+    if (err instanceof CustomCrmError) throw err;
+    throw new CustomCrmError(ctl.signal.aborted ? "The CRM took too long to answer (over 20 seconds)." : "Couldn't reach the CRM. Check the address.");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The header to send: the saved key, or a token got by logging in (once per run). */
+async function authHeaders(auth: Auth, secret: string | null, cache: { token?: string }): Promise<Record<string, string>> {
+  if (!auth.authHeader) return {};
+  if (!auth.tokenUrl) return secret ? { [auth.authHeader]: secret } : {};
+  if (!cache.token) {
+    let url: URL;
+    try {
+      url = new URL(auth.tokenUrl);
+    } catch {
+      throw new CustomCrmError("The login address isn't valid. Start it with https://");
+    }
+    const form = auth.tokenFormat !== "json";
+    const body = render(auth.tokenBody ?? "", { secret: secret ?? "" }, form ? "form" : "json");
+    const res = await call(url, "POST", { "Content-Type": form ? "application/x-www-form-urlencoded" : "application/json", Accept: "application/json", "User-Agent": USER_AGENT }, body);
+    if (res.status >= 400) throw new CustomCrmError(`The CRM's login refused us (it answered ${res.status}). Check the login body and the secret.`, res.status < 500);
+    let json: unknown;
+    try {
+      json = JSON.parse(res.body);
+    } catch {
+      throw new CustomCrmError("The CRM's login answer isn't JSON.");
+    }
+    const token = at(json, auth.tokenPath || "access_token");
+    if (typeof token !== "string" || !token) throw new CustomCrmError(`The login worked but there is no token at "${auth.tokenPath || "access_token"}" in its answer.`, true);
+    cache.token = token;
+  }
+  return { [auth.authHeader]: `${auth.authPrefix ?? "Bearer "}${cache.token}` };
+}
+
+const USER_AGENT = "Ashniva-Lead-Sync/1.0";
+
 const sinceValue = (cfg: PullConfig, at: Date) => (cfg.sinceFormat === "unix" ? String(Math.floor(at.getTime() / 1000)) : cfg.sinceFormat === "unix_ms" ? String(at.getTime()) : at.toISOString());
 
-export function buildPullUrl(cfg: PullConfig, since: Date | null, page: number): URL {
+export function buildPullUrl(cfg: PullConfig, since: Date | null, page: number, cursor: string | null = null): URL {
   let url: URL;
   try {
     url = new URL(cfg.url);
@@ -122,6 +201,7 @@ export function buildPullUrl(cfg: PullConfig, since: Date | null, page: number):
   }
   if (cfg.sinceParam && since) url.searchParams.set(cfg.sinceParam, sinceValue(cfg, since));
   if (cfg.pageParam) url.searchParams.set(cfg.pageParam, String(page));
+  if (cfg.cursorParam && cursor) url.searchParams.set(cfg.cursorParam, cursor);
   if (cfg.pageSizeParam) url.searchParams.set(cfg.pageSizeParam, String(cfg.pageSize));
   return url;
 }
@@ -150,22 +230,41 @@ export function listFrom(body: unknown, listPath: string): unknown[] {
   );
 }
 
-async function fetchPage(cfg: PullConfig, secret: string | null, since: Date | null, page: number): Promise<unknown[]> {
-  const url = buildPullUrl(cfg, since, page);
-  const target = await resolvePublic(url);
-  const headers: Record<string, string> = { Accept: "application/json", "User-Agent": "Ashniva-Lead-Sync/1.0" };
-  if (cfg.authHeader && secret) headers[cfg.authHeader] = secret;
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
-  let res: { status: number; body: string };
+interface PageRead {
+  items: unknown[];
+  /** Where to continue: a cursor, or the full address of the next page */
+  next: { cursor?: string; link?: string } | null;
+}
+
+interface Where {
+  page: number;
+  cursor: string | null;
+  link: string | null;
+}
+
+const linkUrl = (link: string, base: string) => {
   try {
-    res = await customCrmDeps.get(url, target, headers, ctl.signal);
-  } catch (err) {
-    if (err instanceof CustomCrmError) throw err;
-    throw new CustomCrmError(ctl.signal.aborted ? "The CRM took too long to answer (over 20 seconds)." : "Couldn't reach the CRM. Check the address.");
-  } finally {
-    clearTimeout(timer);
+    return new URL(link, base);
+  } catch {
+    throw new CustomCrmError("The CRM's next-page link isn't a valid address.");
   }
+};
+
+async function fetchPage(cfg: PullConfig, secret: string | null, since: Date | null, where: Where, cache: { token?: string }): Promise<PageRead> {
+  const url = where.link ? linkUrl(where.link, cfg.url) : buildPullUrl(cfg, since, where.page, where.cursor);
+  const post = cfg.method === "POST";
+  const headers: Record<string, string> = { Accept: "application/json", "User-Agent": USER_AGENT, ...(await authHeaders(cfg, secret, cache)) };
+  let body: string | null = null;
+  if (post) {
+    headers["Content-Type"] = "application/json";
+    body = render(cfg.bodyTemplate || "{}", { since: since ? sinceValue(cfg, since) : "", page: where.page, pageSize: cfg.pageSize, cursor: where.cursor ?? "" });
+    try {
+      JSON.parse(body);
+    } catch {
+      throw new CustomCrmError("The request body isn't valid JSON once filled in. Check the commas and quotes around {{since}} and {{cursor}}.", true);
+    }
+  }
+  const res = await call(url, post ? "POST" : "GET", headers, body);
   if (res.status === 401 || res.status === 403) throw new CustomCrmError("The CRM refused the key (it answered " + res.status + "). Check the header name and key.", true);
   if (res.status >= 300 && res.status < 400) throw new CustomCrmError("The CRM redirected the request. Use the final address it redirects to.");
   if (res.status === 404) throw new CustomCrmError("The CRM answered 404: that address doesn't exist.", true);
@@ -176,7 +275,11 @@ async function fetchPage(cfg: PullConfig, secret: string | null, since: Date | n
   } catch {
     throw new CustomCrmError("The CRM's answer isn't JSON.");
   }
-  return listFrom(json, cfg.listPath);
+  const items = listFrom(json, cfg.listPath);
+  const link = cfg.nextLinkPath ? at(json, cfg.nextLinkPath) : undefined;
+  const cursor = cfg.nextCursorPath ? at(json, cfg.nextCursorPath) : undefined;
+  const next = typeof link === "string" && link ? { link } : (typeof cursor === "string" || typeof cursor === "number") && String(cursor) ? { cursor: String(cursor) } : null;
+  return { items, next };
 }
 
 const cut = (v: unknown, depth = 0): unknown => {
@@ -189,7 +292,7 @@ const cut = (v: unknown, depth = 0): unknown => {
 /** Reads the first page and shows how its first lead would come out. Stores nothing. */
 export async function testPull(cfg: PullConfig, secret: string | null, map: LeadFieldMap | null): Promise<PullTestDTO> {
   try {
-    const items = await fetchPage(cfg, secret, null, cfg.firstPage);
+    const { items } = await fetchPage(cfg, secret, null, { page: cfg.firstPage, cursor: null, link: null }, {});
     if (!items.length) return { ok: true, message: "The CRM answered, but there are no leads in it yet.", found: 0, sample: null, preview: null };
     return { ok: true, message: null, found: items.length, sample: cut(items[0]), preview: previewLead(items[0], map) };
   } catch (err) {
@@ -231,16 +334,22 @@ export async function runPull(sourceId: string, opts: { resume?: boolean } = {},
   const since = source.pullCursor ? new Date(source.pullCursor.getTime() - OVERLAP_MS) : null;
   const total: PullRun = { ok: true, received: 0, created: 0, updated: 0, rejected: 0 };
   try {
-    for (let page = cfg.firstPage, n = 0; n < MAX_PAGES && total.received < MAX_LEADS_PER_RUN; page++, n++) {
-      const items = await fetchPage(cfg, secret, since, page);
+    const cache: { token?: string } = {};
+    let where: Where = { page: cfg.firstPage, cursor: null, link: null };
+    for (let n = 0; n < MAX_PAGES && total.received < MAX_LEADS_PER_RUN; n++) {
+      const { items, next } = await fetchPage(cfg, secret, since, where, cache);
       if (!items.length) break;
       const r = await ingestLeads(source, items);
       total.received += r.received;
       total.created += r.created;
       total.updated += r.updated;
       total.rejected += r.rejected;
-      // Without paging there is only one page; with it, a short page is the last.
-      if (!cfg.pageParam || items.length < cfg.pageSize) break;
+      // The CRM says where to go on (cursor or link); else a page number; a short page is the last.
+      if (cfg.nextCursorPath || cfg.nextLinkPath) {
+        if (!next) break;
+        where = { page: where.page + 1, cursor: next.cursor ?? null, link: next.link ?? null };
+      } else if (cfg.pageParam && items.length >= cfg.pageSize) where = { ...where, page: where.page + 1 };
+      else break;
     }
     await prisma.leadSource.update({ where: { id: source.id }, data: { pullCursor: now, pullLastRunAt: now, pullLastError: null, pullFailures: 0 } });
     if (total.created) await audit({ orgId: source.orgId, workspaceId: source.workspaceId, userId: null, action: "lead_source.pulled", entityType: "lead_source", entityId: source.id, entityName: source.name }).catch(() => undefined);
@@ -272,6 +381,88 @@ export async function pullTick(now = new Date()) {
     ran++;
   }
   return { ran };
+}
+
+// ───────── Sending changes back ─────────
+
+export interface WriteRun {
+  ok: boolean;
+  /** Worth trying again later (the CRM or the network had a problem, not the settings) */
+  retry: boolean;
+  message: string | null;
+  skipped?: boolean;
+}
+
+const STAGE_WORDS: Record<string, string> = { NEW: "New", CONTACTED: "Contacted", QUALIFIED: "Qualified", WON: "Won", LOST: "Lost" };
+
+/** The request a lead's change turns into. */
+export function renderWrite(cfg: WriteConfig, lead: Pick<Lead, "name" | "email" | "phone" | "status" | "note" | "crmId"> & { value: unknown }) {
+  const vars: Vars = {
+    id: lead.crmId ?? "",
+    status: cfg.statusOut?.[lead.status] || STAGE_WORDS[lead.status] || lead.status,
+    value: lead.value == null ? null : Number(lead.value),
+    note: lead.note ?? "",
+    name: lead.name ?? "",
+    email: lead.email ?? "",
+    phone: lead.phone ?? "",
+  };
+  const url = render(cfg.url, vars, "url");
+  const body = render(cfg.bodyTemplate, vars, "json");
+  return { method: cfg.method, url, body };
+}
+
+/** Shows what would be sent for a sample, without sending it. */
+export function previewWrite(cfg: WriteConfig, lead: Parameters<typeof renderWrite>[1]) {
+  const r = renderWrite(cfg, lead);
+  try {
+    JSON.parse(r.body);
+  } catch {
+    return { ok: false, message: "The body isn't valid JSON once filled in. Check the commas and the quotes around text such as {{status}}; {{value}} takes none.", ...r };
+  }
+  try {
+    new URL(r.url);
+  } catch {
+    return { ok: false, message: "The address isn't valid once {{id}} is filled in.", ...r };
+  }
+  return { ok: true, message: null, ...r };
+}
+
+/**
+ * Sends the lead's current stage, value and note to the CRM record it came from. Worker job, with the values as they are
+ * now, so a quick second change is covered by the same send.
+ */
+export async function writeBackLead(sourceId: string, leadId: string): Promise<WriteRun> {
+  const source = await prisma.leadSource.findUnique({ where: { id: sourceId }, include: { workspace: { include: { org: true } } } });
+  const lead = await prisma.lead.findUnique({ where: { id: leadId } });
+  const cfg = source?.writeConfig as unknown as WriteConfig | null | undefined;
+  if (!source || !lead || !cfg || source.revokedAt || source.workspace.archivedAt || lead.leadSourceId !== source.id || !lead.crmId) return { ok: true, retry: false, message: null, skipped: true };
+  const org = source.workspace.org;
+  if (isOrgLocked(org) || !PLANS[org.plan as PlanId].features.includes("public_api")) return { ok: true, retry: false, message: null, skipped: true };
+
+  const fail = async (message: string, retry: boolean): Promise<WriteRun> => {
+    await prisma.leadSource.update({ where: { id: source.id }, data: { writeLastError: message } });
+    return { ok: false, retry, message };
+  };
+  try {
+    const auth: Auth = cfg.sameAuth && source.kind === "PULL" && source.pullConfig ? (source.pullConfig as unknown as PullConfig) : cfg;
+    const secret = source.pullSecretEnc ? decryptSecret(source.pullSecretEnc) : null;
+    const plan = previewWrite(cfg, lead);
+    if (!plan.ok) return await fail(plan.message!, false);
+    const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json", "User-Agent": USER_AGENT, ...(await authHeaders(auth, secret, {})) };
+    const res = await call(new URL(plan.url), plan.method, headers, plan.body);
+    if (res.status >= 200 && res.status < 300) {
+      await prisma.leadSource.update({ where: { id: source.id }, data: { writeLastAt: new Date(), writeLastError: null } });
+      return { ok: true, retry: false, message: null };
+    }
+    if (res.status === 401 || res.status === 403) return await fail(`The CRM refused the key when we sent a change (it answered ${res.status}).`, false);
+    if (res.status === 404) return await fail("The CRM has no record with that id (it answered 404). Was the lead deleted there?", false);
+    if (res.status === 429 || res.status >= 500) return await fail(`The CRM answered ${res.status}. We will try again.`, true);
+    return await fail(`The CRM didn't accept the change (it answered ${res.status}). Check the body you send.`, false);
+  } catch (err) {
+    if (err instanceof CustomCrmError) return await fail(err.message, !err.fatal);
+    console.error("[custom-crm] write-back failed", source.id, err);
+    return await fail("Couldn't send the change to the CRM.", true);
+  }
 }
 
 export type { LeadSource };
