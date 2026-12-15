@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { prisma, Prisma } from "@ashniva/db";
 import {
   GRAINS,
+  GROUPING_PREFIX,
   STUDIO_LIMITS,
   STUDIO_SOURCES,
   daysBetween,
@@ -22,6 +23,7 @@ import {
   type StudioBlock,
   type StudioCalc,
   type StudioCell,
+  type StudioGrouping,
   type StudioColumn,
   type StudioGrain,
   type StudioRequest,
@@ -29,7 +31,7 @@ import {
 } from "@ashniva/shared";
 import { fxContext } from "../fx";
 import { sharedRedis } from "../queue";
-import { SOURCES, usesFx, type Fx, type SourceDef, type StudioCtx } from "./sources";
+import { SOURCES, usesFx, withGroupings, type Fx, type SourceDef, type StudioCtx } from "./sources";
 
 export type StudioErrorCode = "bad_query" | "too_wide" | "timeout" | "busy";
 export class StudioError extends Error {
@@ -195,6 +197,7 @@ const formatOf = (spec: QuerySpec, calcs: readonly StudioCalc[], m: string): Stu
 
 export interface StudioRunOptions {
   calcs?: readonly StudioCalc[];
+  groupings?: readonly StudioGrouping[];
   /** Skip the cache (an editor pressed Refresh) */
   refresh?: boolean;
   today?: string;
@@ -203,23 +206,34 @@ export interface StudioRunOptions {
 /** Runs one widget's query for the workspace. */
 export async function runStudioQuery(workspaceId: string, req: StudioRequest, opts: StudioRunOptions = {}): Promise<StudioResult> {
   const calcs = opts.calcs ?? [];
+  const groupings = opts.groupings ?? [];
   const spec = req.query;
-  const problems = queryProblems(spec, calcs);
+  const problems = queryProblems(spec, calcs, undefined, groupings);
   if (problems.length) throw new StudioError("bad_query", problems[0]!);
   if (daysBetween(req.range.from, req.range.to) > STUDIO_LIMITS.maxRangeDays || req.range.from > req.range.to) throw new StudioError("too_wide", "Pick a date range of up to 3 years.");
+  const maxDays = spec.source === "website" ? STUDIO_LIMITS.websiteMaxRangeDays : STUDIO_LIMITS.maxRangeDays;
+  if (daysBetween(req.range.from, req.range.to) > maxDays) throw new StudioError("too_wide", spec.source === "website" ? "Website numbers cover up to 180 days at a time. Pick a shorter range." : "Pick a date range of up to 3 years.");
   if (req.compareRange && daysBetween(req.compareRange.from, req.compareRange.to) > STUDIO_LIMITS.maxRangeDays) throw new StudioError("too_wide", "Pick a date range of up to 3 years.");
 
   const ctx = await scopeFor(workspaceId);
   const today = opts.today ?? new Date().toISOString().slice(0, 10);
-  const key = `studio:v1:${workspaceId}:${createHash("sha256").update(JSON.stringify({ req, calcs: calcs.filter((c) => spec.metrics.includes(`calc:${c.id}`)), tz: ctx.timezone, cur: ctx.currency })).digest("hex")}`;
+  const key = `studio:v1:${workspaceId}:${createHash("sha256").update(JSON.stringify({ req, calcs: calcs.filter((c) => spec.metrics.includes(`calc:${c.id}`)), groupings: usedGroupings(spec, groupings), tz: ctx.timezone, cur: ctx.currency })).digest("hex")}`;
   const ttl = req.range.to >= today ? 300 : 6 * 3600;
-  return cached(key, ttl, Boolean(opts.refresh), () => withSlot(ctx.orgId, () => execute(ctx, req, calcs)));
+  return cached(key, ttl, Boolean(opts.refresh), () => withSlot(ctx.orgId, () => execute(ctx, req, calcs, groupings)));
 }
 
-async function execute(ctx: StudioCtx, req: StudioRequest, calcs: readonly StudioCalc[]): Promise<StudioResult> {
+/** The groupings a query actually uses, so the cache key only changes when they do. */
+const usedGroupings = (spec: QuerySpec, groupings: readonly StudioGrouping[]) =>
+  groupings.filter((g) => [...spec.dims.map((d) => d.field), ...spec.filters.map((f) => f.field)].includes(`${GROUPING_PREFIX}${g.id}`));
+
+async function execute(ctx: StudioCtx, req: StudioRequest, calcs: readonly StudioCalc[], groupings: readonly StudioGrouping[]): Promise<StudioResult> {
   const spec = req.query;
-  const def = SOURCES[spec.source];
-  const meta = STUDIO_SOURCES[spec.source];
+  const def = withGroupings(SOURCES[spec.source], groupings);
+  const base = STUDIO_SOURCES[spec.source];
+  const meta = {
+    ...base,
+    dims: { ...base.dims, ...Object.fromEntries(groupings.filter((g) => g.source === spec.source).map((g) => [`${GROUPING_PREFIX}${g.id}`, { label: g.name, type: "string" as const }])) },
+  };
 
   // The viewer's controls become filters on the matching field; a widget without that field ignores the control.
   const ignored: string[] = [];
@@ -311,8 +325,12 @@ async function fxFor(ctx: StudioCtx, source: QuerySpec["source"], periods: { fro
   if (!usesFx(source)) return empty;
   const from = periods.map((p) => p.from).sort()[0]!;
   const to = periods.map((p) => p.to).sort().at(-1)!;
-  const ctxFx = await fxContext(ctx.currency, ctx.accounts, { from, to });
-  const sources = [...new Set(ctx.accounts.map((a) => a.currency))].filter((c) => c !== ctx.currency);
+  // Ads convert from their accounts' currencies; offline sales from the currencies they were entered in.
+  const held = source === "offline_sales"
+    ? (await prisma.offlineSale.findMany({ where: { workspaceId: ctx.workspaceId }, distinct: ["currency"], select: { currency: true } })).map((r) => ({ id: r.currency, currency: r.currency, platform: "OFFLINE" }))
+    : ctx.accounts;
+  const ctxFx = await fxContext(ctx.currency, held, { from, to });
+  const sources = [...new Set(held.map((a) => a.currency))].filter((c) => c !== ctx.currency);
   if (!sources.length || ctxFx.info.conversion !== "converted") return { fx: empty.fx, info: ctxFx.info };
   const currencies: string[] = [];
   const days: string[] = [];

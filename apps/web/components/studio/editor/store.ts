@@ -32,7 +32,7 @@ interface EditorState {
 let last: { group: string; at: number } | null = null;
 
 export const useEditor = create<EditorState>((set, get) => ({
-  doc: { schemaVersion: 1, theme: { palette: "brand", surface: "cards", density: "comfortable", showLogo: true }, controls: { date: { preset: "30d", compare: "previous_period" }, items: [] }, calcs: [], pages: [] },
+  doc: { schemaVersion: 1, theme: { palette: "brand", surface: "cards", density: "comfortable", showLogo: true }, controls: { date: { preset: "30d", compare: "previous_period" }, items: [] }, calcs: [], groupings: [], pages: [] },
   loadedId: null,
   revision: 1,
   pageId: "",

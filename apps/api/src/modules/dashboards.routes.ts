@@ -95,12 +95,15 @@ async function publishedDoc(d: Dashboard): Promise<DashboardDoc> {
 
 dashboardsRouter.get("/studio/catalog", requirePermission("data:view"), async (req, res) => {
   requirePlan(req);
-  const hasAds = (await prisma.adAccount.count({ where: { workspaceId: req.workspace!.id } })) > 0;
+  const [hasAds, hasSite] = await Promise.all([
+    prisma.adAccount.count({ where: { workspaceId: req.workspace!.id } }).then((n) => n > 0),
+    prisma.siteProperty.count({ where: { workspaceId: req.workspace!.id } }).then((n) => n > 0),
+  ]);
   const plan = req.org!.plan as PlanId;
   const dto: StudioCatalogDTO = {
     sources: STUDIO_SOURCE_KEYS.map((k) => {
-      const needsAds = k === "ads";
-      return { ...STUDIO_SOURCES[k], available: !needsAds || hasAds, reason: needsAds && !hasAds ? "Connect an ad account to use this." : null };
+      const missing = k === "ads" && !hasAds ? "Connect an ad account to use this." : k === "website" && !hasSite ? "Add your site's tracking code to use this." : null;
+      return { ...STUDIO_SOURCES[k], available: !missing, reason: missing };
     }),
     limits: { pages: STUDIO_LIMITS.pages, widgetsPerPage: STUDIO_LIMITS.widgetsPerPage, maxRangeDays: STUDIO_LIMITS.maxRangeDays, dashboards: DASHBOARDS_PER_WORKSPACE[plan] },
   };
@@ -108,8 +111,10 @@ dashboardsRouter.get("/studio/catalog", requirePermission("data:view"), async (r
 });
 
 /** The values a field takes, for the filter pickers: the last year, biggest first. */
-dashboardsRouter.get("/studio/values/:source/:dim", requirePermission("dashboards:edit"), async (req, res) => {
+dashboardsRouter.get("/studio/values/:source/:dim", requirePermission("data:view"), async (req, res) => {
   requirePlan(req);
+  // Clients see their dashboard as published; they don't browse the workspace's campaign names.
+  if (isClient(req)) throw forbidden();
   const source = z.enum(STUDIO_SOURCE_KEYS).safeParse(req.params.source);
   const meta = source.success ? STUDIO_SOURCES[source.data] : null;
   const dim = meta?.dims[String(req.params.dim)];
@@ -124,7 +129,7 @@ dashboardsRouter.get("/studio/values/:source/:dim", requirePermission("dashboard
   res.json({ values: result.rows.map((r) => String(r[0])) });
 });
 
-async function run(workspaceId: string, request: StudioRequest, opts: { calcs?: DashboardDoc["calcs"]; refresh?: boolean } = {}) {
+async function run(workspaceId: string, request: StudioRequest, opts: { calcs?: DashboardDoc["calcs"]; groupings?: DashboardDoc["groupings"]; refresh?: boolean } = {}) {
   try {
     return await runStudioQuery(workspaceId, request, opts);
   } catch (err) {
@@ -292,7 +297,7 @@ dashboardsRouter.get("/dashboards/:id/widgets/:widgetId/data", requirePermission
   const result = await run(
     req.workspace!.id,
     { query: widget.query, range, compareRange, controls, ...(paged ? { pageSize: paged, offset: q.page * paged } : {}) },
-    { calcs: doc.calcs, refresh: q.refresh === "1" && canEdit(req) },
+    { calcs: doc.calcs, groupings: doc.groupings, refresh: q.refresh === "1" && canEdit(req) },
   );
   res.json(result);
 });
@@ -303,5 +308,5 @@ dashboardsRouter.post("/dashboards/preview", requirePermission("dashboards:edit"
   const b = parse(previewSchema, req.body);
   const range = { from: b.from, to: b.to };
   const compareRange = b.query.compare && b.compare ? (b.compare === "previous_year" ? previousYear(range.from, range.to) : previousPeriod(range.from, range.to)) : null;
-  res.json(await run(req.workspace!.id, { query: b.query, range, compareRange, controls: b.controls }, { calcs: b.calcs, refresh: b.refresh }));
+  res.json(await run(req.workspace!.id, { query: b.query, range, compareRange, controls: b.controls }, { calcs: b.calcs, groupings: b.groupings, refresh: b.refresh }));
 });

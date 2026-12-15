@@ -52,7 +52,7 @@ export default function DashboardsPage() {
       const available = new Set<StudioSourceKey>((catalog.data?.sources ?? []).filter((s) => s.available).map((s) => s.key));
       const { pages, skipped } = buildFromTemplate(pick, available);
       const created = await actions.create.mutateAsync({ name: name.trim(), templateKey: pick.key });
-      const doc = { schemaVersion: 1, theme: { palette: "brand", surface: "cards", density: "comfortable", showLogo: true }, controls: { date: { preset: "30d", compare: "previous_period" }, items: [{ id: "platform", kind: "platform", label: "Platform", default: [] }] }, calcs: [], pages };
+      const doc = { schemaVersion: 1, theme: { palette: "brand", surface: "cards", density: "comfortable", showLogo: true }, controls: { date: { preset: "30d", compare: "previous_period" }, items: [{ id: "platform", kind: "platform", label: "Platform", default: [] }] }, calcs: [], groupings: [], pages };
       await actions.saveDraft(created.id, doc as never, 1);
       if (skipped) toast.info(`${skipped} widget${skipped === 1 ? "" : "s"} skipped: connect an ad account to use them.`);
       router.push(`/w/${workspace.id}/dashboards/${created.id}/edit`);

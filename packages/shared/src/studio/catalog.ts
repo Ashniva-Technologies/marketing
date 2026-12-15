@@ -3,7 +3,7 @@
  * measures (what to add up). This is only the names and labels, so the web can build its pickers without a round trip;
  * the SQL for each lives in packages/core/src/studio/sources, and a test keeps the two in step.
  */
-export const STUDIO_SOURCE_KEYS = ["ads", "leads", "lead_roi"] as const;
+export const STUDIO_SOURCE_KEYS = ["ads", "leads", "lead_roi", "website", "calls", "offline_sales"] as const;
 export type StudioSourceKey = (typeof STUDIO_SOURCE_KEYS)[number];
 
 export type StudioFormat = "number" | "money" | "percent" | "ratio" | "minutes";
@@ -114,6 +114,73 @@ export const STUDIO_SOURCES: Record<StudioSourceKey, StudioSourceMeta> = {
       costPerWon: { label: "Cost per won", format: "money", derived: true, lowerIsBetter: true },
       trueRoas: { label: "True ROAS", format: "ratio", derived: true },
       winRate: { label: "Win rate", format: "percent", derived: true },
+    },
+  },
+  website: {
+    key: "website",
+    label: "Website",
+    description: "Visits to your tracked site: visitors, sessions, page views, form submissions and call or WhatsApp taps. Up to 180 days at a time.",
+    dims: {
+      date: { label: "Date", type: "date" },
+      site: { label: "Site", type: "string" },
+      channel: { label: "Channel", type: "enum", values: ["paid", "organic", "social", "email", "referral", "direct"] },
+      utmSource: { label: "UTM source", type: "string" },
+      utmMedium: { label: "UTM medium", type: "string" },
+      campaign: { label: "UTM campaign", type: "string" },
+      device: { label: "Device", type: "string" },
+      page: { label: "Page", type: "string" },
+    },
+    measures: {
+      visitors: { label: "Visitors", format: "number" },
+      sessions: { label: "Sessions", format: "number" },
+      pageviews: { label: "Page views", format: "number" },
+      formSubmits: { label: "Form submissions", format: "number" },
+      callTaps: { label: "Call and WhatsApp taps", format: "number" },
+      pagesPerSession: { label: "Pages per session", format: "number", derived: true },
+      formRate: { label: "Form rate (per session)", format: "percent", derived: true },
+    },
+  },
+  calls: {
+    key: "calls",
+    label: "Calls",
+    description: "Calls to your tracking numbers: answered, missed, how long, and how many were good leads.",
+    dims: {
+      date: { label: "Date", type: "date" },
+      platform: { label: "Platform", type: "platform" },
+      campaign: { label: "Campaign", type: "string" },
+      source: { label: "Source", type: "string" },
+      outcome: { label: "Outcome", type: "enum", values: ["answered", "missed", "busy", "failed", "ringing"] },
+      intent: { label: "Intent (AI)", type: "string" },
+    },
+    measures: {
+      calls: { label: "Calls", format: "number" },
+      answered: { label: "Answered", format: "number" },
+      missed: { label: "Missed", format: "number" },
+      qualified: { label: "Qualified", format: "number" },
+      minutes: { label: "Talk time (minutes)", format: "number" },
+      answerRate: { label: "Answer rate", format: "percent", derived: true },
+      qualifiedRate: { label: "Qualified rate", format: "percent", derived: true },
+      avgMinutes: { label: "Average minutes per answered call", format: "number", derived: true },
+    },
+  },
+  offline_sales: {
+    key: "offline_sales",
+    label: "Offline sales",
+    description: "Sales from stores, phone and other places outside the web that you imported, and which ads they trace back to.",
+    dims: {
+      date: { label: "Date", type: "date" },
+      channel: { label: "Channel", type: "string" },
+      platform: { label: "Platform", type: "platform" },
+      campaign: { label: "Campaign", type: "string" },
+      location: { label: "Location", type: "string" },
+      matchedBy: { label: "Matched by", type: "string" },
+    },
+    measures: {
+      orders: { label: "Orders", format: "number" },
+      revenue: { label: "Revenue", format: "money" },
+      customers: { label: "Customers", format: "number" },
+      newCustomers: { label: "First-time customers", format: "number" },
+      avgOrder: { label: "Average order", format: "money", derived: true },
     },
   },
 };

@@ -118,7 +118,7 @@ export function EditorShell({ ws, dash }: { ws: string; dash: DashboardDTO }) {
   const range = resolveReportPreset(doc.controls.date.preset, localToday());
   // The editor shows what is on the screen right now, saved or not.
   const useData: DataHook = (widget) =>
-    usePreviewData(ws, { query: widget.query, calcs: doc.calcs, from: range.from, to: range.to, compare: widget.query.compare ? doc.controls.date.compare : null, controls: {} });
+    usePreviewData(ws, { query: widget.query, calcs: doc.calcs, groupings: doc.groupings, from: range.from, to: range.to, compare: widget.query.compare ? doc.controls.date.compare : null, controls: {} });
 
   const add = useCallback((type: WidgetType) => {
     const s = useEditor.getState();
@@ -244,6 +244,7 @@ export function EditorShell({ ws, dash }: { ws: string; dash: DashboardDTO }) {
                 key={selected.id}
                 ws={ws}
                 widget={selected}
+                doc={doc}
                 dashboardCompare={doc.controls.date.compare !== null}
                 onChange={(w, group) => commit(updateWidget(doc, pageId, w.id, () => w), group ? `${w.id}:${group}` : undefined)}
                 onDuplicate={() => { const c = cloneWidget(selected, nextFreeY(page)); commit(addWidget(doc, pageId, c)); useEditor.getState().select(c.id); }}

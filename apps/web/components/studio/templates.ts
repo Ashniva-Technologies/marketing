@@ -92,6 +92,50 @@ export const TEMPLATES: Template[] = [
       ]),
   },
   {
+    key: "website",
+    name: "Website & leads",
+    description: "Visits, form submissions and call taps next to the leads they brought.",
+    sources: ["website", "leads"],
+    build: () =>
+      doc([
+        {
+          id: "overview",
+          title: "Overview",
+          widgets: [
+            score("Visitors", "website", "visitors", 0),
+            score("Sessions", "website", "sessions", 3),
+            score("Form submissions", "website", "formSubmits", 6),
+            score("Leads", "leads", "leads", 9),
+            { id: newId(), type: "timeseries", title: "Sessions per day", layout: { x: 0, y: 3, w: 8, h: 6 }, query: q("website", ["sessions", "formSubmits"], [{ field: "date" }], { sort: { by: "date", dir: "asc" } }), display: { variant: "area", legend: true } },
+            { id: newId(), type: "pie", title: "Sessions by channel", layout: { x: 8, y: 3, w: 4, h: 6 }, query: q("website", ["sessions"], [{ field: "channel" }], { limit: 8 }), display: { donut: true } },
+            { id: newId(), type: "table", title: "Campaigns (UTM)", layout: { x: 0, y: 9, w: 12, h: 8 }, query: q("website", ["sessions", "visitors", "formSubmits", "formRate"], [{ field: "campaign" }], { sort: { by: "sessions", dir: "desc" } }), display: { pageSize: 25, density: "comfortable" } },
+          ],
+        },
+      ]),
+  },
+  {
+    key: "calls",
+    name: "Calls",
+    description: "Answered and missed calls, talk time and how many were good leads.",
+    sources: ["calls"],
+    build: () =>
+      doc([
+        {
+          id: "overview",
+          title: "Overview",
+          widgets: [
+            score("Calls", "calls", "calls", 0),
+            score("Answered", "calls", "answered", 3),
+            score("Missed", "calls", "missed", 6),
+            score("Qualified", "calls", "qualified", 9),
+            { id: newId(), type: "timeseries", title: "Calls per day", layout: { x: 0, y: 3, w: 8, h: 6 }, query: q("calls", ["calls", "missed"], [{ field: "date" }], { sort: { by: "date", dir: "asc" } }), display: { variant: "line", legend: true } },
+            { id: newId(), type: "funnel", title: "From call to qualified", layout: { x: 8, y: 3, w: 4, h: 6 }, query: q("calls", ["calls", "answered", "qualified"]), display: {} },
+            { id: newId(), type: "table", title: "By source", layout: { x: 0, y: 9, w: 12, h: 7 }, query: q("calls", ["calls", "answered", "missed", "answerRate", "avgMinutes"], [{ field: "source" }], { sort: { by: "calls", dir: "desc" } }), display: { pageSize: 25, density: "comfortable" } },
+          ],
+        },
+      ]),
+  },
+  {
     key: "monthly",
     name: "Client monthly report",
     description: "Spend, leads, cost per lead and won revenue, with notes for the client.",

@@ -8,6 +8,8 @@ export const STUDIO_LIMITS = {
   widgetsPerPage: 40,
   /** Longest range a widget may ask for, in days */
   maxRangeDays: 1096,
+  /** Website numbers come from raw visits, so they cover less at a time */
+  websiteMaxRangeDays: 180,
   maxSeries: 20,
   maxChartPoints: 400,
   tableRows: [25, 50, 100] as const,
@@ -55,6 +57,20 @@ export const calcSchema = z.object({
 });
 export type StudioCalc = z.infer<typeof calcSchema>;
 
+export const GROUP_MATCHES = ["contains", "equals", "starts_with", "in"] as const;
+export const groupingSchema = z.object({
+  id,
+  name: z.string().trim().min(1).max(40),
+  source: z.enum(STUDIO_SOURCE_KEYS),
+  /** The text field being grouped, e.g. campaign */
+  field: key,
+  rules: z.array(z.object({ label: z.string().trim().min(1).max(40), match: z.enum(GROUP_MATCHES), values: z.array(z.string().trim().min(1).max(100)).min(1).max(50) })).min(1).max(20),
+  otherLabel: z.string().trim().min(1).max(40).default("Other"),
+});
+export type StudioGrouping = z.infer<typeof groupingSchema>;
+/** A grouped field is asked for as a dimension named "grp:<id>". */
+export const GROUPING_PREFIX = "grp:";
+
 export const CONTROL_KINDS = ["platform", "campaign", "leadSource", "site"] as const;
 export const controlsSchema = z.object({
   date: z.object({ preset: z.enum(REPORT_PRESETS).default("30d"), compare: z.enum(["previous_period", "previous_year"]).nullable().default("previous_period") }).default({ preset: "30d", compare: "previous_period" }),
@@ -98,6 +114,7 @@ export const dashboardDocSchema = z
     theme: THEME,
     controls: controlsSchema.default({ date: { preset: "30d", compare: "previous_period" }, items: [] }),
     calcs: z.array(calcSchema).max(30).default([]),
+    groupings: z.array(groupingSchema).max(10).default([]),
     pages: z
       .array(z.object({ id, title: z.string().trim().min(1).max(40), widgets: z.array(widgetSchema).max(STUDIO_LIMITS.widgetsPerPage) }))
       .min(1)
@@ -112,13 +129,20 @@ export const dashboardDocSchema = z
       const problem = checkExpr(c.expr, measures);
       if (problem) ctx.addIssue({ code: "custom", path: ["calcs", i, "expr"], message: problem });
     });
+    const groupIds = new Set<string>();
+    doc.groupings.forEach((g, i) => {
+      if (groupIds.has(g.id)) ctx.addIssue({ code: "custom", path: ["groupings", i, "id"], message: "Two groupings share an id." });
+      groupIds.add(g.id);
+      const d = STUDIO_SOURCES[g.source].dims[g.field];
+      if (!d || d.type === "date") ctx.addIssue({ code: "custom", path: ["groupings", i, "field"], message: `"${g.field}" can't be grouped into buckets.` });
+    });
     const widgetIds = new Set<string>();
     doc.pages.forEach((p, pi) =>
       p.widgets.forEach((w, wi) => {
         if (widgetIds.has(w.id)) ctx.addIssue({ code: "custom", path: ["pages", pi, "widgets", wi, "id"], message: "Two widgets share an id." });
         widgetIds.add(w.id);
         if ("query" in w && w.query) {
-          for (const msg of queryProblems(w.query, doc.calcs, w.type)) ctx.addIssue({ code: "custom", path: ["pages", pi, "widgets", wi, "query"], message: msg });
+          for (const msg of queryProblems(w.query, doc.calcs, w.type, doc.groupings)) ctx.addIssue({ code: "custom", path: ["pages", pi, "widgets", wi, "query"], message: msg });
         }
       }),
     );
@@ -126,8 +150,13 @@ export const dashboardDocSchema = z
 export type DashboardDoc = z.infer<typeof dashboardDocSchema>;
 
 /** Everything wrong with a query, in plain words. Empty when it is fine. */
-export function queryProblems(q: QuerySpec, calcs: readonly StudioCalc[], widgetType?: WidgetType): string[] {
-  const src = STUDIO_SOURCES[q.source as StudioSourceKey];
+export function queryProblems(q: QuerySpec, calcs: readonly StudioCalc[], widgetType?: WidgetType, groupings: readonly StudioGrouping[] = []): string[] {
+  const base = STUDIO_SOURCES[q.source as StudioSourceKey];
+  // A grouping of this source is one more text field.
+  const src = {
+    ...base,
+    dims: { ...base.dims, ...Object.fromEntries(groupings.filter((g) => g.source === q.source).map((g) => [`${GROUPING_PREFIX}${g.id}`, { label: g.name, type: "string" as const }])) },
+  };
   const out: string[] = [];
   for (const d of q.dims) {
     const meta = src.dims[d.field];

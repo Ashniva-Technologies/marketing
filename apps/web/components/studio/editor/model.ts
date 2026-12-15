@@ -21,6 +21,9 @@ const START: Record<StudioSourceKey, { metric: string; metrics: string[]; dim: s
   ads: { metric: "spend", metrics: ["spend", "clicks", "conversions"], dim: "platform", funnel: ["impressions", "clicks", "conversions"] },
   leads: { metric: "leads", metrics: ["leads", "qualified", "won"], dim: "platform", funnel: ["leads", "contacted", "qualified", "won"] },
   lead_roi: { metric: "spend", metrics: ["spend", "leads", "won"], dim: "campaign", funnel: ["leads", "won"] },
+  website: { metric: "visitors", metrics: ["visitors", "sessions", "formSubmits"], dim: "channel", funnel: ["visitors", "sessions", "formSubmits"] },
+  calls: { metric: "calls", metrics: ["calls", "answered", "missed"], dim: "outcome", funnel: ["calls", "answered", "qualified"] },
+  offline_sales: { metric: "revenue", metrics: ["orders", "revenue", "customers"], dim: "channel", funnel: ["orders", "customers", "newCustomers"] },
 };
 
 export const isQueryType = (t: WidgetType) => !["text", "image", "divider"].includes(t);
@@ -36,7 +39,7 @@ export function defaultWidget(type: WidgetType, source: StudioSourceKey, y: numb
     case "bar": return { ...base, type, title: "By group", query: query({ dims: [{ field: s.dim }], limit: 10 }), display: { orientation: "vertical", legend: true } };
     case "stacked_bar": return { ...base, type, title: "By group", query: query({ dims: [{ field: s.dim }], metrics: s.metrics.slice(0, 2), limit: 10 }), display: { orientation: "vertical", legend: true } };
     case "pie": return { ...base, type, title: "Share", query: query({ dims: [{ field: s.dim }], limit: 8 }), display: { donut: true } };
-    case "table": return { ...base, type, title: "Details", query: query({ dims: [{ field: source === "ads" || source === "lead_roi" ? "campaign" : s.dim }], metrics: s.metrics, sort: { by: s.metric, dir: "desc" } }), display: { pageSize: 25, density: "comfortable" } };
+    case "table": return { ...base, type, title: "Details", query: query({ dims: [{ field: ["ads", "lead_roi", "calls", "offline_sales"].includes(source) ? "campaign" : s.dim }], metrics: s.metrics, sort: { by: s.metric, dir: "desc" } }), display: { pageSize: 25, density: "comfortable" } };
     case "funnel": return { ...base, type, title: "Funnel", query: query({ metrics: s.funnel }), display: {} };
     case "text": return { ...base, type, display: { markdown: "# Heading\nWrite a note for the reader." } };
     case "image": return { ...base, type, display: { url: "", alt: "" } };

@@ -3,7 +3,7 @@
  * measure by its key, and values always travel as placeholders, so nothing a user types becomes SQL.
  */
 import { Prisma } from "@ashniva/db";
-import type { StudioGrain, StudioSourceKey } from "@ashniva/shared";
+import { GROUPING_PREFIX, type StudioGrain, type StudioGrouping, type StudioSourceKey } from "@ashniva/shared";
 
 type Sql = Prisma.Sql;
 const sql = Prisma.sql;
@@ -214,7 +214,158 @@ export const leadRoiSource: SourceDef = {
   },
 };
 
-export const SOURCES: Record<StudioSourceKey, SourceDef> = { ads: adsSource, leads: leadsSource, lead_roi: leadRoiSource };
+// ───────── Website ─────────
+
+const SITE_EVENT = (name: string) => sql`(count(*) FILTER (WHERE e.type = 'event' AND e.name = ${name}))::float8`;
+
+export const websiteSource: SourceDef = {
+  key: "website",
+  dims: {
+    date: { sql: (g, ctx) => trunc(localDay(sql`e."createdAt"`, ctx.timezone), g) },
+    site: { sql: () => sql`p.name` },
+    // How a visit arrived is the session's first event, so a later click without UTM tags stays with its visit.
+    channel: { sql: () => sql`coalesce(s.channel, 'direct')` },
+    utmSource: { sql: () => sql`coalesce(s.us, '(none)')` },
+    utmMedium: { sql: () => sql`coalesce(s.um, '(none)')` },
+    campaign: { sql: () => sql`coalesce(s.uc, '(none)')` },
+    device: { sql: () => sql`coalesce(s.device, 'unknown')` },
+    page: { sql: () => sql`coalesce(e.path, '/')` },
+  },
+  measures: {
+    visitors: sql`count(DISTINCT e."visitorId")::float8`,
+    sessions: sql`count(DISTINCT e."sessionId")::float8`,
+    pageviews: sql`(count(*) FILTER (WHERE e.type = 'pageview'))::float8`,
+    formSubmits: SITE_EVENT("form_submit"),
+    callTaps: sql`(count(*) FILTER (WHERE e.type = 'event' AND e.name IN ('call_click', 'whatsapp_click')))::float8`,
+  },
+  derived: {
+    pagesPerSession: { needs: ["pageviews", "sessions"], fn: (m) => ratio(m.pageviews, m.sessions) },
+    formRate: { needs: ["formSubmits", "sessions"], fn: (m) => ratio(m.formSubmits, m.sessions) },
+  },
+  plan(ctx, range) {
+    const window = sql`e."createdAt" >= ${addDay(range.from, -1)}::timestamp AND e."createdAt" < ${addDay(range.to, 2)}::timestamp`;
+    const sessions = sql`sess AS (
+      SELECT DISTINCT ON (e."propertyId", e."sessionId") e."propertyId" AS pid, e."sessionId" AS sid, e.channel, e."utmSource" AS us, e."utmMedium" AS um, e."utmCampaign" AS uc, e.device
+      FROM site_events e JOIN site_properties p ON p.id = e."propertyId"
+      WHERE p."workspaceId" = ${ctx.workspaceId} AND ${window}
+      ORDER BY e."propertyId", e."sessionId", e."createdAt")`;
+    return {
+      with: [sessions],
+      from: sql`site_events e JOIN site_properties p ON p.id = e."propertyId" LEFT JOIN sess s ON s.pid = e."propertyId" AND s.sid = e."sessionId"`,
+      where: [
+        sql`p."workspaceId" = ${ctx.workspaceId}`,
+        window,
+        sql`${localDay(sql`e."createdAt"`, ctx.timezone)} BETWEEN ${range.from}::date AND ${range.to}::date`,
+      ],
+    };
+  },
+};
+
+// ───────── Calls ─────────
+
+export const callsSource: SourceDef = {
+  key: "calls",
+  dims: {
+    date: { sql: (g, ctx) => trunc(localDay(sql`k."startedAt"`, ctx.timezone), g) },
+    platform: { sql: () => sql`coalesce(k.platform::text, 'OTHER')` },
+    campaign: { sql: () => sql`coalesce(k."campaignName", 'No campaign')` },
+    source: { sql: () => sql`coalesce(k."sourceLabel", 'Unknown')` },
+    outcome: { sql: () => sql`k.status` },
+    intent: { sql: () => sql`coalesce(k.intent, 'Not analysed')` },
+  },
+  measures: {
+    calls: sql`count(*)::float8`,
+    answered: sql`(count(*) FILTER (WHERE k.answered))::float8`,
+    missed: sql`(count(*) FILTER (WHERE NOT k.answered))::float8`,
+    qualified: sql`(count(*) FILTER (WHERE k.qualified IS TRUE))::float8`,
+    minutes: sql`coalesce(sum(k."durationSec"), 0)::float8 / 60`,
+  },
+  derived: {
+    answerRate: { needs: ["answered", "calls"], fn: (m) => ratio(m.answered, m.calls) },
+    qualifiedRate: { needs: ["qualified", "calls"], fn: (m) => ratio(m.qualified, m.calls) },
+    avgMinutes: { needs: ["minutes", "answered"], fn: (m) => ratio(m.minutes, m.answered) },
+  },
+  plan(ctx, range) {
+    return {
+      with: [],
+      from: sql`calls k`,
+      where: [
+        sql`k."workspaceId" = ${ctx.workspaceId}`,
+        sql`k."startedAt" >= ${addDay(range.from, -1)}::timestamp AND k."startedAt" < ${addDay(range.to, 2)}::timestamp`,
+        sql`${localDay(sql`k."startedAt"`, ctx.timezone)} BETWEEN ${range.from}::date AND ${range.to}::date`,
+      ],
+    };
+  },
+};
+
+// ───────── Offline sales ─────────
+
+export const offlineSalesSource: SourceDef = {
+  key: "offline_sales",
+  dims: {
+    date: { sql: (g, ctx) => trunc(localDay(sql`s."orderedAt"`, ctx.timezone), g) },
+    channel: { sql: () => sql`s.channel` },
+    platform: { sql: () => sql`coalesce(s.platform::text, 'OTHER')` },
+    campaign: { sql: () => sql`coalesce(c.name, 'No campaign')`, join: "c" },
+    location: { sql: () => sql`coalesce(s.location, 'Not set')` },
+    matchedBy: { sql: () => sql`coalesce(s."matchedBy", 'Unmatched')` },
+  },
+  measures: {
+    orders: sql`count(*)::float8`,
+    revenue: sql`coalesce(sum(s.amount * coalesce(fx.factor, 1)), 0)::float8`,
+    customers: sql`count(DISTINCT s."customerKey")::float8`,
+    newCustomers: sql`(count(*) FILTER (WHERE s."isFirstSale"))::float8`,
+  },
+  derived: { avgOrder: { needs: ["revenue", "orders"], fn: (m) => ratio(m.revenue, m.orders) } },
+  plan(ctx, range, joins, fx) {
+    const day = localDay(sql`s."orderedAt"`, ctx.timezone);
+    return {
+      with: [fxCte(fx)],
+      from: Prisma.join([sql`offline_sales s LEFT JOIN fx ON fx.currency = s.currency AND fx.day = ${day}`, ...(joins.has("c") ? [sql`LEFT JOIN campaigns c ON c.id = s."campaignId"`] : [])], " "),
+      where: [
+        sql`s."workspaceId" = ${ctx.workspaceId}`,
+        sql`s."orderedAt" >= ${addDay(range.from, -1)}::timestamp AND s."orderedAt" < ${addDay(range.to, 2)}::timestamp`,
+        sql`${day} BETWEEN ${range.from}::date AND ${range.to}::date`,
+      ],
+    };
+  },
+};
+
+export const SOURCES: Record<StudioSourceKey, SourceDef> = {
+  ads: adsSource,
+  leads: leadsSource,
+  lead_roi: leadRoiSource,
+  website: websiteSource,
+  calls: callsSource,
+  offline_sales: offlineSalesSource,
+};
 
 /** Whether a source's money needs currency conversion (so the rates are loaded). */
-export const usesFx = (key: StudioSourceKey) => key === "ads" || key === "lead_roi";
+export const usesFx = (key: StudioSourceKey) => key === "ads" || key === "lead_roi" || key === "offline_sales";
+
+const escapeLike = (v: string) => v.replace(/[\\%_]/g, (c) => `\\${c}`);
+
+/** The SQL for one grouping: a CASE over the field it groups. Labels and values are placeholders. */
+export function groupingSql(base: Sql, g: StudioGrouping): Sql {
+  const arms = g.rules.map((r) => {
+    const test =
+      r.match === "contains" ? sql`${base} ILIKE ANY(${r.values.map((v) => `%${escapeLike(v)}%`)}::text[])`
+      : r.match === "starts_with" ? sql`${base} ILIKE ANY(${r.values.map((v) => `${escapeLike(v)}%`)}::text[])`
+      : r.match === "equals" ? sql`lower(${base}) = ANY(${r.values.map((v) => v.toLowerCase())}::text[])`
+      : sql`${base} = ANY(${r.values}::text[])`;
+    return sql`WHEN ${test} THEN ${r.label}`;
+  });
+  return sql`(CASE ${Prisma.join(arms, " ")} ELSE ${g.otherLabel} END)`;
+}
+
+/** The source with the dashboard's groupings added as dimensions named grp:<id>. */
+export function withGroupings(def: SourceDef, groupings: readonly StudioGrouping[]): SourceDef {
+  const mine = groupings.filter((g) => g.source === def.key && def.dims[g.field] && !def.dims[`${GROUPING_PREFIX}${g.id}`]);
+  if (!mine.length) return def;
+  const dims = { ...def.dims };
+  for (const g of mine) {
+    const field = def.dims[g.field]!;
+    dims[`${GROUPING_PREFIX}${g.id}`] = { sql: (grain, ctx) => groupingSql(field.sql(grain, ctx), g), join: field.join };
+  }
+  return { ...def, dims };
+}

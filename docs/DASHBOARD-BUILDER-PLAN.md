@@ -236,4 +236,9 @@ Agencies want buckets such as "Brand vs Performance" campaigns. Design: a **decl
   - Viewer: date preset, platform filter (team only; clients see the published range and filters fixed), page tabs, 12-column grid on desktop and one column on phones.
   - Editor (desktop only): add panel, grid with drag and resize (`react-grid-layout` 2.4 works on React 19, no fallback needed), properties panel per widget (source, grouping, metrics, sort, filters with value picker, display), dashboard settings, pages, undo/redo (100 steps, typing grouped), autosave after 1.5 s, 409 banner with "Reload theirs" / "Keep mine", publish with note, version history and restore, keyboard move/resize/delete/duplicate/copy/paste with a live-region announcement.
   - Widgets: scorecard, time series, bar, stacked bar, pie/donut, table (paged), funnel, text, image, divider.
-- Left for Phase 3 and after: calculated-field editor and custom grouping, more sources and controls, "view as table" and CSV per widget, sharing, export, schedules, portal navigation, Playwright suite.
+- **Phase 3 (richer analysis)** done:
+  - Sources: Website (visits attributed by the session's first event, 180-day cap), Calls, Offline sales (each sale converted from its own currency).
+  - Calculated fields (formula editor with live checks) and custom groupings (named buckets with contains / is / starts with / is one of, first match wins, "everything else" bucket); both usable in widgets, sorts and filters.
+  - Filters for viewers: platform, campaign, lead source, site, with a searchable value picker (team only; clients see the published view).
+  - Templates: Website & leads, Calls. Found and fixed: control values with dashes or accents broke encoding.
+- Left after Phase 3: "view as table" and CSV per widget, sharing, export, schedules, portal navigation, Playwright suite.

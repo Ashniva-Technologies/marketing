@@ -1,6 +1,6 @@
 "use client";
 
-import { PLATFORM_INFO, PRESET_TITLES, REPORT_PRESETS, STUDIO_SOURCES, STUDIO_SOURCE_KEYS, type DashboardDoc, type QuerySpec, type ReportPreset, type StudioSourceKey, type StudioWidget } from "@ashniva/shared";
+import { CONTROL_KINDS, GROUPING_PREFIX, PLATFORM_INFO, PRESET_TITLES, REPORT_PRESETS, STUDIO_SOURCES, STUDIO_SOURCE_KEYS, type DashboardDoc, type QuerySpec, type ReportPreset, type StudioSourceKey, type StudioWidget } from "@ashniva/shared";
 import { Copy, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useStudioValues } from "@/lib/studio-queries";
 import { cn } from "@/lib/utils";
+import { CalcsEditor, GroupingsEditor } from "./data-panels";
 import { WIDGET_INFO, withSource } from "./model";
 
 type QWidget = Extract<StudioWidget, { query: unknown }>;
@@ -32,16 +33,16 @@ export function Pick<T extends string>({ value, onChange, options, className, ar
   );
 }
 
-function FilterRow({ ws, source, f, onChange, onRemove }: { ws: string; source: StudioSourceKey; f: QuerySpec["filters"][number]; onChange: (f: QuerySpec["filters"][number]) => void; onRemove: () => void }) {
-  const dims = Object.entries(STUDIO_SOURCES[source].dims).filter(([, d]) => d.type !== "date");
+function FilterRow({ ws, source, groupings, f, onChange, onRemove }: { ws: string; source: StudioSourceKey; groupings: DashboardDoc["groupings"]; f: QuerySpec["filters"][number]; onChange: (f: QuerySpec["filters"][number]) => void; onRemove: () => void }) {
+  const dims = [...Object.entries(STUDIO_SOURCES[source].dims).filter(([, d]) => d.type !== "date").map(([k, d]) => [k, d.label] as const), ...groupings.map((g) => [`${GROUPING_PREFIX}${g.id}`, `${g.name} (grouping)`] as const)];
   const [search, setSearch] = useState("");
-  const values = useStudioValues(ws, source, f.field, search, true);
+  const values = useStudioValues(ws, source, f.field, search, !f.field.startsWith(GROUPING_PREFIX));
   const meta = STUDIO_SOURCES[source].dims[f.field];
   const label = (v: string) => (meta?.type === "platform" ? PLATFORM_INFO[v as keyof typeof PLATFORM_INFO]?.name ?? v : v);
   return (
     <div className="space-y-1.5 rounded-lg border p-2">
       <div className="flex gap-1.5">
-        <Pick ariaLabel="Filter field" value={f.field} onChange={(field) => onChange({ field, op: "in", values: [] })} options={dims.map(([k, d]) => ({ value: k, label: d.label }))} />
+        <Pick ariaLabel="Filter field" value={f.field} onChange={(field) => onChange({ field, op: "in", values: [] })} options={dims.map(([k, label]) => ({ value: k, label }))} />
         <Pick ariaLabel="Filter type" value={f.op} onChange={(op) => onChange({ ...f, op })} className="w-28" options={[{ value: "in", label: "is" }, { value: "not_in", label: "is not" }, { value: "contains", label: "contains" }]} />
         <Button variant="ghost" size="icon" aria-label="Remove filter" onClick={onRemove}><X /></Button>
       </div>
@@ -63,7 +64,7 @@ function FilterRow({ ws, source, f, onChange, onRemove }: { ws: string; source: 
   );
 }
 
-export function WidgetProperties({ ws, widget, dashboardCompare, onChange, onDuplicate, onDelete }: { ws: string; widget: StudioWidget; dashboardCompare: boolean; onChange: (w: StudioWidget, group?: string) => void; onDuplicate: () => void; onDelete: () => void }) {
+export function WidgetProperties({ ws, widget, doc, dashboardCompare, onChange, onDuplicate, onDelete }: { ws: string; widget: StudioWidget; doc: DashboardDoc; dashboardCompare: boolean; onChange: (w: StudioWidget, group?: string) => void; onDuplicate: () => void; onDelete: () => void }) {
   const info = WIDGET_INFO[widget.type];
   const set = (patch: Partial<StudioWidget>, group?: string) => onChange({ ...widget, ...patch } as StudioWidget, group);
   const display = (patch: object) => onChange({ ...widget, display: { ...widget.display, ...patch } } as StudioWidget);
@@ -73,8 +74,12 @@ export function WidgetProperties({ ws, widget, dashboardCompare, onChange, onDup
   const dateDim = query?.dims.find((d) => src?.dims[d.field]?.type === "date");
   const groupDim = query?.dims.find((d) => src?.dims[d.field]?.type !== "date");
   const single = widget.type === "scorecard";
-  const dimOptions = src ? Object.entries(src.dims).map(([k, d]) => ({ value: k, label: d.label })) : [];
-  const measureEntries = src ? Object.entries(src.measures) : [];
+  const myGroupings = query ? doc.groupings.filter((g) => g.source === query.source) : [];
+  const myCalcs = query ? doc.calcs.filter((c) => c.source === query.source) : [];
+  const dimOptions = src ? [...Object.entries(src.dims).map(([k, d]) => ({ value: k, label: d.label })), ...myGroupings.map((g) => ({ value: `${GROUPING_PREFIX}${g.id}`, label: `${g.name} (grouping)` }))] : [];
+  const measureEntries: [string, { label: string }][] = src ? [...Object.entries(src.measures), ...myCalcs.map((c): [string, { label: string }] => [`calc:${c.id}`, { label: `${c.name} (calculated)` }])] : [];
+  const dimLabel = (f: string) => dimOptions.find((d) => d.value === f)?.label ?? f;
+  const metricLabel = (m: string) => measureEntries.find(([k]) => k === m)?.[1].label ?? m;
 
   return (
     <div className="space-y-4 p-4">
@@ -128,7 +133,7 @@ export function WidgetProperties({ ws, widget, dashboardCompare, onChange, onDup
 
           {(widget.type === "table" || widget.type === "bar" || widget.type === "stacked_bar" || widget.type === "pie") && (
             <div className="grid grid-cols-2 gap-2">
-              <Field label="Sort by"><Pick value={query.sort?.by ?? query.metrics[0]!} onChange={(by) => setQuery({ sort: { by, dir: query.sort?.dir ?? "desc" } })} options={[...query.dims.map((d) => ({ value: d.field, label: src.dims[d.field]?.label ?? d.field })), ...query.metrics.map((m) => ({ value: m, label: src.measures[m]?.label ?? m }))]} /></Field>
+              <Field label="Sort by"><Pick value={query.sort?.by ?? query.metrics[0]!} onChange={(by) => setQuery({ sort: { by, dir: query.sort?.dir ?? "desc" } })} options={[...query.dims.map((d) => ({ value: d.field, label: dimLabel(d.field) })), ...query.metrics.map((m) => ({ value: m, label: metricLabel(m) }))]} /></Field>
               <Field label="Order"><Pick value={query.sort?.dir ?? "desc"} onChange={(dir) => setQuery({ sort: { by: query.sort?.by ?? query.metrics[0]!, dir } })} options={[{ value: "desc", label: "High to low" }, { value: "asc", label: "Low to high" }]} /></Field>
             </div>
           )}
@@ -142,9 +147,9 @@ export function WidgetProperties({ ws, widget, dashboardCompare, onChange, onDup
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between"><span className="text-xs font-semibold text-muted-foreground">Filters</span>
-              {query.filters.length < 8 && <Button variant="ghost" size="sm" onClick={() => setQuery({ filters: [...query.filters, { field: dimOptions.find((d) => src.dims[d.value]?.type !== "date")!.value, op: "in", values: [] }] })}><Plus /> Add</Button>}
+              {query.filters.length < 8 && <Button variant="ghost" size="sm" onClick={() => setQuery({ filters: [...query.filters, { field: dimOptions.find((d) => d.value !== "date" && src.dims[d.value]?.type !== "date")!.value, op: "in", values: [] }] })}><Plus /> Add</Button>}
             </div>
-            {query.filters.map((f, i) => <FilterRow key={i} ws={ws} source={query.source} f={f} onChange={(nf) => setQuery({ filters: query.filters.map((x, j) => (j === i ? nf : x)) })} onRemove={() => setQuery({ filters: query.filters.filter((_, j) => j !== i) })} />)}
+            {query.filters.map((f, i) => <FilterRow key={i} ws={ws} source={query.source} groupings={myGroupings} f={f} onChange={(nf) => setQuery({ filters: query.filters.map((x, j) => (j === i ? nf : x)) })} onRemove={() => setQuery({ filters: query.filters.filter((_, j) => j !== i) })} />)}
           </div>
 
           <div className="flex items-center justify-between">
@@ -170,8 +175,11 @@ export function WidgetProperties({ ws, widget, dashboardCompare, onChange, onDup
   );
 }
 
+const CONTROL_LABELS: Record<(typeof CONTROL_KINDS)[number], string> = { platform: "Platform", campaign: "Campaign", leadSource: "Lead source", site: "Site" };
+
 export function DashboardSettings({ doc, onChange }: { doc: DashboardDoc; onChange: (d: DashboardDoc, group?: string) => void }) {
-  const hasPlatform = doc.controls.items.some((c) => c.kind === "platform");
+  const toggle = (kind: (typeof CONTROL_KINDS)[number], on: boolean) =>
+    onChange({ ...doc, controls: { ...doc.controls, items: on ? [...doc.controls.items, { id: kind, kind, label: CONTROL_LABELS[kind], default: [] }] : doc.controls.items.filter((c) => c.kind !== kind) } });
   return (
     <div className="space-y-4 p-4">
       <h2 className="text-sm font-bold">Dashboard settings</h2>
@@ -179,11 +187,19 @@ export function DashboardSettings({ doc, onChange }: { doc: DashboardDoc; onChan
       <Field label="Compare with" hint="Used by widgets that have comparison turned on.">
         <Pick value={doc.controls.date.compare ?? "none"} onChange={(v) => onChange({ ...doc, controls: { ...doc.controls, date: { ...doc.controls.date, compare: v === "none" ? null : v } } })} options={[{ value: "previous_period", label: "Previous period" }, { value: "previous_year", label: "Same dates last year" }, { value: "none", label: "Nothing" }]} />
       </Field>
-      <div className="flex items-center justify-between">
-        <span className="text-sm">Let team members filter by platform</span>
-        <Switch checked={hasPlatform} aria-label="Platform filter" onCheckedChange={(on) => onChange({ ...doc, controls: { ...doc.controls, items: on ? [...doc.controls.items, { id: "platform", kind: "platform", label: "Platform", default: [] }] : doc.controls.items.filter((c) => c.kind !== "platform") } })} />
-      </div>
+      <fieldset className="space-y-2">
+        <legend className="text-xs font-semibold text-muted-foreground">Filters team members can use</legend>
+        {CONTROL_KINDS.map((k) => (
+          <div key={k} className="flex items-center justify-between">
+            <span className="text-sm">{CONTROL_LABELS[k]}</span>
+            <Switch checked={doc.controls.items.some((c) => c.kind === k)} aria-label={`${CONTROL_LABELS[k]} filter`} onCheckedChange={(on) => toggle(k, on)} />
+          </div>
+        ))}
+        <p className="text-xs text-muted-foreground">A widget that has no such field ignores the filter.</p>
+      </fieldset>
       <Field label="Chart colours"><Pick value={doc.theme.palette} onChange={(palette) => onChange({ ...doc, theme: { ...doc.theme, palette } })} options={[{ value: "brand", label: "Brand" }, { value: "categorical", label: "Distinct colours" }, { value: "mono", label: "One colour" }]} /></Field>
+      <CalcsEditor doc={doc} onChange={onChange} />
+      <GroupingsEditor doc={doc} onChange={onChange} />
       <p className="text-xs text-muted-foreground">Clients you share this with always see the dates and filters as you published them.</p>
     </div>
   );

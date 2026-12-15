@@ -222,7 +222,39 @@ describe("copies and the catalog", () => {
     const s = await setup();
     const cat = (await (await as(s.owner)).get(`${s.base}/studio/catalog`)).body;
     const by = Object.fromEntries(cat.sources.map((x: { key: string; available: boolean }) => [x.key, x.available]));
-    expect(by).toEqual({ ads: false, leads: true, lead_roi: true });
+    expect(by).toEqual({ ads: false, leads: true, lead_roi: true, website: false, calls: true, offline_sales: true });
     expect(cat.limits.dashboards).toBe(50);
+  });
+});
+
+describe("groupings, calculated fields and pickers", () => {
+  it("saves a dashboard with a grouping and a calculated field, and refuses a broken one", async () => {
+    const s = await setup();
+    const api = await as(s.owner);
+    const { id } = await create(s);
+    const w = widget({ id: "g1", type: "table", display: { pageSize: 25 }, query: { source: "ads", dims: [{ field: "grp:kind" }], metrics: ["calc:vpc"], filters: [], compare: false } });
+    const doc = {
+      ...docWith(w),
+      calcs: [{ id: "vpc", name: "Value per click", source: "ads", expr: "{conversionValue} / {clicks}", format: "money" }],
+      groupings: [{ id: "kind", name: "Type", source: "ads", field: "campaign", otherLabel: "Other", rules: [{ label: "Brand", match: "contains", values: ["brand"] }] }],
+    };
+    expect((await api.put(`${s.base}/dashboards/${id}/draft`).send({ doc, revision: 1 })).status).toBe(200);
+    // A grouping can't use a date field, and a widget can't use another source's grouping.
+    const dateGroup = { ...doc, groupings: [{ ...doc.groupings[0], field: "date" }] };
+    expect((await api.put(`${s.base}/dashboards/${id}/draft`).send({ doc: dateGroup, revision: 2 })).status).toBe(400);
+    const wrongSource = { ...doc, groupings: [{ ...doc.groupings[0], source: "leads", field: "campaign" }] };
+    const r = await api.put(`${s.base}/dashboards/${id}/draft`).send({ doc: wrongSource, revision: 2 });
+    expect(r.status).toBe(400);
+    expect(r.body.error.message).toMatch(/isn't a field/);
+  });
+
+  it("lets team members, not clients, search the values of a field", async () => {
+    const s = await setup();
+    const analyst = await member(s, "ANALYST");
+    const client = await member(s, "CLIENT");
+    await prisma.lead.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, externalId: "l1", fields: {}, campaignName: "Diwali Sale", createdTime: new Date() } });
+    const url = `${s.base}/studio/values/leads/campaign?q=diw`;
+    expect((await (await as(analyst)).get(url)).body.values).toEqual(["Diwali Sale"]);
+    expect((await (await as(client)).get(url)).status).toBe(403);
   });
 });

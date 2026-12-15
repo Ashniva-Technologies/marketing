@@ -1,4 +1,4 @@
-import { dashboardDocSchema, type DashboardDoc, type WidgetType, WIDGET_TYPES } from "@ashniva/shared";
+import { dashboardDocSchema, STUDIO_SOURCE_KEYS, type DashboardDoc, type WidgetType, WIDGET_TYPES } from "@ashniva/shared";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addWidget, applyLayout, cloneWidget, defaultWidget, nextFreeY, nudge, removeWidget, withSource } from "./model";
 import { useEditor } from "./store";
@@ -6,7 +6,7 @@ import { useEditor } from "./store";
 const blank = (): DashboardDoc => dashboardDocSchema.parse({ pages: [{ id: "p1", title: "Overview", widgets: [] }] });
 
 describe("default widgets", () => {
-  it.each(WIDGET_TYPES.flatMap((t) => (["ads", "leads", "lead_roi"] as const).map((s) => [t, s] as const)))("%s on %s passes the dashboard schema", (type, source) => {
+  it.each(WIDGET_TYPES.flatMap((t) => STUDIO_SOURCE_KEYS.map((s) => [t, s] as const)))("%s on %s passes the dashboard schema", (type, source) => {
     const doc = addWidget(blank(), "p1", defaultWidget(type as WidgetType, source, 0));
     const r = dashboardDocSchema.safeParse(doc);
     expect(r.success, r.success ? "" : JSON.stringify(r.error.issues)).toBe(true);
@@ -89,5 +89,26 @@ describe("editor store history", () => {
     const w = defaultWidget("divider", "ads", 0);
     const withW = addWidget(doc, "p1", w);
     expect(removeWidget(withW, "p1", w.id).pages[0]!.widgets).toHaveLength(0);
+  });
+});
+
+describe("templates", () => {
+  it("every template builds a valid dashboard", async () => {
+    const { TEMPLATES } = await import("../templates");
+    for (const t of TEMPLATES) {
+      const doc = { schemaVersion: 1, calcs: [], groupings: [], pages: t.build() };
+      const r = dashboardDocSchema.safeParse(doc);
+      expect(r.success, `${t.key}: ${r.success ? "" : JSON.stringify(r.error.issues[0])}`).toBe(true);
+    }
+  });
+});
+
+describe("control encoding", () => {
+  it("round-trips names with dashes and accents the way the server reads them", async () => {
+    const { encodeControls } = await import("@/lib/studio-queries");
+    const c = { campaign: ["Festive Sale – Prospecting | Advantage+", "Café “Offer” 50%"], platform: ["META"] };
+    const decoded = JSON.parse(Buffer.from(encodeControls(c)!, "base64url").toString("utf8"));
+    expect(decoded).toEqual(c);
+    expect(encodeControls({})).toBeUndefined();
   });
 });

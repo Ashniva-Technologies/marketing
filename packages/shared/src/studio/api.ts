@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { dateRangeQuery } from "../schemas";
 import type { StudioSourceMeta } from "./catalog";
-import { CONTROL_KINDS, dashboardNameSchema, querySpecSchema, calcSchema, type DashboardDoc } from "./doc";
+import { CONTROL_KINDS, dashboardNameSchema, querySpecSchema, calcSchema, groupingSchema, type DashboardDoc } from "./doc";
 
 export interface DashboardSummaryDTO {
   id: string;
@@ -64,6 +64,7 @@ export const parseControls = (c: string | undefined): z.infer<typeof controlValu
 export const previewSchema = z.object({
   query: querySpecSchema,
   calcs: z.array(calcSchema).max(30).default([]),
+  groupings: z.array(groupingSchema).max(10).default([]),
   from: dateRangeQuery.shape.from,
   to: dateRangeQuery.shape.to,
   compare: z.enum(["previous_period", "previous_year"]).nullable().default(null),
