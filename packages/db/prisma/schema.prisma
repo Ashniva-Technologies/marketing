@@ -1472,6 +1472,8 @@ model LeadSource {
   pullSecretEnc  String?
   /// Leads changed since this are asked for next
   pullCursor     DateTime?
+  /// Set while a long first read is spread over several runs: where to go on
+  pullResume     Json?
   pullLastRunAt  DateTime?
   pullLastError  String?
   pullFailures   Int       @default(0)

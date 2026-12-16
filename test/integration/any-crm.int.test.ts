@@ -95,6 +95,63 @@ describe("reading any CRM", () => {
   });
 });
 
+describe("a CRM with more leads than one read takes", () => {
+  it("carries on from where it stopped, and only then moves the changed-since point", async () => {
+    const s = await connect();
+    const many = 1250;
+    customCrmDeps.request = async (url, _t, method, headers, body) => {
+      calls.push({ method, url: url.toString(), headers, body });
+      const i = Number(url.searchParams.get("cursor") || 0);
+      const rows = Array.from({ length: Math.min(100, many - i) }, (_, k) => ({ id: `B${i + k}`, full: `Lead ${i + k}` }));
+      return { status: 200, body: JSON.stringify({ rows, meta: { next: i + 100 < many ? String(i + 100) : null } }) };
+    };
+    const res = await s.api.put(`${s.base}/${s.id}/pull`).send({ url: "https://crm.example.com/feed", listPath: "rows", cursorParam: "cursor", nextCursorPath: "meta.next", sinceParam: "updatedSince", pageSize: 100 });
+    expect(res.status).toBe(200);
+    const before = await prisma.leadSource.findUniqueOrThrow({ where: { id: s.id } });
+    calls = [];
+    expect((await s.api.post(`${s.base}/${s.id}/pull/run`)).body).toMatchObject({ ok: true, created: 1000 });
+    const half = await prisma.leadSource.findUniqueOrThrow({ where: { id: s.id } });
+    expect(half.pullCursor).toEqual(before.pullCursor);
+    expect(half.pullResume).toMatchObject({ where: { cursor: "1000" } });
+    const firstSince = new URL(calls[0]!.url).searchParams.get("updatedSince");
+
+    calls = [];
+    expect((await s.api.post(`${s.base}/${s.id}/pull/run`)).body).toMatchObject({ ok: true, created: 250 });
+    expect(new URL(calls[0]!.url).searchParams.get("cursor")).toBe("1000");
+    expect(new URL(calls[0]!.url).searchParams.get("updatedSince")).toBe(firstSince);
+    const after = await prisma.leadSource.findUniqueOrThrow({ where: { id: s.id } });
+    expect(after.pullResume).toBeNull();
+    expect(after.pullCursor!.getTime()).toBeGreaterThan(before.pullCursor!.getTime());
+    expect(await prisma.lead.count({ where: { workspaceId: s.workspace.id } })).toBe(3 + many);
+  }, 60_000);
+});
+
+describe("the Carelix lead feed", () => {
+  it("shows lead number, source and status without any phone, and follows a later status change", async () => {
+    const s = await connect();
+    let status = "contacted";
+    customCrmDeps.request = async () => ({
+      status: 200,
+      body: JSON.stringify({
+        data: [{ id: 7, leadNo: "CH00000007", kind: "Lead", name: "Asha Verma", service: "Nurse at home", city: "Delhi", source: "web", campaignName: null, status, crmStatus: "follow-up", crmStage: "active", owner: "Neha S", value: 1500.5, createdAt: "2026-12-01T10:00:00.000Z", updatedAt: "2026-12-01T10:00:00.000Z" }],
+        meta: { perPage: 100, nextCursor: null },
+      }),
+    });
+    const made = await s.api.post(`${s.base}/pull`).send({ name: "Carelix Leads", pull: { url: "https://crm.example.com/api/v1/marketing-feed/leads", listPath: "data", authHeader: "X-Api-Key", authValue: "k", sinceParam: "updatedSince", cursorParam: "cursor", nextCursorPath: "meta.nextCursor", pageSizeParam: "perPage", pageSize: 100 } });
+    expect(made.status).toBe(201);
+    const where = { leadSourceId: made.body.id as string };
+    for (let i = 0; i < 50 && !(await prisma.lead.count({ where })); i++) await new Promise((r) => setTimeout(r, 100));
+    const lead = await prisma.lead.findFirstOrThrow({ where });
+    expect(lead).toMatchObject({ name: "Asha Verma", source: "web", status: "CONTACTED", phone: null, email: null });
+    expect(lead.fields).toMatchObject({ leadNo: ["CH00000007"], kind: ["Lead"], crmStatus: ["follow-up"], owner: ["Neha S"] });
+
+    status = "won";
+    await s.api.post(`${s.base}/${where.leadSourceId}/pull/run`);
+    expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe("WON");
+    expect(await prisma.lead.count({ where })).toBe(1);
+  });
+});
+
 describe("sending changes back", () => {
   it("refuses a body that isn't JSON or an address that is private, and previews what would be sent", async () => {
     const s = await connect();

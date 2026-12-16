@@ -151,7 +151,7 @@ leadSourcesRouter.put("/lead-sources/:sourceId/pull", requirePermission("integra
   if (config.tokenUrl) await checkAddress(config.tokenUrl);
   const updated = await prisma.leadSource.update({
     where: { id: source.id },
-    data: { pullConfig: config, ...(authValue ? { pullSecretEnc: encryptSecret(authValue) } : {}), pullPausedAt: null, pullFailures: 0, pullLastError: null },
+    data: { pullConfig: config, ...(authValue ? { pullSecretEnc: encryptSecret(authValue) } : {}), pullPausedAt: null, pullFailures: 0, pullLastError: null, pullResume: Prisma.DbNull },
     include: withCount,
   });
   await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "lead_source.updated", entityType: "lead_source", entityId: source.id, entityName: source.name, ip: req.ip });

@@ -12,7 +12,7 @@
 import https from "node:https";
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { prisma, type LeadSource } from "@ashniva/db";
+import { Prisma, prisma, type LeadSource } from "@ashniva/db";
 import {
   PLANS,
   type LeadFieldMap,
@@ -301,6 +301,12 @@ export async function testPull(cfg: PullConfig, secret: string | null, map: Lead
   }
 }
 
+interface PullResume {
+  where: Where;
+  since: string | null;
+  startedAt: string;
+}
+
 export interface PullRun {
   ok: boolean;
   busy?: boolean;
@@ -331,14 +337,21 @@ export async function runPull(sourceId: string, opts: { resume?: boolean } = {},
   const cfg = source.pullConfig as unknown as PullConfig;
   const secret = source.pullSecretEnc ? decryptSecret(source.pullSecretEnc) : null;
   const map = (source.fieldMap as LeadFieldMap | null) ?? null;
-  const since = source.pullCursor ? new Date(source.pullCursor.getTime() - OVERLAP_MS) : null;
+  // A read that stopped at the per-run limit goes on from the same place, asking for the same period.
+  const resume = source.pullResume as unknown as PullResume | null;
+  const since = resume ? (resume.since ? new Date(resume.since) : null) : source.pullCursor ? new Date(source.pullCursor.getTime() - OVERLAP_MS) : null;
+  const startedAt = resume ? new Date(resume.startedAt) : now;
   const total: PullRun = { ok: true, received: 0, created: 0, updated: 0, rejected: 0 };
   try {
     const cache: { token?: string } = {};
-    let where: Where = { page: cfg.firstPage, cursor: null, link: null };
+    let where: Where = resume?.where ?? { page: cfg.firstPage, cursor: null, link: null };
+    let done = false;
     for (let n = 0; n < MAX_PAGES && total.received < MAX_LEADS_PER_RUN; n++) {
       const { items, next } = await fetchPage(cfg, secret, since, where, cache);
-      if (!items.length) break;
+      if (!items.length) {
+        done = true;
+        break;
+      }
       const r = await ingestLeads(source, items);
       total.received += r.received;
       total.created += r.created;
@@ -346,12 +359,22 @@ export async function runPull(sourceId: string, opts: { resume?: boolean } = {},
       total.rejected += r.rejected;
       // The CRM says where to go on (cursor or link); else a page number; a short page is the last.
       if (cfg.nextCursorPath || cfg.nextLinkPath) {
-        if (!next) break;
+        if (!next) {
+          done = true;
+          break;
+        }
         where = { page: where.page + 1, cursor: next.cursor ?? null, link: next.link ?? null };
       } else if (cfg.pageParam && items.length >= cfg.pageSize) where = { ...where, page: where.page + 1 };
-      else break;
+      else {
+        done = true;
+        break;
+      }
     }
-    await prisma.leadSource.update({ where: { id: source.id }, data: { pullCursor: now, pullLastRunAt: now, pullLastError: null, pullFailures: 0 } });
+    // The cursor only moves once everything has been read; until then the next run carries on.
+    const progress = done
+      ? { pullCursor: startedAt, pullResume: Prisma.DbNull }
+      : { pullResume: { where: { ...where }, since: since?.toISOString() ?? null, startedAt: startedAt.toISOString() } satisfies Prisma.InputJsonValue };
+    await prisma.leadSource.update({ where: { id: source.id }, data: { ...progress, pullLastRunAt: now, pullLastError: null, pullFailures: 0 } });
     if (total.created) await audit({ orgId: source.orgId, workspaceId: source.workspaceId, userId: null, action: "lead_source.pulled", entityType: "lead_source", entityId: source.id, entityName: source.name }).catch(() => undefined);
     return total;
   } catch (err) {
