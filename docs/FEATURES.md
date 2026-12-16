@@ -807,12 +807,15 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 - **Data:** widget ki query safe parameterised SQL me badalti hai (sab values placeholders); ratios aur calc fields JS me sums par. Cache 5 min (aaj shaamil) ya 6 ghante; 8 s statement timeout; range max 3 saal (Website 180 din).
 - **Share:** public link `/d/<token>` (password, expiry, turn-off, fixed ya lookback ke andar range, platform filter), embed `/embed/<token>` (Agency; sirf likhi hui sites frame kar sakti hain), client portal, email schedule (daily/weekly/monthly PDF), PDF aur widget CSV.
 - **Report se:** Reports editor me **Convert to dashboard** ek copy banata hai; report, uska schedule aur share link jaise the waise rehte hain. Totals report ke barabar (test se verify).
-**Setup chahiye:** Migrations `dashboards` aur `dashboard_schedules`. Email ke liye SMTP. Website source ke liye site tracking code.
+**Editor me:** pages panel (reorder, rename, duplicate, PDF se chhupana), keyboard se move/resize (arrows, Shift+arrows), Cmd+C/V/D, Delete (undo toast), `?` shortcut sheet, Data tab se click ya drag karke widget, Version history (restore, discard draft changes), Save as template (agency templates, org me max 20), Copy to workspace.
+**Viewer me:** har widget ke menu me View as table, Download CSV, Download PNG; Data as of, currency note, filters URL me, phone par Filters sheet. Email schedule ki send history (last 10). Command menu me New dashboard / Open dashboard.
+**Setup chahiye:** Migrations `dashboards`, `dashboard_schedules` aur `dashboard_runs_templates`. Email ke liye SMTP. Website source ke liye site tracking code.
 **Kaise test karein:** `pnpm exec vitest run --project integration test/integration/dashboards.int.test.ts test/integration/dashboard-sharing.int.test.ts test/integration/studio-engine.int.test.ts packages/core/test/dashboard-schedule.int.test.ts`; web: `--project web apps/web/components/studio`.
 **E2E (Playwright):** `pnpm --filter @ashniva/web e2e` (pehli baar `pnpm --filter @ashniva/web exec playwright install chromium`). Ye apna alag stack chalata hai: Postgres database `ashniva_test_e2e` (har run par drop + migrate + seed), Redis DB 14, API port 4200 aur web ka production build port 3250 - developer ka dev database/servers nahi chhoota. `E2E_SKIP_BUILD=1` pichla build reuse karta hai. Tests: template -> edit -> publish, keyboard se widget move, password wala public link (alag signed-out browser), band link, PDF download (`application/pdf`), phone viewer aur filters sheet. Report `apps/web/e2e/.report`.
 **Limits:**
 - Ek dashboard = ek workspace; agency roll-up nahi.
-- Per-widget CSV sirf API par (public link/portal), app me button nahi; PNG export nahi.
+- Studio ke "leads" me spam aur partial dono nahi aate; Leads inbox me sirf spam hata hai. Website: Studio event-only sessions ginta hai, site export session ko start din par aur sirf pageview hone par. Isliye numbers thode alag aa sakte hain.
+- Nightly rollup nahi bana (tab banega jab asli traffic par website query 2 s se upar jaaye).
 - Embed ki frame-ancestors `proxy.ts` set karta hai; asli iframe me browser se check nahi hua.
 - Playwright suite hai (`apps/web/e2e`), par asli SMTP/iframe-embed us me nahi; vitest + manual browser bhi chalte hain.
 
@@ -1937,7 +1940,7 @@ Naye OAuth redirect URLs: `<web>/api/oauth/crm/{hubspot,zoho,salesforce}/callbac
 | GA4 + Search Console import + reports (D11) | Needs real-account setup (Google APIs + OAuth client) |
 | "Why did this change?" decomposition + signals (D12) | Ready (AI narrative ke liye key) |
 | Marketing mix model (D13) | Partly verified (synthetic data tests; model estimate) |
-| Dashboards Studio (D14) | Mostly verified (tests + browser; asli email/iframe embed nahi) |
+| Dashboards Studio (D14) | Mostly verified (tests + Playwright + browser; asli email aur iframe embed nahi) |
 | Offline sales import: file, Sheet, API, matching, report, LTV (E6) | Ready |
 | Offline sales to Meta/Google (E6) | Needs real-account setup |
 | UTM link builder, naming rules, short links, ads check (F23) | Ready (custom short domain ke liye DNS) |

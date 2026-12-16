@@ -124,6 +124,20 @@ Ad accounts sample hain, isliye campaign pause, budget badalna ya launch sirf is
 - [ ] **GA4 + Search Console, "Why did this change?", marketing mix model:** Reports ke andar Search, Why aur MMM tabs mein data aur graphs dikhein.
 - [ ] **Budget optimizer aur tired ads:** Automations → Budget optimizer aur Creatives mein suggestions dikhein; "Apply" sirf approval ke baad chale.
 
+## Dashboards (Growth ya Agency plan)
+
+- [ ] **Naya dashboard:** sidebar → Dashboards → New dashboard → template chuno (Client monthly report, Ads performance, Website & leads, Calls...) → editor khule. Jis source ka data nahi hai uske widgets chhut jaate hain aur note dikhta hai.
+- [ ] **Editor:** widget drag karo, resize karo; keyboard se (Tab se widget chuno, arrows se move, Shift+arrows se resize); Cmd+Z undo; `?` dabao to shortcut sheet khule; Pages panel me page rename/reorder/duplicate.
+- [ ] **Data:** Calculated field banao (jaise `{conversionValue} / {clicks}`), Custom grouping banao (campaign naam ke words se buckets) aur table me use karo. Galat formula par message aaye.
+- [ ] **Publish aur history:** Publish karo (note ke saath); History me purana version restore karo; "Discard draft changes" try karo.
+- [ ] **Viewer:** filters (date, platform, campaign) lagao, URL badle; widget menu me View as table, Download CSV, Download PNG. Phone par Filters sheet khule.
+- [ ] **Share:** Share → Link banao (password aur expiry ke saath), private window me kholo; galat password par refuse, link band karo to "isn't available". Agency plan par Embed (allowed site daalo).
+- [ ] **Client portal:** Share me "Show in the client portal" on karo; portal login me Dashboards tab dikhe, filters na hon.
+- [ ] **Email schedule:** Schedule → weekly set karo, apna email daalo, **Send now** dabao. PDF wali email aaye. Send history me entry dikhe. (SMTP set hona chahiye.)
+- [ ] **PDF:** public link ya portal se Download PDF; Hindi text bhi sahi dikhe.
+- [ ] **Report se:** Reports → koi report kholo → Convert to dashboard; report jaisa tha waisa rahe, naya dashboard khule aur numbers report se milen.
+- [ ] **Templates:** editor me Save as template, phir list page par "Your templates" se naya dashboard banao.
+
 ## Site analytics, landing pages aur Links & QR
 
 - [ ] **Site analytics:** Overview, Live, Funnels, Clicks & scroll, Problems & speed, Forms, Recordings, Returning, Ads & leads ke tabs khulein aur data dikhe.
