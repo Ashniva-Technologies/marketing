@@ -477,8 +477,8 @@ export function PullDialog({ source, open, onOpenChange }: { source?: LeadSource
                 <FormField id="pull-next-link" label="Or: next page link is at" hint="When the answer carries the full address of the next page.">
                   <Input id="pull-next-link" value={form.nextLinkPath} onChange={(e) => set("nextLinkPath", e.target.value)} placeholder="links.next" className="font-mono text-xs" autoComplete="off" spellCheck={false} />
                 </FormField>
-                <FormField id="pull-every" label="Read every (minutes)" hint="15 to 1440.">
-                  <Input id="pull-every" type="number" min={15} max={1440} value={form.everyMinutes} onChange={(e) => set("everyMinutes", e.target.value)} />
+                <FormField id="pull-every" label="Read every (minutes)" hint="1 to 1440.">
+                  <Input id="pull-every" type="number" min={1} max={1440} value={form.everyMinutes} onChange={(e) => set("everyMinutes", e.target.value)} />
                 </FormField>
               </div>
             </details>

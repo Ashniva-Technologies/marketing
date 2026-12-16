@@ -94,7 +94,7 @@ export const pullConfigSchema = z
     nextCursorPath: z.string().trim().max(200).optional(),
     /** Link paging: where the full address of the next page is in the answer. */
     nextLinkPath: z.string().trim().max(200).optional(),
-    everyMinutes: z.number().int().min(15).max(1440).default(30),
+    everyMinutes: z.number().int().min(1).max(1440).default(30),
   })
   .strict();
 export type PullConfigInput = z.infer<typeof pullConfigSchema>;

@@ -2,7 +2,7 @@
  * Any CRM: a source that reads a CRM's own API (POST body, token login, cursor paging) with the CRM's field names, and
  * sends a lead's changes back to the CRM record. The CRM is faked at the network edge; everything else is real.
  */
-import { changeLead, customCrmDeps, getAutomationQueue, queueSourceWriteBack, writeBackLead } from "@ashniva/core";
+import { changeLead, customCrmDeps, getAutomationQueue, pullTick, queueSourceWriteBack, writeBackLead } from "@ashniva/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { as } from "../helpers/api";
 import { prisma, resetDb } from "../helpers/db";
@@ -123,6 +123,31 @@ describe("a CRM with more leads than one read takes", () => {
     expect(after.pullResume).toBeNull();
     expect(after.pullCursor!.getTime()).toBeGreaterThan(before.pullCursor!.getTime());
     expect(await prisma.lead.count({ where: { workspaceId: s.workspace.id } })).toBe(3 + many);
+  }, 60_000);
+});
+
+describe("an unfinished first read", () => {
+  it("carries on at the next tick without waiting for the interval, a few reads at a time", async () => {
+    const s = await connect();
+    const many = 650;
+    customCrmDeps.request = async (url) => {
+      const i = Number(url.searchParams.get("cursor") || 0);
+      const rows = Array.from({ length: Math.min(10, many - i) }, (_, k) => ({ id: `C${i + k}`, full: `Lead ${i + k}` }));
+      return { status: 200, body: JSON.stringify({ rows, meta: { next: i + 10 < many ? String(i + 10) : null } }) };
+    };
+    // Ten pages of ten: each read takes 100.
+    await s.api.put(`${s.base}/${s.id}/pull`).send({ url: "https://crm.example.com/feed", listPath: "rows", cursorParam: "cursor", nextCursorPath: "meta.next", pageSize: 10, everyMinutes: 1440 });
+    await s.api.post(`${s.base}/${s.id}/pull/run`);
+    const count = () => prisma.lead.count({ where: { workspaceId: s.workspace.id, crmId: { startsWith: "C" } } });
+    expect(await count()).toBe(100);
+    expect(await pullTick(new Date())).toEqual({ ran: 0 });
+    expect(await pullTick(new Date(Date.now() + 120_000))).toEqual({ ran: 3 });
+    expect(await count()).toBe(400);
+    await prisma.leadSource.update({ where: { id: s.id }, data: { pullLastRunAt: new Date(Date.now() - 120_000) } });
+    expect(await pullTick(new Date())).toEqual({ ran: 3 });
+    expect(await count()).toBe(650);
+    expect((await prisma.leadSource.findUniqueOrThrow({ where: { id: s.id } })).pullResume).toBeNull();
+    expect(await pullTick(new Date(Date.now() + 120_000))).toEqual({ ran: 0 });
   }, 60_000);
 });
 

@@ -44,6 +44,8 @@ const MAX_BYTES = 5 * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
 const MAX_PAGES = 10;
 const MAX_LEADS_PER_RUN = 1000;
+/** Extra reads one tick may spend on unfinished first reads, all sources together. Keeps us under a CRM's per-minute limit. */
+const BACKFILL_RUNS_PER_TICK = 3;
 /** Ask a little before the cursor: CRMs index changes with a small delay. */
 const OVERLAP_MS = 2 * 60_000;
 
@@ -390,14 +392,28 @@ export async function runPull(sourceId: string, opts: { resume?: boolean } = {},
   }
 }
 
-/** Worker: starts every pull source that is due. */
+/** Worker: starts every pull source that is due. A source with more still to read doesn't wait for its interval. */
 export async function pullTick(now = new Date()) {
   const sources = await prisma.leadSource.findMany({
     where: { kind: "PULL", revokedAt: null, pullPausedAt: null, workspace: { archivedAt: null } },
-    select: { id: true, pullLastRunAt: true, pullConfig: true },
+    select: { id: true, pullLastRunAt: true, pullConfig: true, pullResume: true },
   });
   let ran = 0;
+  let backfill = BACKFILL_RUNS_PER_TICK;
   for (const s of sources) {
+    if (s.pullResume) {
+      // Just read (by "Read now" or another tick): leave it alone for a minute, so two reads don't overlap.
+      if (s.pullLastRunAt && now.getTime() - s.pullLastRunAt.getTime() < 60_000) continue;
+      while (backfill > 0) {
+        backfill--;
+        const run = await runPull(s.id);
+        ran++;
+        if (!run.ok) break;
+        const left = await prisma.leadSource.findUnique({ where: { id: s.id }, select: { pullResume: true } });
+        if (!left?.pullResume) break;
+      }
+      continue;
+    }
     const every = ((s.pullConfig as { everyMinutes?: number } | null)?.everyMinutes ?? 30) * 60_000;
     if (s.pullLastRunAt && now.getTime() - s.pullLastRunAt.getTime() < every - 30_000) continue;
     await runPull(s.id, {}, now);

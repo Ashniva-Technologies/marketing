@@ -1226,6 +1226,7 @@ Agency ke client kaam — onboarding, updates, approvals, tasks, billing — [J.
 | sync-all / sync-active | 180 min / 30 min (default) |
 | lead-sla-tick (C5), hooks-tick (H6) | 1 min |
 | rules-tick, reports-tick, conversions-tick, crm-tick (C8; per connection `crm-sync` job) | 5 min |
+| pull-tick (reading a CRM's API, each source at its own interval) | 1 min |
 | lead-scoring-tick (C9), calls-tick (C10; har call ka `call-ai` job) | 10 min |
 | spend-tick, data-manager-tick, exports-tick, client-updates-tick (J2), onboarding-tick (J1) | 15 min |
 | audiences-tick, digest-tick, site-weekly, shopify-tick (B9), client-work-tick (J6) | 30 min |

@@ -237,8 +237,11 @@ const automationWorker = new Worker(
       }
       case "crm-tick": {
         // Two-way CRM sync: push new leads every 5 minutes; pull CRM changes every 15 (sooner after a CRM webhook).
-        // Sources that read a CRM's own API ride on the same tick; each has its own interval.
-        return { ...(await crmTick(now)), ...(await pullTick(now)) };
+        return await crmTick(now);
+      }
+      case "pull-tick": {
+        // Sources that read a CRM's own API: each has its own interval, as short as a minute.
+        return await pullTick(now);
       }
       case "crm-sync": {
         const run = await runCrmSync(job.data.connectionId, { forcePull: Boolean(job.data.forcePull) });
@@ -465,6 +468,7 @@ await getAutomationQueue().upsertJobScheduler("site-retention", { every: 6 * 60 
 await getAutomationQueue().upsertJobScheduler("exports-tick", { every: 15 * 60_000 }, { name: "exports-tick" });
 await getAutomationQueue().upsertJobScheduler("lead-sla-tick", { every: 60_000 }, { name: "lead-sla-tick" });
 await getAutomationQueue().upsertJobScheduler("crm-tick", { every: 5 * 60_000 }, { name: "crm-tick" });
+await getAutomationQueue().upsertJobScheduler("pull-tick", { every: 60_000 }, { name: "pull-tick" });
 await getAutomationQueue().upsertJobScheduler("lead-scoring-tick", { every: 10 * 60_000 }, { name: "lead-scoring-tick" });
 await getAutomationQueue().upsertJobScheduler("lead-scoring-train", { pattern: "30 2 * * *" }, { name: "lead-scoring-train" });
 await getAutomationQueue().upsertJobScheduler("shopify-tick", { every: 30 * 60_000 }, { name: "shopify-tick" });
