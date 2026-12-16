@@ -97,9 +97,9 @@ function OAuthResultNotice() {
     if (!connected && !error) return;
     if (connected && connected in PLATFORM_INFO) {
       const n = Number(params.get("accounts") ?? 0);
-      toast.success(`${PLATFORM_INFO[connected as Platform].name} connected`, {
-        description: `${n} ad ${n === 1 ? "account" : "accounts"} found. Your data is syncing now.`,
-      });
+      const name = PLATFORM_INFO[connected as Platform].name;
+      if (n === 0) toast.warning(`${name} signed in, but that login has no ad account`, { description: "Create one on the platform and choose Sync now, or connect a different login." });
+      else toast.success(`${name} connected`, { description: `${n} ad ${n === 1 ? "account" : "accounts"} found. Your data is syncing now.` });
     }
     if (error) toast.error("Connection failed", { description: error });
     router.replace(`/w/${workspace.id}/integrations`);
@@ -190,6 +190,8 @@ function PlatformsSection() {
   /** Logins that feed this workspace: a card says "Connected" only for those. */
   const hereCount = (p: Platform) =>
     live(p).filter((c) => accounts.data?.some((a) => a.connectionId === c.id && a.workspaceId === workspace.id)).length;
+  /** Signed in, but the platform returned no ad account: it belongs to no workspace yet, and is not "used elsewhere". */
+  const hasEmptyLogin = (p: Platform) => accounts.data !== undefined && live(p).some((c) => !accounts.data.some((a) => a.connectionId === c.id));
 
   return (
     <section className="space-y-3.5">
@@ -217,7 +219,8 @@ function PlatformsSection() {
               key={p.id}
               platform={p}
               connected={hereCount(p.id)}
-              elsewhere={accounts.data !== undefined && hereCount(p.id) === 0 && live(p.id).length > 0}
+              noAccounts={hereCount(p.id) === 0 && hasEmptyLogin(p.id)}
+              elsewhere={accounts.data !== undefined && hereCount(p.id) === 0 && !hasEmptyLogin(p.id) && live(p.id).length > 0}
               isOperator={isOwner}
               canManage={can("integrations:manage")}
               billingHref={org.locked ? `/w/${workspace.id}/settings/billing` : undefined}
@@ -288,6 +291,7 @@ function shopifyDomain(raw: string) {
 function PlatformCard({
   platform: p,
   connected,
+  noAccounts,
   elsewhere,
   isOperator,
   canManage,
@@ -297,6 +301,8 @@ function PlatformCard({
 }: {
   platform: PlatformCatalogItem;
   connected: number;
+  /** A sign-in went through, but the platform gave no ad account for it. */
+  noAccounts: boolean;
   /** A login exists in the organization, but none of its accounts are in this workspace. */
   elsewhere: boolean;
   /** The platform owner: told where the API keys are set. */
@@ -314,6 +320,8 @@ function PlatformCard({
         <PlatformIcon platform={p.id} size="lg" className={cn(comingSoon && "opacity-60 grayscale-[35%]")} />
         {connected > 0 ? (
           <Badge variant="success" dot>Connected</Badge>
+        ) : noAccounts ? (
+          <Badge variant="warning" dot>No ad account</Badge>
         ) : comingSoon ? (
           <Badge variant="secondary">Coming soon</Badge>
         ) : null}
@@ -330,6 +338,11 @@ function PlatformCard({
         ))}
       </div>
       <div className="mt-auto flex flex-col gap-2 pt-1">
+        {noAccounts && !comingSoon && (
+          <p className="text-xs leading-snug text-muted-foreground">
+            Signed in, but that login has no ad account. Create one on {p.name} and choose Sync now under Connections, or connect a different login.
+          </p>
+        )}
         {elsewhere && !comingSoon && (
           <p className="text-xs leading-snug text-muted-foreground">
             Used by another workspace. Connect this company&apos;s own login, or move an account here under Ad accounts.
@@ -371,9 +384,9 @@ function PlatformCard({
             </Button>
           </>
         ) : (
-          <Button size="sm" variant={connected ? "outline" : "default"} className="w-full" disabled={!canManage || loading} onClick={onConnect}>
+          <Button size="sm" variant={connected || noAccounts ? "outline" : "default"} className="w-full" disabled={!canManage || loading} onClick={onConnect}>
             {loading ? <Loader2 className="animate-spin" /> : <Plug />}
-            {connected ? "Connect another login" : "Connect"}
+            {connected || noAccounts ? "Connect another login" : "Connect"}
           </Button>
         )}
       </div>

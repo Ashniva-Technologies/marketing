@@ -10,6 +10,7 @@ import {
   enqueueSync,
   isOrgLocked,
   refreshAdAccounts,
+  remainingRoom,
   removeSampleConnections,
 } from "@ashniva/core";
 import { isConnectorError, type ExternalUser, type OAuthTokens, type PlatformCredentials } from "@ashniva/connectors";
@@ -282,9 +283,9 @@ async function saveConnection(params: {
   // New accounts land in the workspace only while the plan has room and the workspace still exists (it may have
   // been archived during the sign-in, and archiving frees its accounts); otherwise they wait unassigned.
   const org = await prisma.organization.findUniqueOrThrow({ where: { id: orgId } });
-  const roomLeft = await assertWithinLimit(org, "adAccounts").then(() => true, () => false);
+  const room = await remainingRoom(org, "adAccounts");
   const target = workspaceId ? await prisma.workspace.findFirst({ where: { id: workspaceId, orgId, archivedAt: null }, select: { id: true } }) : null;
-  const count = await refreshAdAccounts(connection, { accessToken: tokens.accessToken, credentials }, roomLeft && target ? target.id : undefined);
+  const count = await refreshAdAccounts(connection, { accessToken: tokens.accessToken, credentials }, target?.id, room);
   await enqueueSync(connection.id, "connect");
   await audit({
     orgId,

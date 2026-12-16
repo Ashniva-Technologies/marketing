@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => import("@/test-utils/next-navigation"));
 vi.mock("next/link", () => import("@/test-utils/next-link"));
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), api: vi.fn() }));
 
 import { toast } from "sonner";
@@ -102,6 +102,14 @@ describe("Integrations · platform cards", () => {
     expect(screen.getByText(/Other BM/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show 1 account in other workspaces" }));
     expect(screen.getByText("Acme India")).toBeInTheDocument();
+  });
+
+  it("a login with no ad account says so, not that another workspace uses it", async () => {
+    setup({ connections: [makeConnection({ adAccountCount: 0 })] });
+    const meta = await card("Meta Ads");
+    expect(await within(meta).findByText("No ad account")).toBeInTheDocument();
+    expect(within(meta).queryByText(/Used by another workspace/)).not.toBeInTheDocument();
+    expect(within(meta).getByRole("button", { name: /Connect another login/ })).toBeInTheDocument();
   });
 
   it("Connect starts the OAuth sign-in", async () => {
@@ -279,6 +287,13 @@ describe("Integrations · OAuth result", () => {
     setup();
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Meta Ads connected", { description: "3 ad accounts found. Your data is syncing now." }));
     expect(navigation.router.replace).toHaveBeenCalledWith("/w/ws_1/integrations");
+  });
+
+  it("warns instead when the login has no ad account", async () => {
+    navigation.reset({ pathname: "/w/ws_1/integrations", search: { connected: "META", accounts: "0" } });
+    setup();
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("Meta Ads signed in, but that login has no ad account", expect.anything()));
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("toasts OAuth errors", async () => {

@@ -59,6 +59,14 @@ export async function orgUsage(orgId: string, db: UsageDb = prisma) {
   return { workspaces, adAccounts, members: members + invites };
 }
 
+/** How many more of `resource` the plan still takes: 0 when full or locked, Infinity when unlimited. */
+export async function remainingRoom(org: OrgBilling & { id: string }, resource: "workspaces" | "adAccounts" | "members", db: UsageDb = prisma) {
+  if (isOrgLocked(org)) return 0;
+  const limit = PLANS[org.plan as PlanId].limits[resource];
+  if (!Number.isFinite(limit)) return Infinity;
+  return Math.max(0, limit - (await orgUsage(org.id, db))[resource]);
+}
+
 /** Throws when adding one more of `resource` would exceed the plan. Sample-data accounts don't count. */
 export async function assertWithinLimit(org: OrgBilling & { id: string }, resource: "workspaces" | "adAccounts" | "members", db: UsageDb = prisma) {
   assertNotLocked(org);

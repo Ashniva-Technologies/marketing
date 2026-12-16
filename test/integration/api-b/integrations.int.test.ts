@@ -200,6 +200,43 @@ describe("GET /api/oauth/:platform/callback", () => {
     expect(fetchCalls.every((c) => c.url.startsWith("https://graph.facebook.com/"))).toBe(true);
   });
 
+  const metaAccount = (id: string) => ({ account_id: id, name: `Acme ${id}`, currency: "INR", timezone_name: "Asia/Kolkata", account_status: 1 });
+  async function connectMeta(owner: { id: string }, orgId: string, workspaceId: string, ids: string[]) {
+    const state = await authorizeMeta(owner, orgId, workspaceId);
+    stubMetaGraph(ids.map(metaAccount));
+    return redirectParams(await (await as(owner)).get(`/api/oauth/meta/callback?code=the-code&state=${state}`)).params;
+  }
+  const placed = async (orgId: string) =>
+    (await prisma.adAccount.findMany({ where: { orgId }, orderBy: { externalId: "asc" } })).map((a) => [a.externalId, a.workspaceId]);
+
+  it("assigns only as many new accounts as the plan has room for", async () => {
+    await configure(META_KEYS);
+    const { org, workspace, owner } = await orgWith("OWNER", { plan: "STARTER" }); // up to 3 ad accounts
+    await createConnection(org.id, { mode: "LIVE", workspaceId: workspace.id });
+    expect((await connectMeta(owner, org.id, workspace.id, ["111", "222", "333", "444"])).accounts).toBe("4");
+    const mine = await prisma.adAccount.findMany({ where: { orgId: org.id, externalId: { in: ["111", "222", "333", "444"] } }, orderBy: { externalId: "asc" } });
+    expect(mine.map((a) => a.workspaceId)).toEqual([workspace.id, workspace.id, null, null]);
+    expect(await prisma.adAccount.count({ where: { orgId: org.id, workspaceId: { not: null } } })).toBe(3);
+  });
+
+  it("the same login from a second workspace keeps old accounts where they are and places only new ones there", async () => {
+    await configure(META_KEYS);
+    const { org, workspace, owner } = await orgWith("OWNER", { plan: "AGENCY" });
+    const second = await createWorkspace(org.id);
+    await connectMeta(owner, org.id, workspace.id, ["111"]);
+    await connectMeta(owner, org.id, second.id, ["111", "222"]);
+    expect(await placed(org.id)).toEqual([["111", workspace.id], ["222", second.id]]);
+    expect(await prisma.platformConnection.count({ where: { orgId: org.id } })).toBe(1);
+  });
+
+  it("a login with no ad account still connects, with nothing to assign", async () => {
+    await configure(META_KEYS);
+    const { org, workspace, owner } = await orgWith();
+    expect((await connectMeta(owner, org.id, workspace.id, [])).accounts).toBe("0");
+    expect(await prisma.platformConnection.count({ where: { orgId: org.id } })).toBe(1);
+    expect(await placed(org.id)).toEqual([]);
+  });
+
   it("rejects a tampered or expired state", async () => {
     const { org, workspace, owner } = await orgWith();
     const api = await as(owner);
