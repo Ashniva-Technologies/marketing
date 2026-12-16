@@ -14,11 +14,11 @@ let owner: { id: string; email: string };
 let org: { id: string };
 let workspace: { id: string };
 
-async function schedule(over: { published?: boolean; recipients?: string[] } = {}) {
+async function schedule(source: unknown = doc, over: { published?: boolean; recipients?: string[] } = {}) {
   const d = await prisma.dashboard.create({
-    data: { orgId: org.id, workspaceId: workspace.id, name: "Weekly review", draft: doc, publishedVersion: over.published === false ? null : 1, publishedRevision: 1 },
+    data: { orgId: org.id, workspaceId: workspace.id, name: "Weekly review", draft: source as object, publishedVersion: over.published === false ? null : 1, publishedRevision: 1 },
   });
-  if (over.published !== false) await prisma.dashboardVersion.create({ data: { dashboardId: d.id, version: 1, doc } });
+  if (over.published !== false) await prisma.dashboardVersion.create({ data: { dashboardId: d.id, version: 1, doc: source as object } });
   return prisma.dashboardSchedule.create({
     data: { dashboardId: d.id, frequency: "WEEKLY", hour: 9, dayOfWeek: 1, recipients: over.recipients ?? [owner.email, "client@example.test"], nextRunAt: new Date(Date.now() - 60_000) },
   });
@@ -46,14 +46,25 @@ describe("deliverDashboard", () => {
     const after = await prisma.dashboardSchedule.findUniqueOrThrow({ where: { id: s.id } });
     expect(after).toMatchObject({ lastStatus: "SUCCESS", lastError: null });
     expect(after.nextRunAt.getTime()).toBeGreaterThan(Date.now());
+    const runs = await prisma.dashboardRun.findMany({ where: { dashboardId: s.dashboardId } });
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ status: "SUCCESS", trigger: "schedule", error: null });
+    expect(runs[0]!.recipients).toEqual([owner.email, "client@example.test"]);
+  });
+
+  it("records a manual send as such", async () => {
+    const s = await schedule();
+    await deliverDashboard(s.id, "manual");
+    expect((await prisma.dashboardRun.findFirstOrThrow({ where: { dashboardId: s.dashboardId } })).trigger).toBe("manual");
   });
 
   it("skips an unpublished dashboard and still moves on", async () => {
-    const s = await schedule({ published: false });
+    const s = await schedule(doc, { published: false });
     expect(await deliverDashboard(s.id)).toBe("SKIPPED");
     expect(smtp.sendMail).not.toHaveBeenCalled();
     const after = await prisma.dashboardSchedule.findUniqueOrThrow({ where: { id: s.id } });
     expect(after.lastStatus).toBe("SKIPPED");
+    expect(await prisma.dashboardRun.findFirstOrThrow({ where: { dashboardId: s.dashboardId } })).toMatchObject({ status: "SKIPPED" });
     expect(after.nextRunAt.getTime()).toBeGreaterThan(Date.now());
   });
 
@@ -63,7 +74,16 @@ describe("deliverDashboard", () => {
     await expect(deliverDashboard(s.id)).rejects.toThrow("SMTP down");
     const after = await prisma.dashboardSchedule.findUniqueOrThrow({ where: { id: s.id } });
     expect(after).toMatchObject({ lastStatus: "FAILED", lastError: "SMTP down" });
+    expect(await prisma.dashboardRun.findFirstOrThrow({ where: { dashboardId: s.dashboardId } })).toMatchObject({ status: "FAILED", error: "SMTP down" });
     expect(after.nextRunAt.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it("leaves pages marked hide-from-PDF out of the PDF", async () => {
+    const two = { ...doc, pages: [{ id: "a", title: "Public", widgets: doc.pages[0]!.widgets }, { id: "b", title: "Internal", hidePdf: true, widgets: [{ ...doc.pages[0]!.widgets[0]!, id: "w2" }] }] };
+    const s = await schedule(two);
+    await deliverDashboard(s.id);
+    const pdf = (smtp.sendMail.mock.calls[0]![0] as { attachments: { content: Buffer }[] }).attachments[0]!.content;
+    expect((pdf.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length).toBe(1);
   });
 
   it("skips team members who turned report emails off", async () => {

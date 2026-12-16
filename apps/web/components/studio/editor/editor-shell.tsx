@@ -3,9 +3,9 @@
 import { resolveReportPreset, type DashboardDTO, type StudioSourceKey, type StudioWidget, type WidgetType } from "@ashniva/shared";
 import ReactGridLayout, { useContainerWidth, verticalCompactor } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
-import { AlertTriangle, ArrowLeft, Eye, History, Plus, Redo2, Undo2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookmarkPlus, Eye, History, Keyboard, Plus, Redo2, Undo2 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -19,7 +19,11 @@ import { DataContext, WidgetFrame, type DataHook } from "../widgets/widget-frame
 import { addWidget, applyLayout, cloneWidget, defaultWidget, nextFreeY, nudge, removeWidget, updateWidget, WIDGET_INFO } from "./model";
 import { DashboardSettings, WidgetProperties } from "./properties";
 import { useEditor } from "./store";
-import { newId } from "../templates";
+import { DataTab, placeField } from "./data-tab";
+import { PageTabs } from "./page-tabs";
+import { useShortcuts } from "./shortcuts";
+import { SaveTemplateDialog } from "./save-template";
+import { ShortcutsSheet } from "./shortcuts-sheet";
 
 const GROUPS = ["Numbers", "Charts", "Tables", "Content"] as const;
 const AUTOSAVE_MS = 1500;
@@ -51,39 +55,6 @@ function useAutosave(ws: string, id: string) {
   }, []);
 }
 
-function useShortcuts() {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      if (t && (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.isContentEditable)) return;
-      const s = useEditor.getState();
-      const page = s.doc.pages.find((p) => p.id === s.pageId)!;
-      const sel = page.widgets.find((w) => w.id === s.selectedId);
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) s.redo(); else s.undo(); return; }
-      if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); s.redo(); return; }
-      if (e.key === "Escape") { s.select(null); return; }
-      if (!sel) {
-        if (mod && e.key.toLowerCase() === "v" && s.clipboard) { e.preventDefault(); const c = cloneWidget(s.clipboard, nextFreeY(page)); s.commit(addWidget(s.doc, s.pageId, c)); s.select(c.id); }
-        return;
-      }
-      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); s.commit(removeWidget(s.doc, s.pageId, sel.id)); s.select(null); s.say("Widget deleted. Press Control Z to undo."); return; }
-      if (mod && e.key.toLowerCase() === "d") { e.preventDefault(); const c = cloneWidget(sel, nextFreeY(page)); s.commit(addWidget(s.doc, s.pageId, c)); s.select(c.id); s.say("Widget duplicated"); return; }
-      if (mod && e.key.toLowerCase() === "c") { s.copy(sel); s.say("Widget copied"); return; }
-      const d: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-      const step = d[e.key];
-      if (step && (t === document.body || t?.closest("[data-widget]") || t?.closest("[data-canvas]"))) {
-        e.preventDefault();
-        const layout = nudge(sel, step[0], step[1], e.shiftKey);
-        s.commit(updateWidget(s.doc, s.pageId, sel.id, (w) => ({ ...w, layout }) as StudioWidget));
-        s.say(`${e.shiftKey ? "Resized" : "Moved"} to column ${layout.x + 1}, row ${layout.y + 1}, ${layout.w} wide, ${layout.h} tall`);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-}
-
 function StatusPill({ dash }: { dash: DashboardDTO }) {
   const save = useEditor((s) => s.save);
   const text = save === "saving" ? "Saving…" : save === "dirty" ? "Unsaved changes" : save === "error" ? "Couldn't save" : save === "conflict" ? "Out of date" : dash.publishedVersion ? `Saved · v${dash.publishedVersion} live` : "Draft saved";
@@ -104,10 +75,13 @@ export function EditorShell({ ws, dash }: { ws: string; dash: DashboardDTO }) {
   const [publishing, setPublishing] = useState(false);
   const [note, setNote] = useState("");
   const [history, setHistory] = useState(false);
+  const [help, setHelp] = useState(false);
+  const [saveTpl, setSaveTpl] = useState(false);
+  const [leftTab, setLeftTab] = useState<"add" | "data">("add");
   const [meta, setMeta] = useState({ published: dash.publishedVersion, dirty: dash.hasUnpublishedChanges });
 
   useAutosave(ws, dash.id);
-  useShortcuts();
+  useShortcuts(() => setHelp(true));
 
   const page = doc.pages.find((p) => p.id === pageId) ?? doc.pages[0]!;
   const selected = page.widgets.find((w) => w.id === selectedId) ?? null;
@@ -170,6 +144,8 @@ export function EditorShell({ ws, dash }: { ws: string; dash: DashboardDTO }) {
           <div className="ml-auto flex items-center gap-1.5">
             <Button variant="ghost" size="icon" aria-label="Undo" disabled={!canUndo} onClick={() => useEditor.getState().undo()}><Undo2 /></Button>
             <Button variant="ghost" size="icon" aria-label="Redo" disabled={!canRedo} onClick={() => useEditor.getState().redo()}><Redo2 /></Button>
+            <Button variant="ghost" size="icon" aria-label="Keyboard shortcuts" onClick={() => setHelp(true)}><Keyboard /></Button>
+            <Button variant="ghost" size="sm" onClick={() => setSaveTpl(true)}><BookmarkPlus /> Save as template</Button>
             <Button variant="ghost" size="sm" onClick={() => setHistory(true)}><History /> History</Button>
             <Button asChild variant="outline" size="sm"><Link href={`/w/${ws}/dashboards/${dash.id}`}><Eye /> Preview</Link></Button>
             <Button size="sm" onClick={() => setPublishing(true)} disabled={save === "conflict" || save === "error"}>{meta.published ? "Publish changes" : "Publish"}</Button>
@@ -193,7 +169,13 @@ export function EditorShell({ ws, dash }: { ws: string; dash: DashboardDTO }) {
 
         <div className="grid min-h-0 flex-1 grid-cols-[17rem_1fr_20rem]">
           <aside className="overflow-auto border-r bg-card p-3" aria-label="Add widgets">
-            {GROUPS.map((g) => (
+            <div role="tablist" aria-label="Left panel" className="mb-3 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm font-semibold">
+              {(["add", "data"] as const).map((t) => (
+                <button key={t} role="tab" aria-selected={leftTab === t} onClick={() => setLeftTab(t)} className={cn("rounded-md px-2 py-1", leftTab === t ? "bg-card shadow-sm" : "text-muted-foreground")}>{t === "add" ? "Add" : "Data"}</button>
+              ))}
+            </div>
+            {leftTab === "data" && <DataTab catalog={catalog.data} />}
+            {leftTab === "add" && GROUPS.map((g) => (
               <section key={g} className="mb-4">
                 <h2 className="mb-1.5 px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g}</h2>
                 <div className="space-y-1">
@@ -206,10 +188,13 @@ export function EditorShell({ ws, dash }: { ws: string; dash: DashboardDTO }) {
                 </div>
               </section>
             ))}
-            {!available.has("ads") && <p className="rounded-lg bg-muted p-2.5 text-xs text-muted-foreground">No ad account is connected here yet, so new widgets use your leads.</p>}
+            {leftTab === "add" && !available.has("ads") && <p className="rounded-lg bg-muted p-2.5 text-xs text-muted-foreground">No ad account is connected here yet, so new widgets use your leads.</p>}
           </aside>
 
-          <main className="min-w-0 overflow-auto bg-muted/40 p-4" data-canvas onClick={(e) => { if (e.target === e.currentTarget) useEditor.getState().select(null); }}>
+          <main className="min-w-0 overflow-auto bg-muted/40 p-4" data-canvas
+            onDragOver={(e) => { if (e.dataTransfer.types.includes("application/x-studio-field")) e.preventDefault(); }}
+            onDrop={(e) => { const raw = e.dataTransfer.getData("application/x-studio-field"); if (!raw) return; e.preventDefault(); try { const f = JSON.parse(raw) as { source: StudioSourceKey; kind: "measure" | "dim"; key: string }; placeField(f.source, { kind: f.kind, key: f.key }); } catch { /* not ours */ } }}
+            onClick={(e) => { if (e.target === e.currentTarget) useEditor.getState().select(null); }}>
             <PageTabs />
             <div ref={containerRef} className="mt-3 min-h-[60vh]" onClick={(e) => { if (e.target === e.currentTarget) useEditor.getState().select(null); }}>
               {mounted && page.widgets.length === 0 && (
@@ -273,41 +258,14 @@ export function EditorShell({ ws, dash }: { ws: string; dash: DashboardDTO }) {
         </DialogContent>
       </Dialog>
 
-      <HistoryDialog ws={ws} id={dash.id} open={history} onOpenChange={setHistory} />
+      <HistoryDialog ws={ws} id={dash.id} open={history} onOpenChange={setHistory} published={meta.published} />
+      <ShortcutsSheet open={help} onOpenChange={setHelp} />
+      <SaveTemplateDialog key={String(saveTpl)} ws={ws} open={saveTpl} onOpenChange={setSaveTpl} defaultName={name} />
     </DataContext.Provider>
   );
 }
 
-function PageTabs() {
-  const doc = useEditor((s) => s.doc);
-  const pageId = useEditor((s) => s.pageId);
-  const [editing, setEditing] = useState<string | null>(null);
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (editing) ref.current?.select(); }, [editing]);
-  const commit = useEditor.getState().commit;
-  const rename = (id: string, title: string) => commit({ ...doc, pages: doc.pages.map((p) => (p.id === id ? { ...p, title: title.trim().slice(0, 40) || p.title } : p)) }, `page:${id}`);
-  return (
-    <div role="tablist" aria-label="Pages" className="flex items-center gap-1 border-b">
-      {doc.pages.map((p) => (
-        <div key={p.id} className={cn("group flex items-center border-b-2", p.id === pageId ? "border-primary" : "border-transparent")}>
-          {editing === p.id ? (
-            <Input ref={ref} defaultValue={p.title} className="h-7 w-32" onBlur={(e) => { rename(p.id, e.target.value); setEditing(null); }} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
-          ) : (
-            <button role="tab" aria-selected={p.id === pageId} onClick={() => useEditor.getState().setPage(p.id)} onDoubleClick={() => setEditing(p.id)} className="px-3 py-2 text-sm font-medium" title="Double-click to rename">{p.title}</button>
-          )}
-          {doc.pages.length > 1 && p.id === pageId && (
-            <button aria-label={`Delete page ${p.title}`} className="mr-1 rounded p-0.5 text-muted-foreground hover:bg-muted" onClick={() => { if (p.widgets.length === 0 || window.confirm(`Delete the page "${p.title}" and its ${p.widgets.length} widgets?`)) commit({ ...doc, pages: doc.pages.filter((x) => x.id !== p.id) }); }}><X className="size-3.5" /></button>
-          )}
-        </div>
-      ))}
-      {doc.pages.length < 10 && (
-        <button aria-label="Add page" className="ml-1 rounded p-1.5 text-muted-foreground hover:bg-muted" onClick={() => { const id = newId("p"); commit({ ...doc, pages: [...doc.pages, { id, title: `Page ${doc.pages.length + 1}`, widgets: [] }] }); useEditor.getState().setPage(id); }}><Plus className="size-4" /></button>
-      )}
-    </div>
-  );
-}
-
-function HistoryDialog({ ws, id, open, onOpenChange }: { ws: string; id: string; open: boolean; onOpenChange: (o: boolean) => void }) {
+function HistoryDialog({ ws, id, open, onOpenChange, published }: { ws: string; id: string; open: boolean; onOpenChange: (o: boolean) => void; published: number | null }) {
   const versions = useDashboardVersions(ws, id, open);
   const actions = useDashboardActions(ws);
   return (
@@ -317,6 +275,12 @@ function HistoryDialog({ ws, id, open, onOpenChange }: { ws: string; id: string;
           <DialogTitle>Version history</DialogTitle>
           <DialogDescription>Restoring puts that version back as your draft. It goes live only when you publish.</DialogDescription>
         </DialogHeader>
+        {published != null && (
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-muted p-2.5 text-sm">
+            <span>Throw away your draft changes and go back to v{published}.</span>
+            <Button size="sm" variant="outline" disabled={actions.restore.isPending} onClick={() => { if (window.confirm(`Discard your draft changes and go back to v${published}?`)) actions.restore.mutate({ id, version: published }, { onSuccess: () => window.location.reload(), onError: (e) => toast.error(e.message) }); }}>Discard draft changes</Button>
+          </div>
+        )}
         {versions.isPending ? <p className="text-sm text-muted-foreground">Loading…</p> : versions.data?.length === 0 ? <p className="text-sm text-muted-foreground">Nothing published yet.</p> : (
           <ul className="max-h-80 divide-y overflow-auto">
             {versions.data?.map((v) => (

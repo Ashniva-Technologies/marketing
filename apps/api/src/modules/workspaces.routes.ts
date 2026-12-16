@@ -47,6 +47,9 @@ import { leadScoringRouter } from "./lead-scoring.routes";
 import { siteUtmRouter } from "./site-utm.routes";
 import { reportsRouter } from "./reports.routes";
 import { dashboardsRouter } from "./dashboards.routes";
+import { dashboardsExportRouter } from "./dashboards-export.routes";
+import { dashboardTemplatesRouter } from "./dashboard-templates.routes";
+import { dashboardsHistoryRouter } from "./dashboards-history.routes";
 import { alertsRouter } from "./alerts.routes";
 import { insightsRouter } from "./insights.routes";
 import { rulesRouter } from "./rules.routes";
@@ -87,7 +90,7 @@ workspacesRouter.use(landingPagesRouter); // Landing pages and forms
 workspacesRouter.use(siteAiSummaryRouter);
 workspacesRouter.use(aiCopilotRouter, creativeFatigueRouter, replaySummaryRouter); // AI copilot, tired ads + variants, recording summaries
 workspacesRouter.use(creativeInsightsRouter); // Creative analytics (tags, what works) + competitor ads
-workspacesRouter.use(creativesRouter, adMediaRouter, leadsRouter, builderRouter, reportsRouter, dashboardsRouter, rulesRouter, alertsRouter, insightsRouter, aiRouter, spendRouter, conversionsRouter, audiencesRouter, leadSourcesRouter, siteAnalyticsRouter, siteCallsRouter, siteUtmRouter, leadRoiRouter);
+workspacesRouter.use(creativesRouter, adMediaRouter, leadsRouter, builderRouter, reportsRouter, dashboardsExportRouter, dashboardsRouter, dashboardTemplatesRouter, dashboardsHistoryRouter, rulesRouter, alertsRouter, insightsRouter, aiRouter, spendRouter, conversionsRouter, audiencesRouter, leadSourcesRouter, siteAnalyticsRouter, siteCallsRouter, siteUtmRouter, leadRoiRouter);
 workspacesRouter.use(dataExportsRouter);
 workspacesRouter.use(crmRouter, leadScoringRouter);
 workspacesRouter.use(leadAutomationRouter, whatsappInboxRouter);

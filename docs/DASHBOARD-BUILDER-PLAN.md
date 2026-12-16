@@ -252,4 +252,10 @@ Agencies want buckets such as "Brand vs Performance" campaigns. Design: a **decl
   - `reportToDashboardDoc` + "Convert to dashboard" on a report (copy; report and its links untouched). A test checks scorecards and table rows equal the report's for campaign, platform (with filter), date and ad account.
   - FEATURES.md D14 written.
   - Not done: Playwright suite (not installed here), nightly `site_daily_rollup` (needs real website volume to measure p95), per-widget CSV button, PNG export.
-- Left after Phase 3: "view as table" and CSV per widget, sharing, export, schedules, portal navigation, Playwright suite.
+- **Completion pass** (everything left in the plan except the conditional rollup):
+  - Viewer: widget menu (table view, CSV, PNG), Data as of, FX footer, ignored-filter icon, draft banner, URL-mirrored controls, phone filters sheet, embed `?page` and `?hideFilters`, clamp note.
+  - Editor and list: pages panel (reorder, rename, duplicate, hide from PDF), keyboard move/resize, copy-paste across pages, shortcut sheet, data-tab quick build, version history with discard, copy to workspace, template dialog, agency templates, portal toggle, schedule send history (DashboardRun), command menu.
+  - Tests: SQL-safety property tests, parity (ads FX, lead ROI, Leads inbox, site export), time zones and grains, limits, cache and concurrency, migrateDoc, PDF with every widget type, portal API tests, Playwright suite (6 tests, own database and ports).
+  - Known definition differences left as is: Studio leads exclude spam and partial, the Leads inbox excludes only spam; Studio website counts event-only sessions, the site export counts a session on its start day and only with a pageview.
+  - Not built: nightly `site_daily_rollup` (only if real p95 > 2 s).
+- Left after Phase 3 (now done, kept for history): "view as table" and CSV per widget, sharing, export, schedules, portal navigation, Playwright suite.

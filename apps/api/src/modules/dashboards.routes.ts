@@ -23,6 +23,7 @@ import {
   duplicateSchema,
   hasAllWorkspaceAccess,
   parseControls,
+  parseDashboardDoc,
   patchDashboardSchema,
   planHasFeature,
   reportConfigSchema,
@@ -87,7 +88,7 @@ const summary = (d: Dashboard, who: Map<string, string | null>): DashboardSummar
 const blankDoc = () => dashboardDocSchema.parse({ pages: [{ id: "overview", title: "Overview", widgets: [] }] });
 
 function parseDoc(value: unknown): DashboardDoc {
-  const r = dashboardDocSchema.safeParse(value);
+  const r = parseDashboardDoc(value);
   if (!r.success) throw badRequest(r.error.issues[0] ? `${r.error.issues[0].path.join(" › ") || "Dashboard"}: ${r.error.issues[0].message}` : "That dashboard isn't valid.");
   return r.data;
 }
@@ -95,7 +96,7 @@ function parseDoc(value: unknown): DashboardDoc {
 async function publishedDoc(d: Dashboard): Promise<DashboardDoc> {
   const v = await prisma.dashboardVersion.findUnique({ where: { dashboardId_version: { dashboardId: d.id, version: d.publishedVersion! } } });
   if (!v) throw notFound("Dashboard");
-  return dashboardDocSchema.parse(v.doc);
+  return parseDoc(v.doc);
 }
 
 // ───────── Catalog ─────────
@@ -478,7 +479,7 @@ dashboardsRouter.post("/dashboards/:id/schedule/send-now", requirePermission("da
   if (!s) throw notFound("Schedule");
   const before = s.nextRunAt;
   try {
-    const status = await deliverDashboard(s.id);
+    const status = await deliverDashboard(s.id, "manual");
     if (status === "SKIPPED") throw badRequest("Nothing was sent: the dashboard isn't published or every recipient turned off report emails.");
   } finally {
     await prisma.dashboardSchedule.update({ where: { id: s.id }, data: { nextRunAt: before } });

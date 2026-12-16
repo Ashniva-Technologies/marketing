@@ -21,8 +21,8 @@ const key = {
   versions: (ws: string, id: string) => ["dashboard-versions", ws, id] as const,
 };
 
-export const useDashboards = (ws: string) =>
-  useQuery({ queryKey: key.list(ws), queryFn: () => api<DashboardSummaryDTO[]>(`/workspaces/${ws}/dashboards`) });
+export const useDashboards = (ws: string, enabled = true) =>
+  useQuery({ queryKey: key.list(ws), queryFn: () => api<DashboardSummaryDTO[]>(`/workspaces/${ws}/dashboards`), enabled });
 
 export const useStudioCatalog = (ws: string) =>
   useQuery({ queryKey: key.catalog(ws), queryFn: () => api<StudioCatalogDTO>(`/workspaces/${ws}/studio/catalog`), staleTime: 60_000 });

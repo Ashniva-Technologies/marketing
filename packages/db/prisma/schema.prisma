@@ -250,6 +250,7 @@ model Organization {
   drafts              CampaignDraft[]
   reports             Report[]
   dashboards          Dashboard[]
+  dashboardTemplates  DashboardTemplate[]
   rules               Rule[]
   notifications       Notification[]
   apiKeys             ApiKey[]
@@ -4516,6 +4517,7 @@ model Dashboard {
   versions  DashboardVersion[]
   shares    DashboardShare[]
   schedule  DashboardSchedule?
+  runs      DashboardRun[]
 
   @@index([workspaceId, archivedAt])
   @@map("dashboards")
@@ -4584,4 +4586,38 @@ model DashboardSchedule {
 
   @@index([nextRunAt])
   @@map("dashboard_schedules")
+}
+
+/// One email send of a dashboard schedule (scheduled or "Send now"), kept for the history in the schedule dialog.
+model DashboardRun {
+  id          String    @id @default(cuid())
+  dashboardId String
+  /// "SUCCESS", "FAILED" or "SKIPPED"
+  status      String
+  trigger     String    @default("schedule")
+  recipients  String[]
+  error       String?
+  createdAt   DateTime  @default(now())
+
+  dashboard Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+
+  @@index([dashboardId, createdAt])
+  @@map("dashboard_runs")
+}
+
+/// A dashboard layout an agency saved to start new dashboards from, in any of its workspaces.
+model DashboardTemplate {
+  id          String   @id @default(cuid())
+  orgId       String
+  name        String
+  description String?
+  /// A DashboardDoc
+  doc         Json
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+  @@map("dashboard_templates")
 }

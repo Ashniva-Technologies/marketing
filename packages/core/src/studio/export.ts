@@ -81,7 +81,9 @@ export async function renderDashboardPdf(input: DashboardPdfInput): Promise<Buff
   const bottom = H - 30;
   const colW = (inner - 11 * 8) / 12;
 
-  const pages = input.doc.pages;
+  // Pages marked "hide from PDF" are left out (unless that would leave nothing).
+  const shown = input.doc.pages.filter((p) => !p.hidePdf);
+  const pages = shown.length ? shown : input.doc.pages;
   const fxLine = [...input.results.values()].map((r) => fxNote(r?.fx)).find(Boolean) ?? null;
   for (const [pi, page] of pages.entries()) {
     doc.addPage();

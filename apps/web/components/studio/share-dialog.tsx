@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
+import { useDashboardActions, useDashboards } from "@/lib/studio-queries";
 
 const EXPIRY = [
   { v: "never", label: "Never expires", days: null },
@@ -44,9 +45,12 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 }
 
 /** Public links and embeds for a published dashboard: who can open it, until when, and what they may change. */
-export function ShareDialog({ ws, dashboardId }: { ws: string; dashboardId: string }) {
+export function ShareDialog({ ws, dashboardId, open, onOpenChange }: { ws: string; dashboardId: string; open?: boolean; onOpenChange?: (o: boolean) => void }) {
   const { org } = useWorkspace();
   const qc = useQueryClient();
+  const list = useDashboards(ws);
+  const actions = useDashboardActions(ws);
+  const dash = list.data?.find((d) => d.id === dashboardId);
   const canEmbed = planHasFeature(org.plan as PlanId, "white_label");
   const key = ["dashboard-shares", ws, dashboardId];
   const shares = useQuery({ queryKey: key, queryFn: () => api<DashboardShareDTO[]>(`/workspaces/${ws}/dashboards/${dashboardId}/shares`) });
@@ -90,15 +94,30 @@ export function ShareDialog({ ws, dashboardId }: { ws: string; dashboardId: stri
   });
 
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button variant="outline"><Share2 /> Share</Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {open === undefined && (
+        <DialogTrigger asChild>
+          <Button variant="outline"><Share2 /> Share</Button>
+        </DialogTrigger>
+      )}
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Share this dashboard</DialogTitle>
           <DialogDescription>Anyone with a link sees the published version, without signing in. Turn a link off any time.</DialogDescription>
         </DialogHeader>
+
+        <section aria-label="Client portal" className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+          <span>
+            <span className="block font-medium">Show in the client portal</span>
+            <span className="block text-xs text-muted-foreground">Clients of this workspace see the published version under Dashboards, with its own date range.</span>
+          </span>
+          <Switch
+            aria-label="Show in the client portal"
+            checked={dash?.portalVisible ?? false}
+            disabled={!dash || dash.publishedVersion == null || actions.patch.isPending}
+            onCheckedChange={(v) => actions.patch.mutate({ id: dashboardId, portalVisible: v }, { onSuccess: () => toast.success(v ? "Shown in the portal" : "Hidden from the portal"), onError: (e) => toast.error(e.message) })}
+          />
+        </section>
 
         <section aria-label="Existing links" className="space-y-2">
           {shares.data?.length === 0 && <p className="text-sm text-muted-foreground">No links yet.</p>}

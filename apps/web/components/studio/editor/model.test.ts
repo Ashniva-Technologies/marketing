@@ -112,3 +112,48 @@ describe("control encoding", () => {
     expect(encodeControls({})).toBeUndefined();
   });
 });
+
+import { duplicatePage, deletePage, movePage, setPageHidePdf, widgetFromField } from "./pages";
+
+describe("pages", () => {
+  const doc = dashboardDocSchema.parse({ pages: [{ id: "a", title: "A", widgets: [] }, { id: "b", title: "B", widgets: [{ id: "w1", type: "divider", layout: { x: 0, y: 0, w: 12, h: 1 }, display: {} }] }, { id: "c", title: "C", widgets: [] }] });
+  it("reorders, stopping at the ends", () => {
+    expect(movePage(doc, "b", -1).pages.map((p) => p.id)).toEqual(["b", "a", "c"]);
+    expect(movePage(doc, "a", -1)).toBe(doc);
+    expect(movePage(doc, "c", 1)).toBe(doc);
+  });
+  it("duplicates with fresh widget ids and respects the page limit", () => {
+    const r = duplicatePage(doc, "b");
+    expect(r.doc.pages.map((p) => p.title)).toEqual(["A", "B", "B copy", "C"]);
+    expect(r.doc.pages[2]!.widgets[0]!.id).not.toBe("w1");
+    expect(dashboardDocSchema.safeParse(r.doc).success).toBe(true);
+    const full = { ...doc, pages: Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, title: `P${i}`, widgets: [] })) };
+    expect(duplicatePage(full, "p0").pageId).toBeNull();
+  });
+  it("hides a page from the PDF and shows it again, keeping the doc valid", () => {
+    const hidden = setPageHidePdf(doc, "a", true);
+    expect(hidden.pages[0]!.hidePdf).toBe(true);
+    expect(dashboardDocSchema.safeParse(hidden).success).toBe(true);
+    expect("hidePdf" in setPageHidePdf(hidden, "a", false).pages[0]!).toBe(false);
+  });
+  it("keeps at least one page", () => {
+    expect(deletePage(doc, "b").pages).toHaveLength(2);
+    expect(deletePage({ ...doc, pages: [doc.pages[0]!] }, "a").pages).toHaveLength(1);
+  });
+});
+
+describe("widgetFromField", () => {
+  it("makes a scorecard from a measure, a time series from a date and a bar from another field", () => {
+    expect(widgetFromField("ads", { kind: "measure", key: "clicks" }, 0).widget).toMatchObject({ type: "scorecard", title: "Clicks", query: { metrics: ["clicks"] } });
+    expect(widgetFromField("ads", { kind: "dim", key: "date" }, 0).widget).toMatchObject({ type: "timeseries", query: { dims: [{ field: "date", grain: "day" }] } });
+    expect(widgetFromField("ads", { kind: "dim", key: "campaign" }, 0).widget).toMatchObject({ type: "bar", query: { dims: [{ field: "campaign" }] } });
+  });
+  it("adds to the selected widget's query when it can take the field", () => {
+    const bar = widgetFromField("ads", { kind: "dim", key: "campaign" }, 0).widget;
+    const withClicks = widgetFromField("ads", { kind: "measure", key: "clicks" }, 0, bar);
+    expect(withClicks.added).toBe(true);
+    expect("query" in withClicks.widget && withClicks.widget.query.metrics).toEqual(["spend", "clicks"]);
+    const score = widgetFromField("ads", { kind: "measure", key: "spend" }, 0).widget;
+    expect(widgetFromField("ads", { kind: "measure", key: "clicks" }, 0, score).added).toBe(false);
+  });
+});

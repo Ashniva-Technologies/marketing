@@ -115,16 +115,16 @@ export function WidgetView({ widget, result, onPage, page = 0 }: Props) {
       return (
         <div className="flex h-full min-h-0 flex-col">
           <div className="min-h-0 flex-1 overflow-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-max text-sm md:min-w-full">
               <thead className="sticky top-0 bg-card text-left text-xs text-muted-foreground">
-                <tr>{result.columns.map((c) => <th key={c.key} scope="col" className={cn("whitespace-nowrap border-b px-2 py-1.5 font-semibold", c.kind === "metric" && "text-right")}>{c.label}</th>)}</tr>
+                <tr>{result.columns.map((c) => <th key={c.key} scope="col" className={cn("whitespace-nowrap border-b px-2 py-1.5 font-semibold", c.kind === "metric" && "text-right", c.key === result.columns[0]?.key && "sticky left-0 z-10 bg-card")}>{c.label}</th>)}</tr>
               </thead>
               <tbody>
                 {result.rows.map((r, ri) => (
                   <tr key={ri} className="border-b last:border-0">
                     {r.map((v, ci) => {
                       const c = result.columns[ci]!;
-                      return <td key={c.key} className={cn("max-w-[16rem] truncate px-2 py-1.5", c.kind === "metric" ? "tabular text-right" : "font-medium")}>{formatValue(v, c.format, cur)}</td>;
+                      return <td key={c.key} className={cn("max-w-[16rem] truncate px-2 py-1.5", c.kind === "metric" ? "tabular text-right" : "font-medium", ci === 0 && "sticky left-0 bg-card")}>{formatValue(v, c.format, cur)}</td>;
                     })}
                   </tr>
                 ))}

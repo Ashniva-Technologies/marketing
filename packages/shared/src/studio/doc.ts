@@ -116,7 +116,7 @@ export const dashboardDocSchema = z
     calcs: z.array(calcSchema).max(30).default([]),
     groupings: z.array(groupingSchema).max(10).default([]),
     pages: z
-      .array(z.object({ id, title: z.string().trim().min(1).max(40), widgets: z.array(widgetSchema).max(STUDIO_LIMITS.widgetsPerPage) }))
+      .array(z.object({ id, title: z.string().trim().min(1).max(40), /** Left out of PDFs and scheduled emails */ hidePdf: z.boolean().optional(), widgets: z.array(widgetSchema).max(STUDIO_LIMITS.widgetsPerPage) }))
       .min(1)
       .max(STUDIO_LIMITS.pages),
   })

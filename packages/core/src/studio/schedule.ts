@@ -17,11 +17,12 @@ type Sched = { frequency: "DAILY" | "WEEKLY" | "MONTHLY"; hour: number; dayOfWee
 export const nextDashboardRun = (s: Sched, timezone: string, from = new Date()) => nextRunAt(s, timezone, from);
 
 /** Sends one schedule's email now and moves it to its next time, whatever happens, so a failure can't cause a retry storm. */
-export async function deliverDashboard(scheduleId: string): Promise<"SUCCESS" | "SKIPPED"> {
+export async function deliverDashboard(scheduleId: string, trigger: "schedule" | "manual" = "schedule"): Promise<"SUCCESS" | "SKIPPED"> {
   const s = await prisma.dashboardSchedule.findUniqueOrThrow({ where: { id: scheduleId }, include: { dashboard: { include: { workspace: true, org: true } } } });
   const d = s.dashboard;
   let status: "SUCCESS" | "SKIPPED" | "FAILED" = "SUCCESS";
   let error: string | null = null;
+  let sentTo: string[] = s.recipients;
   try {
     if (isOrgLocked(d.org)) throw new Error("Organization is on an inactive plan; scheduled emails are paused.");
     if (!planHasFeature(d.org.plan as PlanId, "dashboards") || !planHasFeature(d.org.plan as PlanId, "scheduled_reports")) throw new Error("Scheduled dashboards aren't part of your current plan.");
@@ -31,6 +32,7 @@ export async function deliverDashboard(scheduleId: string): Promise<"SUCCESS" | 
       return "SKIPPED";
     }
     const recipients = await wantedRecipients(d.orgId, s.recipients);
+    sentTo = recipients;
     if (recipients.length === 0) {
       status = "SKIPPED";
       error = "Skipped: every recipient turned off report emails.";
@@ -40,7 +42,8 @@ export async function deliverDashboard(scheduleId: string): Promise<"SUCCESS" | 
     const doc = dashboardDocSchema.parse(v.doc);
     const range = dashboardRange(doc, d.workspace.timezone);
     const results = new Map<string, Awaited<ReturnType<typeof runWidget>> | null>();
-    await Promise.all(queryWidgets(doc).map(async (w) => void results.set(w.id, await runWidget(d.workspace, doc, w).catch(() => null))));
+    const hidden = new Set(doc.pages.filter((p) => p.hidePdf).flatMap((p) => p.widgets.map((w) => w.id)));
+    await Promise.all(queryWidgets(doc).filter((w) => !hidden.has(w.id) || doc.pages.every((p) => p.hidePdf)).map(async (w) => void results.set(w.id, await runWidget(d.workspace, doc, w).catch(() => null))));
     const branding = dashboardBranding(d.org);
     const pdf = await renderDashboardPdf({ name: d.name, workspaceName: d.workspace.name, range, branding, doc, results });
     const web = process.env.WEB_URL || "http://localhost:3100";
@@ -59,6 +62,8 @@ export async function deliverDashboard(scheduleId: string): Promise<"SUCCESS" | 
     error = (e instanceof Error ? e.message : String(e)).slice(0, 1000);
     throw e;
   } finally {
+    // One row per attempt, so the schedule dialog can show what was sent and what failed.
+    await prisma.dashboardRun.create({ data: { dashboardId: d.id, status, trigger, recipients: sentTo, error } }).catch(() => undefined);
     await prisma.dashboardSchedule.update({
       where: { id: s.id },
       data: { lastRunAt: new Date(), lastStatus: status, lastError: error, nextRunAt: nextDashboardRun(s, d.workspace.timezone) },

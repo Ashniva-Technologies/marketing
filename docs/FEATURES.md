@@ -809,11 +809,12 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 - **Report se:** Reports editor me **Convert to dashboard** ek copy banata hai; report, uska schedule aur share link jaise the waise rehte hain. Totals report ke barabar (test se verify).
 **Setup chahiye:** Migrations `dashboards` aur `dashboard_schedules`. Email ke liye SMTP. Website source ke liye site tracking code.
 **Kaise test karein:** `pnpm exec vitest run --project integration test/integration/dashboards.int.test.ts test/integration/dashboard-sharing.int.test.ts test/integration/studio-engine.int.test.ts packages/core/test/dashboard-schedule.int.test.ts`; web: `--project web apps/web/components/studio`.
+**E2E (Playwright):** `pnpm --filter @ashniva/web e2e` (pehli baar `pnpm --filter @ashniva/web exec playwright install chromium`). Ye apna alag stack chalata hai: Postgres database `ashniva_test_e2e` (har run par drop + migrate + seed), Redis DB 14, API port 4200 aur web ka production build port 3250 - developer ka dev database/servers nahi chhoota. `E2E_SKIP_BUILD=1` pichla build reuse karta hai. Tests: template -> edit -> publish, keyboard se widget move, password wala public link (alag signed-out browser), band link, PDF download (`application/pdf`), phone viewer aur filters sheet. Report `apps/web/e2e/.report`.
 **Limits:**
 - Ek dashboard = ek workspace; agency roll-up nahi.
 - Per-widget CSV sirf API par (public link/portal), app me button nahi; PNG export nahi.
 - Embed ki frame-ancestors `proxy.ts` set karta hai; asli iframe me browser se check nahi hua.
-- Playwright suite abhi nahi hai (Playwright install nahi); verification vitest + manual browser.
+- Playwright suite hai (`apps/web/e2e`), par asli SMTP/iframe-embed us me nahi; vitest + manual browser bhi chalte hain.
 
 ---
 

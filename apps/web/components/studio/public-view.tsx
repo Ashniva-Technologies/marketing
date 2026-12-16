@@ -14,6 +14,7 @@ import { encodeControls, type Controls } from "@/lib/studio-queries";
 import { cn } from "@/lib/utils";
 import { PlatformControl, StaticGrid } from "./viewer";
 import { DataContext, type DataHook } from "./widgets/widget-frame";
+import { MetaProvider, ViewerFooter, WidgetToolsContext, type WidgetTools } from "./widgets/widget-tools";
 
 class PublicError extends Error {
   constructor(public status: number, message: string) {
@@ -65,11 +66,11 @@ function Unlock({ token, meta, onPass }: { token: string; meta: PublicDashboardM
 }
 
 /** A dashboard behind a public link or an embed. `embed` drops the page chrome so it sits cleanly in someone else's page. */
-export function PublicDashboardView({ token, embed }: { token: string; embed?: boolean }) {
+export function PublicDashboardView({ token, embed, initialPageId, hideFilters }: { token: string; embed?: boolean; initialPageId?: string; hideFilters?: boolean }) {
   const [pass, setPass] = useState<string | null>(() => (typeof window === "undefined" ? null : sessionStorage.getItem(passKey(token))));
   const [preset, setPreset] = useState<ReportPreset | null>(null);
   const [controls, setControls] = useState<Controls>({});
-  const [pageId, setPageId] = useState<string | null>(null);
+  const [pageId, setPageId] = useState<string | null>(initialPageId ?? null);
 
   const q = useQuery({
     queryKey: ["public-dash", token, pass, preset],
@@ -112,8 +113,14 @@ export function PublicDashboardView({ token, embed }: { token: string; embed?: b
   const presets = REPORT_PRESETS.filter((p) => Date.parse(resolveReportPreset(p, localToday()).from) >= earliest);
   const dl = (path: string) => `/api/public/dashboards/${encodeURIComponent(token)}${path}?${new URLSearchParams({ from: full.range.from, to: full.range.to, ...(pass ? { p: pass } : {}), ...(Object.keys(controls).length ? { c: encodeControls(controls)! } : {}) })}`;
 
+  const tools: WidgetTools = { menu: true, csvUrl: (w) => dl(`/widgets/${w}/csv`) };
+  const asked = preset ? resolveReportPreset(preset, localToday()) : null;
+  const clamped = full.rangePolicy === "within" && asked !== null && (asked.from !== full.range.from || asked.to !== full.range.to);
+
   return (
     <DataContext.Provider value={useData}>
+     <WidgetToolsContext.Provider value={tools}>
+      <MetaProvider>
       <div className={cn("min-h-svh", embed ? "bg-transparent" : "bg-background")}>
         {!embed && (
           <header className="border-b bg-card/85" style={{ borderTop: `3px solid ${full.branding.color}` }}>
@@ -133,7 +140,7 @@ export function PublicDashboardView({ token, embed }: { token: string; embed?: b
             <h1 className="type-page-title">{full.name}</h1>
             <p className="text-sm text-muted-foreground">{full.workspaceName} · {full.range.from} to {full.range.to}</p>
           </div>
-          {(full.rangePolicy === "within" || platform) && (
+          {!hideFilters && (full.rangePolicy === "within" || platform) && (
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Dashboard filters">
               {full.rangePolicy === "within" && (
                 <Select value={preset ?? full.doc.controls.date.preset} onValueChange={(v) => setPreset(v as ReportPreset)}>
@@ -144,6 +151,7 @@ export function PublicDashboardView({ token, embed }: { token: string; embed?: b
               {platform && <PlatformControl value={controls.platform ?? []} onChange={(v) => setControls({ ...controls, platform: v })} />}
             </div>
           )}
+          {clamped && <p role="status" className="text-sm text-muted-foreground">Showing the last {full.maxLookbackDays} days at most.</p>}
           {full.doc.pages.length > 1 && (
             <div role="tablist" className="flex gap-1 overflow-x-auto border-b">
               {full.doc.pages.map((p) => (
@@ -154,9 +162,12 @@ export function PublicDashboardView({ token, embed }: { token: string; embed?: b
             </div>
           )}
           <StaticGrid widgets={page.widgets as StudioWidget[]} />
+          <ViewerFooter />
           {full.branding.footer && <p className="pt-4 text-center text-xs text-muted-foreground">{full.branding.footer}</p>}
         </main>
       </div>
+      </MetaProvider>
+     </WidgetToolsContext.Provider>
     </DataContext.Provider>
   );
 }

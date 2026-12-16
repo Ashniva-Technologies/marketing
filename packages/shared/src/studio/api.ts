@@ -141,3 +141,28 @@ export interface DashboardScheduleDTO {
   lastStatus: "SUCCESS" | "FAILED" | "SKIPPED" | null;
   lastError: string | null;
 }
+
+// ───────── Agency templates and send history ─────────
+
+export const DASHBOARD_TEMPLATES_PER_ORG = 20;
+export const createTemplateSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  description: z.string().trim().max(200).nullable().default(null),
+  doc: z.unknown(),
+});
+export interface DashboardTemplateDTO {
+  id: string;
+  name: string;
+  description: string | null;
+  createdAt: string;
+  /** Present on the single-template read only */
+  doc?: DashboardDoc;
+}
+export interface DashboardRunDTO {
+  id: string;
+  status: "SUCCESS" | "FAILED" | "SKIPPED";
+  trigger: "schedule" | "manual";
+  recipients: string[];
+  error: string | null;
+  createdAt: string;
+}

@@ -11,12 +11,32 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
+import { useScheduleRuns } from "@/lib/studio-extra-queries";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const STATUS: Record<string, string> = { SUCCESS: "Sent", FAILED: "Failed", SKIPPED: "Skipped" };
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? "AM" : "PM"}`;
 
 type Form = { frequency: "DAILY" | "WEEKLY" | "MONTHLY"; hour: number; dayOfWeek: number; dayOfMonth: number; recipients: string };
 const DEFAULT: Form = { frequency: "WEEKLY", hour: 9, dayOfWeek: 1, dayOfMonth: 1, recipients: "" };
+
+function RunHistory({ ws, dashboardId }: { ws: string; dashboardId: string }) {
+  const runs = useScheduleRuns(ws, dashboardId, true);
+  if (!runs.data?.length) return null;
+  return (
+    <section aria-label="Send history" className="space-y-1.5 border-t pt-3">
+      <h3 className="text-sm font-semibold">Send history</h3>
+      <ul className="max-h-40 divide-y overflow-auto text-sm">
+        {runs.data.map((r) => (
+          <li key={r.id} className="flex items-center justify-between gap-3 py-1.5">
+            <span><span className={r.status === "FAILED" ? "font-semibold text-destructive" : "font-medium"}>{STATUS[r.status]}</span>{r.trigger === "manual" ? " · sent by hand" : ""}{r.error ? <span className="block text-xs text-muted-foreground">{r.error}</span> : null}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{new Date(r.createdAt).toLocaleString()}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function ScheduleForm({ ws, dashboardId, current }: { ws: string; dashboardId: string; current: DashboardScheduleDTO | null }) {
   const qc = useQueryClient();
@@ -44,8 +64,8 @@ function ScheduleForm({ ws, dashboardId, current }: { ws: string; dashboardId: s
   });
   const sendNow = useMutation({
     mutationFn: () => api<DashboardScheduleDTO>(`${url}/send-now`, { method: "POST" }),
-    onSuccess: done("Sent to the recipients"),
-    onError: (e) => toast.error(e.message),
+    onSuccess: (s) => { done("Sent to the recipients")(s); void qc.invalidateQueries({ queryKey: ["dashboard-schedule-runs", ws, dashboardId] }); },
+    onError: (e) => { toast.error(e.message); void qc.invalidateQueries({ queryKey: ["dashboard-schedule-runs", ws, dashboardId] }); },
   });
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((p) => ({ ...p, [k]: v }));
 
@@ -118,19 +138,22 @@ function ScheduleForm({ ws, dashboardId, current }: { ws: string; dashboardId: s
 }
 
 /** Email the published dashboard as a PDF every day, week or month. */
-export function ScheduleDialog({ ws, dashboardId }: { ws: string; dashboardId: string }) {
+export function ScheduleDialog({ ws, dashboardId, open, onOpenChange }: { ws: string; dashboardId: string; open?: boolean; onOpenChange?: (o: boolean) => void }) {
   const q = useQuery({ queryKey: ["dashboard-schedule", ws, dashboardId], queryFn: () => api<DashboardScheduleDTO | null>(`/workspaces/${ws}/dashboards/${dashboardId}/schedule`) });
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button variant="outline"><CalendarClock /> {q.data ? "Scheduled" : "Schedule"}</Button>
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {open === undefined && (
+        <DialogTrigger asChild>
+          <Button variant="outline"><CalendarClock /> {q.data ? "Scheduled" : "Schedule"}</Button>
+        </DialogTrigger>
+      )}
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Email this dashboard</DialogTitle>
           <DialogDescription>Send the published dashboard as a PDF on a schedule.</DialogDescription>
         </DialogHeader>
         {q.isPending ? <p className="text-sm text-muted-foreground">Loading…</p> : <ScheduleForm key={q.data?.nextRunAt ?? "new"} ws={ws} dashboardId={dashboardId} current={q.data ?? null} />}
+        {q.data && <RunHistory ws={ws} dashboardId={dashboardId} />}
       </DialogContent>
     </Dialog>
   );

@@ -13,3 +13,8 @@ coverage
 next-env.d.ts
 packages/db/src/generated
 .claude
+
+# Playwright (apps/web/e2e)
+apps/web/e2e/.auth/
+apps/web/e2e/.report/
+apps/web/e2e/.results/
