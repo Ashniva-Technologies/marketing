@@ -65,6 +65,21 @@ describe("Platform leads", () => {
     expect(within(dialog).getByText(/est\. ₹120\.00/)).toBeInTheDocument();
   });
 
+  it("shows a CRM lead's value but never asks for one", async () => {
+    navigation.reset({ pathname: "/w/ws_1/leads", search: { platform: "CRM" } });
+    leadsApi(() => makeLeads({ leads: [makeLead({ platform: "CRM", value: 1400 }), makeLead({ id: "l2", name: "No Value", platform: "CRM", value: null, status: "WON" })] }));
+    const { user } = renderWithProviders(<LeadsPage />);
+    await user.click(await screen.findByText("Ravi Kumar"));
+    let dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Value").nextElementSibling).toHaveTextContent("1,400");
+    expect(within(dialog).queryByRole("button", { name: "Save value" })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByText("No Value"));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByText(/^Value/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Save value" })).not.toBeInTheDocument();
+  });
+
   it("source buttons stay when one is chosen", async () => {
     leadsApi((q) =>
       q.source

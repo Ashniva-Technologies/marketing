@@ -305,8 +305,8 @@ export const KNOWLEDGE: HelpArticle[] = [
   {
     needs: "leads:manage",
     ask: ["How do I add a value to a lead?", "lead value kaise dale", "won lead ki value", "sale amount kaise dale", "lead ka amount", "deal value"],
-    en: "Open the lead, enter the amount in Value and press Save value. Won leads need a value so ROAS and profit are real.",
-    hi: "Lead kholo, Value me amount daalo aur Save value dabao. Won leads par value zaroori hai taaki ROAS aur profit sahi aaye.",
+    en: "Open the lead, enter the amount in Value and press Save value. Won leads need a value so ROAS and profit are real. For CRM & website leads the value comes from your CRM and can't be typed here.",
+    hi: "Lead kholo, Value me amount daalo aur Save value dabao. Won leads par value zaroori hai taaki ROAS aur profit sahi aaye. CRM & website leads me value aapke CRM se aati hai, yahan type nahi hoti.",
   },
   {
     needs: "leads:manage",

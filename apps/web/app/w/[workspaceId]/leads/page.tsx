@@ -725,7 +725,8 @@ function LeadValue({ lead, canManage, saving, onSave }: { lead: LeadDTO; canMana
   const [draft, setDraft] = useState(lead.value == null ? "" : String(lead.value));
   const { workspace } = useWorkspace();
   const nudge = lead.status === "WON" && lead.value == null;
-  if (!canManage) return lead.value == null ? null : <div className="flex justify-between"><span className="text-muted-foreground">Value</span><span className="font-medium">{money(lead.value, lead.currency)}</span></div>;
+  // A CRM lead's value belongs to the CRM: shown when it sends one, never typed here.
+  if (!canManage || lead.platform === CRM_LEADS) return lead.value == null ? null : <div className="flex justify-between"><span className="text-muted-foreground">Value</span><span className="font-medium">{money(lead.value, lead.currency)}</span></div>;
   const parsed = draft.trim() === "" ? null : parseLeadValue(draft);
   const invalid = draft.trim() !== "" && parsed === null;
   const changed = parsed !== lead.value && !invalid;
