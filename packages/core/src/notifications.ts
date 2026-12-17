@@ -32,6 +32,8 @@ export interface NotificationInput {
   email?: boolean;
   /** The preference that lets a user opt out of this email. */
   emailPref?: NotificationPrefKey;
+  /** Also push to people who want "Ads paused" (see PUSH_TYPES). */
+  adsPaused?: boolean;
 }
 
 /** Creates in-app notifications (and optionally emails) for the matching members. */
@@ -68,7 +70,7 @@ export async function notify(input: NotificationInput) {
   // Phones and browsers that turned push on for this kind of alert (see PUSH_TYPES).
   await deliverPush(
     members.map((m) => m.userId),
-    { type: input.type, title: input.title, body: input.body, link: input.link, workspaceId: input.workspaceId },
+    { type: input.type, title: input.title, body: input.body, link: input.link, workspaceId: input.workspaceId, adsPaused: input.adsPaused },
   );
 
   const optedOut = input.email && input.emailPref ? await emailOptOuts(members.map((m) => m.userId), input.emailPref) : new Set<string>();

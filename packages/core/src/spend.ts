@@ -223,6 +223,7 @@ export async function checkSpendBudgets(now = new Date()): Promise<SpendCheckRes
     const platform = PLATFORM_INFO[account.platform].name;
     const money = (n: number) => formatMoney(n, account.currency);
     let pausedNote = "";
+    let adsPaused = false;
     let pausedAt: Date | null = newMonth ? null : b.pausedAt;
     if (level === 2 && b.pauseAtLimit && !pausedAt) {
       const run = await pauseAccountCampaigns(account.id, {
@@ -232,6 +233,7 @@ export async function checkSpendBudgets(now = new Date()): Promise<SpendCheckRes
         via: `Monthly budget ${money(limit)} reached`,
       });
       result.paused += run.paused;
+      adsPaused = run.paused > 0;
       pausedAt = now;
       pausedNote =
         run.paused > 0
@@ -255,6 +257,7 @@ export async function checkSpendBudgets(now = new Date()): Promise<SpendCheckRes
       roles: [...SPEND_ROLES],
       email: true,
       emailPref: "spendAlerts",
+      adsPaused,
     });
     result.alerts++;
   }
