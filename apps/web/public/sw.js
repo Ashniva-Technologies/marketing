@@ -5,7 +5,7 @@
  * app icons are cached. API responses (/api/*) and pages are never cached, because they carry
  * private data; a page that can't load while offline shows /offline.html instead.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC_CACHE = `ashniva-static-${VERSION}`;
 const PRECACHE = ["/offline.html", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-512.png"];
 // Registered as /sw.js?cache=0 in development, where build files can change under the same URL.
