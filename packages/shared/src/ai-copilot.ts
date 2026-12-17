@@ -37,6 +37,8 @@ export const COPILOT_TOOL_NAMES = COPILOT_TOOLS.map((t) => t.name) as [CopilotTo
 export const copilotAskSchema = z.object({
   conversationId: z.string().min(1).max(40).optional(),
   message: z.string().trim().min(1, "Type a question").max(COPILOT_MESSAGE_MAX, `Keep the question under ${COPILOT_MESSAGE_MAX} characters`),
+  /** Ask the AI even if a remembered answer exists (the person said it didn't help) */
+  skipMemory: z.boolean().optional(),
 });
 export type CopilotAskInput = z.infer<typeof copilotAskSchema>;
 
@@ -100,6 +102,9 @@ export interface CopilotAnswerPayload {
   chart: CopilotChartSpec | null;
   actions: CopilotActionDTO[];
   toolsUsed: CopilotToolName[];
+  /** Set when the answer cost no AI tokens */
+  from?: "memory" | "help" | "none";
+  memoryId?: string;
 }
 
 export interface CopilotMessageDTO extends Partial<CopilotAnswerPayload> {
@@ -126,8 +131,10 @@ export interface CopilotAskResponse {
 }
 
 export interface CopilotStatusDTO {
-  /** AI is set up, the plan includes it and the balance is enough */
+  /** The person can ask: the plan includes the assistant and the daily limit isn't used up */
   canUse: boolean;
+  /** Why the AI itself can't run; remembered answers and app help still work */
+  aiOff: string | null;
   reason: string | null;
   questionsLeftToday: number;
   /** Data the copilot can read for this person */
@@ -143,3 +150,16 @@ export const COPILOT_EXAMPLES = [
   "Website par log form kahan chhod rahe hain?",
   "Are my conversions reaching Meta and Google?",
 ] as const;
+
+export interface AgentMemoryDTO {
+  id: string;
+  question: string;
+  answer: string | null;
+  /** answer: saved text; data: reads fresh numbers; waiting: nobody has answered it yet */
+  kind: "answer" | "data" | "waiting";
+  source: "ai" | "person";
+  hits: number;
+  updatedAt: string;
+}
+
+export const agentMemorySaveSchema = z.object({ question: z.string().trim().min(3).max(500).optional(), answer: z.string().trim().min(1).max(2500) });

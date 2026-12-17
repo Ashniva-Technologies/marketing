@@ -101,3 +101,5 @@ export * from "./studio/engine";
 export * from "./studio/dashboard";
 export * from "./studio/export";
 export * from "./studio/schedule";
+export * from "./agent-match";
+export { deleteMemory, listMemories, saveMemory } from "./agent-memory";

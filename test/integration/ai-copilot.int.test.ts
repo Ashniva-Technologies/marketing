@@ -480,9 +480,12 @@ describe("plan, tokens and limits", () => {
     expect((await owner.post(api("/copilot/ask")).send({ message: "hi" })).status).toBe(402);
     await prisma.organization.update({ where: { id: w.a.orgId }, data: { subscriptionStatus: "ACTIVE", plan: "AGENCY", trialEndsAt: null } });
     setCopilotAi(null);
-    const off = await owner.post(api("/copilot/ask")).send({ message: "hi" });
-    expect(off.status).toBe(503);
-    expect(off.body.error.code).toBe("AI_NOT_CONFIGURED");
+    // With no AI key it still answers app questions, and notes the ones it can't.
+    const help = await owner.post(api("/copilot/ask")).send({ message: "team member kaise add kare" });
+    expect(help.body.answer).toMatchObject({ from: "help", content: expect.stringContaining("Settings → Team") });
+    const unknown = await owner.post(api("/copilot/ask")).send({ message: "monsoon offer kab chalana chahiye" });
+    expect(unknown.body.answer.from).toBe("none");
+    expect((await owner.get(api("/copilot/memory"))).body).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "waiting", question: "monsoon offer kab chalana chahiye" })]));
   });
 
   it("caps questions per person per day", async () => {
@@ -492,6 +495,35 @@ describe("plan, tokens and limits", () => {
     const res = await (await as(w.a.client)).post(api("/copilot/ask")).send({ message: "one more" });
     expect(res.status).toBe(429);
     expect((await (await as(w.a.client)).get(api("/copilot/status"))).body).toMatchObject({ canUse: false, questionsLeftToday: 0 });
+  });
+
+  it("answers a repeated question from memory, with today's numbers and no AI call", async () => {
+    const { fn } = scripted([step({ toolCalls: [{ tool: "ad_metrics", args: "{}" }] }), step({ answer: "Here you go." }), step({ answer: "Keep offers short." })]);
+    await prisma.agentMemory.deleteMany();
+    await prisma.aiMessage.deleteMany();
+    const owner = await as(w.a.manager);
+    const ask = async (message: string) => {
+      const res = await owner.post(api("/copilot/ask")).send({ message });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return res.body.answer;
+    };
+    await ask("Meta spend kitna hai");
+    await ask("offer copy tips batao");
+    const calls = fn.mock.calls.length;
+    const numbers = await ask("meta ka spend kitna hai?");
+    expect(numbers).toMatchObject({ from: "memory", highlights: expect.arrayContaining([expect.objectContaining({ label: "Spend" })]) });
+    expect((await ask("offer copy tips")).content).toBe("Keep offers short.");
+    expect(fn.mock.calls.length).toBe(calls);
+    // Another workspace learns nothing from it.
+    expect((await (await as(w.b.owner)).get(`/api/workspaces/${w.b.workspaceId}/copilot/memory`)).body).toEqual([]);
+    // "Didn't help" forgets it; an analyst may do that for what the AI taught, not for a person's answer.
+    const analyst = await as(w.a.analyst);
+    expect((await analyst.delete(api(`/copilot/memory/${numbers.memoryId}`))).status).toBe(204);
+    const [kept] = (await owner.get(api("/copilot/memory"))).body;
+    expect((await analyst.put(api(`/copilot/memory/${kept.id}`)).send({ answer: "x" })).status).toBe(403);
+    await owner.put(api(`/copilot/memory/${kept.id}`)).send({ answer: "Ten words at most." });
+    expect((await analyst.delete(api(`/copilot/memory/${kept.id}`))).status).toBe(404);
+    expect((await ask("offer copy tips")).content).toBe("Ten words at most.");
   });
 
   it("a context is per person and workspace", async () => {

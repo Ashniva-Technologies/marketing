@@ -359,6 +359,7 @@ model Workspace {
   leadSources            LeadSource[]
   siteProperties         SiteProperty[]
   aiConversations        AiConversation[]
+  agentMemories          AgentMemory[]
   dataExports            DataExport[]
   crmConnections         CrmConnection[]
   leadScoreModel         LeadScoreModel?
@@ -1916,6 +1917,28 @@ model AiMessage {
 
   @@index([conversationId, createdAt])
   @@map("ai_messages")
+}
+
+/// What the agent has learned in one workspace, so the same question is answered again without calling the AI.
+/// `answer` set: a saved answer. `recipe` set: which data to read, so numbers are always fresh.
+/// Neither: a question it couldn't answer yet, waiting for someone to write the answer.
+model AgentMemory {
+  id          String   @id @default(cuid())
+  orgId       String
+  workspaceId String
+  question    String
+  answer      String?
+  recipe      Json?
+  /// "AI" (learned from an AI answer) or "PERSON" (written or edited by someone)
+  source      String
+  hits        Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, updatedAt])
+  @@map("agent_memories")
 }
 
 /// An ad whose results are wearing out: CTR down against its own first days, costs or frequency up. Cleared when it recovers.

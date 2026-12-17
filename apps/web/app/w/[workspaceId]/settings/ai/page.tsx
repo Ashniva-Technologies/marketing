@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import { AnimatedNumber } from "@/components/animated-number";
 import { useWorkspace } from "@/components/app/workspace-context";
+import { AgentMemoryCard } from "@/components/settings/agent-memory-card";
 import { ContactSales } from "@/components/settings/contact-sales";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -181,6 +182,8 @@ export default function AiTokensPage() {
           </ul>
         </CardContent>
       </Card>
+
+      <AgentMemoryCard />
 
       <Card className="gap-0 py-0">
         <CardHeader className="border-b pt-5 pb-4">
