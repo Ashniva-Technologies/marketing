@@ -105,6 +105,8 @@ export interface CopilotAnswerPayload {
   /** Set when the answer cost no AI tokens */
   from?: "memory" | "help" | "none";
   memoryId?: string;
+  /** Questions it can answer that are close to the one it couldn't */
+  suggestions?: string[];
 }
 
 export interface CopilotMessageDTO extends Partial<CopilotAnswerPayload> {

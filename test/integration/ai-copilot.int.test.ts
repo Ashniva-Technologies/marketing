@@ -518,12 +518,29 @@ describe("plan, tokens and limits", () => {
     expect((await (await as(w.b.owner)).get(`/api/workspaces/${w.b.workspaceId}/copilot/memory`)).body).toEqual([]);
     // "Didn't help" forgets it; an analyst may do that for what the AI taught, not for a person's answer.
     const analyst = await as(w.a.analyst);
+    // Learned by a manager, so an analyst neither sees it nor gets it.
+    expect((await analyst.get(api("/copilot/memory"))).body).toEqual([]);
+    await prisma.agentMemory.updateMany({ data: { audience: "ANALYST" } });
     expect((await analyst.delete(api(`/copilot/memory/${numbers.memoryId}`))).status).toBe(204);
     const [kept] = (await owner.get(api("/copilot/memory"))).body;
     expect((await analyst.put(api(`/copilot/memory/${kept.id}`)).send({ answer: "x" })).status).toBe(403);
     await owner.put(api(`/copilot/memory/${kept.id}`)).send({ answer: "Ten words at most." });
     expect((await analyst.delete(api(`/copilot/memory/${kept.id}`))).status).toBe(404);
     expect((await ask("offer copy tips")).content).toBe("Ten words at most.");
+  });
+
+  it("answers app questions for the person's own role", async () => {
+    await prisma.agentMemory.deleteMany();
+    await prisma.aiMessage.deleteMany();
+    const { fn, prompts } = scripted([step({ answer: "Sure." })]);
+    const ask = async (who: { id: string }, message: string) => (await (await as(who)).post(api("/copilot/ask")).send({ message })).body.answer.content as string;
+    expect(await ask(w.a.owner, "team member kaise add karu")).toContain("Settings → Team");
+    expect(await ask(w.a.analyst, "team member kaise add karu")).toContain("role (Analyst) me available nahi");
+    expect(await ask(w.a.client, "Client billing kya hai")).toContain("role (Client)");
+    expect(fn).not.toHaveBeenCalled();
+    await ask(w.a.analyst, "monsoon offer ideas batao");
+    expect(prompts[0]).toContain("The person's role is Analyst");
+    expect(prompts[0]).toMatch(/cannot open: [^\n]*Client billing/);
   });
 
   it("a context is per person and workspace", async () => {

@@ -19,8 +19,9 @@ import {
   type CopilotToolName,
 } from "@ashniva/shared";
 import { z } from "zod";
+import { appMapFor } from "./agent-app-map";
 import { isHinglish } from "./agent-help";
-import { recall, recipeFrom, remember } from "./agent-memory";
+import { guessHelp, recall, recipeFrom, relatedHelp, remember } from "./agent-memory";
 import { aiAvailable } from "./ai-client";
 import { aiBlockedReason, assistantBlockedReason, clip, meteredAiCall, type AiJsonCall } from "./ai-metered";
 import { copilotCanAct, resolveCopilotActions } from "./copilot-actions";
@@ -62,7 +63,8 @@ type Step = z.infer<typeof copilotStepSchema>;
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-function systemPrompt(ctx: CopilotContext, canAct: boolean) {
+function systemPrompt(ctx: CopilotContext, canAct: boolean, question: string) {
+  const guide = relatedHelp(ctx.role, question, 4).map((h) => `- ${h.ask[0]} ${h.en}`);
   return [
     "You are the analytics copilot inside Ashniva Ads, an ad and lead management app used by Indian businesses and agencies. You answer questions about ONE workspace's ad campaigns, leads, website and conversions, using only the read-only tools listed in the request.",
     "Rules:",
@@ -76,6 +78,9 @@ function systemPrompt(ctx: CopilotContext, canAct: boolean) {
       : "- You cannot change anything and this person can't approve changes, so leave actions empty; you may still recommend what to look at.",
     "- Don't ask for or repeat personal details about leads beyond what tools return.",
     "- Keep answers under 150 words: short paragraphs or bullets, plain words, no emojis, no markdown tables.",
+    "- You also help people use the app. Use only the screens below; don't invent buttons or features.",
+    appMapFor(ctx.role),
+    guide.length ? `How-to notes that may help:\n${guide.join("\n")}` : "",
   ].join("\n");
 }
 
@@ -153,11 +158,16 @@ export async function askCopilot(ctx: CopilotContext, input: { conversationId?: 
   }
   // Without a working AI, say so and keep the question for someone to answer once.
   if (!aiOverride && !aiAvailable() && !(await assistantBlockedReason(ctx.orgId, now))) {
+    const guess = guessHelp(ctx.role, question);
+    if (guess) {
+      const { answer: text, ...rest } = guess;
+      return store(ctx, conversation, question, text, { ...rest, actions: [], suggestions: relatedHelp(ctx.role, question, 4).map((h) => h.ask[0]!).slice(1) }, now);
+    }
     const memoryId = await remember(ctx, question, {});
     const answer = isHinglish(question)
       ? "Ye mujhe abhi nahi pata. Maine sawaal note kar liya hai; Settings → AI tokens me iska jawab likh do, phir ye main free me bata dunga."
       : "I don't know this one yet. I've noted the question; write its answer in Settings → AI tokens and I'll give it from then on, for free.";
-    return store(ctx, conversation, question, answer, { highlights: [], chart: null, actions: [], toolsUsed: [], from: "none", memoryId: memoryId ?? undefined }, now);
+    return store(ctx, conversation, question, answer, { highlights: [], chart: null, actions: [], toolsUsed: [], from: "none", memoryId: memoryId ?? undefined, suggestions: relatedHelp(ctx.role, question, 3).map((h) => h.ask[0]!) }, now);
   }
 
   const history = conversation
@@ -176,7 +186,7 @@ export async function askCopilot(ctx: CopilotContext, input: { conversationId?: 
     const last = round === COPILOT_MAX_TOOL_ROUNDS - 1;
     const r = await meteredAiCall(caller, "copilot.chat", aiOverride, {
       schema: copilotStepSchema,
-      system: systemPrompt(ctx, canAct),
+      system: systemPrompt(ctx, canAct, question),
       prompt: stepPrompt(ctx, history, question, runs, round, last),
       maxTokens: 2000,
     });

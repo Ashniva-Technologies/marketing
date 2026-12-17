@@ -176,6 +176,16 @@ function CopilotChat({ status }: { status: CopilotStatusDTO }) {
               ) : (
                 <li key={m.id}>
                   <Answer message={m} canAct={status.canAct} onAction={(a) => updateAction(m.id, a)} />
+                  {!!m.suggestions?.length && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-muted-foreground">Did you mean:</span>
+                      {m.suggestions.map((q) => (
+                        <button key={q} type="button" onClick={() => ask(q)} disabled={sending} className="rounded-full border px-2.5 py-0.5 text-xs hover:bg-muted/60">
+                          {q}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {(m.from === "memory" || m.from === "help") && <Free message={m} canRetry={!status.aiOff && !sending} onRetry={() => retry(m)} />}
                 </li>
               ),

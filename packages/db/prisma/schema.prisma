@@ -1931,6 +1931,8 @@ model AgentMemory {
   recipe      Json?
   /// "AI" (learned from an AI answer) or "PERSON" (written or edited by someone)
   source      String
+  /// The lowest role that may be given this answer (CLIENT < ANALYST < MANAGER < ADMIN < OWNER)
+  audience    String   @default("ANALYST")
   hits        Int      @default(0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

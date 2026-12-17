@@ -103,24 +103,24 @@ aiCopilotRouter.post("/copilot/actions", requirePermission("campaigns:edit"), as
 
 // What the agent remembers in this workspace. Anyone can read it; changing it needs campaigns:edit.
 aiCopilotRouter.get("/copilot/memory", async (req, res) => {
-  res.json(await listMemories(req.workspace!.id));
+  res.json(await listMemories(req.workspace!.id, req.membership!.role as Role));
 });
 
 aiCopilotRouter.post("/copilot/memory", requirePermission("campaigns:edit"), async (req, res) => {
   const input = parse(agentMemorySaveSchema.required(), req.body ?? {});
-  res.status(201).json(await saveMemory(req.org!.id, req.workspace!.id, input));
+  res.status(201).json(await saveMemory(req.org!.id, req.workspace!.id, req.membership!.role as Role, input));
 });
 
 aiCopilotRouter.put("/copilot/memory/:memoryId", requirePermission("campaigns:edit"), async (req, res) => {
   const input = parse(agentMemorySaveSchema, req.body ?? {});
-  const saved = await saveMemory(req.org!.id, req.workspace!.id, { id: String(req.params.memoryId), answer: input.answer });
+  const saved = await saveMemory(req.org!.id, req.workspace!.id, req.membership!.role as Role, { id: String(req.params.memoryId), answer: input.answer });
   if (!saved) throw new HttpError(404, "NOT_FOUND", "Memory not found.");
   res.json(saved);
 });
 
 // Someone who can't edit memory can still drop an answer the AI taught it (the "didn't help" button).
 aiCopilotRouter.delete("/copilot/memory/:memoryId", async (req, res) => {
-  const editor = can(req.membership!.role as Role, "campaigns:edit");
-  if (!(await deleteMemory(req.workspace!.id, String(req.params.memoryId), !editor))) throw new HttpError(404, "NOT_FOUND", "Memory not found.");
+  const role = req.membership!.role as Role;
+  if (!(await deleteMemory(req.workspace!.id, String(req.params.memoryId), role, !can(role, "campaigns:edit")))) throw new HttpError(404, "NOT_FOUND", "Memory not found.");
   res.status(204).end();
 });

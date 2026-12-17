@@ -3,9 +3,11 @@
  * one client's answers never reach another. Answers about data keep only which data to read, never the numbers.
  */
 import { prisma, type Prisma } from "@ashniva/db";
-import { addDays, type AgentMemoryDTO, type CopilotChartSpec, type CopilotHighlight, type CopilotToolName } from "@ashniva/shared";
-import { HELP_ARTICLES, isHinglish } from "./agent-help";
-import { bestMatch, questionWords } from "./agent-match";
+import { addDays, type AgentMemoryDTO, type CopilotChartSpec, type CopilotHighlight, type CopilotToolName, type Role } from "@ashniva/shared";
+import { allowed, notForYou, SCREENS } from "./agent-app-map";
+import { HELP_ARTICLES, isHinglish, type HelpArticle } from "./agent-help";
+import { KNOWLEDGE } from "./agent-knowledge";
+import { bestMatch, likelyMatch, questionWords, related } from "./agent-match";
 import { clip, scrubPersonal } from "./ai-metered";
 import { runCopilotTool, type CopilotContext } from "./copilot-tools";
 
@@ -15,6 +17,19 @@ export interface Recipe {
 }
 
 const MAX_MEMORIES = 1000;
+/** Lowest first: a person gets what was learned at their level or below, never above it. */
+const LEVELS: Role[] = ["CLIENT", "ANALYST", "MANAGER", "ADMIN", "OWNER"];
+const visibleTo = (role: Role) => ({ audience: { in: LEVELS.slice(0, LEVELS.indexOf(role) + 1) } });
+
+/** The written how-tos, plus "what is X / where is X" for every screen. */
+const HELP: HelpArticle[] = [
+  ...HELP_ARTICLES,
+  ...KNOWLEDGE,
+  ...SCREENS.map((s) => {
+    const label = s.name.replace("Settings → ", "");
+    return { needs: s.needs, ask: [`What is ${label}?`, `${label} kya hai`, `${label} kaha hai`], en: `${s.name}: ${s.what}.`, hi: `${s.name}: ${s.hi}.` };
+  }),
+];
 const REPLAYABLE: CopilotToolName[] = ["ad_metrics", "leads_breakdown"];
 
 function periods(today: string): Record<string, { from: string; to: string }> {
@@ -104,10 +119,23 @@ async function replay(ctx: CopilotContext, question: string, recipe: Recipe): Pr
 
 export type Recalled = Replayed & { from: "memory" | "help"; memoryId?: string };
 
+function fromHelp(role: Role, question: string, article: HelpArticle, guessed: boolean): Recalled {
+  const hinglish = isHinglish(question);
+  const text = allowed(role, article.needs) ? (hinglish ? article.hi : article.en) : notForYou(role, hinglish);
+  const answer = guessed ? `${hinglish ? "Shayad aap ye pooch rahe ho" : "I think you're asking"}: ${article.ask[0]}\n\n${text}` : text;
+  return { answer, highlights: [], chart: null, toolsUsed: [], from: "help" };
+}
+
+/** A looser app-guide match, used only when the AI can't be asked. */
+export function guessHelp(role: Role, question: string): Recalled | null {
+  const article = likelyMatch(question, HELP, (h) => h.ask);
+  return article ? fromHelp(role, question, article, true) : null;
+}
+
 /** The answer from memory or the built-in help, or null when only the AI can answer. */
 export async function recall(ctx: CopilotContext, question: string): Promise<Recalled | null> {
   const rows = await prisma.agentMemory.findMany({
-    where: { workspaceId: ctx.workspaceId, OR: [{ answer: { not: null } }, { recipe: { not: { equals: null as unknown as Prisma.InputJsonValue } } }] },
+    where: { workspaceId: ctx.workspaceId, ...visibleTo(ctx.role), OR: [{ answer: { not: null } }, { recipe: { not: { equals: null as unknown as Prisma.InputJsonValue } } }] },
     orderBy: { updatedAt: "desc" },
     take: MAX_MEMORIES,
   });
@@ -119,8 +147,13 @@ export async function recall(ctx: CopilotContext, question: string): Promise<Rec
       return { ...found, from: "memory", memoryId: row.id };
     }
   }
-  const article = bestMatch(question, HELP_ARTICLES, (a) => a.ask);
-  return article ? { answer: isHinglish(question) ? article.hi : article.en, highlights: [], chart: null, toolsUsed: [], from: "help" } : null;
+  const article = bestMatch(question, HELP, (h) => h.ask);
+  return article ? fromHelp(ctx.role, question, article, false) : null;
+}
+
+/** Help close to a question, only for things this person's role can do. */
+export function relatedHelp(role: Role, question: string, count: number): HelpArticle[] {
+  return related(question, HELP.filter((h) => allowed(role, h.needs)), (h) => h.ask, count);
 }
 
 /** Saves a question with its answer, its recipe, or (neither) as one still waiting for an answer. */
@@ -128,9 +161,9 @@ export async function remember(ctx: CopilotContext, question: string, what: { an
   const q = clip(question, 500);
   // Anything that looks like a phone number or email is left out of memory altogether.
   if (scrubPersonal(q) !== q || (what.answer && scrubPersonal(what.answer) !== what.answer) || questionWords(q).size < 2) return null;
-  const rows = await prisma.agentMemory.findMany({ where: { workspaceId: ctx.workspaceId }, select: { id: true, question: true }, orderBy: { updatedAt: "desc" }, take: MAX_MEMORIES });
+  const rows = await prisma.agentMemory.findMany({ where: { workspaceId: ctx.workspaceId, audience: ctx.role }, select: { id: true, question: true }, orderBy: { updatedAt: "desc" }, take: MAX_MEMORIES });
   const same = bestMatch(q, rows, (r) => [r.question]);
-  const data = { answer: what.answer ?? null, ...(what.recipe ? { recipe: what.recipe as unknown as Prisma.InputJsonValue } : {}), source: "AI" };
+  const data = { answer: what.answer ?? null, ...(what.recipe ? { recipe: what.recipe as unknown as Prisma.InputJsonValue } : {}), source: "AI", audience: ctx.role };
   if (same) {
     if (!what.answer && !what.recipe) return same.id;
     await prisma.agentMemory.update({ where: { id: same.id }, data });
@@ -150,23 +183,23 @@ const memoryDTO = (m: { id: string; question: string; answer: string | null; rec
   updatedAt: m.updatedAt.toISOString(),
 });
 
-export async function listMemories(workspaceId: string): Promise<AgentMemoryDTO[]> {
-  const rows = await prisma.agentMemory.findMany({ where: { workspaceId }, orderBy: { updatedAt: "desc" }, take: MAX_MEMORIES });
+export async function listMemories(workspaceId: string, role: Role): Promise<AgentMemoryDTO[]> {
+  const rows = await prisma.agentMemory.findMany({ where: { workspaceId, ...visibleTo(role) }, orderBy: { updatedAt: "desc" }, take: MAX_MEMORIES });
   return rows.map(memoryDTO);
 }
 
 /** A person writes or corrects an answer; it then wins over the built-in help and the AI. */
-export async function saveMemory(orgId: string, workspaceId: string, input: { id?: string; question?: string; answer: string }): Promise<AgentMemoryDTO | null> {
+export async function saveMemory(orgId: string, workspaceId: string, role: Role, input: { id?: string; question?: string; answer: string }): Promise<AgentMemoryDTO | null> {
   const data = { answer: input.answer.trim(), source: "PERSON" };
   if (input.id) {
-    const found = await prisma.agentMemory.findFirst({ where: { id: input.id, workspaceId } });
+    const found = await prisma.agentMemory.findFirst({ where: { id: input.id, workspaceId, ...visibleTo(role) } });
     if (!found) return null;
     return memoryDTO(await prisma.agentMemory.update({ where: { id: found.id }, data }));
   }
   return memoryDTO(await prisma.agentMemory.create({ data: { orgId, workspaceId, question: clip(input.question, 500), ...data } }));
 }
 
-export async function deleteMemory(workspaceId: string, id: string, onlyLearned = false): Promise<boolean> {
-  const { count } = await prisma.agentMemory.deleteMany({ where: { id, workspaceId, ...(onlyLearned ? { source: "AI" } : {}) } });
+export async function deleteMemory(workspaceId: string, id: string, role: Role, onlyLearned = false): Promise<boolean> {
+  const { count } = await prisma.agentMemory.deleteMany({ where: { id, workspaceId, ...visibleTo(role), ...(onlyLearned ? { source: "AI" } : {}) } });
   return count > 0;
 }
