@@ -740,13 +740,13 @@ export const KNOWLEDGE: HelpArticle[] = [
 
   // ───────── Dashboards ─────────
   {
-    needs: "dashboards:edit",
+    needs: "dashboards:share",
     ask: ["How do I share a dashboard?", "dashboard share kaise kare", "dashboard link", "dashboard password link", "dashboard embed", "dashboard client ko dikhana"],
     en: "Open the dashboard's menu → Share…, create a public link (with optional password and expiry), or turn on Show in the client portal. Anyone with a link sees the published version.",
     hi: "Dashboard ka menu → Share… kholo, public link banao (password aur expiry optional), ya Show in the client portal on karo. Link wale published version dekhte hain.",
   },
   {
-    needs: "dashboards:edit",
+    needs: "dashboards:share",
     ask: ["How do I email a dashboard?", "dashboard schedule email", "dashboard pdf mail", "dashboard har hafte bhejo", "dashboard send now"],
     en: "Open the dashboard's menu → Schedule…, choose every day, week or month and add email addresses. Send now sends it straight away as a PDF of the published dashboard.",
     hi: "Dashboard ka menu → Schedule… kholo, har din, hafta ya mahina chuno aur emails daalo. Send now se published dashboard turant PDF me chala jaata hai.",

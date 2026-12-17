@@ -8,6 +8,7 @@
 import { assertFeature, audit, deliverDashboard, EntitlementError, hashPassword, nextDashboardRun, randomToken, runStudioQuery, StudioError, todayIn } from "@ashniva/core";
 import { prisma, Prisma, type Dashboard } from "@ashniva/db";
 import {
+  can,
   DASHBOARDS_PER_WORKSPACE,
   STUDIO_LIMITS,
   STUDIO_SOURCES,
@@ -227,7 +228,7 @@ dashboardsRouter.patch("/dashboards/:id", requirePermission("dashboards:edit"), 
   requirePlan(req);
   const input = parse(patchDashboardSchema, req.body);
   const d = await find(req, String(req.params.id));
-  if (input.portalVisible !== undefined && !["OWNER", "ADMIN", "MANAGER"].includes(req.membership!.role)) throw forbidden();
+  if (input.portalVisible !== undefined && !can(req.membership!.role, "dashboards:share")) throw forbidden();
   const updated = await prisma.dashboard.update({
     where: { id: d.id },
     data: { ...(input.name ? { name: input.name } : {}), ...(input.description !== undefined ? { description: input.description } : {}), ...(input.portalVisible !== undefined ? { portalVisible: input.portalVisible } : {}), updatedById: req.userId },
@@ -370,7 +371,7 @@ dashboardsRouter.get("/dashboards/:id/shares", requirePermission("dashboards:edi
   res.json(list.map(shareDto));
 });
 
-dashboardsRouter.post("/dashboards/:id/shares", requirePermission("dashboards:edit"), async (req, res) => {
+dashboardsRouter.post("/dashboards/:id/shares", requirePermission("dashboards:share"), async (req, res) => {
   requirePlan(req);
   const b = parse(createShareSchema, req.body);
   if (b.kind === "embed") requireEmbed(req);
@@ -396,7 +397,7 @@ dashboardsRouter.post("/dashboards/:id/shares", requirePermission("dashboards:ed
   res.status(201).json(shareDto(share));
 });
 
-dashboardsRouter.patch("/dashboards/:id/shares/:shareId", requirePermission("dashboards:edit"), async (req, res) => {
+dashboardsRouter.patch("/dashboards/:id/shares/:shareId", requirePermission("dashboards:share"), async (req, res) => {
   requirePlan(req);
   const b = parse(updateShareSchema, req.body);
   const d = await find(req, String(req.params.id));
@@ -419,7 +420,7 @@ dashboardsRouter.patch("/dashboards/:id/shares/:shareId", requirePermission("das
 });
 
 /** Turning a link off keeps its row (and view count) but the token stops working at once. */
-dashboardsRouter.delete("/dashboards/:id/shares/:shareId", requirePermission("dashboards:edit"), async (req, res) => {
+dashboardsRouter.delete("/dashboards/:id/shares/:shareId", requirePermission("dashboards:share"), async (req, res) => {
   requirePlan(req);
   const d = await find(req, String(req.params.id));
   const cur = await prisma.dashboardShare.findFirst({ where: { id: String(req.params.shareId), dashboardId: d.id, revokedAt: null } });
@@ -450,7 +451,7 @@ dashboardsRouter.get("/dashboards/:id/schedule", requirePermission("dashboards:e
   res.json(s ? scheduleDto(s) : null);
 });
 
-dashboardsRouter.put("/dashboards/:id/schedule", requirePermission("dashboards:edit"), async (req, res) => {
+dashboardsRouter.put("/dashboards/:id/schedule", requirePermission("dashboards:share"), async (req, res) => {
   requirePlan(req);
   assertFeature(req.org!, "scheduled_reports");
   const b = parse(dashboardScheduleSchema, req.body);
@@ -463,7 +464,7 @@ dashboardsRouter.put("/dashboards/:id/schedule", requirePermission("dashboards:e
   res.json(scheduleDto(s));
 });
 
-dashboardsRouter.delete("/dashboards/:id/schedule", requirePermission("dashboards:edit"), async (req, res) => {
+dashboardsRouter.delete("/dashboards/:id/schedule", requirePermission("dashboards:share"), async (req, res) => {
   requirePlan(req);
   const d = await find(req, String(req.params.id));
   await prisma.dashboardSchedule.deleteMany({ where: { dashboardId: d.id } });
@@ -471,7 +472,7 @@ dashboardsRouter.delete("/dashboards/:id/schedule", requirePermission("dashboard
 });
 
 /** Sends the email now, without moving the schedule's next time, so the owner can see what recipients get. */
-dashboardsRouter.post("/dashboards/:id/schedule/send-now", requirePermission("dashboards:edit"), async (req, res) => {
+dashboardsRouter.post("/dashboards/:id/schedule/send-now", requirePermission("dashboards:share"), async (req, res) => {
   requirePlan(req);
   assertFeature(req.org!, "scheduled_reports");
   const d = await find(req, String(req.params.id));

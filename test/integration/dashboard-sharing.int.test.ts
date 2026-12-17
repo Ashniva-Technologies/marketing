@@ -201,6 +201,43 @@ describe("email schedule", () => {
   });
 });
 
+describe("who can share outside the app", () => {
+  it("refuses an analyst and allows a manager on every share, portal and schedule change", async () => {
+    const s = await setup();
+    await publish(s);
+    const signIn = async (role: "ANALYST" | "MANAGER") => {
+      const user = await createUser();
+      await addMember(s.org.id, user, role, [s.workspace.id]);
+      return as(user);
+    };
+    const analyst = await signIn("ANALYST");
+    const manager = await signIn("MANAGER");
+    const url = `${s.base}/dashboards/${s.id}`;
+    const schedule = { frequency: "DAILY", recipients: ["a@example.com"] };
+
+    for (const kind of ["link", "embed"]) {
+      const body = { kind, embedOrigins: kind === "embed" ? ["https://client.example.com"] : [] };
+      expect((await analyst.post(`${url}/shares`).send(body)).status).toBe(403);
+      expect((await manager.post(`${url}/shares`).send(body)).status).toBe(201);
+    }
+    const { id: shareId } = await share(s);
+    expect((await analyst.patch(`${url}/shares/${shareId}`).send({ allowFilters: true })).status).toBe(403);
+    expect((await analyst.delete(`${url}/shares/${shareId}`)).status).toBe(403);
+    expect((await manager.patch(`${url}/shares/${shareId}`).send({ allowFilters: true })).status).toBe(200);
+    expect((await manager.delete(`${url}/shares/${shareId}`)).status).toBe(204);
+
+    expect((await analyst.patch(url).send({ portalVisible: true })).status).toBe(403);
+    expect((await manager.patch(url).send({ portalVisible: true })).status).toBe(200);
+
+    expect((await analyst.put(`${url}/schedule`).send(schedule)).status).toBe(403);
+    expect((await manager.put(`${url}/schedule`).send(schedule)).status).toBe(200);
+    expect((await analyst.post(`${url}/schedule/send-now`)).status).toBe(403);
+    expect((await manager.post(`${url}/schedule/send-now`)).status).toBe(200);
+    expect((await analyst.delete(`${url}/schedule`)).status).toBe(403);
+    expect((await manager.delete(`${url}/schedule`)).status).toBe(204);
+  });
+});
+
 describe("convert a report", () => {
   it("makes a dashboard from a report and leaves the report alone", async () => {
     const s = await setup("GROWTH");

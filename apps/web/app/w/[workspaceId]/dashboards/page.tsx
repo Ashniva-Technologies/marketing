@@ -30,6 +30,7 @@ export default function DashboardsPage() {
   const catalog = useStudioCatalog(workspace.id);
   const actions = useDashboardActions(workspace.id);
   const canEdit = can("dashboards:edit");
+  const canShare = can("dashboards:share");
   const agency = useAgencyTemplates(workspace.id, canEdit && included);
   const tplActions = useTemplateActions(workspace.id);
   type Pick = { name: string; description: string | null; builtin: Template | null; agencyId: string | null };
@@ -169,8 +170,12 @@ export default function DashboardsPage() {
                       <DropdownMenuItem onSelect={() => router.push(`/w/${workspace.id}/dashboards/${d.id}/edit`)}><Pencil /> Edit</DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => actions.duplicate.mutate({ id: d.id }, { onSuccess: () => toast.success("Copied"), onError: (e) => toast.error(e.message) })}><Copy /> Duplicate</DropdownMenuItem>
                       {otherWorkspaces.length > 0 && <DropdownMenuItem onSelect={() => setCopying(d)}><CopyPlus /> Copy to workspace…</DropdownMenuItem>}
-                      <DropdownMenuItem disabled={d.publishedVersion == null} onSelect={() => setShare(d.id)}><Share2 /> Share…</DropdownMenuItem>
-                      <DropdownMenuItem disabled={d.publishedVersion == null} onSelect={() => setSchedule(d.id)}><CalendarClock /> Schedule…</DropdownMenuItem>
+                      {canShare && (
+                        <>
+                          <DropdownMenuItem disabled={d.publishedVersion == null} onSelect={() => setShare(d.id)}><Share2 /> Share…</DropdownMenuItem>
+                          <DropdownMenuItem disabled={d.publishedVersion == null} onSelect={() => setSchedule(d.id)}><CalendarClock /> Schedule…</DropdownMenuItem>
+                        </>
+                      )}
                       <DropdownMenuItem onSelect={() => actions.archive.mutate(d.id, { onSuccess: () => toast.success("Archived"), onError: (e) => toast.error(e.message) })}><Archive /> Archive</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>

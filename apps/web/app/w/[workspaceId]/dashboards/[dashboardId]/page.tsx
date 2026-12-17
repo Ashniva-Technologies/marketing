@@ -16,7 +16,8 @@ import { useDashboard } from "@/lib/studio-queries";
 
 export default function DashboardPage() {
   const { dashboardId } = useParams<{ dashboardId: string }>();
-  const { workspace, org } = useWorkspace();
+  const { workspace, org, can } = useWorkspace();
+  const canShare = can("dashboards:share");
   const wantPublished = useSearchParams().get("v") === "published";
   const pathname = usePathname();
   const dash = useDashboard(workspace.id, dashboardId, wantPublished ? "published" : "auto");
@@ -31,8 +32,8 @@ export default function DashboardPage() {
         actions={
           <>
             {d.publishedVersion == null ? <Badge variant="outline">Draft</Badge> : d.hasUnpublishedChanges && d.canEdit ? <Badge variant="info">Unpublished changes</Badge> : null}
-            {d.canEdit && d.publishedVersion != null && <ScheduleDialog ws={workspace.id} dashboardId={d.id} />}
-            {d.canEdit && d.publishedVersion != null && <ShareDialog ws={workspace.id} dashboardId={d.id} />}
+            {canShare && d.publishedVersion != null && <ScheduleDialog ws={workspace.id} dashboardId={d.id} />}
+            {canShare && d.publishedVersion != null && <ShareDialog ws={workspace.id} dashboardId={d.id} />}
             {d.canEdit && <Button asChild variant="outline"><Link href={`/w/${workspace.id}/dashboards/${d.id}/edit`}><Pencil /> Edit</Link></Button>}
           </>
         }
