@@ -346,7 +346,7 @@ describe("Microsoft builder options and targeting", () => {
   it("lists conversion goals, and falls back to none on error", async () => {
     server.use(msPost(MS_CAMPAIGN, "/ConversionGoals/QueryByIds", { ConversionGoals: [{ Id: "4400", Name: "Purchase", Type: "Event" }] }));
     expect(await ms().getBuilderOptions(auth(), acct)).toEqual({ conversionActions: [{ id: "4400", name: "Purchase", detail: "Event" }] });
-    expect((await onlyHit({ path: "/ConversionGoals/QueryByIds" })).json).toMatchObject({ AccountId: 149123456 });
+    expect((await onlyHit({ path: "/ConversionGoals/QueryByIds" })).json).toMatchObject({ AccountId: "149123456" });
   });
 
   it("searches the locations file, countries first, and only for locations", async () => {
@@ -389,7 +389,7 @@ describe("Microsoft createCampaign", () => {
     const s = await ms().createCampaign(auth(), acct, d, new Map());
 
     const camp = (await onlyHit({ path: "/v13/Campaigns", method: "POST" })).json;
-    expect(camp.AccountId).toBe(149123456);
+    expect(camp.AccountId).toBe("149123456");
     expect(camp.Campaigns[0]).toMatchObject({
       Name: "Festive Sale",
       CampaignType: "Search",
@@ -398,26 +398,26 @@ describe("Microsoft createCampaign", () => {
       Status: "Paused",
       TimeZone: "ChennaiKolkataMumbaiNewDelhi",
       Languages: ["English", "Hindi"],
-      BiddingScheme: { Type: "MaxConversionsBiddingScheme" },
+      BiddingScheme: { Type: "MaxConversions" },
     });
 
     const crit = (await onlyHit({ path: "/CampaignCriterions" })).json;
     expect(crit.CriterionType).toBe("Targets");
-    expect(crit.CampaignCriterions).toContainEqual({ Type: "BiddableCampaignCriterion", CampaignId: 804100, Criterion: { Type: "LocationCriterion", LocationId: 191 } });
-    expect(crit.CampaignCriterions).toContainEqual({ Type: "BiddableCampaignCriterion", CampaignId: 804100, Criterion: { Type: "LocationIntentCriterion", IntentOption: "PeopleInOrSearchingForOrViewingPages" } });
+    expect(crit.CampaignCriterions).toContainEqual({ Type: "BiddableCampaignCriterion", CampaignId: "804100", Criterion: { Type: "LocationCriterion", LocationId: "191" } });
+    expect(crit.CampaignCriterions).toContainEqual({ Type: "BiddableCampaignCriterion", CampaignId: "804100", Criterion: { Type: "LocationIntentCriterion", IntentOption: "PeopleInOrSearchingForOrViewingPages" } });
     // All three devices are selected by default, so no device is bid down.
     expect(crit.CampaignCriterions.some((c: { Criterion: { Type: string } }) => c.Criterion.Type === "DeviceCriterion")).toBe(false);
 
-    expect((await onlyHit({ path: "/AdGroups" })).json).toMatchObject({ CampaignId: 804100, AdGroups: [{ Name: "Ad group 1", Status: "Active", Network: "OwnedAndOperatedAndSyndicatedSearch", AdRotation: { Type: "OptimizeForClicks" } }] });
+    expect((await onlyHit({ path: "/AdGroups" })).json).toMatchObject({ CampaignId: "804100", AdGroups: [{ Name: "Ad group 1", Status: "Active", Network: "OwnedAndOperatedAndSyndicatedSearch", AdRotation: { Type: "OptimizeForClicks" } }] });
     expect((await onlyHit({ path: "/Keywords" })).json).toEqual({
-      AdGroupId: 1300100,
+      AdGroupId: "1300100",
       Keywords: [
         { Text: "silk saree", MatchType: "Exact", Status: "Active" },
         { Text: "banarasi saree", MatchType: "Phrase", Status: "Active" },
       ],
     });
     const ad = (await onlyHit({ path: "/v13/Ads" })).json;
-    expect(ad.AdGroupId).toBe(1300100);
+    expect(ad.AdGroupId).toBe("1300100");
     expect(ad.Ads[0]).toMatchObject({ Type: "ResponsiveSearch", FinalUrls: ["https://shop.example.com/sarees"], Path1: "sale", Status: "Active" });
     expect(ad.Ads[0].Headlines[0]).toEqual({ Asset: { Type: "TextAsset", Text: "Ashniva Silk Sarees" }, PinnedField: "Headline1" });
     expect(ad.Ads[0].Headlines[1]).toEqual({ Asset: { Type: "TextAsset", Text: "Free Shipping Today" } });
@@ -441,7 +441,7 @@ describe("Microsoft createCampaign", () => {
     await ms().createCampaign(auth(), acct, searchDraft({ campaign: { launchStatus: "ACTIVE", devices: ["Computers"], bidStrategy: "MaxClicks", maxCpc: 1.25 } }), new Map());
     const camp = (await onlyHit({ path: "/v13/Campaigns", method: "POST" })).json.Campaigns[0];
     expect(camp.Status).toBe("Active");
-    expect(camp.BiddingScheme).toEqual({ Type: "MaxClicksBiddingScheme", MaxCpc: { Amount: 1.25 } });
+    expect(camp.BiddingScheme).toEqual({ Type: "MaxClicks", MaxCpc: { Amount: 1.25 } });
     const devices = (await onlyHit({ path: "/CampaignCriterions" })).json.CampaignCriterions.filter((c: { Criterion: { Type: string } }) => c.Criterion.Type === "DeviceCriterion");
     expect(devices.map((c: { Criterion: { DeviceName: string }; CriterionBid: unknown }) => [c.Criterion.DeviceName, c.CriterionBid])).toEqual([
       ["Smartphones", { Type: "BidMultiplier", Multiplier: -100 }],
@@ -453,8 +453,8 @@ describe("Microsoft createCampaign", () => {
     server.use(...created(), ...msGeo());
     await ms().createCampaign(auth(), acct, searchDraft({ campaign: { locations: [{ id: "IN", name: "India", type: "country" }, { id: "US", name: "United States", type: "country", exclude: true }] } }), new Map());
     const crit = (await onlyHit({ path: "/CampaignCriterions" })).json.CampaignCriterions;
-    expect(crit).toContainEqual({ Type: "BiddableCampaignCriterion", CampaignId: 804100, Criterion: { Type: "LocationCriterion", LocationId: 190 } });
-    expect(crit).toContainEqual({ Type: "NegativeCampaignCriterion", CampaignId: 804100, Criterion: { Type: "LocationCriterion", LocationId: 244 } });
+    expect(crit).toContainEqual({ Type: "BiddableCampaignCriterion", CampaignId: "804100", Criterion: { Type: "LocationCriterion", LocationId: "190" } });
+    expect(crit).toContainEqual({ Type: "NegativeCampaignCriterion", CampaignId: "804100", Criterion: { Type: "LocationCriterion", LocationId: "244" } });
   });
 
   it("requires a budget before any call", async () => {
@@ -476,7 +476,7 @@ describe("Microsoft createCampaign", () => {
     await expect(ms().createCampaign(auth(), acct, searchDraft(), new Map())).rejects.toMatchObject({ code: "INVALID_REQUEST", message: expect.stringContaining("Bad name") });
     const del = await onlyHit({ method: "DELETE" });
     expect(del.url.pathname).toBe("/CampaignManagement/v13/Campaigns");
-    expect(del.json).toEqual({ AccountId: 149123456, CampaignIds: [804100] });
+    expect(del.json).toEqual({ AccountId: "149123456", CampaignIds: ["804100"] });
   });
 
   it("deletes the campaign when the ad call faults with HTTP 500", async () => {

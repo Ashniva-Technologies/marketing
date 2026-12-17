@@ -63,29 +63,31 @@ async function locationIds(api: MicrosoftApi, list: TargetingValue[]) {
 }
 
 export async function microsoftBuilderOptions(api: MicrosoftApi, accountId: string): Promise<BuilderOptions> {
-  const goals = await api.call<{ ConversionGoals?: Row[] }>("/ConversionGoals/QueryByIds", { ConversionGoalTypes: "Url,Event,Duration,PagesViewedPerVisit,AppInstall,OfflineConversion,InStoreTransaction", AccountId: Number(accountId) }).catch(() => ({ ConversionGoals: [] }));
+  const goals = await api.call<{ ConversionGoals?: Row[] }>("/ConversionGoals/QueryByIds", { ConversionGoalTypes: "Url,Event,Duration,PagesViewedPerVisit,AppInstall,OfflineConversion,InStoreTransaction", AccountId: String(accountId) }).catch(() => ({ ConversionGoals: [] }));
   return { conversionActions: (goals.ConversionGoals ?? []).map((g) => ({ id: String(g.Id), name: g.Name ?? String(g.Id), detail: g.Type })) };
 }
 
 // ───────── Mapping ─────────
 
 
+// The "Type" names and the string ids follow Microsoft's own REST SDK (BingAds-Python-SDK,
+// models/campaign). A name it can't bind makes the whole call fail with "The request message is null".
 function biddingScheme(c: Values) {
   const s = str(c, "bidStrategy") || "MaxConversions";
   const amount = (n: number | null) => (n ? { Amount: n } : null);
   switch (s) {
     case "MaxClicks":
-      return { Type: "MaxClicksBiddingScheme", MaxCpc: amount(num(c, "maxCpc")) };
+      return { Type: "MaxClicks", MaxCpc: amount(num(c, "maxCpc")) };
     case "MaxConversionValue":
       return { Type: "MaxConversionValueBiddingScheme", TargetRoas: num(c, "targetRoas") ? num(c, "targetRoas")! / 100 : null };
     case "TargetImpressionShare":
       return { Type: "TargetImpressionShareBiddingScheme", TargetAdPosition: str(c, "impressionSharePosition") || "TopPage", TargetImpressionShare: num(c, "impressionShareTarget") ?? 70, MaxCpc: amount(num(c, "maxCpc")) };
     case "EnhancedCpc":
-      return { Type: "EnhancedCpcBiddingScheme" };
+      return { Type: "EnhancedCpc" };
     case "ManualCpc":
-      return { Type: "ManualCpcBiddingScheme" };
+      return { Type: "ManualCpc" };
     default:
-      return { Type: "MaxConversionsBiddingScheme", TargetCpa: num(c, "targetCpa") };
+      return { Type: "MaxConversions", TargetCpa: num(c, "targetCpa") };
   }
 }
 
@@ -104,7 +106,7 @@ function check(res: Row, what: string) {
 
 async function mediaId(api: MicrosoftApi, accountId: string, asset: BuilderAsset) {
   if (asset.cachedRef?.startsWith("media:")) return Number(asset.cachedRef.slice(6));
-  const res = await api.call<{ MediaIds?: number[] } & Row>("/Media", { AccountId: Number(accountId), Media: [{ Type: "Image", MediaType: "Image", Data: (await asset.load()).toString("base64") }] });
+  const res = await api.call<{ MediaIds?: number[] } & Row>("/Media", { AccountId: String(accountId), Media: [{ Type: "Image", MediaType: "Image", Data: (await asset.load()).toString("base64") }] });
   check(res, `Image “${asset.filename}”`);
   const id = res.MediaIds?.[0];
   if (!id) throw new ConnectorError("PLATFORM_ERROR", `Microsoft didn't accept the image “${asset.filename}”.`);
@@ -134,7 +136,7 @@ export async function microsoftCreateCampaign(
   const languages = type === "AUDIENCE" ? ["All"] : strs(c, "languages").map((code) => LANGUAGES.find((l) => l.code === code)?.name ?? code);
 
   const res = await api.call<{ CampaignIds?: number[] } & Row>("/Campaigns", {
-    AccountId: Number(accountId),
+    AccountId: String(accountId),
     Campaigns: [
       {
         Name: str(c, "name"),
@@ -145,7 +147,7 @@ export async function microsoftCreateCampaign(
         TimeZone: microsoftTimeZone(account.timezone),
         Languages: languages.length ? languages : ["English"],
         BiddingScheme: biddingScheme(c),
-        ...(strs(c, "conversionGoals").length ? { GoalIds: strs(c, "conversionGoals").map(Number) } : {}),
+        ...(strs(c, "conversionGoals").length ? { GoalIds: strs(c, "conversionGoals") } : {}),
         ...(str(c, "trackingTemplate") ? { TrackingUrlTemplate: str(c, "trackingTemplate") } : {}),
         ...(str(c, "finalUrlSuffix") ? { FinalUrlSuffix: str(c, "finalUrlSuffix") } : {}),
         ...(type === "PERFORMANCE_MAX" ? { Settings: [{ Type: "PerformanceMaxSetting", FinalUrlExpansionOptOut: c.pmaxUrlExpansion === false }] } : {}),
@@ -169,15 +171,15 @@ export async function microsoftCreateCampaign(
   try {
     // Campaign criteria: locations, intent, schedule, devices.
     const criteria: Row[] = [];
-    for (const id of await locationIds(api, included(c, "locations"))) criteria.push({ Type: "BiddableCampaignCriterion", CampaignId: Number(campaignId), Criterion: { Type: "LocationCriterion", LocationId: Number(id) } });
-    for (const id of await locationIds(api, excluded(c, "locations"))) criteria.push({ Type: "NegativeCampaignCriterion", CampaignId: Number(campaignId), Criterion: { Type: "LocationCriterion", LocationId: Number(id) } });
-    criteria.push({ Type: "BiddableCampaignCriterion", CampaignId: Number(campaignId), Criterion: { Type: "LocationIntentCriterion", IntentOption: str(c, "locationIntent") || "PeopleInOrSearchingForOrViewingPages" } });
+    for (const id of await locationIds(api, included(c, "locations"))) criteria.push({ Type: "BiddableCampaignCriterion", CampaignId: String(campaignId), Criterion: { Type: "LocationCriterion", LocationId: String(id) } });
+    for (const id of await locationIds(api, excluded(c, "locations"))) criteria.push({ Type: "NegativeCampaignCriterion", CampaignId: String(campaignId), Criterion: { Type: "LocationCriterion", LocationId: String(id) } });
+    criteria.push({ Type: "BiddableCampaignCriterion", CampaignId: String(campaignId), Criterion: { Type: "LocationIntentCriterion", IntentOption: str(c, "locationIntent") || "PeopleInOrSearchingForOrViewingPages" } });
     for (const [day, slots] of Object.entries((c.adSchedule as { days?: Record<string, [number, number][]> })?.days ?? {})) {
-      for (const [from, to] of slots) criteria.push({ Type: "BiddableCampaignCriterion", CampaignId: Number(campaignId), Criterion: { Type: "DayTimeCriterion", Day: DAY[day], FromHour: from, FromMinute: "Zero", ToHour: to, ToMinute: "Zero" } });
+      for (const [from, to] of slots) criteria.push({ Type: "BiddableCampaignCriterion", CampaignId: String(campaignId), Criterion: { Type: "DayTimeCriterion", Day: DAY[day], FromHour: from, FromMinute: "Zero", ToHour: to, ToMinute: "Zero" } });
     }
     if (Array.isArray(c.devices)) {
       for (const d of ["Computers", "Smartphones", "Tablets"]) {
-        if (!strs(c, "devices").includes(d)) criteria.push({ Type: "BiddableCampaignCriterion", CampaignId: Number(campaignId), Criterion: { Type: "DeviceCriterion", DeviceName: d }, CriterionBid: { Type: "BidMultiplier", Multiplier: -100 } });
+        if (!strs(c, "devices").includes(d)) criteria.push({ Type: "BiddableCampaignCriterion", CampaignId: String(campaignId), Criterion: { Type: "DeviceCriterion", DeviceName: d }, CriterionBid: { Type: "BidMultiplier", Multiplier: -100 } });
       }
     }
     check(await api.call("/CampaignCriterions", { CampaignCriterions: criteria, CriterionType: "Targets" }), "Targeting");
@@ -186,7 +188,7 @@ export async function microsoftCreateCampaign(
       const v = g.values;
       if (type === "PERFORMANCE_MAX") {
         const ag = await api.call<{ AssetGroupIds?: number[] } & Row>("/AssetGroups", {
-          CampaignId: Number(campaignId),
+          CampaignId: String(campaignId),
           AssetGroups: [
             {
               Name: str(v, "name"),
@@ -214,7 +216,7 @@ export async function microsoftCreateCampaign(
       }
 
       const groupRes = await api.call<{ AdGroupIds?: number[] } & Row>("/AdGroups", {
-        CampaignId: Number(campaignId),
+        CampaignId: String(campaignId),
         AdGroups: [
           {
             Name: str(v, "name"),
@@ -230,11 +232,11 @@ export async function microsoftCreateCampaign(
 
       if (type === "SEARCH") {
         const kws = keywords(v, "keywords");
-        if (kws.length) check(await api.call("/Keywords", { AdGroupId: Number(groupId), Keywords: kws.map((k) => ({ Text: k.text, MatchType: MATCH[k.matchType], Status: "Active" })) }), "Keywords");
+        if (kws.length) check(await api.call("/Keywords", { AdGroupId: String(groupId), Keywords: kws.map((k) => ({ Text: k.text, MatchType: MATCH[k.matchType], Status: "Active" })) }), "Keywords");
         const negatives = keywords(v, "negativeKeywords");
         if (negatives.length) {
           try {
-            check(await api.call("/EntityNegativeKeywords", { EntityNegativeKeywords: [{ EntityId: Number(groupId), EntityType: "AdGroup", NegativeKeywords: negatives.map((k) => ({ Text: k.text, MatchType: k.matchType === "EXACT" ? "Exact" : "Phrase" })) }] }), "Negative keywords");
+            check(await api.call("/EntityNegativeKeywords", { EntityNegativeKeywords: [{ EntityId: String(groupId), EntityType: "AdGroup", NegativeKeywords: negatives.map((k) => ({ Text: k.text, MatchType: k.matchType === "EXACT" ? "Exact" : "Phrase" })) }] }), "Negative keywords");
           } catch (err) {
             warnings.push(`Negative keywords weren't added to “${str(v, "name")}”: ${err instanceof Error ? err.message : String(err)}`);
           }
@@ -243,8 +245,8 @@ export async function microsoftCreateCampaign(
       if (type === "AUDIENCE") {
         const ages = strs(v, "ageRanges");
         const crit: Row[] = [];
-        if (ages.length) for (const a of ["EighteenToTwentyFour", "TwentyFiveToThirtyFour", "ThirtyFiveToFortyNine", "FiftyToSixtyFour", "SixtyFiveAndAbove"]) if (!ages.includes(a)) crit.push({ Type: "NegativeAdGroupCriterion", AdGroupId: Number(groupId), Criterion: { Type: "AgeCriterion", AgeRange: a } });
-        if (str(v, "gender") && str(v, "gender") !== "ALL") crit.push({ Type: "NegativeAdGroupCriterion", AdGroupId: Number(groupId), Criterion: { Type: "GenderCriterion", GenderType: str(v, "gender") === "Female" ? "Male" : "Female" } });
+        if (ages.length) for (const a of ["EighteenToTwentyFour", "TwentyFiveToThirtyFour", "ThirtyFiveToFortyNine", "FiftyToSixtyFour", "SixtyFiveAndAbove"]) if (!ages.includes(a)) crit.push({ Type: "NegativeAdGroupCriterion", AdGroupId: String(groupId), Criterion: { Type: "AgeCriterion", AgeRange: a } });
+        if (str(v, "gender") && str(v, "gender") !== "ALL") crit.push({ Type: "NegativeAdGroupCriterion", AdGroupId: String(groupId), Criterion: { Type: "GenderCriterion", GenderType: str(v, "gender") === "Female" ? "Male" : "Female" } });
         if (crit.length) check(await api.call("/AdGroupCriterions", { AdGroupCriterions: crit, CriterionType: "Targets" }), "Demographics");
         if (included(v, "audiences").length) warnings.push(`Audiences for “${str(v, "name")}” need to be attached in Microsoft Advertising.`);
       }
@@ -264,7 +266,7 @@ export async function microsoftCreateCampaign(
                 Images: [...(await imageLinks(api, accountId, mediaOf(a, "landscapeImages", assets), "LandscapeImageMedia")), ...(await imageLinks(api, accountId, mediaOf(a, "squareImages", assets), "SquareImageMedia"))],
                 Status: "Active",
               };
-        const adRes = await api.call<{ AdIds?: number[] } & Row>("/Ads", { AdGroupId: Number(groupId), Ads: [body] });
+        const adRes = await api.call<{ AdIds?: number[] } & Row>("/Ads", { AdGroupId: String(groupId), Ads: [body] });
         check(adRes, `Ad “${str(a, "name")}”`);
         // Same "<adGroupId>~<adId>" id that fetchStructure and fetchMetrics use.
         structure.ads.push({ externalId: `${groupId}~${adRes.AdIds?.[0] ?? ""}`, adGroupExternalId: groupId, campaignExternalId: campaignId, name: str(a, "name") || "Ad", status: "ACTIVE", headline: texts(a, "headlines")[0] ?? null, body: texts(a, "descriptions")[0] ?? null, thumbnailUrl: null, finalUrl: str(a, "finalUrl") || null, raw: {}, sourceKey: ad.key });
@@ -278,10 +280,10 @@ export async function microsoftCreateCampaign(
         ];
         if (extensions.length) {
           try {
-            const ext = await api.call<{ AdExtensionIdentities?: { Id: number }[] } & Row>("/AdExtensions", { AccountId: Number(accountId), AdExtensions: extensions });
+            const ext = await api.call<{ AdExtensionIdentities?: { Id: number }[] } & Row>("/AdExtensions", { AccountId: String(accountId), AdExtensions: extensions });
             check(ext, "Extensions");
             const ids = (ext.AdExtensionIdentities ?? []).map((x) => x.Id).filter(Boolean);
-            check(await api.call("/AdExtensionsAssociations/Set", { AccountId: Number(accountId), AssociationType: "AdGroup", AdExtensionIdToEntityIdAssociations: ids.map((id) => ({ AdExtensionId: id, EntityId: Number(groupId) })) }), "Extension links");
+            check(await api.call("/AdExtensionsAssociations/Set", { AccountId: String(accountId), AssociationType: "AdGroup", AdExtensionIdToEntityIdAssociations: ids.map((id) => ({ AdExtensionId: id, EntityId: String(groupId) })) }), "Extension links");
           } catch (err) {
             warnings.push(`Sitelinks, callouts or other extensions weren't attached to “${str(v, "name")}”: ${err instanceof Error ? err.message : String(err)}`);
           }
@@ -290,7 +292,7 @@ export async function microsoftCreateCampaign(
     }
     return structure;
   } catch (err) {
-    await api.call("/Campaigns", { AccountId: Number(accountId), CampaignIds: [Number(campaignId)] }, "DELETE").catch(() => undefined);
+    await api.call("/Campaigns", { AccountId: String(accountId), CampaignIds: [String(campaignId)] }, "DELETE").catch(() => undefined);
     throw err;
   }
 }

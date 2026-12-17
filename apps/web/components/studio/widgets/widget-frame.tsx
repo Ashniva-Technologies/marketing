@@ -70,7 +70,7 @@ function QueryFrame({ widget, flat, children }: { widget: QueryWidget; flat?: bo
   return (
     <div ref={frame} className={cn("flex h-full min-h-0 flex-col gap-2 rounded-xl p-4", flat ? "" : "border bg-card")}>
       <div className="flex min-h-5 items-center gap-1.5">
-        {widget.title && <h3 className="min-w-0 flex-1 truncate text-xs font-semibold text-muted-foreground">{widget.title}</h3>}
+        {widget.title && <h3 title={widget.title} className="line-clamp-2 min-w-0 flex-1 text-xs font-semibold text-muted-foreground">{widget.title}</h3>}
         {!widget.title && <span className="flex-1" />}
         {ignored.length > 0 && (
           <span data-no-export title={ignoredText(ignored)} className="text-muted-foreground" role="img" aria-label={ignoredText(ignored)}>
@@ -91,7 +91,7 @@ export function WidgetFrame({ widget, flat, children }: { widget: StudioWidget; 
   if (widget.type === "divider") return <div className="flex h-full items-center"><hr className="w-full border-border" /></div>;
   return (
     <div className={cn("flex h-full min-h-0 flex-col gap-2 rounded-xl p-4", flat ? "" : "border bg-card")}>
-      {widget.title && <h3 className="truncate text-xs font-semibold text-muted-foreground">{widget.title}</h3>}
+      {widget.title && <h3 title={widget.title} className="line-clamp-2 text-xs font-semibold text-muted-foreground">{widget.title}</h3>}
       <div className="min-h-0 flex-1">
         {widget.type === "text" ? <Markdown text={widget.display.markdown || "Double-click to write something…"} />
         : widget.type === "image" ? (/^https:\/\//.test(widget.display.url) ? // eslint-disable-next-line @next/next/no-img-element

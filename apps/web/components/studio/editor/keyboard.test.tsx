@@ -15,7 +15,11 @@ describe("shortcut sheet", () => {
   it("lists the keyboard moves from the plan", () => {
     render(<ShortcutsSheet open onOpenChange={() => {}} />);
     for (const s of SHORTCUTS) expect(screen.getByText(s.does)).toBeInTheDocument();
-    expect(SHORTCUTS.some((s) => s.keys.startsWith("Shift"))).toBe(true);
+    // Mac and Windows keys are listed apart, one cap per combination.
+    expect(screen.getByRole("columnheader", { name: "Mac" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Windows" })).toBeInTheDocument();
+    expect(screen.getByText("Ctrl + C").tagName).toBe("KBD");
+    expect(screen.getByText("Ctrl + V").tagName).toBe("KBD");
   });
 });
 

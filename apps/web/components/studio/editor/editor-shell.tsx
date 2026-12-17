@@ -167,7 +167,7 @@ export function EditorShell({ ws, dash }: { ws: string; dash: DashboardDTO }) {
           </div>
         )}
 
-        <div className="grid min-h-0 flex-1 grid-cols-[17rem_1fr_20rem]">
+        <div className="grid min-h-0 flex-1 grid-cols-[13rem_1fr_15rem] 2xl:grid-cols-[17rem_1fr_20rem]">
           <aside className="overflow-auto border-r bg-card p-3" aria-label="Add widgets">
             <div role="tablist" aria-label="Left panel" className="mb-3 grid grid-cols-2 gap-1 rounded-lg bg-muted p-1 text-sm font-semibold">
               {(["add", "data"] as const).map((t) => (

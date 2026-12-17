@@ -52,6 +52,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { LEAD_SYNC_PLATFORMS } from "@/lib/lead-sync";
 import { ApiError, api } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { toastError } from "@/lib/forms";
@@ -213,7 +214,7 @@ function PlatformsSection() {
           {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[232px] rounded-xl" />)}
         </div>
       ) : (
-        <div className="stagger grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3.5">
+        <div className="stagger grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3.5">
           {platforms.data.map((p) => (
             <PlatformCard
               key={p.id}
@@ -342,6 +343,9 @@ function PlatformCard({
           <p className="text-xs leading-snug text-muted-foreground">
             Signed in, but that login has no ad account. Create one on {p.name} and choose Sync now under Connections, or connect a different login.
           </p>
+        )}
+        {(connected > 0 || noAccounts) && p.id !== "SHOPIFY" && !LEAD_SYNC_PLATFORMS.includes(p.id) && (
+          <p className="text-xs leading-snug text-muted-foreground">Ads and reports only: leads from {p.name} aren&apos;t synced yet.</p>
         )}
         {elsewhere && !comingSoon && (
           <p className="text-xs leading-snug text-muted-foreground">

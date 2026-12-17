@@ -41,6 +41,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { LEAD_SYNC_PLATFORMS } from "@/lib/lead-sync";
 import { errorMessage } from "@/lib/api";
 import { useDateRange, useDateRangeStore } from "@/lib/date-range";
 import { money } from "@/lib/format";
@@ -71,8 +72,6 @@ const GROUPS: { label: string; ids: Platform[] }[] = [
   { label: "Stores", ids: ["SHOPIFY"] },
 ];
 
-/** Platforms whose leads are synced today; the rest are listed as coming soon. */
-const LEAD_SYNC_PLATFORMS: readonly Platform[] = ["META"];
 const CRM_INFO = { name: "CRM & website", description: "Leads your CRM or website sends in with a webhook or API key." };
 
 const SOURCES: Record<string, string> = { fb: "Facebook", ig: "Instagram", an: "Audience Network", ms: "Messenger", unknown: "Other" };

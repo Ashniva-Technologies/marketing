@@ -133,6 +133,12 @@ const NAV_GROUPS = [
   },
 ] as const satisfies readonly { label: string; items: readonly { href: string; label: string; icon: unknown; permission?: Permission }[] }[];
 
+/** The sidebar's name for a workspace page, from the first part of its path. */
+export function pageLabel(segment: string | undefined): string | undefined {
+  const setup: Record<string, string> = { integrations: "Integrations", activity: "Activity log", settings: "Settings" };
+  return NAV_GROUPS.flatMap((g) => g.items as readonly { href: string; label: string }[]).find((i) => i.href === segment)?.label ?? setup[segment ?? ""];
+}
+
 export function AppSidebar() {
   const { me, workspace, can } = useWorkspace();
   const pathname = usePathname();

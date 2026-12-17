@@ -11063,12 +11063,12 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup AUDIENCE > 
   "requests": [
     {
       "body": {
-        "AccountId": 7001,
+        "AccountId": "7001",
         "Campaigns": [
           {
             "BiddingScheme": {
               "TargetCpa": 25,
-              "Type": "MaxConversionsBiddingScheme",
+              "Type": "MaxConversions",
             },
             "BudgetType": "DailyBudgetStandard",
             "CampaignType": "Audience",
@@ -11076,7 +11076,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup AUDIENCE > 
             "EndDate": "2026-12-31",
             "FinalUrlSuffix": "src=contract",
             "GoalIds": [
-              null,
+              "conversionActions-1",
             ],
             "Languages": [
               "All",
@@ -11095,15 +11095,15 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup AUDIENCE > 
       "body": {
         "CampaignCriterions": [
           {
-            "CampaignId": 501,
+            "CampaignId": "501",
             "Criterion": {
-              "LocationId": 94,
+              "LocationId": "94",
               "Type": "LocationCriterion",
             },
             "Type": "BiddableCampaignCriterion",
           },
           {
-            "CampaignId": 501,
+            "CampaignId": "501",
             "Criterion": {
               "IntentOption": "PeopleInOrSearchingForOrViewingPages",
               "Type": "LocationIntentCriterion",
@@ -11123,7 +11123,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup AUDIENCE > 
             "Status": "Active",
           },
         ],
-        "CampaignId": 501,
+        "CampaignId": "501",
       },
       "request": "POST campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups",
     },
@@ -11131,7 +11131,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup AUDIENCE > 
       "body": {
         "AdGroupCriterions": [
           {
-            "AdGroupId": 601,
+            "AdGroupId": "601",
             "Criterion": {
               "AgeRange": "TwentyFiveToThirtyFour",
               "Type": "AgeCriterion",
@@ -11139,7 +11139,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup AUDIENCE > 
             "Type": "NegativeAdGroupCriterion",
           },
           {
-            "AdGroupId": 601,
+            "AdGroupId": "601",
             "Criterion": {
               "AgeRange": "ThirtyFiveToFortyNine",
               "Type": "AgeCriterion",
@@ -11147,7 +11147,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup AUDIENCE > 
             "Type": "NegativeAdGroupCriterion",
           },
           {
-            "AdGroupId": 601,
+            "AdGroupId": "601",
             "Criterion": {
               "AgeRange": "FiftyToSixtyFour",
               "Type": "AgeCriterion",
@@ -11155,7 +11155,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup AUDIENCE > 
             "Type": "NegativeAdGroupCriterion",
           },
           {
-            "AdGroupId": 601,
+            "AdGroupId": "601",
             "Criterion": {
               "AgeRange": "SixtyFiveAndAbove",
               "Type": "AgeCriterion",
@@ -11169,7 +11169,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup AUDIENCE > 
     },
     {
       "body": {
-        "AccountId": 7001,
+        "AccountId": "7001",
         "Media": [
           {
             "Data": "Ynl0ZXMtb2YtY3ItMQ==",
@@ -11182,7 +11182,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup AUDIENCE > 
     },
     {
       "body": {
-        "AccountId": 7001,
+        "AccountId": "7001",
         "Media": [
           {
             "Data": "Ynl0ZXMtb2YtY3ItMg==",
@@ -11195,7 +11195,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup AUDIENCE > 
     },
     {
       "body": {
-        "AdGroupId": 601,
+        "AdGroupId": "601",
         "Ads": [
           {
             "BusinessName": "Ashniva",
@@ -11259,19 +11259,19 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup PERFORMANCE
   "requests": [
     {
       "body": {
-        "AccountId": 7001,
+        "AccountId": "7001",
         "Campaigns": [
           {
             "BiddingScheme": {
               "TargetCpa": 25,
-              "Type": "MaxConversionsBiddingScheme",
+              "Type": "MaxConversions",
             },
             "BudgetType": "DailyBudgetStandard",
             "CampaignType": "PerformanceMax",
             "DailyBudget": 25,
             "FinalUrlSuffix": "src=contract",
             "GoalIds": [
-              null,
+              "conversionActions-1",
             ],
             "Languages": [
               "English",
@@ -11295,15 +11295,15 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup PERFORMANCE
       "body": {
         "CampaignCriterions": [
           {
-            "CampaignId": 501,
+            "CampaignId": "501",
             "Criterion": {
-              "LocationId": 94,
+              "LocationId": "94",
               "Type": "LocationCriterion",
             },
             "Type": "BiddableCampaignCriterion",
           },
           {
-            "CampaignId": 501,
+            "CampaignId": "501",
             "Criterion": {
               "IntentOption": "PeopleInOrSearchingForOrViewingPages",
               "Type": "LocationIntentCriterion",
@@ -11317,7 +11317,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup PERFORMANCE
     },
     {
       "body": {
-        "AccountId": 7001,
+        "AccountId": "7001",
         "Media": [
           {
             "Data": "Ynl0ZXMtb2YtY3ItMQ==",
@@ -11330,7 +11330,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup PERFORMANCE
     },
     {
       "body": {
-        "AccountId": 7001,
+        "AccountId": "7001",
         "Media": [
           {
             "Data": "Ynl0ZXMtb2YtY3ItMg==",
@@ -11343,7 +11343,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup PERFORMANCE
     },
     {
       "body": {
-        "AccountId": 7001,
+        "AccountId": "7001",
         "Media": [
           {
             "Data": "Ynl0ZXMtb2YtY3ItMw==",
@@ -11432,7 +11432,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup PERFORMANCE
             "Status": "Active",
           },
         ],
-        "CampaignId": 501,
+        "CampaignId": "501",
       },
       "request": "POST campaign.api.bingads.microsoft.com/CampaignManagement/v13/AssetGroups",
     },
@@ -11446,19 +11446,19 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup SEARCH > ou
   "requests": [
     {
       "body": {
-        "AccountId": 7001,
+        "AccountId": "7001",
         "Campaigns": [
           {
             "BiddingScheme": {
               "TargetCpa": 25,
-              "Type": "MaxConversionsBiddingScheme",
+              "Type": "MaxConversions",
             },
             "BudgetType": "DailyBudgetStandard",
             "CampaignType": "Search",
             "DailyBudget": 25,
             "FinalUrlSuffix": "src=contract",
             "GoalIds": [
-              null,
+              "conversionActions-1",
             ],
             "Languages": [
               "English",
@@ -11476,15 +11476,15 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup SEARCH > ou
       "body": {
         "CampaignCriterions": [
           {
-            "CampaignId": 501,
+            "CampaignId": "501",
             "Criterion": {
-              "LocationId": 94,
+              "LocationId": "94",
               "Type": "LocationCriterion",
             },
             "Type": "BiddableCampaignCriterion",
           },
           {
-            "CampaignId": 501,
+            "CampaignId": "501",
             "Criterion": {
               "IntentOption": "PeopleInOrSearchingForOrViewingPages",
               "Type": "LocationIntentCriterion",
@@ -11508,13 +11508,13 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup SEARCH > ou
             "Status": "Active",
           },
         ],
-        "CampaignId": 501,
+        "CampaignId": "501",
       },
       "request": "POST campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups",
     },
     {
       "body": {
-        "AdGroupId": 601,
+        "AdGroupId": "601",
         "Keywords": [
           {
             "MatchType": "Broad",
@@ -11529,7 +11529,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup SEARCH > ou
       "body": {
         "EntityNegativeKeywords": [
           {
-            "EntityId": 601,
+            "EntityId": "601",
             "EntityType": "AdGroup",
             "NegativeKeywords": [
               {
@@ -11544,7 +11544,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup SEARCH > ou
     },
     {
       "body": {
-        "AdGroupId": 601,
+        "AdGroupId": "601",
         "Ads": [
           {
             "Descriptions": [
@@ -11595,7 +11595,7 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup SEARCH > ou
     },
     {
       "body": {
-        "AccountId": 7001,
+        "AccountId": "7001",
         "AdExtensions": [
           {
             "Description1": "Sample Description line 1",
@@ -11621,11 +11621,11 @@ exports[`MICROSOFT: builder form ↔ createCampaign contract > setup SEARCH > ou
     },
     {
       "body": {
-        "AccountId": 7001,
+        "AccountId": "7001",
         "AdExtensionIdToEntityIdAssociations": [
           {
             "AdExtensionId": 1001,
-            "EntityId": 601,
+            "EntityId": "601",
           },
         ],
         "AssociationType": "AdGroup",

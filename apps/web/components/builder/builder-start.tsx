@@ -4,6 +4,7 @@ import { BUILDER_SPECS, VISIBLE_PLATFORMS, PLATFORM_INFO, newDraft, setupOptions
 import { ArrowRight, ChevronDown, CreditCard, Link2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { useUnsavedChanges } from "@/lib/use-unsaved-changes";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { PlatformIcon } from "@/components/platform-icon";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +30,8 @@ export function BuilderStart({ onStart, preset }: { onStart: (draft: BuilderDraf
   const [setup, setSetup] = useState<Values>(preset?.setup ?? {});
   const [name, setName] = useState("");
   const [showOthers, setShowOthers] = useState(false);
+  // Nothing on this screen is saved yet: a typed name is worth a warning before it goes.
+  useUnsavedChanges(name.trim() !== "");
 
   const byPlatform = (p: Platform) => (accounts.data ?? []).filter((a) => a.platform === p);
   const spec = platform ? BUILDER_SPECS[platform] : null;

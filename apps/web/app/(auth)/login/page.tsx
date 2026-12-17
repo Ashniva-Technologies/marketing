@@ -82,18 +82,15 @@ function LoginForm() {
       <FormField id="email" label="Work email" error={errors.email}>
         <Input id="email" type="email" autoComplete="email" placeholder="you@company.com" autoFocus className="h-11" {...form.register("email")} />
       </FormField>
-      <FormField
-        id="password"
-        label="Password"
-        error={errors.password}
-        action={
-          <Link href="/forgot-password" className="text-[0.8125rem] font-semibold text-primary underline-offset-4 hover:underline">
-            Forgot password?
-          </Link>
-        }
-      >
-        <PasswordInput id="password" autoComplete="current-password" className="h-11" {...form.register("password")} />
-      </FormField>
+      {/* The link comes after the field, so Tab goes email → password → show/hide → forgot password. */}
+      <div className="grid gap-1.5">
+        <FormField id="password" label="Password" error={errors.password}>
+          <PasswordInput id="password" autoComplete="current-password" className="h-11" {...form.register("password")} />
+        </FormField>
+        <Link href="/forgot-password" className="justify-self-end text-[0.8125rem] font-semibold text-primary underline-offset-4 hover:underline">
+          Forgot password?
+        </Link>
+      </div>
       <Button type="submit" size="lg" className="w-full" loading={isSubmitting}>
         Sign in
       </Button>

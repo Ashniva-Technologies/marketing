@@ -146,20 +146,29 @@ export function WidgetView({ widget, result, onPage, page = 0 }: Props) {
     case "funnel": {
       const row = result.totals ?? (result.rows[0] ?? []).slice(dims.length);
       const top = Math.max(1, ...row.map((v) => Number(v) || 0));
+      // Label and number above the bar, so nothing is cut off or pushed outside a narrow card.
       return (
-        <ul className="flex h-full flex-col justify-center gap-2">
-          {metrics.map((m, i) => {
-            const v = Number(row[i]) || 0;
-            return (
-              <li key={m.key} className="flex items-center gap-3 text-sm">
-                <span className="w-24 shrink-0 truncate text-muted-foreground">{m.label}</span>
-                <span className="h-6 rounded bg-primary/80" style={{ width: `${Math.max(2, (v / top) * 100)}%`, opacity: 1 - i * 0.12 }} />
-                <span className="tabular font-semibold">{formatValue(v, m.format, cur, { short: true })}</span>
-                {i > 0 && top > 0 && <span className="text-xs text-muted-foreground">{Math.round((v / (Number(row[i - 1]) || 1)) * 100)}%</span>}
-              </li>
-            );
-          })}
-        </ul>
+        <div className="flex h-full flex-col overflow-y-auto">
+          <ul className="my-auto flex flex-col gap-2">
+            {metrics.map((m, i) => {
+              const v = Number(row[i]) || 0;
+              // A share of the stage above means something only for the same kind of number.
+              const prev = i > 0 && metrics[i - 1]?.format === m.format ? Number(row[i - 1]) || 0 : 0;
+              return (
+                <li key={m.key} className="flex flex-col gap-1 text-sm">
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+                    <span className="min-w-0 truncate text-muted-foreground" title={m.label}>{m.label}</span>
+                    <span className="flex shrink-0 items-baseline gap-1.5">
+                      <span className="tabular font-semibold">{formatValue(v, m.format, cur, { short: true })}</span>
+                      {prev > 0 && <span className="tabular text-xs text-muted-foreground">{Math.round((v / prev) * 100)}%</span>}
+                    </span>
+                  </span>
+                  <span className="h-2 shrink-0 rounded bg-primary/80" style={{ width: `${Math.max(2, (v / top) * 100)}%`, opacity: 1 - i * 0.12 }} />
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       );
     }
     default:

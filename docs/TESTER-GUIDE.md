@@ -71,7 +71,7 @@ Settings neeche-left apne naam par click karke milti hain. Sidebar mein Activity
 - [ ] **API keys:** naya key banao (sirf ek baar dikhti hai), hatao.
 - [ ] **Billing aur AI tokens:** plan aur token balance dikhe. Payment asli nahi chalega (Razorpay test mode nahi laga).
 - [ ] **Activity:** upar ke badlav (invite, role, settings) Activity log mein dikhein.
-- [ ] **Integrations:** sab connection cards khulein; sample connections "Sample" dikhayein.
+- [ ] **Integrations:** sab connection cards dikhein. Card par click karke page nahi khulta; kaam uske button (Connect) se hota hai. Sample connections "Sample" dikhayein. Leads abhi sirf Meta aur CRM/website se aati hain (Pinterest, Google waghera se nahi): ye bug nahi hai.
 
 ## Ads, campaigns aur Ashniva AI agent
 
@@ -106,6 +106,9 @@ Ad accounts sample hain, isliye campaign pause, budget badalna ya launch sirf is
 
 **CRM (Integrations → CRM sync, demo LeadSquared card):**
 
+Demo card sirf sample data wali test copy mein hota hai. Kisi aur setup mein switches CRM connect karne ke baad hi dikhte hain.
+
+
 - [ ] Card par switches dikhein: Send new leads, Bring back stages, Write changes back, **Bring in new LeadSquared leads**.
 - [ ] Switch off/on karo; page reload ke baad bhi wahi rahe.
 - [ ] Card par "(N brought in from LeadSquared)" aur **Log** mein IMPORTED / UPDATED entries dikhein.
@@ -116,7 +119,7 @@ Ad accounts sample hain, isliye campaign pause, budget badalna ya launch sirf is
 
 - [ ] **Reports:** naya report banao, PDF aur CSV download karo, schedule set karo, share link kholo (logout karke bhi khule).
 - [ ] **Alerts:** list dikhe; Settings → Alerts mein threshold badlo; snooze karo.
-- [ ] **Automations:** naya rule banao (jaise "CPL 500 se upar ho to campaign pause karo"), "ask first" on karo; suggestions dikhein.
+- [ ] **Automations:** naya rule banao (jaise "CPL 500 se upar ho to campaign pause karo"), "ask first" on karo; suggestions dikhein. Approve button tabhi aata hai jab koi suggestion ho ("Nothing to change" par nahi).
 - [ ] **Ask AI** (upar-right): purani chat dikhe. Naya sawaal poochne par "AI set nahi" jaisa message aana sahi hai.
 - [ ] **Conversions:** Meta aur Google destinations, events log aur late values dikhein.
 - [ ] **Offline sales:** list dikhe; sample CSV upload karo, galat columns par error aaye.
@@ -141,7 +144,7 @@ Ad accounts sample hain, isliye campaign pause, budget badalna ya launch sirf is
 ## Site analytics, landing pages aur Links & QR
 
 - [ ] **Site analytics:** Overview, Live, Funnels, Clicks & scroll, Problems & speed, Forms, Recordings, Returning, Ads & leads ke tabs khulein aur data dikhe.
-- [ ] **Attribution (Ads & leads tab):** model badlo (first click, last click, data-driven); numbers badlein.
+- [ ] **Attribution (sidebar → Site analytics → Ads & leads tab):** website add hone ke baad dikhta hai. Model badlo (first click, last click, data-driven); numbers badlein. Data-driven ke liye kam se kam 20 leads chahiye.
 - [ ] **Experiments:** A/B test ki list aur result dikhe.
 - [ ] **Install & goals:** tracker ka code copy ho; naya goal banao.
 - [ ] **Landing pages:** page kholo, builder mein text badlo, publish karo, public link kholo, form bharo. Naya lead Leads mein aaye.

@@ -65,7 +65,7 @@ export default function ProfilePage() {
             <FormField id="name" label="Full name" error={profile.formState.errors.name ?? profile.formState.errors.root}>
               <Input id="name" autoComplete="name" {...profile.register("name")} />
             </FormField>
-            <FormField id="email" label="Email" hint="Contact support to change your sign-in email.">
+            <FormField id="email" label="Email" hint="Your own sign-in, the same in every workspace. Contact support to change it.">
               <Input id="email" value={me.user.email} disabled />
             </FormField>
           </div>

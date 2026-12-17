@@ -100,7 +100,7 @@ export default function GeneralSettingsPage() {
           }
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField id="org-name" label="Organization name" error={errors.name ?? errors.root}>
+            <FormField id="org-name" label="Organization name" hint="One name for the whole organization: changing it changes it in every workspace." error={errors.name ?? errors.root}>
               <Input id="org-name" disabled={!canEditOrg} {...form.register("name")} />
             </FormField>
             <FormField id="org-id" label="Organization ID" hint="Share this with support if you need help.">

@@ -226,7 +226,8 @@ function ProposalCard({ proposal: p, onChanged }: { proposal: BudgetProposalDTO;
     <SectionCard
       rise
       title={<span className="flex flex-wrap items-center gap-2">Plan of {longDate(p.createdAt)} <Badge variant={p.status === "PENDING" ? "warning" : p.status === "APPLIED" ? "success" : "secondary"}>{PROPOSAL_STATUS[p.status]}</Badge></span>}
-      description={p.summary}
+      // Without a move there is nothing to approve: say where the button will be.
+      description={p.moves.length === 0 && p.status === "NO_CHANGE" ? `${p.summary} Approve buttons show here when there is a budget move.` : p.summary}
       action={
         canEdit && waiting.length > 0 && (
           <div className="flex gap-2">
