@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignCampaigns, flightOf, linePacing, mediaPlanLineSchema, mondayOf, normalizeLine, offPace, pacingAlertLine, planTotals, totalPacing, workloadRange, loadLevel } from "./index";
+import { pacingSeries, assignCampaigns, flightOf, linePacing, mediaPlanLineSchema, mondayOf, normalizeLine, offPace, pacingAlertLine, planTotals, totalPacing, workloadRange, loadLevel } from "./index";
 
 const line = (over: Record<string, unknown> = {}) => mediaPlanLineSchema.parse({ id: "l1", platform: "META", label: "Meta leads", budget: 31000, ...over });
 
@@ -96,5 +96,22 @@ describe("workload helpers", () => {
     expect(loadLevel(null, 5, 3)).toBe("over");
     expect(loadLevel(null, 13, 0)).toBe("busy");
     expect(loadLevel(null, 1, 0)).toBe("light");
+  });
+});
+
+describe("pacing graph", () => {
+  it("plans an even daily pace over the flight and adds up actual spend to the last counted day", () => {
+    const spend = new Map([["2026-12-01", 1000], ["2026-12-02", 500], ["2026-12-04", 700]]);
+    const s = pacingSeries([line({ budget: 31000 })], "2026-12", "2026-12-04", spend);
+    expect(s).toHaveLength(31);
+    expect(s[0]).toEqual({ date: "2026-12-01", planned: 1000, actual: 1000 });
+    expect(s[3]).toEqual({ date: "2026-12-04", planned: 4000, actual: 2200 });
+    expect(s[4]).toEqual({ date: "2026-12-05", planned: 5000, actual: null });
+    expect(s[30]!.planned).toBe(31000);
+  });
+
+  it("starts a line's plan on its own first day and adds lines together", () => {
+    const s = pacingSeries([line({ budget: 10000, flightStart: "2026-12-11", flightEnd: "2026-12-20" }), line({ id: "l2", budget: 3100 })], "2026-12", "2026-12-15", new Map());
+    expect(s[9]!.planned).toBe(1000); // 10 Dec: only the second line has started (3100 over 31 days = 100 a day, x 10)
   });
 });

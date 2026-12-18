@@ -20,6 +20,18 @@ export function ScorePill({ lead, className }: { lead: Pick<LeadDTO, "score" | "
   );
 }
 
+/** Just the 0-100 score, for its own table column. */
+export function ScoreNumber({ lead }: { lead: Pick<LeadDTO, "score" | "scoreSource"> }) {
+  if (lead.score == null) return <span className="text-muted-foreground">—</span>;
+  const title = `Predicted score ${lead.score}/100${lead.scoreSource === "rules" ? " (rule-based until enough leads are marked)" : ""}`;
+  return (
+    <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums", tone(lead.score))} title={title} aria-label={title}>
+      <Sparkles className="size-3" aria-hidden />
+      {lead.score}
+    </span>
+  );
+}
+
 /** "Predicted value" in the lead sheet: the score, what the lead is likely worth and the top reasons. */
 export function LeadScorePanel({ lead }: { lead: LeadDTO }) {
   if (lead.score == null) return null;

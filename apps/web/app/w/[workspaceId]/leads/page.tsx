@@ -45,7 +45,7 @@ import { LEAD_SYNC_PLATFORMS } from "@/lib/lead-sync";
 import { errorMessage } from "@/lib/api";
 import { useDateRange, useDateRangeStore } from "@/lib/date-range";
 import { money } from "@/lib/format";
-import { LeadScorePanel, ScorePill } from "@/components/leads/lead-score";
+import { LeadScorePanel, ScoreNumber } from "@/components/leads/lead-score";
 import { LeadFollowUp, LeadToolCards, QualityBadge, SpeedToLead } from "@/components/leads/lead-automation";
 import { useLeadDetail, useLeadRouting } from "@/lib/lead-automation-queries";
 import { useLeads, useUpdateLead } from "@/lib/queries";
@@ -582,6 +582,8 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                     <TableHead>Source</TableHead>
                     <TableHead>Campaign / ad</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Lead score</TableHead>
+                    <TableHead className="text-right">Likely worth</TableHead>
                     <TableHead className="pr-5 text-right">Est. cost</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -601,11 +603,12 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                         <TableCell data-label="Status">
                           <div>
                             <StatusControl lead={l} canManage={canManage} label={`Status of ${leadName(l)}`} onChange={(s) => setStatus(l, s)} />
-                            <ScorePill lead={l} className="mt-1" />
                             {l.quality && l.quality !== "VALID" && <div className="mt-1"><QualityBadge lead={l} /></div>}
                             {l.note && <div className="mt-1 flex max-w-40 items-center gap-1 truncate text-xs text-muted-foreground" title={l.note}><StickyNote className="size-3 shrink-0" />{l.note}</div>}
                           </div>
                         </TableCell>
+                        <TableCell data-label="Lead score"><ScoreNumber lead={l} /></TableCell>
+                        <TableCell className="text-right tabular-nums" data-label="Likely worth">{l.predictedValue == null ? "—" : money(l.predictedValue, l.currency)}</TableCell>
                         <TableCell className="pr-5 text-right tabular-nums" data-label="Est. cost">{l.estCost == null ? "—" : money(l.estCost, l.currency)}</TableCell>
                       </TableRow>
                     );

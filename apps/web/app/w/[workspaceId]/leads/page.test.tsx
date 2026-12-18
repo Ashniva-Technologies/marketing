@@ -58,6 +58,9 @@ describe("Platform leads", () => {
     expect(screen.getByText("Top source").nextElementSibling).toHaveTextContent("Facebook");
     expect(screen.getByText("Est. cost per lead").nextElementSibling).toHaveTextContent("₹120.00");
     expect(screen.getByText("anon@example.com", { selector: ".font-medium" })).toBeInTheDocument();
+    // Score and likely worth have their own columns, not squeezed into Status.
+    expect(screen.getByRole("columnheader", { name: "Lead score" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Likely worth" })).toBeInTheDocument();
     await user.click(screen.getByText("Ravi Kumar"));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("full name")).toBeInTheDocument();

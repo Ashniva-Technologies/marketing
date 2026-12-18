@@ -76,10 +76,19 @@ async function appliedCounts(orgId: string, ids: string[]) {
 
 // ───────── Library ─────────
 
+/** Which of these playbooks were applied to one workspace. */
+async function appliedIn(orgId: string, workspaceId: string, ids: string[]) {
+  if (!ids.length) return new Set<string>();
+  const rows = await prisma.auditLog.findMany({ where: { orgId, workspaceId, action: "playbook.applied", entityId: { in: ids } }, select: { entityId: true }, distinct: ["entityId"] });
+  return new Set(rows.map((r) => r.entityId!));
+}
+
 playbooksRouter.get("/", async (req, res) => {
   const orgId = req.org!.id;
+  const workspaceId = typeof req.query.workspaceId === "string" && req.query.workspaceId ? req.query.workspaceId.slice(0, 40) : null;
   const rows = await prisma.playbook.findMany({ where: { orgId, archivedAt: null }, orderBy: { updatedAt: "desc" }, include: { versions: { orderBy: { version: "desc" }, take: 1 } } });
   const [names, applied] = await Promise.all([userNames(rows.map((r) => r.createdById)), appliedCounts(orgId, [...rows.map((r) => r.id), ...BUILTIN_PLAYBOOKS.map((b) => b.id)])]);
+  const here = workspaceId ? await appliedIn(orgId, workspaceId, [...rows.map((r) => r.id), ...BUILTIN_PLAYBOOKS.map((b) => b.id)]) : null;
   const own: PlaybookSummaryDTO[] = rows.map((r) => {
     const v = r.versions[0];
     const content = playbookContentSchema.parse(v?.content ?? {});
@@ -92,6 +101,7 @@ playbooksRouter.get("/", async (req, res) => {
       counts: counts(content),
       variables: allVariables((v?.variables as unknown as PlaybookVariable[]) ?? []),
       timesApplied: applied.get(r.id) ?? 0,
+      ...(here ? { appliedHere: here.has(r.id) } : {}),
       updatedAt: r.updatedAt.toISOString(),
       createdBy: r.createdById ? (names.get(r.createdById) ?? null) : null,
     };
@@ -105,6 +115,7 @@ playbooksRouter.get("/", async (req, res) => {
     counts: counts(b.content()),
     variables: allVariables(b.variables),
     timesApplied: applied.get(b.id) ?? 0,
+    ...(here ? { appliedHere: here.has(b.id) } : {}),
     updatedAt: null,
     createdBy: null,
   }));

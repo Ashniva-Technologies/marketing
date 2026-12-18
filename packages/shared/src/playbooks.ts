@@ -414,6 +414,8 @@ export interface PlaybookSummaryDTO {
   counts: Partial<Record<PlaybookSection, number>>;
   variables: PlaybookVariable[];
   timesApplied: number;
+  /** Already applied to the workspace the list was asked for (only set when one was given) */
+  appliedHere?: boolean;
   updatedAt: string | null;
   createdBy: string | null;
 }

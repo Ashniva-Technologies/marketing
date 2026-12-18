@@ -69,6 +69,9 @@ function Tasks() {
   const [scope, setScope] = useState<"workspace" | "mine">("workspace");
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["key"]>("all");
   const [creating, setCreating] = useState(false);
+  const qc = useQueryClient();
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overStatus, setOverStatus] = useState<TaskStatus | null>(null);
   const openId = params.get("task");
   const setOpen = (id: string | null) => router.replace(id ? `${pathname}?task=${id}` : pathname, { scroll: false });
 
@@ -80,6 +83,23 @@ function Tasks() {
         : api<TaskDTO[]>(`/workspaces/${workspace.id}/tasks`, { query: { assignee: filter === "me" ? "me" : undefined, requests: filter === "requests" ? "1" : undefined } }),
     enabled: can("tasks:manage"),
   });
+
+  /** Moves a card to another column straight away, and puts it back if the server says no. */
+  async function move(id: string, status: TaskStatus) {
+    const key = ["tasks", workspace.id, scope, filter];
+    const before = qc.getQueryData<TaskDTO[]>(key);
+    const task = before?.find((t) => t.id === id);
+    if (!task || task.status === status) return;
+    qc.setQueryData<TaskDTO[]>(key, before?.map((t) => (t.id === id ? { ...t, status } : t)));
+    try {
+      await api(`/workspaces/${task.workspaceId}/tasks/${id}`, { method: "PATCH", body: { status } });
+    } catch (err) {
+      qc.setQueryData(key, before);
+      toastError(err);
+    } finally {
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+    }
+  }
 
   if (!can("tasks:manage")) return <EmptyState icon={Lock} title="Tasks are for your agency team" description="Ask an owner or admin for access." />;
 
@@ -126,13 +146,47 @@ function Tasks() {
           {TASK_STATUSES.map((s) => {
             const items = board.data.filter((t) => t.status === s.key);
             return (
-              <section key={s.key} aria-label={s.label} className="flex min-w-0 flex-col gap-2 rounded-2xl bg-sunken p-2.5">
+              <section
+                key={s.key}
+                aria-label={s.label}
+                onDragOver={(e) => {
+                  if (!dragId) return;
+                  e.preventDefault();
+                  setOverStatus(s.key);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOverStatus((cur) => (cur === s.key ? null : cur));
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const id = e.dataTransfer.getData("text/plain") || dragId;
+                  setDragId(null);
+                  setOverStatus(null);
+                  if (id) void move(id, s.key);
+                }}
+                className={cn("flex min-w-0 flex-col gap-2 rounded-2xl bg-sunken p-2.5 transition-shadow", overStatus === s.key && dragId && "ring-2 ring-primary/50")}
+              >
                 <h2 className="flex items-center justify-between px-1.5 pt-1 text-sm font-bold">
                   {s.label}
                   <span className="text-xs font-semibold text-muted-foreground">{items.length}</span>
                 </h2>
                 {items.map((t) => (
-                  <TaskCard key={t.id} task={t} showWorkspace={scope === "mine"} onOpen={() => (t.workspaceId === workspace.id ? setOpen(t.id) : router.push(`/w/${t.workspaceId}/tasks?task=${t.id}`))} />
+                  <div
+                    key={t.id}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/plain", t.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      setDragId(t.id);
+                    }}
+                    onDragEnd={() => {
+                      setDragId(null);
+                      setOverStatus(null);
+                    }}
+                    className={cn(dragId === t.id && "opacity-50")}
+                  >
+                    <TaskCard task={t} showWorkspace={scope === "mine"} onOpen={() => (t.workspaceId === workspace.id ? setOpen(t.id) : router.push(`/w/${t.workspaceId}/tasks?task=${t.id}`))} />
+                  </div>
                 ))}
               </section>
             );

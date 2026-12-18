@@ -36,8 +36,8 @@ export interface PlaybookSourcesDTO {
   placeholders: { client_name: string | null; city: string | null; website_url: string | null; landing_url: string | null; monthly_budget: number | null };
 }
 
-export const usePlaybooks = (org: string, enabled = true) =>
-  useQuery({ queryKey: opsKeys.playbooks(org), queryFn: () => api<PlaybookSummaryDTO[]>(`/orgs/${org}/playbooks`), enabled });
+export const usePlaybooks = (org: string, enabled = true, workspaceId?: string) =>
+  useQuery({ queryKey: [...opsKeys.playbooks(org), "list", workspaceId ?? null], queryFn: () => api<PlaybookSummaryDTO[]>(`/orgs/${org}/playbooks`, { query: { workspaceId } }), enabled });
 
 export const usePlaybook = (org: string, id: string | null) =>
   useQuery({ queryKey: opsKeys.playbook(org, id ?? ""), queryFn: () => api<PlaybookDetailDTO>(`/orgs/${org}/playbooks/${encodeURIComponent(id!)}`), enabled: Boolean(id) });
