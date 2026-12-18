@@ -2,7 +2,7 @@
 
 import { GOOGLE_LEAD_PATH, LEAD_INTAKE_PATH, planHasFeature, type CreatedGoogleLeadSourceDTO, type CreatedLeadSourceDTO, type LeadSourceDTO, type LeadSourceRequestDTO } from "@ashniva/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Copy, History, Plus, RefreshCw, Trash2, Webhook } from "lucide-react";
+import { Check, ChevronDown, Copy, DownloadCloud, History, ListChecks, Pause, Send, Plus, RefreshCw, Settings2, Trash2, Webhook } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -21,14 +21,9 @@ import { useCatalog } from "@/lib/catalog";
 import { timeAgo } from "@/lib/format";
 import { toastError } from "@/lib/forms";
 import { cn } from "@/lib/utils";
+import { CodeSamples, MappingDialog, PullDialog, WriteBackDialog } from "./lead-source-tools";
 
 const key = (workspaceId: string) => ["lead-sources", workspaceId] as const;
-
-const example = (url: string, secret: string) =>
-  `curl -X POST ${url} \\
-  -H "Authorization: Bearer ${secret}" \\
-  -H "Content-Type: application/json" \\
-  -d '{"id":"CRM-1001","name":"Asha Verma","phone":"+919800000000","email":"asha@example.com","status":"new","source":"website"}'`;
 
 /** A value with a copy button. The clipboard is not available on plain http, so the text stays selectable. */
 function CopyField({ label, value, multiline = false }: { label: string; value: string; multiline?: boolean }) {
@@ -161,6 +156,10 @@ export function LeadSourcesSection() {
   const [created, setCreated] = useState<CreatedLeadSourceDTO | null>(null);
   const [openLog, setOpenLog] = useState<string | null>(null);
   const [removing, setRemoving] = useState<LeadSourceDTO | null>(null);
+  const [mapping, setMapping] = useState<LeadSourceDTO | null>(null);
+  const [pulling, setPulling] = useState<"new" | LeadSourceDTO | null>(null);
+  const [reading, setReading] = useState<string | null>(null);
+  const [writing, setWriting] = useState<LeadSourceDTO | null>(null);
 
   if (!allowed) return null;
   const crmSources = (sources.data ?? []).filter((s) => s.kind !== "GOOGLE");
@@ -179,6 +178,20 @@ export function LeadSourcesSection() {
       toastError(err);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function readNow(source: LeadSourceDTO) {
+    setReading(source.id);
+    try {
+      const r = await api<{ ok: boolean; message?: string; received: number; created: number; updated: number }>(`/workspaces/${workspace.id}/lead-sources/${source.id}/pull/run`, { method: "POST" });
+      if (r.ok) toast.success(`Read ${r.received} lead${r.received === 1 ? "" : "s"}`, { description: `${r.created} new, ${r.updated} updated.` });
+      else toast.error("Couldn't read the CRM", { description: r.message });
+      await queryClient.invalidateQueries({ queryKey: key(workspace.id) });
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setReading(null);
     }
   }
 
@@ -206,14 +219,19 @@ export function LeadSourcesSection() {
           rise
           title="CRM & website leads"
           description={`Give a CRM or website its own key, and its leads appear in ${workspace.name}.`}
-          action={<Button size="sm" onClick={() => setCreating(true)}><Plus /> New connection</Button>}
+          action={
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => setPulling("new")}><DownloadCloud /> Read a CRM&apos;s API</Button>
+              <Button size="sm" onClick={() => setCreating(true)}><Plus /> New connection</Button>
+            </div>
+          }
         >
           {sources.isError ? (
             <ErrorState message="Couldn't load CRM connections." onRetry={() => sources.refetch()} />
           ) : !sources.data ? (
             <LoadingState variant="table" rows={2} label="Loading CRM connections" />
           ) : !crmSources.length ? (
-            <EmptyState icon={Webhook} title="No CRM connected" description="Create a connection and give its URL and key to whoever runs the CRM." />
+            <EmptyState icon={Webhook} title="No CRM connected" description="Two ways in: give a CRM a URL and key to send leads to, or give us the CRM's own API address and key and we read its leads for you. Any CRM works." />
           ) : (
             <ul className="stagger divide-y">
               {crmSources.map((s) => (
@@ -225,10 +243,43 @@ export function LeadSourcesSection() {
                     <div className="min-w-0 flex-1 basis-[calc(100%-3rem)] sm:basis-0">
                       <div className="truncate font-semibold">{s.name}</div>
                       <div className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                        <span className="rounded bg-sunken px-1 font-mono">{s.keyPrefix}…</span> · {s.leads} lead{s.leads === 1 ? "" : "s"} ·{" "}
-                        {s.lastReceivedAt ? `last received ${timeAgo(s.lastReceivedAt)}` : "nothing received yet"}
+                        {s.pull ? (
+                          <>
+                            <span className="rounded bg-sunken px-1 font-mono">{s.pull.url}</span> · {s.leads} lead{s.leads === 1 ? "" : "s"} · {s.pull.lastRunAt ? `read ${timeAgo(s.pull.lastRunAt)}` : "not read yet"}
+                          </>
+                        ) : (
+                          <>
+                            <span className="rounded bg-sunken px-1 font-mono">{s.keyPrefix}…</span> · {s.leads} lead{s.leads === 1 ? "" : "s"} ·{" "}
+                            {s.lastReceivedAt ? `last received ${timeAgo(s.lastReceivedAt)}` : "nothing received yet"}
+                          </>
+                        )}
                       </div>
+                      {s.write?.lastError && (
+                        <div className="mt-1 flex items-start gap-1.5 text-xs text-destructive">
+                          <span>Last change couldn&apos;t be sent back: {s.write.lastError}</span>
+                        </div>
+                      )}
+                      {s.pull?.lastError && (
+                        <div className="mt-1 flex items-start gap-1.5 text-xs text-destructive">
+                          {s.pull.paused && <Pause className="mt-0.5 size-3 shrink-0" aria-hidden />}
+                          <span>{s.pull.paused ? "Paused: " : "Last read failed: "}{s.pull.lastError}</span>
+                        </div>
+                      )}
                     </div>
+                    {s.pull && (
+                      <>
+                        <Button size="sm" variant="ghost" loading={reading === s.id} onClick={() => void readNow(s)}>
+                          <DownloadCloud /> {s.pull.paused ? "Resume" : "Read now"}
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => setPulling(s)}><Settings2 /> Settings</Button>
+                      </>
+                    )}
+                    <Button size="sm" variant="ghost" onClick={() => setWriting(s)}>
+                      <Send /> Send back{s.write ? " ✓" : ""}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setMapping(s)}>
+                      <ListChecks /> Map fields{s.fieldMap ? " ✓" : ""}
+                    </Button>
                     <Button size="sm" variant="ghost" aria-expanded={openLog === s.id} onClick={() => setOpenLog(openLog === s.id ? null : s.id)}>
                       <History /> History <ChevronDown className={cn("transition-transform", openLog === s.id && "rotate-180")} />
                     </Button>
@@ -259,7 +310,7 @@ export function LeadSourcesSection() {
                 <CopyField label="Webhook URL (key included)" value={`${url}/${created.key}`} />
                 <CopyField label="API URL" value={url} />
                 <CopyField label="API key" value={created.key} />
-                <CopyField label="Example request" value={example(url, created.key)} multiline />
+                <CodeSamples url={url} secret={created.key} />
                 <p className="text-[0.8125rem] text-muted-foreground">
                   Fields and statuses are listed in the{" "}
                   <Link href="/docs/api#send-leads" target="_blank" className="font-semibold text-primary underline-offset-4 hover:underline">developer guide</Link>.
@@ -282,6 +333,10 @@ export function LeadSourcesSection() {
           )}
         </DialogContent>
       </Dialog>
+
+      {writing && <WriteBackDialog key={writing.id} source={writing} open onOpenChange={(o) => !o && setWriting(null)} />}
+      {mapping && <MappingDialog key={mapping.id} source={mapping} open onOpenChange={(o) => !o && setMapping(null)} />}
+      {pulling && <PullDialog key={pulling === "new" ? "new" : pulling.id} source={pulling === "new" ? undefined : pulling} open onOpenChange={(o) => !o && setPulling(null)} />}
 
       <Dialog open={Boolean(removing)} onOpenChange={(o) => !o && setRemoving(null)}>
         <DialogContent className="sm:max-w-md">

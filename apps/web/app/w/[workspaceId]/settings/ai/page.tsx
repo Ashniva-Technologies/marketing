@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
 import { AnimatedNumber } from "@/components/animated-number";
 import { useWorkspace } from "@/components/app/workspace-context";
+import { AgentMemoryCard } from "@/components/settings/agent-memory-card";
+import { ContactSales } from "@/components/settings/contact-sales";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -150,9 +152,7 @@ export default function AiTokensPage() {
                   Buy pack
                 </Button>
               ) : canBuy ? (
-                <Button asChild className="mt-4" variant="outline">
-                  <a href={`mailto:${BRAND.supportEmail}?subject=${encodeURIComponent(`AI tokens: ${p.name} pack for ${org.name}`)}`}>Talk to sales</a>
-                </Button>
+                <ContactSales className="mt-4 w-full" email={BRAND.supportEmail} label="Talk to sales" subject={`${p.name} token pack`} href={`mailto:${BRAND.supportEmail}?subject=${encodeURIComponent(`AI tokens: ${p.name} pack for ${org.name}`)}`} />
               ) : (
                 <Button className="mt-4" variant="outline" disabled>
                   Only owners can buy
@@ -182,6 +182,8 @@ export default function AiTokensPage() {
           </ul>
         </CardContent>
       </Card>
+
+      <AgentMemoryCard />
 
       <Card className="gap-0 py-0">
         <CardHeader className="border-b pt-5 pb-4">

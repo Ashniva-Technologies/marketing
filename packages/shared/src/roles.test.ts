@@ -16,14 +16,16 @@ const PERMISSIONS: Permission[] = [
   "tasks:manage",
   "approvals:send",
   "approvals:override",
+  "dashboards:edit",
+  "dashboards:share",
 ];
 
 /** The full matrix: role → permissions it has. */
 const EXPECTED: Record<Role, Permission[]> = {
   OWNER: PERMISSIONS,
-  ADMIN: ["org:update", "members:manage", "workspaces:manage", "integrations:manage", "campaigns:edit", "data:view", "audit:view", "leads:export", "leads:manage", "tasks:manage", "approvals:send", "approvals:override"],
-  MANAGER: ["campaigns:edit", "data:view", "leads:export", "leads:manage", "tasks:manage", "approvals:send"],
-  ANALYST: ["data:view", "tasks:manage"],
+  ADMIN: ["org:update", "members:manage", "workspaces:manage", "integrations:manage", "campaigns:edit", "data:view", "audit:view", "leads:export", "leads:manage", "tasks:manage", "approvals:send", "approvals:override", "dashboards:edit", "dashboards:share"],
+  MANAGER: ["campaigns:edit", "data:view", "leads:export", "leads:manage", "tasks:manage", "approvals:send", "dashboards:edit", "dashboards:share"],
+  ANALYST: ["data:view", "tasks:manage", "dashboards:edit"],
   CLIENT: ["data:view"],
 };
 

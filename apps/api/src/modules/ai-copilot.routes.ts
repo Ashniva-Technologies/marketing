@@ -10,12 +10,15 @@ import {
   copilotStatus,
   dayIn,
   deleteCopilotConversation,
+  deleteMemory,
+  listMemories,
+  saveMemory,
   getCopilotConversation,
   listCopilotConversations,
   runCopilotAction,
   type CopilotContext,
 } from "@ashniva/core";
-import { COPILOT_BURST_PER_10_MIN, copilotActionRunSchema, copilotAskSchema, type PlanId, type Role } from "@ashniva/shared";
+import { COPILOT_BURST_PER_10_MIN, agentMemorySaveSchema, can, copilotActionRunSchema, copilotAskSchema, type PlanId, type Role } from "@ashniva/shared";
 import { Router, type Request } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { HttpError, parse } from "../lib/errors";
@@ -96,4 +99,28 @@ aiCopilotRouter.post("/copilot/actions", requirePermission("campaigns:edit"), as
   } catch (err) {
     throw mapped(err);
   }
+});
+
+// What the agent remembers in this workspace. Anyone can read it; changing it needs campaigns:edit.
+aiCopilotRouter.get("/copilot/memory", async (req, res) => {
+  res.json(await listMemories(req.workspace!.id, req.membership!.role as Role));
+});
+
+aiCopilotRouter.post("/copilot/memory", requirePermission("campaigns:edit"), async (req, res) => {
+  const input = parse(agentMemorySaveSchema.required(), req.body ?? {});
+  res.status(201).json(await saveMemory(req.org!.id, req.workspace!.id, req.membership!.role as Role, input));
+});
+
+aiCopilotRouter.put("/copilot/memory/:memoryId", requirePermission("campaigns:edit"), async (req, res) => {
+  const input = parse(agentMemorySaveSchema, req.body ?? {});
+  const saved = await saveMemory(req.org!.id, req.workspace!.id, req.membership!.role as Role, { id: String(req.params.memoryId), answer: input.answer });
+  if (!saved) throw new HttpError(404, "NOT_FOUND", "Memory not found.");
+  res.json(saved);
+});
+
+// Someone who can't edit memory can still drop an answer the AI taught it (the "didn't help" button).
+aiCopilotRouter.delete("/copilot/memory/:memoryId", async (req, res) => {
+  const role = req.membership!.role as Role;
+  if (!(await deleteMemory(req.workspace!.id, String(req.params.memoryId), role, !can(role, "campaigns:edit")))) throw new HttpError(404, "NOT_FOUND", "Memory not found.");
+  res.status(204).end();
 });

@@ -12,7 +12,7 @@ import {
   type PlaybookSummaryDTO,
   type PlaybookVariable,
 } from "@ashniva/shared";
-import { ArrowRight, BookCopy, CheckCircle2, Copy, History, Play, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowRight, BookCopy, Check, CheckCircle2, Copy, History, Play, Plus, Sparkles, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
@@ -43,7 +43,7 @@ const countLine = (counts: Partial<Record<PlaybookSection, number>>) =>
 export default function PlaybooksPage() {
   const { org, workspace, can } = useWorkspace();
   const allowed = can("workspaces:manage");
-  const list = usePlaybooks(org.id, allowed);
+  const list = usePlaybooks(org.id, allowed, workspace.id);
   const [saving, setSaving] = useState<{ playbookId?: string } | null>(null);
   const [applying, setApplying] = useState<PlaybookSummaryDTO | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
@@ -135,6 +135,7 @@ function PlaybookCard({ p, onApply, onOpen, extra }: { p: PlaybookSummaryDTO; on
           <p className="text-xs text-muted-foreground">
             {p.builtIn ? "Starter" : `Version ${p.latestVersion}`}
             {p.timesApplied > 0 && ` · applied ${p.timesApplied}×`}
+            {p.appliedHere && " · on this workspace"}
             {p.updatedAt && ` · ${dateTime(p.updatedAt)}`}
           </p>
         </button>
@@ -147,8 +148,8 @@ function PlaybookCard({ p, onApply, onOpen, extra }: { p: PlaybookSummaryDTO; on
       {p.description && <p className="line-clamp-3 text-sm text-muted-foreground">{p.description}</p>}
       <p className="text-xs font-medium">{countLine(p.counts) || "Empty"}</p>
       <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-        <Button size="sm" onClick={onApply}>
-          <Play /> Apply
+        <Button size="sm" variant={p.appliedHere ? "outline" : "default"} onClick={onApply}>
+          {p.appliedHere ? <Check /> : <Play />} {p.appliedHere ? "Applied" : "Apply"}
         </Button>
         <Button size="sm" variant="ghost" onClick={onOpen}>
           Details

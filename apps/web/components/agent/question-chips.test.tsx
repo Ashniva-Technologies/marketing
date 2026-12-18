@@ -9,7 +9,7 @@ describe("QuestionChips", () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     render(<QuestionChips questions={makeQuestions()} onSubmit={onSubmit} />);
-    const send = screen.getByRole("button", { name: "Jawab bhejo" });
+    const send = screen.getByRole("button", { name: "Send answers" });
     expect(send).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Hamari website" }));
@@ -33,10 +33,10 @@ describe("QuestionChips", () => {
     const { rerender } = render(<QuestionChips questions={[q!]} onSubmit={onSubmit} />);
     await user.click(screen.getByRole("button", { name: "Hamari website" }));
     await user.click(screen.getByRole("button", { name: /Hamari website/ }));
-    expect(screen.getByRole("button", { name: "Jawab bhejo" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send answers" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Hamari website" }));
     rerender(<QuestionChips questions={[q!]} onSubmit={onSubmit} pending />);
-    expect(screen.getByRole("button", { name: "Jawab bhejo" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send answers" })).toBeDisabled();
     expect(onSubmit).not.toHaveBeenCalled();
   });
 

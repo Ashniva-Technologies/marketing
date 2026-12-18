@@ -80,7 +80,7 @@ export function NotificationsBell() {
             <p className="mt-1 text-xs text-muted-foreground">Automation alerts and integration issues will appear here.</p>
           </div>
         ) : (
-          <ScrollArea className="max-h-[420px]">
+          <ScrollArea className="max-h-[min(420px,calc(100dvh-12rem))]">
             <ul className="divide-y">
               {data.items.map((n) => {
                 const Icon = ICONS[n.type] ?? AlertTriangle;

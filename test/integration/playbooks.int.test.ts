@@ -161,6 +161,13 @@ describe("applying a playbook", () => {
     const detail = await s.api.get(`${s.base}/${pb.id}`);
     expect(detail.body.timesApplied).toBe(1);
     expect(detail.body.applications[0]).toMatchObject({ workspace: "Gupta Bakers", version: 1 });
+
+    // The library says where it was applied: here, but not in another workspace, and nothing without a workspace.
+    const inTarget = (await s.api.get(s.base).query({ workspaceId: s.target.id })).body.find((x: { id: string }) => x.id === pb.id);
+    expect(inTarget.appliedHere).toBe(true);
+    const inSource = (await s.api.get(s.base).query({ workspaceId: s.source.id })).body.find((x: { id: string }) => x.id === pb.id);
+    expect(inSource.appliedHere).toBe(false);
+    expect((await s.api.get(s.base)).body.find((x: { id: string }) => x.id === pb.id).appliedHere).toBeUndefined();
   });
 
   it("handles conflicts: skip by default, rename on request, replace for settings", async () => {

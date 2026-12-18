@@ -51,8 +51,8 @@ afterEach(() => vi.unstubAllGlobals());
 describe("agentErrorText", () => {
   it("explains setup and limit errors in Ashniva's words", async () => {
     const { ApiError } = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
-    expect(agentErrorText(new ApiError(503, "AI_NOT_CONFIGURED", "x"))).toMatch(/AI abhi/);
-    expect(agentErrorText(new ApiError(402, "AI_TOKENS_EXHAUSTED", "x"))).toMatch(/tokens khatam/);
+    expect(agentErrorText(new ApiError(503, "AI_NOT_CONFIGURED", "x"))).toMatch(/AI isn.t switched on/);
+    expect(agentErrorText(new ApiError(402, "AI_TOKENS_EXHAUSTED", "x"))).toMatch(/out of AI tokens/);
     expect(agentErrorText(new ApiError(429, "RATE_LIMITED", "x"))).toMatch(/limit/);
     expect(agentErrorText(new Error("Network down."))).toMatch(/Network down/);
   });

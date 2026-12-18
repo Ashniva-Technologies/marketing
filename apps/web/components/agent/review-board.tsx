@@ -21,11 +21,11 @@ const PLACEMENT: Record<string, PlacementPreview> = { META: "fb_feed", GOOGLE: "
 export const draftBlocked = (d: AgentReviewDraft) => d.issues.some((i) => i.level === "error") || (!!d.approval && d.approval.status !== "APPROVED");
 
 const approvalLabel = (s: string) =>
-  ({ PENDING: "Client approval baaki", APPROVED: "Client ne approve kiya", CANCELLED: "Approval cancel ho gayi", CHANGES_REQUESTED: "Client ne badlaav maange" })[s] ?? `Client approval: ${s.toLowerCase()}`;
+  ({ PENDING: "Client approval pending", APPROVED: "Client approved", CANCELLED: "Approval cancelled", CHANGES_REQUESTED: "Client asked for changes" })[s] ?? `Client approval: ${s.toLowerCase()}`;
 
 /**
- * Review: Campaign → ad sets / ad groups → ads, each with Ashniva's "kyun?" note, a live preview of the picked ad,
- * issues left after auto-fix (with a link into the builder), and "Ek ad dobara likho" per ad.
+ * Review: Campaign → ad sets / ad groups → ads, each with Ashniva's "why?" note, a live preview of the picked ad,
+ * issues left after auto-fix (with a link into the builder), and "Rewrite one ad" per ad.
  */
 export function ReviewBoard({
   review,
@@ -56,7 +56,7 @@ export function ReviewBoard({
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h2 className="type-section-title">Review · sab draft hai, kuch live nahi</h2>
+        <h2 className="type-section-title">Review · everything is a draft, nothing is live</h2>
         <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">
           {review.drafts.length} campaigns, {counts.groups} ad sets/groups aur {counts.ads} ads. Ad par click karke preview dekho.
         </p>
@@ -142,7 +142,7 @@ function DraftTree({
                 {iss.message}
               </span>
               <Link href={builderHref(workspaceId, draft.draftId)} className="text-xs font-semibold text-primary-ink hover:underline">
-                Builder mein theek karo
+                Fix in the builder
               </Link>
             </li>
           ))}
@@ -181,11 +181,11 @@ function DraftTree({
                         variant="ghost"
                         className="shrink-0"
                         disabled={!!regenerating}
-                        aria-label={`Ek ad dobara likho: ${a.headline || a.key}`}
+                        aria-label={`Rewrite one ad: ${a.headline || a.key}`}
                         onClick={() => onRegenerate({ draftId: draft.draftId, adGroupKey: g.key, adKey: a.key })}
                       >
                         {busy ? <Loader2 className="animate-spin" /> : <PenLine />}
-                        <span className="hidden sm:inline">Dobara likho</span>
+                        <span className="hidden sm:inline">Rewrite</span>
                       </Button>
                     )}
                   </li>
@@ -226,7 +226,7 @@ function AdPreview({ draft, ad, brand }: { draft: AgentReviewDraft; ad: Ad; bran
         </div>
       </div>
       {ad.cta && <p className="text-center text-xs text-muted-foreground">Button: {ad.cta}</p>}
-      <p className="text-center text-[11px] text-muted-foreground">Preview andaze ka hai; platform final layout tay karta hai.</p>
+      <p className="text-center text-[11px] text-muted-foreground">Preview is approximate; the platform decides the final layout.</p>
     </div>
   );
 }

@@ -9,7 +9,7 @@ export const platformColor = (p: Platform, i = 0) => COLOR[p] ?? FALLBACK[i % FA
 export const platformName = (p: Platform) => (PLATFORM_INFO[p]?.name ?? p).replace(/ Ads$/, "");
 
 /** "/din" for a daily budget, "kul" (in total) otherwise. */
-export const periodLabel = (period: "DAILY" | "TOTAL" | undefined) => (period === "DAILY" ? "roz" : "kul");
+export const periodLabel = (period: "DAILY" | "TOTAL" | undefined) => (period === "DAILY" ? "daily" : "total");
 
 /** Link to an agent-built draft in the normal campaign builder. */
 export const builderHref = (workspaceId: string, draftId: string) => `/w/${workspaceId}/campaigns/new?draft=${encodeURIComponent(draftId)}`;

@@ -17,6 +17,7 @@ import {
   money,
   monthDays,
   offPace,
+  pacingSeries,
   pacingAlertLine,
   planTotals,
   totalPacing,
@@ -60,8 +61,9 @@ async function actualsByCampaign(ws: Ws, month: string, through: string) {
     ? await prisma.campaign.findMany({ where: { adAccountId: { in: accounts.map((a) => a.id) } }, select: { id: true, platform: true } })
     : [];
   const spend = new Map<string, { spend: number; revenue: number }>();
+  const daily = new Map<string, Map<string, number>>();
   const leads = new Map<string | null, number>();
-  if (through < from) return { campaigns, spend, leads };
+  if (through < from) return { campaigns, spend, leads, daily };
   if (accounts.length) {
     const fx = await fxContext(ws.currency, accounts, { from, to: through });
     const rows = await prisma.metricDaily.groupBy({
@@ -75,6 +77,10 @@ async function actualsByCampaign(ws: Ws, month: string, through: string) {
       cur.spend += num(r._sum.spend ?? 0) * f;
       cur.revenue += num(r._sum.conversionValue ?? 0) * f;
       spend.set(r.entityId, cur);
+      const days = daily.get(r.entityId) ?? new Map<string, number>();
+      const key = r.date.toISOString().slice(0, 10);
+      days.set(key, (days.get(key) ?? 0) + num(r._sum.spend ?? 0) * f);
+      daily.set(r.entityId, days);
     }
   }
   const leadRows = await prisma.lead.groupBy({
@@ -83,7 +89,7 @@ async function actualsByCampaign(ws: Ws, month: string, through: string) {
     _count: { _all: true },
   });
   for (const r of leadRows) leads.set(r.campaignId, r._count._all);
-  return { campaigns: campaigns as { id: string; platform: Platform }[], spend, leads };
+  return { campaigns: campaigns as { id: string; platform: Platform }[], spend, leads, daily };
 }
 
 /** How the plan's lines are pacing in their month. */
@@ -91,7 +97,7 @@ export async function mediaPlanPacing(ws: Ws, plan: Pick<MediaPlan, "month" | "l
   const lines = planLines(plan.lines);
   const today = dayIn(now, ws.timezone);
   const asOf = pacingAsOf(plan.month, today);
-  const { campaigns, spend, leads } = await actualsByCampaign(ws, plan.month, asOf);
+  const { campaigns, spend, leads, daily } = await actualsByCampaign(ws, plan.month, asOf);
   const { byLine, warnings } = assignCampaigns(lines, campaigns);
   const counted = new Set<string>();
   const paced = lines.map((l) => {
@@ -108,6 +114,9 @@ export async function mediaPlanPacing(ws: Ws, plan: Pick<MediaPlan, "month" | "l
     }
     return linePacing(l, plan.month, asOf, actual, plan.alertThreshold, ids);
   });
+  // The graph counts what the lines count: spend of campaigns a line owns.
+  const plannedDaily = new Map<string, number>();
+  for (const id of counted) for (const [date, v] of daily.get(id) ?? []) plannedDaily.set(date, (plannedDaily.get(date) ?? 0) + v);
   const unplanned: PacingActuals = { spend: 0, leads: 0, revenue: 0 };
   for (const [id, s] of spend) {
     if (counted.has(id)) continue;
@@ -132,6 +141,7 @@ export async function mediaPlanPacing(ws: Ws, plan: Pick<MediaPlan, "month" | "l
     daysInMonth: monthDays(plan.month),
     lines: paced,
     total: totalPacing(paced, plan.month, asOf, plan.alertThreshold),
+    series: pacingSeries(lines, plan.month, asOf, plannedDaily),
     unplanned,
     warnings,
     goals,

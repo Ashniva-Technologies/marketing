@@ -155,7 +155,7 @@ export function RealtimeView({ data }: { data: SiteRealtimeDTO | undefined }) {
           <div className="text-5xl font-extrabold tracking-tight tabular"><Num v={data.activeVisitors} /></div>
           <div className="text-[0.8125rem] text-muted-foreground">Active in the last 5 minutes</div>
         </article>
-        <SectionCard rise title="Pages being viewed"><Bars rows={data.pages.map((p) => ({ label: p.path, value: p.visitors }))} empty="Nobody right now." /></SectionCard>
+        <SectionCard rise title="Pages being viewed"><Bars rows={data.pages.map((p) => ({ label: p.path, value: p.visitors }))} empty="Nobody right now. Visitors show up here once the tracking script is on your website (Install tab)." /></SectionCard>
       </div>
       <SectionCard rise title="Latest activity" description="Updates every few seconds">
         {data.recent.length === 0 ? (

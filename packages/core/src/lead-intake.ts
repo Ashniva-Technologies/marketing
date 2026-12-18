@@ -3,7 +3,7 @@
  * lead the platform sync already brought in is updated rather than added again.
  */
 import { prisma, Prisma, type Lead, type LeadSource, type LeadStatus } from "@ashniva/db";
-import { LEAD_NOTE_MAX, LEAD_STATUSES, parseLeadValue, type LeadIntakeResult } from "@ashniva/shared";
+import { LEAD_NOTE_MAX, LEAD_STATUSES, parseLeadValue, type LeadFieldMap, type LeadIntakeResult, type LeadMapPreviewDTO, type LeadMapTarget } from "@ashniva/shared";
 import { CONVERSION_MAX_AGE_MS, queueLeadConversions } from "./conversions";
 import { sha256 } from "./crypto";
 import { markFirstContact, onLeadsArrived } from "./lead-routing";
@@ -61,13 +61,36 @@ interface IncomingLead {
   fields: Record<string, string[]>;
 }
 
-/** Reads one lead out of whatever shape was sent. Keys it doesn't know are kept as form answers. */
-export function readLead(raw: unknown): IncomingLead {
+/** A value inside the sender's JSON by a dotted path ("contact.mobile", "phones.0"). A key that itself contains a dot wins. */
+export function valueAtPath(raw: unknown, path: string): unknown {
+  if (!raw || typeof raw !== "object") return undefined;
+  const obj = raw as Record<string, unknown>;
+  if (path in obj) return obj[path];
+  let cur: unknown = raw;
+  for (const part of path.split(".")) {
+    if (cur === null || typeof cur !== "object") return undefined;
+    cur = (cur as Record<string, unknown>)[part];
+  }
+  return cur;
+}
+
+/** Reads one lead out of whatever shape was sent. Keys it doesn't know are kept as form answers. `map` points our fields at the sender's own. */
+export function readLead(raw: unknown, map?: LeadFieldMap | null): IncomingLead {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Rejected("Each lead must be a JSON object.");
+  const mapped = new Map<LeadMapTarget, unknown>();
+  const mappedKeys = new Set<string>();
+  for (const [target, path] of Object.entries(map?.fields ?? {}) as [LeadMapTarget, string][]) {
+    const v = valueAtPath(raw, path);
+    if (v === undefined || v === null || v === "") continue;
+    mapped.set(target, v);
+    mappedKeys.add(plain(path.split(".")[0]!));
+  }
   const entries = new Map(Object.entries(raw as Record<string, unknown>).map(([k, v]) => [plain(k), { key: k, value: v }]));
   const used = new Set<string>(["fields"]);
   const take = (name: keyof typeof ALIASES, max?: number) => {
     let found: string | null = null;
+    // What the person pointed at wins over the usual names.
+    if (mapped.has(name as LeadMapTarget)) found = text(mapped.get(name as LeadMapTarget), max);
     for (const alias of ALIASES[name]) {
       if (!entries.has(alias)) continue;
       used.add(alias);
@@ -85,11 +108,16 @@ export function readLead(raw: unknown): IncomingLead {
   const rawStatus = take("status", 40);
   let status: LeadStatus | null = null;
   if (rawStatus) {
-    const upper = rawStatus.toUpperCase() as LeadStatus;
-    if (!(LEAD_STATUSES as readonly string[]).includes(upper)) {
+    const theirs = map?.statusMap?.[rawStatus.trim().toLowerCase()] ?? Object.entries(map?.statusMap ?? {}).find(([k]) => k.toLowerCase() === rawStatus.trim().toLowerCase())?.[1];
+    const upper = (theirs ?? rawStatus.toUpperCase()) as LeadStatus;
+    // With a mapping set up, a stage nobody mapped must not cost the lead: it comes in as new and the stage is left out.
+    if (!(LEAD_STATUSES as readonly string[]).includes(upper) && map) {
+      status = null;
+    } else if (!(LEAD_STATUSES as readonly string[]).includes(upper)) {
       throw new Rejected(`Unknown status "${rawStatus.slice(0, 20)}". Send one of: ${LEAD_STATUSES.join(", ").toLowerCase()}.`);
+    } else {
+      status = upper;
     }
-    status = upper;
   }
 
   const rawDate = take("createdAt", 40);
@@ -120,7 +148,7 @@ export function readLead(raw: unknown): IncomingLead {
   };
   const nested = entries.get("fields")?.value;
   if (nested && typeof nested === "object" && !Array.isArray(nested)) for (const [k, v] of Object.entries(nested)) addField(k, v);
-  for (const [alias, { key, value }] of entries) if (!used.has(alias)) addField(key, value);
+  for (const [alias, { key, value }] of entries) if (!used.has(alias) && !mappedKeys.has(alias)) addField(key, value);
 
   const contact = email?.toLowerCase() ?? phone?.replace(/\D/g, "");
   if (!reference && !contact && !metaLeadId) throw new Rejected("Send at least an id, email or phone.");
@@ -144,7 +172,7 @@ async function existingLead(source: LeadSource, lead: IncomingLead): Promise<Lea
 }
 
 async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead; outcome: "CREATED" | "UPDATED"; stageChanged: boolean; reference: string | null }> {
-  const input = readLead(raw);
+  const input = readLead(raw, (source.fieldMap as LeadFieldMap | null) ?? null);
   const current = await existingLead(source, input);
 
   if (current) {
@@ -243,4 +271,21 @@ export async function ingestLeads(source: LeadSource, items: unknown[]): Promise
 
   const count = (o: string) => results.filter((r) => r.outcome === o).length;
   return { received: results.length, created: count("CREATED"), updated: count("UPDATED"), rejected: count("REJECTED"), results };
+}
+
+
+/** How a sample would be read with a mapping, for the "try it" box. Nothing is stored. */
+export function previewLead(sample: unknown, map: LeadFieldMap | null): LeadMapPreviewDTO {
+  try {
+    const l = readLead(sample, map);
+    return {
+      ok: true,
+      message: null,
+      read: { name: l.name, email: l.email, phone: l.phone, status: l.status, value: l.value, note: l.note, source: l.source, campaignName: l.campaignName, reference: l.reference },
+      extra: Object.keys(l.fields),
+    };
+  } catch (err) {
+    if (err instanceof Rejected) return { ok: false, message: err.message, read: null, extra: [] };
+    throw err;
+  }
 }

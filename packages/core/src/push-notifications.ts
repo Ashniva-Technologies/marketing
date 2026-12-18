@@ -34,12 +34,19 @@ export interface PushInput {
   /** App-relative path opened when the notification is tapped */
   link?: string | null;
   workspaceId?: string | null;
+  /** Ads were paused as part of this alert, so it also reaches people who want "Ads paused". */
+  adsPaused?: boolean;
 }
+
+const typesFor = (input: PushInput) => {
+  const types = pushTypesOf(input.type);
+  return input.adsPaused && !types.includes("adPaused") ? [...types, "adPaused" as const] : types;
+};
 
 /** Sends one push to each device of `userIds` that opted into this alert's type. Never throws. */
 export async function deliverPush(userIds: string[], input: PushInput): Promise<{ sent: number; failed: number }> {
   const result = { sent: 0, failed: 0 };
-  const types = pushTypesOf(input.type);
+  const types = typesFor(input);
   if (types.length === 0 || userIds.length === 0) return result;
   const vapid = vapidConfig();
   if (!vapid) return result;
@@ -79,7 +86,7 @@ export async function deliverPush(userIds: string[], input: PushInput): Promise<
  * to the members who can open the workspace and have one of `roles`.
  */
 export async function pushToWorkspace(input: PushInput & { orgId: string; workspaceId: string; roles?: Role[] }) {
-  if (!vapidConfig() || pushTypesOf(input.type).length === 0) return { sent: 0, failed: 0 };
+  if (!vapidConfig() || typesFor(input).length === 0) return { sent: 0, failed: 0 };
   const roles = input.roles ?? (["OWNER", "ADMIN", "MANAGER"] as Role[]);
   const members = await prisma.membership.findMany({
     where: {

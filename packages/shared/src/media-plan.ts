@@ -339,6 +339,42 @@ export interface MediaPlanDTO {
   versions: MediaPlanVersionDTO[];
 }
 
+/** One day of the pacing graph: the plan's cumulative spend and, for days already counted, the actual one. */
+export interface PacingPoint {
+  date: string;
+  planned: number;
+  actual: number | null;
+}
+
+/**
+ * Planned vs actual cumulative spend for every day of the month. Planned spreads each line's budget evenly over
+ * its dates (the same pace `linePacing` judges against); actual is the running total of `dailySpend` up to `asOf`.
+ */
+export function pacingSeries(lines: MediaPlanLine[], month: string, asOf: string, dailySpend: Map<string, number>): PacingPoint[] {
+  const flights = lines.map((l) => {
+    const n = normalizeLine(l);
+    return { budget: n.budget, ...flightOf(n, month) };
+  });
+  const points: PacingPoint[] = [];
+  let running = 0;
+  for (let d = 1; d <= monthDays(month); d++) {
+    const date = `${month}-${String(d).padStart(2, "0")}`;
+    let planned = 0;
+    for (const f of flights) {
+      if (f.days <= 0 || f.budget <= 0) continue;
+      const elapsed = date < f.from ? 0 : Math.min(f.days, flightDaysBetween(f.from, date));
+      planned += (f.budget * elapsed) / f.days;
+    }
+    let actual: number | null = null;
+    if (date <= asOf) {
+      running += dailySpend.get(date) ?? 0;
+      actual = Math.round(running * 100) / 100;
+    }
+    points.push({ date, planned: Math.round(planned * 100) / 100, actual });
+  }
+  return points;
+}
+
 export interface MediaPlanPacingDTO {
   month: string;
   /** Last full day counted (yesterday in the workspace's time zone, or the month's last day) */
@@ -347,6 +383,8 @@ export interface MediaPlanPacingDTO {
   daysInMonth: number;
   lines: LinePacing[];
   total: LinePacing;
+  /** Daily planned vs actual cumulative spend, for the graph */
+  series: PacingPoint[];
   /** Spend and leads of campaigns no line counts */
   unplanned: PacingActuals;
   warnings: string[];

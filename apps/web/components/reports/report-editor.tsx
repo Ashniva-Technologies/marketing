@@ -12,10 +12,9 @@ import {
   type Platform,
   type ReportConfig,
   type ReportDTO,
-  type ReportResult,
-} from "@ashniva/shared";
+  type ReportResult, planHasFeature, type PlanId } from "@ashniva/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarClock, Download, FileSpreadsheet, FileText, Link2, Loader2, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, CalendarClock, Download, LayoutPanelTop, FileSpreadsheet, FileText, Link2, Loader2, Save, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -72,8 +71,9 @@ function useDebounced<T>(value: T, ms: number) {
 }
 
 export function ReportEditor({ report: initial }: { report: ReportDTO | null }) {
-  const { workspace, me } = useWorkspace();
+  const { workspace, me, org, can } = useWorkspace();
   const router = useRouter();
+  const [converting, setConverting] = useState(false);
   const queryClient = useQueryClient();
   const accounts = useWorkspaceAdAccounts(workspace.id);
   const isClient = me.orgs.find((o) => o.id === workspace.orgId)?.role === "CLIENT";
@@ -95,6 +95,7 @@ export function ReportEditor({ report: initial }: { report: ReportDTO | null }) 
   });
 
   const platforms = useMemo(() => [...new Set((accounts.data ?? []).map((a) => a.platform))].filter(isPlatformShown), [accounts.data]);
+  const canConvert = planHasFeature(org.plan as PlanId, "dashboards") && can("dashboards:edit");
   const dirty = !report || report.name !== name || JSON.stringify(report.config) !== JSON.stringify(config);
   // A new report only needs a warning once something was actually changed.
   const edited = report ? dirty : name !== "Untitled report" || JSON.stringify(config) !== JSON.stringify(DEFAULT_CONFIG);
@@ -189,6 +190,25 @@ export function ReportEditor({ report: initial }: { report: ReportDTO | null }) 
             <>
               <Button variant="outline" onClick={() => setShareOpen(true)}><Link2 /> Share</Button>
               <Button variant="outline" onClick={() => setScheduleOpen(true)}><CalendarClock /> Schedule</Button>
+              {canConvert && (
+                <Button
+                  variant="outline"
+                  disabled={converting || dirty}
+                  title={dirty ? "Save your changes first" : "Make a dashboard from this report. The report stays as it is."}
+                  onClick={async () => {
+                    setConverting(true);
+                    try {
+                      const d = await api<{ id: string }>(`/workspaces/${workspace.id}/dashboards/from-report`, { method: "POST", body: { reportId: report.id } });
+                      router.push(`/w/${workspace.id}/dashboards/${d.id}/edit`);
+                    } catch (e) {
+                      toast.error((e as Error).message);
+                      setConverting(false);
+                    }
+                  }}
+                >
+                  <LayoutPanelTop /> Convert to dashboard
+                </Button>
+              )}
             </>
           )}
           {!isClient && (

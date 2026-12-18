@@ -164,7 +164,11 @@ export interface OverviewResponse {
   totals: MetricSet;
   previous: MetricSet;
   timeseries: TimeseriesPoint[];
+  /** Daily points of `compareRange`, same length order as `timeseries` (day 1 against day 1) */
+  previousTimeseries: TimeseriesPoint[];
   byPlatform: PlatformBreakdown[];
+  /** Platforms this workspace has accounts on, whatever the filter, so the filter can list them. */
+  availablePlatforms: Platform[];
   /** Already in the workspace currency (`currency` on each row is the workspace's). */
   topCampaigns: CampaignRowDTO[];
   accounts: { total: number; connections: number; failing: number };

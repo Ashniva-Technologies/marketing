@@ -28,11 +28,11 @@ describe("Agent page", () => {
     });
     const { user } = renderWithProviders(<AgentWorkspace />);
     expect(screen.getByRole("heading", { name: "Ashniva · AI Campaign Agent" })).toBeInTheDocument();
-    expect(screen.getByText("Ashniva kaise kaam karti hai")).toBeInTheDocument();
+    expect(screen.getByText("How Ashniva works")).toBeInTheDocument();
     expect(within(screen.getByRole("list", { name: "Steps" })).getByText("Brief").closest("li")).toHaveAttribute("aria-current", "step");
     expect(await screen.findByRole("link", { name: /Holi sale/ })).toHaveAttribute("href", "/w/ws_1/agent?run=run_3");
 
-    await user.type(screen.getByRole("textbox", { name: "Ashniva ko batao" }), "Jaipur leads{Enter}");
+    await user.type(screen.getByRole("textbox", { name: "Tell Ashniva" }), "Jaipur leads{Enter}");
     await waitFor(() => expect(navigation.router.replace).toHaveBeenCalledWith("/w/ws_1/agent?run=run_7", { scroll: false }));
     expect(apiCalls(api)).toContain("POST /workspaces/ws_1/agent/runs");
   });
@@ -56,8 +56,8 @@ describe("Agent page", () => {
   it("is read-only without campaigns:edit", async () => {
     routeApi(api, { "GET /workspaces/ws_1/agent/runs": [] });
     renderWithProviders(<AgentWorkspace />, { role: "ANALYST" });
-    expect(screen.getByRole("textbox", { name: "Ashniva ko batao" })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Leads chahiye" })).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Tell Ashniva" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Get leads" })).not.toBeInTheDocument();
   });
 });
 
@@ -66,20 +66,20 @@ describe("AgentBubble", () => {
     navigation.reset({ pathname: "/w/ws_1/campaigns" });
     routeApi(api, {});
     const { user } = renderWithProviders(<AgentBubble />);
-    await user.click(screen.getByRole("button", { name: /Ashniva se baat karo/ }));
+    await user.click(screen.getByRole("button", { name: /Talk to Ashniva/ }));
     const sheet = await screen.findByRole("dialog");
     expect(within(sheet).getByText("Ashniva · AI Campaign Agent")).toBeInTheDocument();
     expect(within(sheet).getByRole("link", { name: /Poora page/ })).toHaveAttribute("href", "/w/ws_1/agent");
-    expect(within(sheet).getByRole("textbox", { name: "Ashniva ko batao" })).toBeEnabled();
+    expect(within(sheet).getByRole("textbox", { name: "Tell Ashniva" })).toBeEnabled();
   });
 
   it("is hidden on the agent page and for people who can't edit campaigns", () => {
     navigation.reset({ pathname: "/w/ws_1/agent" });
     const { unmount } = renderWithProviders(<AgentBubble />);
-    expect(screen.queryByRole("button", { name: /Ashniva se baat karo/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Talk to Ashniva/ })).not.toBeInTheDocument();
     unmount();
     navigation.reset({ pathname: "/w/ws_1/overview" });
     renderWithProviders(<AgentBubble />, { role: "ANALYST" });
-    expect(screen.queryByRole("button", { name: /Ashniva se baat karo/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Talk to Ashniva/ })).not.toBeInTheDocument();
   });
 });

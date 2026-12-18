@@ -144,11 +144,19 @@ export async function syncConnection(connectionId: string, trigger: SyncTrigger)
 
 const emptyStats = (): SyncStats => ({ accounts: 0, campaigns: 0, adGroups: 0, ads: 0, metricRows: 0 });
 
-/** Upserts the ad accounts visible to this login. New accounts arrive unassigned. */
-export async function refreshAdAccounts(connection: PlatformConnection, auth: ConnectorAuth, assignToWorkspaceId?: string) {
+/**
+ * Upserts the ad accounts visible to this login. New accounts arrive unassigned, or in `assignToWorkspaceId` for
+ * as many as `room` allows (the plan's ad-account limit); known accounts keep the workspace they are in.
+ */
+export async function refreshAdAccounts(connection: PlatformConnection, auth: ConnectorAuth, assignToWorkspaceId?: string, room = Infinity) {
   const connector = connectors().get(connection.platform, connection.mode);
   const external = await connector.listAdAccounts(auth);
+  const known = new Set(
+    (await prisma.adAccount.findMany({ where: { orgId: connection.orgId, platform: connection.platform }, select: { externalId: true } })).map((a) => a.externalId),
+  );
+  let left = room;
   for (const a of external) {
+    const workspaceId = assignToWorkspaceId && !known.has(a.externalId) && left-- > 0 ? assignToWorkspaceId : null;
     await prisma.adAccount.upsert({
       where: {
         orgId_platform_externalId: { orgId: connection.orgId, platform: connection.platform, externalId: a.externalId },
@@ -156,7 +164,7 @@ export async function refreshAdAccounts(connection: PlatformConnection, auth: Co
       create: {
         orgId: connection.orgId,
         connectionId: connection.id,
-        workspaceId: assignToWorkspaceId ?? null,
+        workspaceId,
         platform: connection.platform,
         externalId: a.externalId,
         name: a.name,

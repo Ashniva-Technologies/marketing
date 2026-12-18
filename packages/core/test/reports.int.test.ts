@@ -215,3 +215,38 @@ describe("deliverReport", () => {
     expect((await prisma.report.findUniqueOrThrow({ where: { id: r.id } })).nextRunAt).toBeNull();
   });
 });
+
+describe("report → dashboard", () => {
+  it("gives the same totals and rows as the report, for each dimension and platform filter", async () => {
+    const { reportToDashboardDoc, reportConfigSchema } = await import("@ashniva/shared");
+    const { runWidget, queryWidgets } = await import("../src/studio/dashboard");
+    await seed();
+    const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId } });
+    const configs: Partial<ReportConfig>[] = [
+      { metrics: ["spend", "clicks", "roas", "ctr", "conversions"], dimension: "campaign" },
+      { metrics: ["spend", "cpc", "conversionRate"], dimension: "platform", platforms: ["META"] },
+      { metrics: ["spend", "impressions"], dimension: "date", chartMetric: "impressions", compare: false },
+      { metrics: ["spend"], dimension: "adAccount", chartMetric: null },
+    ];
+    for (const cfg of configs) {
+      const r = await report(cfg);
+      const result = await runReport(r);
+      const full = reportConfigSchema.parse(r.config);
+      const doc = reportToDashboardDoc(full, (() => { let i = 0; return () => `w${i++}`; })());
+      const widgets = queryWidgets(doc);
+      // Scorecards match the report's totals.
+      for (const w of widgets.filter((x) => x.type === "scorecard")) {
+        const metric = w.query.metrics[0] as keyof typeof result.totals;
+        const sc = await runWidget(ws, doc, w);
+        const got = sc.totals?.[0] ?? sc.rows[0]?.[0] ?? null;
+        expect(got, `${String(cfg.dimension)} ${String(metric)}`).toBeCloseTo(result.totals[metric] ?? 0, 6);
+      }
+      // The table has one row per report row, with the same values.
+      const table = await runWidget(ws, doc, widgets.find((x) => x.type === "table")!);
+      expect(table.rows.length).toBe(result.rows.length);
+      const mi = table.columns.filter((c) => c.kind === "dim").length;
+      const spendIdx = full.metrics.indexOf("spend");
+      expect(table.rows.map((row) => Number(row[mi + spendIdx])).sort((a, b) => a - b)).toEqual(result.rows.map((row) => row.values.spend ?? 0).sort((a, b) => a - b));
+    }
+  });
+});

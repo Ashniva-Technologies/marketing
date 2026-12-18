@@ -66,7 +66,7 @@ export function QuestionChips({
             <legend id={labelId} className="mb-2 text-sm font-bold">
               {questions.length > 1 && `${i + 1}. `}
               {q.text}
-              {q.multi && <span className="ml-1.5 text-xs font-medium text-muted-foreground">(ek se zyada chun sakte ho)</span>}
+              {q.multi && <span className="ml-1.5 text-xs font-medium text-muted-foreground">(you can pick more than one)</span>}
             </legend>
             {q.choices.length > 0 && (
               <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby={labelId}>
@@ -92,8 +92,8 @@ export function QuestionChips({
             )}
             {q.allowText && (
               <Input
-                aria-label={`${q.text} — apna jawab`}
-                placeholder={q.choices.length ? "Ya apna jawab likho…" : "Jawab likho…"}
+                aria-label={`${q.text} — your own answer`}
+                placeholder={q.choices.length ? "Or type your own answer…" : "Type your answer…"}
                 value={a.text}
                 maxLength={300}
                 onChange={(e) => set(q.id, { picked: q.multi ? a.picked : [], text: e.target.value })}
@@ -106,9 +106,9 @@ export function QuestionChips({
       <div className="flex flex-wrap items-center gap-2">
         <Button type="submit" className="rounded-full" disabled={!complete || disabled || pending}>
           {pending && <Loader2 className="animate-spin" />}
-          Jawab bhejo
+          Send answers
         </Button>
-        {!complete && !disabled && <span className="text-xs text-muted-foreground">Har sawaal ka jawab chuno</span>}
+        {!complete && !disabled && <span className="text-xs text-muted-foreground">Answer every question</span>}
       </div>
     </form>
   );

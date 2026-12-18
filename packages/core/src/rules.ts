@@ -27,6 +27,7 @@ import { campaignWithConnection, changeCampaignBudget, changeCampaignStatus, cha
 import { isOrgLocked } from "./entitlements";
 import { addTotals, convert, fxContext, scaleMoney } from "./fx";
 import { notify } from "./notifications";
+import { pushToWorkspace } from "./push-notifications";
 import { SUGGESTION_TTL_MS } from "./rule-suggestions";
 import { todayIn } from "./reports";
 
@@ -247,13 +248,29 @@ export async function evaluateRule(ruleId: string, opts: EvaluateOptions = {}) {
 
     const acted = details.filter((d) => d.actions.some((a) => a.type !== "SKIPPED"));
     const notifyAction = actions.find((a) => a.type === "NOTIFY");
-    if (!dryRun && !(rule.requireApproval && actions.some((a) => a.type !== "NOTIFY")) && notifyAction && acted.length > 0) {
+    // Campaigns, ad sets or ads this run really paused (not ones waiting for a yes).
+    const paused = dryRun || rule.requireApproval ? [] : details.filter((d) => d.actions.some((a) => a.type.startsWith("PAUSE") && a.ok));
+    const announce = !dryRun && !(rule.requireApproval && actions.some((a) => a.type !== "NOTIFY")) && notifyAction && acted.length > 0;
+    // A rule without a Notify step sends no alert, but people who asked to hear about paused ads still get a push.
+    if (!announce && paused.length > 0) {
+      const names = paused.slice(0, 5).map((d) => d.campaignName);
+      await pushToWorkspace({
+        orgId: rule.orgId,
+        workspaceId: rule.workspaceId,
+        type: "rule.paused",
+        title: `Rule “${rule.name}” paused ads`,
+        body: `${names.join(", ")}${paused.length > names.length ? ` and ${paused.length - names.length} more` : ""}`,
+        link: `/w/${rule.workspaceId}/automations/${rule.id}`,
+      }).catch((err) => console.error("[rules] pause push failed", rule.id, err));
+    }
+    if (announce) {
       const names = acted.slice(0, 5).map((d) => d.campaignName);
       const other = actions.filter((a) => a.type !== "NOTIFY").map((a) => ACTION_LABELS[a.type].toLowerCase());
       await notify({
         orgId: rule.orgId,
         workspaceId: rule.workspaceId,
         type: "rule.triggered",
+        adsPaused: paused.length > 0,
         title: `Rule “${rule.name}” matched ${acted.length} ${acted.length === 1 ? "campaign" : "campaigns"}`,
         body: `${describeConditions(rule, rule.workspace.currency)}.${other.length ? ` Actions: ${other.join(", ")}.` : ""} ${names.join(", ")}${acted.length > 5 ? ` and ${acted.length - 5} more` : ""}.`,
         link: `/w/${rule.workspaceId}/automations/${rule.id}`,

@@ -1,5 +1,6 @@
 "use client";
 
+import { SETTINGS_PAGES } from "@/lib/settings-pages";
 import { Bell, BellRing, Building2, CreditCard, Globe, KeyRound, Layers, MessagesSquare, Palette, Sparkles, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -14,18 +15,18 @@ export default function SettingsLayout({ children }: { children: React.ReactNode
   const base = `/w/${workspace.id}/settings`;
 
   const items = [
-    { href: "general", label: "General", icon: Building2, show: true },
-    { href: "workspaces", label: "Workspaces", icon: Layers, show: true },
-    { href: "team", label: "Team", icon: Users, show: !client },
-    { href: "branding", label: "Branding", icon: Palette, show: can("org:update") },
-    { href: "portal", label: "Client portal", icon: Globe, show: can("org:update") },
-    { href: "client-updates", label: "Client updates", icon: MessagesSquare, show: can("campaigns:edit") },
-    { href: "alerts", label: "Slack & webhooks", icon: BellRing, show: can("org:update") },
-    { href: "api-keys", label: "Developer API", icon: KeyRound, show: can("org:update") },
-    { href: "billing", label: "Plan & billing", icon: CreditCard, show: can("billing:manage") },
-    { href: "ai", label: "AI tokens", icon: Sparkles, show: !client },
-    { href: "profile", label: "Your profile", icon: UserRound, show: true },
-    { href: "notifications", label: "Notifications", icon: Bell, show: true },
+    { href: "general", label: SETTINGS_PAGES.general, icon: Building2, show: true },
+    { href: "workspaces", label: SETTINGS_PAGES.workspaces, icon: Layers, show: true },
+    { href: "team", label: SETTINGS_PAGES.team, icon: Users, show: !client },
+    { href: "branding", label: SETTINGS_PAGES.branding, icon: Palette, show: can("org:update") },
+    { href: "portal", label: SETTINGS_PAGES.portal, icon: Globe, show: can("org:update") },
+    { href: "client-updates", label: SETTINGS_PAGES["client-updates"], icon: MessagesSquare, show: can("campaigns:edit") },
+    { href: "alerts", label: SETTINGS_PAGES.alerts, icon: BellRing, show: can("org:update") },
+    { href: "api-keys", label: SETTINGS_PAGES["api-keys"], icon: KeyRound, show: can("org:update") },
+    { href: "billing", label: SETTINGS_PAGES.billing, icon: CreditCard, show: can("billing:manage") },
+    { href: "ai", label: SETTINGS_PAGES.ai, icon: Sparkles, show: !client },
+    { href: "profile", label: SETTINGS_PAGES.profile, icon: UserRound, show: true },
+    { href: "notifications", label: SETTINGS_PAGES.notifications, icon: Bell, show: true },
   ].filter((i) => i.show);
 
   return (

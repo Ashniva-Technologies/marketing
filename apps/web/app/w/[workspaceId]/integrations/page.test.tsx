@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => import("@/test-utils/next-navigation"));
 vi.mock("next/link", () => import("@/test-utils/next-link"));
-vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/lib/api", async (orig) => ({ ...(await orig<typeof import("@/lib/api")>()), api: vi.fn() }));
 
 import { toast } from "sonner";
@@ -21,18 +21,11 @@ const PLATFORMS = [
   makePlatform("NAUKRI", { supported: false, configured: false }),
 ];
 
-const CREDS = {
-  redirectUrls: { GOOGLE: "https://ads.example.com/api/oauth/google/callback" },
-  webhookUrl: "https://ads.example.com/api/webhooks/razorpay",
-  groups: [],
-};
-
 function setup(o: Parameters<typeof renderWithProviders>[1] & { connections?: ConnectionDTO[]; extra?: Record<string, Handler> } = {}) {
   routeApi(api, {
     "GET /orgs/org_1/platforms": PLATFORMS,
     "GET /orgs/org_1/connections": o.connections ?? [],
     "GET /orgs/org_1/ad-accounts": [],
-    "GET /admin/settings/credentials": CREDS,
     ...o.extra,
   });
   return renderWithProviders(<IntegrationsPage />, o);
@@ -64,14 +57,20 @@ describe("Integrations · platform cards", () => {
     expect(screen.queryByRole("button", { name: /Change API keys/ })).not.toBeInTheDocument();
   });
 
-  it("super admin: Add API keys on unconfigured platforms opens the key dialog", async () => {
-    const { user } = setup({ superAdmin: true });
-    expect(within(await card("Meta Ads")).getByRole("button", { name: /Change API keys/ })).toBeInTheDocument();
-    const google = await card("Google Ads");
-    await user.click(within(google).getByRole("button", { name: /Add API keys/ }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Google Ads (and YouTube)")).toBeInTheDocument();
-    expect(await within(dialog).findByDisplayValue(CREDS.redirectUrls.GOOGLE)).toBeInTheDocument();
+  it("lists connected first, then connectable, then Not available yet, then the roadmap", async () => {
+    setup({ role: "ADMIN", connections: [makeConnection({ platform: "SHOPIFY" })] , extra: { "GET /orgs/org_1/ad-accounts": [makeOrgAccount({ platform: "SHOPIFY", workspaceId: "ws_1" })] } });
+    await card("Meta Ads");
+    const order = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(order.indexOf("Meta Ads")).toBeLessThan(order.indexOf("Google Ads"));
+    expect(order.indexOf("Google Ads")).toBeLessThan(order.indexOf("Naukri.com"));
+    expect(order.indexOf("Shopify")).toBeLessThan(order.indexOf("Meta Ads"));
+  });
+
+  it("never offers API key setup here, even to the platform owner", async () => {
+    setup({ superAdmin: true });
+    expect(within(await card("Meta Ads")).getByRole("button", { name: "Connect" })).toBeEnabled();
+    expect(within(await card("Google Ads")).getByRole("button", { name: "Not available yet" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /API keys/ })).not.toBeInTheDocument();
   });
 
   it("locked org: Connect is disabled and Choose a plan links to billing", async () => {
@@ -79,8 +78,6 @@ describe("Integrations · platform cards", () => {
     const meta = await card("Meta Ads");
     expect(within(meta).getByRole("button", { name: "Connect" })).toBeDisabled();
     expect(within(meta).getByRole("link", { name: /Choose a plan/ })).toHaveAttribute("href", "/w/ws_1/settings/billing");
-    // The operator can still change keys on a locked org.
-    expect(within(meta).getByRole("button", { name: /Change API keys/ })).toBeEnabled();
   });
 
   it("people who can't manage integrations can't connect", async () => {
@@ -89,11 +86,39 @@ describe("Integrations · platform cards", () => {
   });
 
   it("shows Connected and offers another login when a live connection exists", async () => {
-    setup({ connections: [makeConnection(), makeConnection({ id: "c_demo", mode: "DEMO" }), makeConnection({ id: "c_rev", platform: "SHOPIFY", status: "REVOKED" })] });
+    setup({
+      connections: [makeConnection(), makeConnection({ id: "c_demo", mode: "DEMO" }), makeConnection({ id: "c_rev", platform: "SHOPIFY", status: "REVOKED" })],
+      extra: { "GET /orgs/org_1/ad-accounts": [makeOrgAccount({ connectionId: "conn_1", workspaceId: "ws_1" })] },
+    });
     const meta = await card("Meta Ads");
     await waitFor(() => expect(within(meta).getByText("Connected")).toBeInTheDocument());
     expect(within(meta).getByRole("button", { name: /Connect another login/ })).toBeInTheDocument();
     expect(within(await card("Shopify")).queryByText("Connected")).not.toBeInTheDocument();
+  });
+
+  it("a login used by another workspace reads as Connect here, and is listed only on request", async () => {
+    const { user } = setup({
+      connections: [makeConnection({ externalUserName: "Other BM" })],
+      extra: { "GET /orgs/org_1/ad-accounts": [makeOrgAccount({ connectionId: "conn_1", workspaceId: "ws_2", workspaceName: "Clients" })] },
+    });
+    const meta = await card("Meta Ads");
+    expect(await within(meta).findByText(/Used by another workspace/)).toBeInTheDocument();
+    expect(within(meta).getByRole("button", { name: "Connect" })).toBeEnabled();
+    expect(within(meta).queryByText("Connected")).not.toBeInTheDocument();
+    expect(await screen.findByText("No connections yet")).toBeInTheDocument();
+    expect(screen.queryByText("Acme India")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show 1 login in other workspaces" }));
+    expect(screen.getByText(/Other BM/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show 1 account in other workspaces" }));
+    expect(screen.getByText("Acme India")).toBeInTheDocument();
+  });
+
+  it("a login with no ad account says so, not that another workspace uses it", async () => {
+    setup({ connections: [makeConnection({ adAccountCount: 0 })] });
+    const meta = await card("Meta Ads");
+    expect(await within(meta).findByText("No ad account")).toBeInTheDocument();
+    expect(within(meta).queryByText(/Used by another workspace/)).not.toBeInTheDocument();
+    expect(within(meta).getByRole("button", { name: /Connect another login/ })).toBeInTheDocument();
   });
 
   it("Connect starts the OAuth sign-in", async () => {
@@ -271,6 +296,20 @@ describe("Integrations · OAuth result", () => {
     setup();
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Meta Ads connected", { description: "3 ad accounts found. Your data is syncing now." }));
     expect(navigation.router.replace).toHaveBeenCalledWith("/w/ws_1/integrations");
+  });
+
+  it("warns instead when the login has no ad account", async () => {
+    navigation.reset({ pathname: "/w/ws_1/integrations", search: { connected: "META", accounts: "0" } });
+    setup();
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("Meta Ads signed in, but that login has no ad account", expect.anything()));
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("warns instead of confirming when no found account was added to this workspace", async () => {
+    navigation.reset({ pathname: "/w/ws_1/integrations", search: { connected: "PINTEREST", accounts: "2", added: "0" } });
+    setup();
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("Pinterest Ads signed in, but no ad account was added to this workspace", expect.anything()));
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("toasts OAuth errors", async () => {

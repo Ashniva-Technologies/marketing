@@ -208,22 +208,46 @@ async function callOpenAiStyle(cfg: ProviderConfig, system: string, prompt: stri
 
 let anthropicClient: { key: string; client: Anthropic } | undefined;
 
-async function callAnthropic<S extends z.ZodType>(cfg: ProviderConfig, system: string, prompt: string, schema: S, images: AiImage[], maxTokens: number) {
+const anthropic = (cfg: ProviderConfig) => {
   if (anthropicClient?.key !== cfg.apiKey) anthropicClient = { key: cfg.apiKey, client: new Anthropic({ apiKey: cfg.apiKey }) };
+  return anthropicClient.client;
+};
+
+const anthropicContent = (prompt: string, images: AiImage[]) => [
+  ...images.map((i) => ({ type: "image" as const, source: { type: "base64" as const, media_type: i.mimeType as "image/png", data: i.data } })),
+  { type: "text" as const, text: prompt },
+];
+
+/** Claude refuses output schemas past its limits (e.g. more than 16 nullable fields). */
+const schemaRejected = (err: unknown) => err instanceof Anthropic.APIError && err.status === 400 && /schema|union type|optional param|grammar/i.test(err.message);
+
+/** For a schema Claude won't enforce itself: ask for JSON in words; the caller validates and retries. */
+async function callAnthropicText(cfg: ProviderConfig, system: string, prompt: string, schema: Json, images: AiImage[], maxTokens: number): Promise<RawResult> {
   try {
-    const response = await anthropicClient.client.beta.messages.parse({
+    const response = await anthropic(cfg).messages.create({
+      model: cfg.model,
+      max_tokens: Math.max(maxTokens, 8000),
+      system: `${system}\n\nRespond ONLY with a JSON object matching this JSON Schema, with no other text:\n${JSON.stringify(schema)}`,
+      messages: [{ role: "user", content: anthropicContent(prompt, images) }],
+      output_config: { effort: "low" },
+    });
+    if (response.stop_reason === "refusal") throw new AiError(422, "AI_DECLINED", "The AI couldn't help with this request. Try rephrasing the brief.");
+    if (response.stop_reason === "max_tokens") throw new AiError(502, "AI_INCOMPLETE", "The AI response was cut short. Please try again.");
+    const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+    return { text, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens };
+  } catch (err) {
+    if (err instanceof Anthropic.APIError) throw providerError(err.status ?? 502, err.message);
+    throw err;
+  }
+}
+
+async function callAnthropic<S extends z.ZodType>(cfg: ProviderConfig, system: string, prompt: string, schema: S, images: AiImage[], maxTokens: number) {
+  try {
+    const response = await anthropic(cfg).beta.messages.parse({
       model: cfg.model,
       max_tokens: Math.max(maxTokens, 8000),
       system,
-      messages: [
-        {
-          role: "user",
-          content: [
-            ...images.map((i) => ({ type: "image" as const, source: { type: "base64" as const, media_type: i.mimeType as "image/png", data: i.data } })),
-            { type: "text" as const, text: prompt },
-          ],
-        },
-      ],
+      messages: [{ role: "user", content: anthropicContent(prompt, images) }],
       output_config: { effort: "low", format: betaZodOutputFormat(schema) },
     });
     const usage = { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens };
@@ -234,6 +258,7 @@ async function callAnthropic<S extends z.ZodType>(cfg: ProviderConfig, system: s
     return { data: response.parsed_output as z.infer<S>, ...usage };
   } catch (err) {
     if (err instanceof AiError) throw err;
+    if (schemaRejected(err)) throw err;
     if (err instanceof Anthropic.APIError) throw providerError(err.status ?? 502, err.message);
     throw err;
   }
@@ -256,12 +281,17 @@ export async function aiGenerateJson<S extends z.ZodType>(opts: {
   const maxTokens = opts.maxTokens ?? 4000;
 
   if (cfg.provider === "ANTHROPIC") {
-    const r = await callAnthropic(cfg, opts.system, opts.prompt, opts.schema, images, maxTokens);
-    return { ...r, model: cfg.model };
+    try {
+      const r = await callAnthropic(cfg, opts.system, opts.prompt, opts.schema, images, maxTokens);
+      return { ...r, model: cfg.model };
+    } catch (err) {
+      if (!schemaRejected(err)) throw err;
+      console.info("[ai] output schema too large for Claude, asking for JSON instead");
+    }
   }
 
   const schema = wireSchema(opts.schema, cfg.provider);
-  const call = cfg.provider === "GEMINI" ? callGemini : callOpenAiStyle;
+  const call = cfg.provider === "GEMINI" ? callGemini : cfg.provider === "ANTHROPIC" ? callAnthropicText : callOpenAiStyle;
   let inputTokens = 0;
   let outputTokens = 0;
   let prompt = opts.prompt;

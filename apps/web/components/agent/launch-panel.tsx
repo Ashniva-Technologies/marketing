@@ -12,7 +12,7 @@ import { Confetti } from "./confetti";
 import { draftBlocked } from "./review-board";
 
 /**
- * Safety check + launch. Before launch: a short checklist and "Paused mein launch karo" (only drafts without blocking
+ * Safety check + launch. Before launch: a short checklist and "Launch as paused" (only drafts without blocking
  * issues go). After: one card per platform with its result, a link into the builder, and a retry for failures.
  */
 export function LaunchPanel({
@@ -42,7 +42,7 @@ export function LaunchPanel({
     return (
       <section aria-label="Launch results" className="relative flex flex-col gap-3">
         {status === "DONE" && anyOk && <Confetti />}
-        <h2 className="type-section-title">{anyOk ? "Ho gaya!" : "Launch nahi hua"}</h2>
+        <h2 className="type-section-title">{anyOk ? "Done!" : "Launch failed"}</h2>
         <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           {results.map((r, i) => (
             <motion.li
@@ -58,10 +58,10 @@ export function LaunchPanel({
                 <span>·</span>
                 {r.ok ? (
                   <span>
-                    ban gaya · <span className="font-bold text-success">{r.paused ? "Paused" : "Live"}</span>
+                    created · <span className="font-bold text-success">{r.paused ? "Paused" : "Live"}</span>
                   </span>
                 ) : (
-                  <span className="font-semibold">nahi bana</span>
+                  <span className="font-semibold">not created</span>
                 )}
               </div>
               {r.message && <p className="text-[0.8125rem] text-muted-foreground">{r.message}</p>}
@@ -71,7 +71,7 @@ export function LaunchPanel({
                 </Link>
                 {!r.ok && canEdit && !launching && (
                   <Button size="xs" variant="outline" className="rounded-full" disabled={pending} onClick={() => onLaunch([r.draftId])}>
-                    {pending ? <Loader2 className="animate-spin" /> : <RotateCcw />} Dobara try karo
+                    {pending ? <Loader2 className="animate-spin" /> : <RotateCcw />} Try again
                   </Button>
                 )}
               </div>
@@ -79,7 +79,7 @@ export function LaunchPanel({
           ))}
         </ul>
         {anyOk && results.some((r) => r.ok && r.paused) && (
-          <p className="text-[0.8125rem] text-muted-foreground">Abhi paused hai. Platform ka ad review hone ke baad wahan &quot;Live karo&quot; dabaana.</p>
+          <p className="text-[0.8125rem] text-muted-foreground">It is paused for now. After the platform reviews the ad, press &quot;Turn on&quot; there.</p>
         )}
       </section>
     );
@@ -88,7 +88,7 @@ export function LaunchPanel({
   if (launching) {
     return (
       <section aria-label="Launch" className="flex items-center gap-2.5 rounded-2xl border px-4 py-3.5 text-sm" role="status">
-        <Spinner /> Platforms par bana rahi hoon… (sab paused)
+        <Spinner /> Building on the platforms… (all paused)
       </section>
     );
   }
@@ -98,10 +98,10 @@ export function LaunchPanel({
   const pendingApproval = drafts.some((d) => d.approval && d.approval.status !== "APPROVED");
   const errors = drafts.some((d) => d.issues.some((x) => x.level === "error"));
   const checks: { ok: boolean; text: string }[] = [
-    { ok: !errors, text: errors ? "Kuch drafts mein zaroori issue hai — builder mein theek karo" : "Validation pass" },
-    ...(pendingApproval ? [{ ok: false, text: "Client approval ka intezaar hai" }] : []),
-    { ok: true, text: "Sab paused banega — kuch live nahi hoga" },
-    { ok: false, text: "Payment method platform par set hona chahiye" },
+    { ok: !errors, text: errors ? "Some drafts have a required issue. Fix it in the builder" : "Validation passed" },
+    ...(pendingApproval ? [{ ok: false, text: "Waiting for client approval" }] : []),
+    { ok: true, text: "Everything is created paused, nothing goes live" },
+    { ok: false, text: "A payment method must be set on the platform" },
   ];
 
   return (
@@ -121,11 +121,11 @@ export function LaunchPanel({
         <div className="flex flex-wrap items-center gap-2">
           <Button className="rounded-full" disabled={!ready.length || pending} onClick={() => onLaunch(blocked.length ? ready.map((d) => d.draftId) : undefined)}>
             {pending ? <Loader2 className="animate-spin" /> : <Rocket />}
-            Paused mein launch karo
+            Launch as paused
           </Button>
           {blocked.length > 0 && ready.length > 0 && (
             <span className="text-xs text-muted-foreground">
-              Sirf {ready.map((d) => platformName(d.platform)).join(", ")} jayega; baaki theek hone ke baad.
+              Only {ready.map((d) => platformName(d.platform)).join(", ")} will launch; the rest after they are fixed.
             </span>
           )}
         </div>

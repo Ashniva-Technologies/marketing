@@ -10,6 +10,7 @@ import {
   enqueueSync,
   isOrgLocked,
   refreshAdAccounts,
+  remainingRoom,
   removeSampleConnections,
 } from "@ashniva/core";
 import { isConnectorError, type ExternalUser, type OAuthTokens, type PlatformCredentials } from "@ashniva/connectors";
@@ -282,10 +283,12 @@ async function saveConnection(params: {
   // New accounts land in the workspace only while the plan has room and the workspace still exists (it may have
   // been archived during the sign-in, and archiving frees its accounts); otherwise they wait unassigned.
   const org = await prisma.organization.findUniqueOrThrow({ where: { id: orgId } });
-  const roomLeft = await assertWithinLimit(org, "adAccounts").then(() => true, () => false);
+  const room = await remainingRoom(org, "adAccounts");
   const target = workspaceId ? await prisma.workspace.findFirst({ where: { id: workspaceId, orgId, archivedAt: null }, select: { id: true } }) : null;
-  const count = await refreshAdAccounts(connection, { accessToken: tokens.accessToken, credentials }, roomLeft && target ? target.id : undefined);
+  const count = await refreshAdAccounts(connection, { accessToken: tokens.accessToken, credentials }, target?.id, room);
   await enqueueSync(connection.id, "connect");
+  // How many of this login's accounts are in the workspace now, for the message the person sees.
+  const assigned = target ? await prisma.adAccount.count({ where: { connectionId: connection.id, workspaceId: target.id } }) : 0;
   await audit({
     orgId,
     workspaceId: target?.id ?? null,
@@ -295,7 +298,7 @@ async function saveConnection(params: {
     entityId: connection.id,
     entityName: `${PLATFORM_INFO[platform].name} · ${user.name}`,
   });
-  return { connection, count };
+  return { connection, count, assigned };
 }
 
 integrationsRouter.post("/connections/:connectionId/sync", requirePermission("integrations:manage"), async (req, res) => {
@@ -519,7 +522,7 @@ oauthRouter.get("/:platform/callback", async (req, res) => {
       requestSecret: oauth1 ? decryptSecret(oauth1.secret) : undefined,
     });
     const user = await connector.getUser({ accessToken: tokens.accessToken });
-    const { count } = await saveConnection({
+    const { count, assigned } = await saveConnection({
       orgId: state.orgId,
       userId: state.userId,
       workspaceId: state.workspaceId,
@@ -528,7 +531,7 @@ oauthRouter.get("/:platform/callback", async (req, res) => {
       user,
       credentials: null,
     });
-    return back({ connected: state.platform, accounts: String(count) });
+    return back({ connected: state.platform, accounts: String(count), added: String(assigned) });
   } catch (err) {
     logger.error({ err, platform }, "OAuth callback failed");
     const message = err instanceof Error ? err.message : "Could not complete the connection.";

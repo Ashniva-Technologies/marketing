@@ -67,10 +67,11 @@ describe("Billing page", () => {
   });
 
   it("without online checkout everyone gets Talk to sales; non-owners are told who can change the plan", async () => {
-    setup({ checkoutEnabled: false }, { role: "ADMIN" });
-    const links = await screen.findAllByRole("link", { name: "Talk to sales" });
-    expect(links.length).toBe(2);
-    expect(links[0]!.getAttribute("href")).toMatch(/^mailto:/);
+    const { user } = setup({ checkoutEnabled: false }, { role: "ADMIN" });
+    const buttons = await screen.findAllByRole("button", { name: "Talk to sales" });
+    expect(buttons.length).toBe(2);
+    await user.click(buttons[0]!);
+    expect(await screen.findByRole("link", { name: "Open mail app" })).toHaveAttribute("href", expect.stringMatching(/^mailto:/));
     expect(screen.getByText(/Online checkout isn't enabled/)).toBeInTheDocument();
     expect(screen.getByText(/Only the organization owner can change the plan\./)).toBeInTheDocument();
   });
@@ -95,7 +96,7 @@ describe("Billing page", () => {
     const { user } = setup({ provider: "razorpay", subscriptionStatus: "ACTIVE", currentPeriodEnd: "2026-12-01T00:00:00.000Z", checkoutEnabled: true }, {}, {
       "POST /orgs/org_1/billing/cancel": undefined,
     });
-    expect(await screen.findAllByRole("link", { name: "Contact us to switch" })).toHaveLength(2);
+    expect(await screen.findAllByRole("button", { name: "Contact us to switch" })).toHaveLength(2);
     expect(screen.queryByRole("button", { name: "Switch plan" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel subscription" }));
     const dialog = await screen.findByRole("alertdialog");

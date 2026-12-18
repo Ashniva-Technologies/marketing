@@ -68,7 +68,7 @@ describe("assertWithinLimit", () => {
     const { org, workspace } = await starterOrg();
     await expect(assertWithinLimit(org, "workspaces")).rejects.toMatchObject({
       code: "PLAN_LIMIT",
-      message: "Your Starter plan includes up to 1 workspaces. Upgrade to add more.",
+      message: "Your Starter plan includes up to 1 workspace. Upgrade to add more.",
     });
     await prisma.workspace.update({ where: { id: workspace.id }, data: { archivedAt: new Date() } });
     await expect(assertWithinLimit(org, "workspaces")).resolves.toBeUndefined();

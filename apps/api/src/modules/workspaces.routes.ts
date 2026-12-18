@@ -6,7 +6,9 @@ import {
   dateRangeQuery,
   deriveMetrics,
   emptyTotals,
-  previousPeriod,
+  platformParam,
+  COMPARE_MODES,
+  comparisonRange,
   updateCampaignBudgetSchema,
   updateCampaignStatusSchema,
   type AdGroupRowDTO,
@@ -19,6 +21,7 @@ import {
   type PlatformBreakdown,
 } from "@ashniva/shared";
 import { Router, type Request } from "express";
+import { z } from "zod";
 import { notFound, parse } from "../lib/errors";
 import { aiRouter } from "./ai.routes";
 import { adMediaRouter } from "./ad-media.routes";
@@ -46,6 +49,10 @@ import { crmRouter } from "./crm.routes";
 import { leadScoringRouter } from "./lead-scoring.routes";
 import { siteUtmRouter } from "./site-utm.routes";
 import { reportsRouter } from "./reports.routes";
+import { dashboardsRouter } from "./dashboards.routes";
+import { dashboardsExportRouter } from "./dashboards-export.routes";
+import { dashboardTemplatesRouter } from "./dashboard-templates.routes";
+import { dashboardsHistoryRouter } from "./dashboards-history.routes";
 import { alertsRouter } from "./alerts.routes";
 import { insightsRouter } from "./insights.routes";
 import { rulesRouter } from "./rules.routes";
@@ -86,7 +93,7 @@ workspacesRouter.use(landingPagesRouter); // Landing pages and forms
 workspacesRouter.use(siteAiSummaryRouter);
 workspacesRouter.use(aiCopilotRouter, creativeFatigueRouter, replaySummaryRouter); // AI copilot, tired ads + variants, recording summaries
 workspacesRouter.use(creativeInsightsRouter); // Creative analytics (tags, what works) + competitor ads
-workspacesRouter.use(creativesRouter, adMediaRouter, leadsRouter, builderRouter, reportsRouter, rulesRouter, alertsRouter, insightsRouter, aiRouter, spendRouter, conversionsRouter, audiencesRouter, leadSourcesRouter, siteAnalyticsRouter, siteCallsRouter, siteUtmRouter, leadRoiRouter);
+workspacesRouter.use(creativesRouter, adMediaRouter, leadsRouter, builderRouter, reportsRouter, dashboardsExportRouter, dashboardsRouter, dashboardTemplatesRouter, dashboardsHistoryRouter, rulesRouter, alertsRouter, insightsRouter, aiRouter, spendRouter, conversionsRouter, audiencesRouter, leadSourcesRouter, siteAnalyticsRouter, siteCallsRouter, siteUtmRouter, leadRoiRouter);
 workspacesRouter.use(dataExportsRouter);
 workspacesRouter.use(crmRouter, leadScoringRouter);
 workspacesRouter.use(leadAutomationRouter, whatsappInboxRouter);
@@ -110,8 +117,11 @@ const campaignInclude = { adAccount: { select: { id: true, name: true, currency:
 
 workspacesRouter.get("/overview", async (req, res) => {
   const range = parse(dateRangeQuery, req.query);
-  const compareRange = previousPeriod(range.from, range.to);
-  const accounts = await workspaceAccounts(req.workspace!.id);
+  const { compare, platform } = parse(z.object({ compare: z.enum(COMPARE_MODES as [string, ...string[]]).default("previous"), platform: platformParam.optional() }), req.query);
+  const compareRange = comparisonRange(compare as "previous" | "year", range.from, range.to);
+  const allAccounts = await workspaceAccounts(req.workspace!.id);
+  // `platform` narrows every number on the page to that platform's accounts.
+  const accounts = platform ? allAccounts.filter((a) => a.platform === platform) : allAccounts;
   const accountIds = accounts.map((a) => a.id);
   const platformOf = new Map(accounts.map((a) => [a.id, a.platform]));
   // One rates load covers both periods; every amount below is in the workspace currency.
@@ -167,10 +177,12 @@ workspacesRouter.get("/overview", async (req, res) => {
     totals: deriveMetrics(sumRows(currentRows)),
     previous: deriveMetrics(sumRows(previousRows)),
     timeseries: seriesOf(currentRows, range),
+    previousTimeseries: seriesOf(previousRows, compareRange),
     byPlatform,
+    availablePlatforms: [...new Set(allAccounts.map((a) => a.platform))].sort(),
     topCampaigns,
     accounts: {
-      total: accountIds.length,
+      total: allAccounts.length,
       connections: connections.length,
       failing: connections.filter((c) => c.status !== "ACTIVE" || c.syncStatus === "FAILED").length,
     },

@@ -4,6 +4,7 @@ import {
   LANDING_BLOCK_TYPES,
   LANDING_FIELD_TYPES,
   LANDING_FONTS,
+  isSafeImageUrl,
   landingContentSchema,
   newBlockId,
   type LandingBlock,
@@ -265,8 +266,23 @@ function Field({ label, children, hint }: { label: string; children: React.React
   );
 }
 
+/** What is wrong with an image address, in words, before the page-wide error says it in code. */
+export function imageAddressProblem(v: string): { tone: "error" | "warn"; text: string } | null {
+  const value = v.trim();
+  if (!value) return null;
+  if (/^http:\/\//i.test(value)) return { tone: "error", text: "http:// addresses are blocked. Use an https:// address, or upload the image." };
+  if (!isSafeImageUrl(value)) return { tone: "error", text: "Paste a full https:// address of a picture (like https://example.com/photo.jpg), or upload the image." };
+  if (value.startsWith("https://") && !/\.(png|jpe?g|webp|gif|avif|svg)(\?|#|$)/i.test(value)) {
+    return { tone: "warn", text: "This doesn't look like a direct link to a picture file (.jpg, .png, .webp, .gif). Links to a web page (Google Drive, Dropbox, Google Images) won't show. Use the image's own address, or upload it." };
+  }
+  return null;
+}
+
 function ImageField({ label, value, onChange, workspaceId }: { label: string; value: string; onChange: (v: string) => void; workspaceId: string }) {
   const m = useLandingMutations(workspaceId);
+  const problem = imageAddressProblem(value);
+  const [failed, setFailed] = useState<string | null>(null);
+  const showThumb = !!value.trim() && problem?.tone !== "error";
   return (
     <Field label={label} hint="Upload an image, or paste an https:// address.">
       <span className="flex gap-2">
@@ -286,6 +302,12 @@ function ImageField({ label, value, onChange, workspaceId }: { label: string; va
           </label>
         </Button>
       </span>
+      {problem && <span className={`mt-1.5 block text-xs ${problem.tone === "error" ? "text-destructive" : "text-warning"}`} role={problem.tone === "error" ? "alert" : undefined}>{problem.text}</span>}
+      {showThumb && failed !== value && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={value} alt="" referrerPolicy="no-referrer" onError={() => setFailed(value)} className="mt-2 h-16 w-auto max-w-full rounded-md border bg-sunken object-contain" />
+      )}
+      {showThumb && failed === value && <span className="mt-1.5 block text-xs text-destructive" role="alert">This address didn&apos;t load as a picture. Check the link, or upload the image instead.</span>}
     </Field>
   );
 }

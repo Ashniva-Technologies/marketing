@@ -37,7 +37,7 @@ export default function PortalSettingsPage() {
 
   if (!can("org:update")) return <NoAccess what="the client portal" />;
   if (!planHasFeature(org.plan, "white_label")) {
-    return <UpgradeCard feature="white_label" workspaceId={workspace.id} description="Give each client a portal on your own domain, with your logo and colours, showing only the numbers you choose." />;
+    return <UpgradeCard feature="white_label" name="The client portal" workspaceId={workspace.id} description="Give each client a portal on your own domain, with your logo and colours, showing only the numbers you choose." />;
   }
   if (data.isError) return <ErrorState message={data.error.message} onRetry={() => data.refetch()} />;
   if (!data.data) {

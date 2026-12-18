@@ -97,8 +97,11 @@ function PlatformGallery() {
       />
       {[...GROUPS, { label: "More", ids: VISIBLE_PLATFORMS.filter((platform) => !GROUPS.some((group) => group.ids.includes(platform))) }].filter((group) => group.ids.some(isPlatformShown)).map((group) => (
         <section key={group.label} className="space-y-3">
-          <h2 className="text-[0.8125rem] font-bold text-muted-foreground">{group.label}</h2>
-          <div className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <h2 className="flex items-baseline gap-2 text-sm font-bold">
+            {group.label}
+            <span aria-hidden className="text-xs font-semibold text-muted-foreground">{group.ids.length}</span>
+          </h2>
+          <div className="stagger grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,260px),1fr))] gap-4">
             {group.ids.map((platform) => {
               const info = PLATFORM_INFO[platform];
               const connected = counts[platform] > 0;
@@ -109,13 +112,13 @@ function PlatformGallery() {
                   onClick={() => router.push(`/w/${workspace.id}/campaigns/new?platform=${platform}`)}
                   className="surface-card lift group flex h-full flex-col p-[18px] text-left outline-none hover:border-primary/35 focus-visible:ring-[3px] focus-visible:ring-ring/50"
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex h-10 items-start justify-between gap-3">
                     <PlatformIcon platform={platform} size="lg" />
                     <Badge variant={connected ? "success" : "secondary"} dot>{connected ? `${counts[platform]} ${counts[platform] === 1 ? "account" : "accounts"}` : "Not connected"}</Badge>
                   </div>
                   <div className="mt-4 text-base font-bold tracking-[-0.01em] transition-colors group-hover:text-primary">{info.name}</div>
-                  <p className="mt-1 line-clamp-2 flex-1 text-sm leading-relaxed text-muted-foreground">{info.description}</p>
-                  <div className="mt-4 flex flex-wrap gap-1.5">
+                  <p className="mt-1 line-clamp-2 min-h-[3.25rem] text-sm leading-relaxed text-muted-foreground">{info.description}</p>
+                  <div className="mt-auto flex flex-wrap content-start gap-1.5 pt-4">
                     {info.channels.map((channel) => (
                       <span key={channel} className="rounded-full bg-sunken px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{channel}</span>
                     ))}

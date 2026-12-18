@@ -1,8 +1,8 @@
 "use client";
 
 import { CLIENT_UPDATE_LANGUAGES, DECK_KINDS, type ClientUpdateLanguage, type DeckKind, type MeetingDeckDTO } from "@ashniva/shared";
-import { Download, Loader2, Plus, Presentation, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Download, Eye, Loader2, Plus, Presentation, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/page-header";
 import { EmptyState, ErrorState } from "@/components/app/states";
@@ -78,7 +78,47 @@ export default function MeetingDecksPage() {
   );
 }
 
+/** The deck's PDF inside the app. It is fetched with the person's own sign-in and shown from memory, so the download route stays download-only. */
+function DeckPreview({ workspaceId, deck, onClose }: { workspaceId: string; deck: MeetingDeckDTO; onClose: () => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let made: string | null = null;
+    let cancelled = false;
+    fetch(deckDownloadUrl(workspaceId, deck.id, "pdf"), { credentials: "include" })
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((buf) => {
+        if (cancelled) return;
+        made = URL.createObjectURL(new Blob([buf], { type: "application/pdf" }));
+        setUrl(made);
+      })
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [workspaceId, deck.id]);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[92svh] sm:max-w-5xl">
+        <DialogHeader>
+          <DialogTitle>{deck.title}</DialogTitle>
+          <DialogDescription>Preview of the PDF. Download it from the deck list to share it.</DialogDescription>
+        </DialogHeader>
+        {failed ? (
+          <p className="rounded-lg bg-destructive-soft p-3 text-sm text-destructive">Couldn&apos;t load the preview. Try the PDF download instead.</p>
+        ) : !url ? (
+          <Skeleton className="h-[70svh] w-full rounded-lg" />
+        ) : (
+          <iframe src={url} title={`Preview of ${deck.title}`} className="h-[70svh] w-full rounded-lg border bg-sunken" />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function DeckRow({ workspaceId, deck: d }: { workspaceId: string; deck: MeetingDeckDTO }) {
+  const [preview, setPreview] = useState(false);
   const invalidate = useInvalidate();
   const [busy, setBusy] = useState<"share" | "delete" | null>(null);
   const working = d.status === "queued" || d.status === "generating";
@@ -110,6 +150,7 @@ function DeckRow({ workspaceId, deck: d }: { workspaceId: string; deck: MeetingD
 
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4">
+      {preview && <DeckPreview workspaceId={workspaceId} deck={d} onClose={() => setPreview(false)} />}
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 font-semibold">
           {d.title}
@@ -139,6 +180,11 @@ function DeckRow({ workspaceId, deck: d }: { workspaceId: string; deck: MeetingD
               <a href={deckDownloadUrl(workspaceId, d.id, "pptx")} download>
                 <Download /> PowerPoint
               </a>
+            </Button>
+          )}
+          {d.hasPdf && (
+            <Button size="sm" variant="outline" onClick={() => setPreview(true)}>
+              <Eye /> Preview
             </Button>
           )}
           {d.hasPdf && (

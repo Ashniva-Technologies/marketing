@@ -6,7 +6,7 @@
 import { num, prisma, type Lead, type LeadStatus } from "@ashniva/db";
 import { audit } from "./audit";
 import { queueLeadConversions, queueLeadValueUpdate } from "./conversions";
-import { queueCrmWriteBack, type CrmWriteField } from "./crm-queue";
+import { queueCrmWriteBack, queueSourceWriteBack, type CrmWriteField } from "./crm-queue";
 import { settlePredictedConversions } from "./predicted-conversions";
 
 export interface LeadChangeInput {
@@ -73,5 +73,7 @@ export async function changeLead(lead: Lead, input: LeadChangeInput, actor: Lead
   // Linked CRM records hear of it too (write-back), except the CRM the change came from.
   const crmFields = (["status", "value", "note"] as const).filter((k) => changes[k] && (k !== "note" || saved.note)) as CrmWriteField[];
   if (crmFields.length) await queueCrmWriteBack(saved.id, crmFields, { exceptConnectionId: actor.crmConnectionId }).catch((err) => console.error("[crm] write-back not queued", saved.id, err));
+  // A lead that came from a lead source (any CRM) is written back to that CRM when the source is set up for it.
+  if (crmFields.length) await queueSourceWriteBack(saved.id, crmFields).catch((err) => console.error("[crm] source write-back not queued", saved.id, err));
   return { lead: saved, changes };
 }

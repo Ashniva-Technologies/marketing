@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { requireEnv } from "./env";
 
 const VERSION = "v1";
@@ -33,3 +33,18 @@ export const sha256 = (value: string) => createHash("sha256").update(value).dige
 
 /** URL-safe random token, e.g. for invitations and password resets. */
 export const randomToken = (bytes = 32) => randomBytes(bytes).toString("base64url");
+
+/** A signed, expiring pass for something that was unlocked with a password (e.g. a protected public link). */
+export function signPass(subject: string, ttlMs: number): string {
+  const exp = String(Date.now() + ttlMs);
+  const sig = createHmac("sha256", key()).update(`${subject}.${exp}`).digest("base64url");
+  return `${exp}.${sig}`;
+}
+export function verifyPass(subject: string, pass: string | undefined): boolean {
+  if (!pass) return false;
+  const [exp, sig] = pass.split(".");
+  if (!exp || !sig || Number(exp) < Date.now()) return false;
+  const want = createHmac("sha256", key()).update(`${subject}.${exp}`).digest();
+  const got = Buffer.from(sig, "base64url");
+  return got.length === want.length && timingSafeEqual(got, want);
+}

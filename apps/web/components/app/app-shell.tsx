@@ -3,16 +3,19 @@
 import { BRAND } from "@ashniva/shared";
 import { Building2 } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { cn } from "@/lib/utils";
+import { useParams, usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { LogoMark } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/lib/queries";
-import { AppSidebar } from "./app-sidebar";
+import { SETTINGS_PAGES } from "@/lib/settings-pages";
+import { AppSidebar, pageLabel } from "./app-sidebar";
 import { CopilotButton } from "@/components/copilot/copilot-panel";
 import { AgentBubble } from "@/components/agent/agent-bubble";
+import { SupportButton } from "@/components/support/support-button";
 import { CommandMenu } from "./command-menu";
 import { NotificationsBell } from "./notifications-bell";
 import { EmptyState, ErrorState } from "./states";
@@ -23,6 +26,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { workspaceId } = useParams<{ workspaceId: string }>();
   const me = useMe();
 
+  const pathname = usePathname();
   const org = me.data?.orgs.find((o) => o.workspaces.some((w) => w.id === workspaceId));
   const workspace = org?.workspaces.find((w) => w.id === workspaceId);
 
@@ -62,6 +66,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  // /w/<id>/<segment>/…: the last part of the breadcrumb, and a way back to that section.
+  const segment = pathname.split("/")[3];
+  const page = pageLabel(segment);
+  // Settings has its own pages: the breadcrumb ends on the one you are on.
+  const subPage = segment === "settings" ? SETTINGS_PAGES[pathname.split("/")[4] ?? ""] : undefined;
+
   return (
     <WorkspaceProvider me={me.data} org={org} workspace={workspace}>
       <SidebarProvider>
@@ -74,16 +84,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="hidden sm:inline" aria-hidden>
                 /
               </span>
-              <span className="truncate font-bold text-foreground">{workspace.name}</span>
+              <span className={cn("truncate", page ? "hidden md:inline" : "font-bold text-foreground")}>{workspace.name}</span>
+              {page && (
+                <>
+                  <span className="hidden md:inline" aria-hidden>
+                    /
+                  </span>
+                  <Link href={`/w/${workspace.id}/${segment}`} className={cn("truncate hover:underline", subPage ? "hidden sm:inline" : "font-bold text-foreground")}>
+                    {page}
+                  </Link>
+                  {subPage && (
+                    <>
+                      <span className="hidden sm:inline" aria-hidden>
+                        /
+                      </span>
+                      <span className="truncate font-bold text-foreground">{subPage}</span>
+                    </>
+                  )}
+                </>
+              )}
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
               <CommandMenu />
               <CopilotButton />
+              <SupportButton orgId={org.id} />
               <NotificationsBell />
             </div>
           </header>
           {!me.data.user.emailVerified && <VerifyEmailBanner email={me.data.user.email} />}
-          {org.locked && (
+          {/* Not on the page where the plan is chosen: it already says so. */}
+          {org.locked && !pathname.endsWith("/settings/billing") && (
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-warning/25 bg-warning-soft px-4 py-2.5 text-center text-sm">
               <span className="font-medium">
                 {org.plan === "TRIAL" && org.trialEndsAt
@@ -100,9 +130,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </div>
           )}
-          <main className="flex-1 px-3.5 pt-5 pb-20 sm:px-6 sm:pt-7 sm:pb-16 lg:px-9">
+          <div className="flex-1 px-3.5 pt-5 pb-20 sm:px-6 sm:pt-7 sm:pb-16 lg:px-9">
             <div className="mx-auto w-full max-w-[1400px]">{children}</div>
-          </main>
+          </div>
         </SidebarInset>
         <AgentBubble />
       </SidebarProvider>

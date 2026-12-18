@@ -20,12 +20,18 @@ export interface AiCaller {
 
 /** Why AI can't run for this organization right now, or null when it can. */
 export async function aiBlockedReason(orgId: string, hasOverride: boolean, now = new Date()): Promise<string | null> {
-  if (!hasOverride && !aiAvailable()) return "AI isn't set up on this deployment yet.";
-  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true, trialEndsAt: true, subscriptionStatus: true, currentPeriodEnd: true, aiTokenBalance: true } });
+  if (!hasOverride && !aiAvailable()) return "AI isn't switched on for this server yet. The platform administrator needs to add an AI key.";
+  const blocked = await assistantBlockedReason(orgId, now);
+  if (blocked) return blocked;
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { aiTokenBalance: true } });
+  return org && org.aiTokenBalance < PRICING.aiMinBalance ? "Your organization is out of AI tokens." : null;
+}
+
+/** Why the organization can't use the assistant at all, even for answers that cost nothing. */
+export async function assistantBlockedReason(orgId: string, now = new Date()): Promise<string | null> {
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { plan: true, trialEndsAt: true, subscriptionStatus: true, currentPeriodEnd: true } });
   if (!org || isOrgLocked(org, now)) return "Your organization is read-only until a plan is active.";
-  if (!planHasFeature(org.plan as PlanId, "ai_assistant")) return "Your plan doesn't include the AI assistant.";
-  if (org.aiTokenBalance < PRICING.aiMinBalance) return "Your organization is out of AI tokens.";
-  return null;
+  return planHasFeature(org.plan as PlanId, "ai_assistant") ? null : "Your plan doesn't include the AI assistant.";
 }
 
 /** One model call that checks the balance first and charges what it used. Throws AiError / EntitlementError. */

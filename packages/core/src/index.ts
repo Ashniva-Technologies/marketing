@@ -22,6 +22,8 @@ export * from "./platform-settings";
 export * from "./ad-media";
 export * from "./leads";
 export * from "./lead-intake";
+export * from "./custom-crm";
+export { queueSourceWriteBack } from "./crm-queue";
 export * from "./google-lead-form";
 export * from "./fx";
 export * from "./spend";
@@ -95,3 +97,9 @@ export * from "./search-analytics"; // GA4 + Search Console import and reports
 export * from "./root-cause"; // Why did this change? (root cause analysis)
 export * from "./mmm"; // Marketing mix model
 export * from "./campaign-agent"; // AI campaign agent (Ashniva)
+export * from "./studio/engine";
+export * from "./studio/dashboard";
+export * from "./studio/export";
+export * from "./studio/schedule";
+export * from "./agent-match";
+export { deleteMemory, listMemories, saveMemory } from "./agent-memory";

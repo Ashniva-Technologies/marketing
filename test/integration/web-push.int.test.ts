@@ -3,7 +3,7 @@
  * and notify() (plus "new lead") sends an RFC 8291-encrypted message only to the right devices.
  */
 import { createDecipheriv, createECDH, createHmac } from "node:crypto";
-import { b64url, generateVapidKeys, notify, pushNewLeads, webPushTransport } from "@ashniva/core";
+import { b64url, encryptSecret, evaluateRule, generateVapidKeys, notify, pushNewLeads, todayIn, webPushTransport } from "@ashniva/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { as } from "../helpers/api";
 import { prisma, resetDb } from "../helpers/db";
@@ -193,5 +193,39 @@ describe("notify() as a push channel", () => {
     const source = await prisma.leadSource.create({ data: { orgId: org.id, workspaceId: workspace.id, name: "Website", keyHash: "h".repeat(64), keyPrefix: "lk_live_x" } });
     await ingestLeads(source, [{ name: "Riya", email: "riya@example.test", id: "crm-1" }]);
     expect(sent.length).toBe(1);
+  });
+});
+
+describe("a rule that pauses ads", () => {
+  /** An owner who wants only "Ads paused", and one campaign that the rule will catch. */
+  async function setup(actions: { type: string }[]) {
+    const owner = await createUser();
+    const { org, workspace } = await createOrg(owner);
+    const api = await as(owner);
+    const b = browser();
+    await api.post("/api/push/subscriptions").send(b.subscription);
+    await api.put("/api/push/preferences").send({ types: ["adPaused"] });
+    const connection = await prisma.platformConnection.create({ data: { orgId: org.id, platform: "META", mode: "DEMO", externalUserId: "sample-meta", accessTokenEnc: encryptSecret("x") } });
+    const account = await prisma.adAccount.create({ data: { orgId: org.id, connectionId: connection.id, platform: "META", externalId: "demo-meta-1", name: "Meta", currency: "INR", status: "ACTIVE", workspaceId: workspace.id } });
+    const campaign = await prisma.campaign.create({ data: { adAccountId: account.id, platform: "META", externalId: "c1", name: "Costly", status: "ACTIVE", dailyBudget: 1000, raw: {} } });
+    await prisma.metricDaily.create({ data: { date: new Date(`${todayIn("Asia/Kolkata")}T00:00:00Z`), level: "CAMPAIGN", entityId: campaign.id, adAccountId: account.id, campaignId: campaign.id, platform: "META", impressions: 1000, clicks: 100, spend: 1000, conversions: 2, conversionValue: 0 } });
+    const rule = await prisma.rule.create({ data: { orgId: org.id, workspaceId: workspace.id, name: "Stop costly", scope: {}, conditionLogic: "ALL", conditions: [{ metric: "cpa", operator: "gt", value: 200 }], actions, lookbackDays: 3, cooldownHours: 24, createdById: owner.id } });
+    return { rule, campaign, browser: b };
+  }
+
+  for (const [name, actions] of [["with a Notify step", [{ type: "PAUSE" }, { type: "NOTIFY" }]], ["without one", [{ type: "PAUSE" }]]] as const) {
+    it(`pushes "Ads paused" ${name}`, async () => {
+      const { rule, campaign, browser: b } = await setup([...actions]);
+      await evaluateRule(rule.id);
+      expect((await prisma.campaign.findUniqueOrThrow({ where: { id: campaign.id } })).status).toBe("PAUSED");
+      expect(sent).toHaveLength(1);
+      expect(decrypt(sent[0]!.body, b).title).toContain("Stop costly");
+    });
+  }
+
+  it("says nothing for a preview", async () => {
+    const { rule } = await setup([{ type: "PAUSE" }]);
+    await evaluateRule(rule.id, { dryRun: true });
+    expect(sent).toHaveLength(0);
   });
 });

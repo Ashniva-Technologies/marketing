@@ -11,7 +11,7 @@ import {
   type CopilotStatusDTO,
 } from "@ashniva/shared";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Check, Clock, History, Loader2, MessageSquarePlus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowUp, Check, Clock, History, Loader2, MessageSquarePlus, Sparkles, ThumbsDown, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useWorkspace } from "@/components/app/workspace-context";
@@ -77,7 +77,7 @@ function CopilotChat({ status }: { status: CopilotStatusDTO }) {
     bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, sending]);
 
-  async function ask(text: string) {
+  async function ask(text: string, skipMemory = false) {
     const message = text.trim();
     if (!message || sending) return;
     setSending(true);
@@ -85,7 +85,7 @@ function CopilotChat({ status }: { status: CopilotStatusDTO }) {
     const pending: CopilotMessageDTO = { id: `pending-${Date.now()}`, role: "user", content: message, createdAt: new Date().toISOString() };
     setMessages((m) => [...m, pending]);
     try {
-      const res = await api<CopilotAskResponse>(`/workspaces/${ws}/copilot/ask`, { method: "POST", body: { conversationId: conversationId ?? undefined, message } });
+      const res = await api<CopilotAskResponse>(`/workspaces/${ws}/copilot/ask`, { method: "POST", body: { conversationId: conversationId ?? undefined, message, ...(skipMemory ? { skipMemory } : {}) } });
       setConversationId(res.conversation.id);
       setMessages((m) => [...m.filter((x) => x.id !== pending.id), res.question, res.answer]);
     } catch (err) {
@@ -98,6 +98,14 @@ function CopilotChat({ status }: { status: CopilotStatusDTO }) {
       void queryClient.invalidateQueries({ queryKey: keys.list(ws) });
       void queryClient.invalidateQueries({ queryKey: qk2.aiStatus(ws) });
     }
+  }
+
+  /** "Didn't help": forget what the AI taught it (if that's what answered) and ask the AI again. */
+  async function retry(answer: CopilotMessageDTO) {
+    const asked = messages[messages.findIndex((x) => x.id === answer.id) - 1];
+    if (!asked) return;
+    if (answer.memoryId) await api(`/workspaces/${ws}/copilot/memory/${answer.memoryId}`, { method: "DELETE" }).catch(() => undefined);
+    await ask(asked.content, true);
   }
 
   async function open(id: string) {
@@ -168,6 +176,17 @@ function CopilotChat({ status }: { status: CopilotStatusDTO }) {
               ) : (
                 <li key={m.id}>
                   <Answer message={m} canAct={status.canAct} onAction={(a) => updateAction(m.id, a)} />
+                  {!!m.suggestions?.length && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-muted-foreground">Did you mean:</span>
+                      {m.suggestions.map((q) => (
+                        <button key={q} type="button" onClick={() => ask(q)} disabled={sending} className="rounded-full border px-2.5 py-0.5 text-xs hover:bg-muted/60">
+                          {q}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {(m.from === "memory" || m.from === "help") && <Free message={m} canRetry={!status.aiOff && !sending} onRetry={() => retry(m)} />}
                 </li>
               ),
             )}
@@ -208,7 +227,7 @@ function CopilotChat({ status }: { status: CopilotStatusDTO }) {
               {sending ? <Loader2 className="animate-spin" /> : <ArrowUp />}
             </Button>
           </div>
-          <p className="mt-1.5 px-1 text-[11px] text-muted-foreground">Uses AI tokens. Answers come from this workspace only and can be wrong — check before acting.</p>
+          <p className="mt-1.5 px-1 text-[11px] text-muted-foreground">{status.aiOff ? "AI is off: you get remembered answers and app help only." : "New questions use AI tokens; remembered ones are free. Answers can be wrong — check before acting."}</p>
         </form>
       )}
     </div>
@@ -301,6 +320,19 @@ function Answer({ message, canAct, onAction }: { message: CopilotMessageDTO; can
         </div>
       )}
     </div>
+  );
+}
+
+function Free({ message, canRetry, onRetry }: { message: CopilotMessageDTO; canRetry: boolean; onRetry: () => void }) {
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-x-2 text-[11px] text-muted-foreground">
+      <span>{message.from === "help" ? "From app help" : "From memory"} · free, no AI tokens</span>
+      {canRetry && (
+        <button type="button" onClick={onRetry} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+          <ThumbsDown className="size-3" /> Didn&apos;t help, ask AI
+        </button>
+      )}
+    </p>
   );
 }
 

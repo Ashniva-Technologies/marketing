@@ -73,7 +73,7 @@ export function AgentWorkspace() {
             <TaraAvatar size="lg" mood={taraMood(run, ctl.pendingAction !== null)} />
             <div className="min-w-0">
               <h1 className="type-page-title">Ashniva · AI Campaign Agent</h1>
-              <p className="mt-0.5 text-[0.9375rem] text-muted-foreground">Batao kya chalana hai — Ashniva har platform par campaign, ad set aur ads bana degi.</p>
+              <p className="mt-0.5 text-[0.9375rem] text-muted-foreground">Tell me what to run. Ashniva builds the campaign, ad sets and ads on every platform.</p>
             </div>
           </div>
           <AgentStepper run={run} />
@@ -179,16 +179,16 @@ function boardStage(run: AgentRunDto) {
 
 function Welcome({ canEdit }: { canEdit: boolean }) {
   const steps = [
-    ["Brief", "Simple bhasha mein batao: kya bechna hai, kahan, kitna budget."],
-    ["Sawaal", "Ashniva sirf zaroori cheezein poochegi, chips ke saath."],
-    ["Plan", "Platforms, budget split aur structure — aap badal sakte ho."],
-    ["Build + Review", "Har platform par draft banenge, har choice ke saath 'kyun?'."],
-    ["Launch", "Aapke approve karne par sab paused mein banega."],
+    ["Brief", "Say it in plain words: what you sell, where, and the budget."],
+    ["Questions", "Ashniva only asks what it needs, with quick-reply chips."],
+    ["Plan", "Platforms, budget split and structure. You can change any of it."],
+    ["Build + Review", "Drafts are built on each platform, with a 'why?' for every choice."],
+    ["Launch", "After you approve, everything is created paused."],
   ];
   return (
     <div className="flex flex-col gap-4">
       <h2 className="type-section-title inline-flex items-center gap-2">
-        <Sparkles className="size-4 text-primary" aria-hidden /> Ashniva kaise kaam karti hai
+        <Sparkles className="size-4 text-primary" aria-hidden /> How Ashniva works
       </h2>
       <ol className="stagger grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {steps.map(([t, d], i) => (
@@ -200,7 +200,7 @@ function Welcome({ canEdit }: { canEdit: boolean }) {
           </li>
         ))}
       </ol>
-      {!canEdit && <p className="rounded-xl bg-warning-soft px-3 py-2 text-[0.8125rem]">Campaign banane ke liye &quot;campaigns:edit&quot; permission chahiye. Aap purane runs dekh sakte ho.</p>}
+      {!canEdit && <p className="rounded-xl bg-warning-soft px-3 py-2 text-[0.8125rem]">You need the &quot;campaigns:edit&quot; permission to create campaigns. You can still view past runs.</p>}
     </div>
   );
 }
@@ -237,34 +237,34 @@ function Board({
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button size="xs" variant="ghost" className="text-muted-foreground" disabled={ctl.pendingAction !== null}>
-                <Ban /> Run band karo
+                <Ban /> Stop this run
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Ye run band karein?</AlertDialogTitle>
-                <AlertDialogDescription>Ashniva is run par aage kaam nahi karegi. Jo drafts ban chuke hain wo builder mein rahenge; kuch launch nahi hoga.</AlertDialogDescription>
+                <AlertDialogTitle>Stop this run?</AlertDialogTitle>
+                <AlertDialogDescription>Ashniva will stop working on this run. Drafts already built stay in the builder, and nothing will launch.</AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Rehne do</AlertDialogCancel>
-                <AlertDialogAction onClick={ctl.cancel}>Band karo</AlertDialogAction>
+                <AlertDialogAction onClick={ctl.cancel}>Stop run</AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
         </div>
       )}
 
-      {s === "CANCELLED" && <p className="rounded-xl bg-muted px-3.5 py-2.5 text-sm text-muted-foreground">Ye run band kar diya gaya. Naya brief likhkar dobara shuru karo.</p>}
+      {s === "CANCELLED" && <p className="rounded-xl bg-muted px-3.5 py-2.5 text-sm text-muted-foreground">This run was stopped. Write a new brief to start again.</p>}
       {s === "FAILED" && run.error && (
         <div className="flex flex-col gap-2 rounded-2xl border border-primary/25 bg-primary-soft px-4 py-3 text-sm">
           <div className="flex items-center gap-2.5">
             <TaraAvatar size="sm" mood="sorry" float={false} />
-            <b>Kuch gadbad ho gayi</b>
+            <b>Something went wrong</b>
           </div>
           <p>{run.error}</p>
           {ctl.retry && canEdit && (
             <Button size="sm" variant="secondary" className="self-start rounded-full" onClick={ctl.retry} disabled={ctl.pendingAction !== null}>
-              Main theek kar deti hoon
+              Fix it for me
             </Button>
           )}
         </div>

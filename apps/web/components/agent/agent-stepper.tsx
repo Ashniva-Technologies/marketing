@@ -19,7 +19,7 @@ export function AgentStepper({ run, className }: { run: Pick<AgentRunDto, "statu
             key={label}
             aria-current={here ? "step" : undefined}
             className={cn(
-              "relative inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition-colors duration-300",
+              "relative inline-flex cursor-default select-none items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition-colors duration-300",
               done && "bg-primary text-primary-foreground",
               here && !stopped && "bg-primary-soft text-primary-ink",
               here && stopped && "bg-destructive-soft text-destructive",
@@ -32,7 +32,7 @@ export function AgentStepper({ run, className }: { run: Pick<AgentRunDto, "statu
               </motion.span>
             )}
             {label}
-            <span className="sr-only">{done ? " (ho gaya)" : here ? (stopped ? " (yahan ruka)" : " (abhi)") : ""}</span>
+            <span className="sr-only">{done ? " (done)" : here ? (stopped ? " (stopped here)" : " (current)") : ""}</span>
           </li>
         );
       })}

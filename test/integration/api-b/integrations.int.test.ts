@@ -185,7 +185,7 @@ describe("GET /api/oauth/:platform/callback", () => {
     const res = await (await as(owner)).get(`/api/oauth/meta/callback?code=the-code&state=${state}`);
     const { path, params } = redirectParams(res);
     expect(path).toBe(`/w/${workspace.id}/integrations`);
-    expect(params).toEqual({ connected: "META", accounts: "1" });
+    expect(params).toEqual({ connected: "META", accounts: "1", added: "1" });
     expect(res.headers.location!.startsWith(WEB)).toBe(true);
 
     const conn = await prisma.platformConnection.findFirstOrThrow({ where: { orgId: org.id }, include: { adAccounts: true } });
@@ -198,6 +198,43 @@ describe("GET /api/oauth/:platform/callback", () => {
     expect(await prisma.auditLog.count({ where: { orgId: org.id, action: "integration.connected", entityId: conn.id } })).toBe(1);
     // The secret travels to Meta, never anywhere else.
     expect(fetchCalls.every((c) => c.url.startsWith("https://graph.facebook.com/"))).toBe(true);
+  });
+
+  const metaAccount = (id: string) => ({ account_id: id, name: `Acme ${id}`, currency: "INR", timezone_name: "Asia/Kolkata", account_status: 1 });
+  async function connectMeta(owner: { id: string }, orgId: string, workspaceId: string, ids: string[]) {
+    const state = await authorizeMeta(owner, orgId, workspaceId);
+    stubMetaGraph(ids.map(metaAccount));
+    return redirectParams(await (await as(owner)).get(`/api/oauth/meta/callback?code=the-code&state=${state}`)).params;
+  }
+  const placed = async (orgId: string) =>
+    (await prisma.adAccount.findMany({ where: { orgId }, orderBy: { externalId: "asc" } })).map((a) => [a.externalId, a.workspaceId]);
+
+  it("assigns only as many new accounts as the plan has room for", async () => {
+    await configure(META_KEYS);
+    const { org, workspace, owner } = await orgWith("OWNER", { plan: "STARTER" }); // up to 3 ad accounts
+    await createConnection(org.id, { mode: "LIVE", workspaceId: workspace.id });
+    expect((await connectMeta(owner, org.id, workspace.id, ["111", "222", "333", "444"])).accounts).toBe("4");
+    const mine = await prisma.adAccount.findMany({ where: { orgId: org.id, externalId: { in: ["111", "222", "333", "444"] } }, orderBy: { externalId: "asc" } });
+    expect(mine.map((a) => a.workspaceId)).toEqual([workspace.id, workspace.id, null, null]);
+    expect(await prisma.adAccount.count({ where: { orgId: org.id, workspaceId: { not: null } } })).toBe(3);
+  });
+
+  it("the same login from a second workspace keeps old accounts where they are and places only new ones there", async () => {
+    await configure(META_KEYS);
+    const { org, workspace, owner } = await orgWith("OWNER", { plan: "AGENCY" });
+    const second = await createWorkspace(org.id);
+    await connectMeta(owner, org.id, workspace.id, ["111"]);
+    await connectMeta(owner, org.id, second.id, ["111", "222"]);
+    expect(await placed(org.id)).toEqual([["111", workspace.id], ["222", second.id]]);
+    expect(await prisma.platformConnection.count({ where: { orgId: org.id } })).toBe(1);
+  });
+
+  it("a login with no ad account still connects, with nothing to assign", async () => {
+    await configure(META_KEYS);
+    const { org, workspace, owner } = await orgWith();
+    expect((await connectMeta(owner, org.id, workspace.id, [])).accounts).toBe("0");
+    expect(await prisma.platformConnection.count({ where: { orgId: org.id } })).toBe(1);
+    expect(await placed(org.id)).toEqual([]);
   });
 
   it("rejects a tampered or expired state", async () => {
@@ -293,7 +330,7 @@ describe("GET /api/oauth/:platform/callback", () => {
     const auth = await (await as(operator)).post(`/api/orgs/${org.id}/connections/outbrain/authorize`).send({ workspaceId: workspace.id });
     const callback = new URL(auth.body.url);
     const res = await (await as(operator)).get(`${callback.pathname}${callback.search}`);
-    expect(redirectParams(res).params).toEqual({ connected: "OUTBRAIN", accounts: "1" });
+    expect(redirectParams(res).params).toEqual({ connected: "OUTBRAIN", accounts: "1", added: "1" });
     expect(fetchCalls.every((c) => c.headers["ob-token-v1"] === "operator-ob-token")).toBe(true);
     const conn = await prisma.platformConnection.findFirstOrThrow({ where: { orgId: org.id } });
     expect(JSON.parse(decryptSecret(conn.credentialsEnc!))).toEqual({ operatorKeys: "true" });
@@ -347,7 +384,7 @@ describe("GET /api/oauth/:platform/callback", () => {
     expect(redirectParams(noCookie).params.error).toMatch(/expired/i);
 
     const ok = await (await client(owner, await start())).get(`/api/oauth/x/callback?oauth_token=req-token&oauth_verifier=verifier-1`);
-    expect(redirectParams(ok).params).toEqual({ connected: "X", accounts: "1" });
+    expect(redirectParams(ok).params).toEqual({ connected: "X", accounts: "1", added: "1" });
     // The cookie is single-use.
     expect(String(ok.headers["set-cookie"])).toMatch(/ashniva_oauth1=;/);
     const accessCall = fetchCalls.find((c) => c.url.includes("access_token"))!;

@@ -22,6 +22,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { FormField } from "@/components/form-field";
 import { NativeSelect } from "@/components/landing/native-select";
+import { PacingChart } from "@/components/media-plan/pacing-chart";
 import { PaceBar, PacingBadge } from "@/components/media-plan/pacing-ui";
 import { NoAccess } from "@/components/settings/no-access";
 import { Badge } from "@/components/ui/badge";
@@ -159,6 +160,8 @@ function PacingView({ ws, month, data, pacing, canEdit, onEdit }: { ws: string; 
           ))}
         </div>
       )}
+
+      <PacingChart series={p.series} currency={c} asOf={p.asOf} />
 
       <SectionCard
         rise

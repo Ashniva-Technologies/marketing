@@ -100,7 +100,7 @@ export default function GeneralSettingsPage() {
           }
         >
           <div className="grid gap-4 sm:grid-cols-2">
-            <FormField id="org-name" label="Organization name" error={errors.name ?? errors.root}>
+            <FormField id="org-name" label="Organization name" hint="One name for the whole organization: changing it changes it in every workspace." error={errors.name ?? errors.root}>
               <Input id="org-name" disabled={!canEditOrg} {...form.register("name")} />
             </FormField>
             <FormField id="org-id" label="Organization ID" hint="Share this with support if you need help.">
@@ -167,9 +167,9 @@ export default function GeneralSettingsPage() {
 
       {can("org:delete") && (
         <SettingsCard
-          title="Danger zone"
+          title="Delete organization"
           tone="danger"
-          description="Permanently delete this organization and everything in it."
+          description="Permanently delete this organization, its workspaces and all their data."
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">

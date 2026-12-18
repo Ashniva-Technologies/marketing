@@ -1,13 +1,15 @@
 "use client";
 
-import { isPlatformShown } from "@ashniva/shared";
+import { PLATFORM_INFO, isPlatformShown, type Platform } from "@ashniva/shared";
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import { DateRangePicker } from "@/components/app/date-range-picker";
 import { PageHeader } from "@/components/app/page-header";
 import { ErrorState } from "@/components/app/states";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { FxNote } from "@/components/campaigns/fx-note";
+import { CompareBar } from "@/components/dashboard/compare-bar";
 import { AiInsights } from "@/components/dashboard/ai-insights";
 import { GetStarted } from "@/components/dashboard/get-started";
 import { KpiCard, KpiCardSkeleton } from "@/components/dashboard/kpi-card";
@@ -20,6 +22,7 @@ import { TopCampaigns } from "@/components/dashboard/top-campaigns";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { timeAgo } from "@/lib/format";
+import { useCompare, useDateRange } from "@/lib/date-range";
 import { useOverview } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -39,7 +42,11 @@ const TOP_CAMPAIGNS = 6;
 
 export default function OverviewPage() {
   const { workspace } = useWorkspace();
-  const overview = useOverview(workspace.id);
+  const [platform, setPlatform] = useState<Platform | undefined>();
+  const overview = useOverview(workspace.id, platform);
+  const cmp = useCompare();
+  const current = useDateRange();
+  const compareLabel = cmp.choice === "none" ? null : cmp.choice === "year" ? "same dates last year" : "previous period";
   const data = overview.data;
   const empty = data && data.accounts.total === 0;
 
@@ -72,12 +79,14 @@ export default function OverviewPage() {
             <TodayList />
             <SetupChecklist hasCampaigns={data.topCampaigns.length > 0 || data.totals.spend > 0} />
           </div>
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))] gap-3.5">
+          <CompareBar platforms={data.availablePlatforms.filter(isPlatformShown)} platform={platform} onPlatformChange={setPlatform} />
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-3.5">
             {KPIS.map((k, i) => (
               <KpiCard
                 key={k.metric}
                 metric={k.metric}
                 hint={k.hint}
+                compareLabel={compareLabel}
                 totals={data.totals}
                 previous={data.previous}
                 series={data.timeseries}
@@ -86,11 +95,16 @@ export default function OverviewPage() {
               />
             ))}
           </div>
+          {platform && (
+            <p className="-mt-2 text-sm text-muted-foreground">
+              Showing only <strong className="font-semibold text-foreground">{PLATFORM_INFO[platform].name}</strong>. Every number on this page is for this platform.
+            </p>
+          )}
           <FxNote fx={data.fx} className="-mt-2" />
 
-          <ProfitCard totals={data.totals} previous={data.previous} currency={data.currency} />
+          <ProfitCard totals={data.totals} previous={data.previous} currency={data.currency} showPrevious={cmp.choice !== "none"} />
 
-          <PerformanceChart series={data.timeseries} currency={data.currency} />
+          <PerformanceChart series={data.timeseries} currency={data.currency} range={{ from: current.from, to: current.to }} compare={compareLabel ? { series: data.previousTimeseries, label: compareLabel, range: data.compareRange } : null} />
 
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
             <PlatformBreakdown rows={data.byPlatform.filter((row) => isPlatformShown(row.platform))} currency={data.currency} />
@@ -128,7 +142,7 @@ function SyncStatus({ failing, lastSyncedAt, workspaceId }: { failing: number; l
 function OverviewSkeleton() {
   return (
     <div className="space-y-6" role="status" aria-busy="true" aria-label="Loading overview">
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,210px),1fr))] gap-3.5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-3.5">
         {Array.from({ length: 8 }).map((_, i) => (
           <KpiCardSkeleton key={i} />
         ))}

@@ -32,7 +32,11 @@ export type Permission =
   /** Client billing: invoices, fees, payments, team cost rates and profit per client (the agency billing its clients; not "billing:manage"). */
   | "client_billing:manage"
   /** Client health scores, feedback (NPS), the client-facing change log and meeting decks. */
-  | "client_health:view";
+  | "client_health:view"
+  /** Build, edit and publish dashboards. */
+  | "dashboards:edit"
+  /** Share dashboards outside the app: public links, embeds and scheduled emails. */
+  | "dashboards:share";
 
 const PERMISSIONS: Record<Role, readonly Permission[]> = {
   OWNER: [
@@ -52,6 +56,8 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     "approvals:override",
     "client_billing:manage",
     "client_health:view",
+    "dashboards:edit",
+    "dashboards:share",
   ],
   ADMIN: [
     "org:update",
@@ -68,9 +74,11 @@ const PERMISSIONS: Record<Role, readonly Permission[]> = {
     "approvals:override",
     "client_billing:manage",
     "client_health:view",
+    "dashboards:edit",
+    "dashboards:share",
   ],
-  MANAGER: ["campaigns:edit", "data:view", "leads:export", "leads:manage", "tasks:manage", "approvals:send", "client_health:view"],
-  ANALYST: ["data:view", "tasks:manage"],
+  MANAGER: ["campaigns:edit", "data:view", "leads:export", "leads:manage", "tasks:manage", "approvals:send", "client_health:view", "dashboards:edit", "dashboards:share"],
+  ANALYST: ["data:view", "tasks:manage", "dashboards:edit"],
   CLIENT: ["data:view"],
 };
 

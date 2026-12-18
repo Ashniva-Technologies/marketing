@@ -22,6 +22,7 @@ const {
   checkSpendBudgets,
   deliverConversion,
   deliverReport,
+  deliverDashboard,
   enqueueSync,
   evaluateRule,
   getAutomationQueue,
@@ -42,7 +43,7 @@ const {
 } = await import("@ashniva/core");
 const { queueDueExports, runDataExport } = await import("@ashniva/core");
 const { runDueOptimizers, runDueGeoTests } = await import("@ashniva/core");
-const { crmTick, runCrmSync, scoreNewLeads, retrainAllModels } = await import("@ashniva/core");
+const { crmTick, pullTick, writeBackLead, runCrmSync, scoreNewLeads, retrainAllModels } = await import("@ashniva/core");
 const { checkLeadSla } = await import("@ashniva/core");
 const { syncDueShopifyStores, runHooksTick } = await import("@ashniva/core");
 const { processCallAi, sweepCallAi } = await import("@ashniva/core"); // Call tracking
@@ -138,6 +139,20 @@ const automationWorker = new Worker(
         for (const r of due) await queue.add("report", { reportId: r.id }, { jobId: `report-${r.id}-${r.nextRunAt?.getTime() ?? 0}` });
         return { queued: due.length };
       }
+      case "dashboards-tick": {
+        const scheduled = await prisma.dashboardSchedule.findMany({
+          where: { nextRunAt: { lte: now }, dashboard: { archivedAt: null, workspace: { archivedAt: null } } },
+          select: { id: true, nextRunAt: true, dashboard: { select: { org: { select: { plan: true, trialEndsAt: true, subscriptionStatus: true, currentPeriodEnd: true } } } } },
+        });
+        const due = scheduled.filter((r) => !isOrgLocked(r.dashboard.org));
+        for (const r of due) await queue.add("dashboard-email", { scheduleId: r.id }, { jobId: `dashboard-${r.id}-${r.nextRunAt.getTime()}` });
+        return { queued: due.length };
+      }
+      case "dashboard-email": {
+        const status = await deliverDashboard(job.data.scheduleId);
+        log(`dashboard schedule ${job.data.scheduleId}: ${status}`);
+        return { status };
+      }
       case "rule": {
         const run = await evaluateRule(job.data.ruleId);
         log(`rule ${job.data.ruleId}: evaluated ${run.evaluated}, matched ${run.matched}`);
@@ -222,13 +237,23 @@ const automationWorker = new Worker(
       }
       case "crm-tick": {
         // Two-way CRM sync: push new leads every 5 minutes; pull CRM changes every 15 (sooner after a CRM webhook).
-        return crmTick(now);
+        return await crmTick(now);
+      }
+      case "pull-tick": {
+        // Sources that read a CRM's own API: each has its own interval, as short as a minute.
+        return await pullTick(now);
       }
       case "crm-sync": {
         const run = await runCrmSync(job.data.connectionId, { forcePull: Boolean(job.data.forcePull) });
         // Write-back and "Send existing leads" run inside it too; a busy connection (another run holds it) is left to that run.
         if ((!run.ok && !run.busy) || run.pushed?.created || run.pulled?.updated || run.wrote?.written || run.backfill?.created) log(`crm ${job.data.connectionId}`, run);
         return run;
+      }
+      case "source-writeback": {
+        // A change made in the app, sent back to the CRM the lead came from (any CRM set up with "Send changes back").
+        const r = await writeBackLead(job.data.sourceId, job.data.leadId);
+        if (!r.ok && r.retry) throw new Error(r.message ?? "write-back failed");
+        return r;
       }
       case "lead-scoring-tick": {
         // Predicted lead value for leads that just arrived (and the early conversion, where a workspace turned it on).
@@ -428,6 +453,7 @@ if (activeIntervalMin > 0 && activeIntervalMin < intervalMin) {
 }
 await getAutomationQueue().upsertJobScheduler("rules-tick", { every: 5 * 60_000 }, { name: "rules-tick" });
 await getAutomationQueue().upsertJobScheduler("reports-tick", { every: 5 * 60_000 }, { name: "reports-tick" });
+await getAutomationQueue().upsertJobScheduler("dashboards-tick", { every: 5 * 60_000 }, { name: "dashboards-tick" });
 // Spend comes in with each sync; checking budgets every 15 minutes keeps a pause close to the limit.
 await getAutomationQueue().upsertJobScheduler("spend-tick", { every: 15 * 60_000 }, { name: "spend-tick" });
 await getAutomationQueue().upsertJobScheduler("audiences-tick", { every: 30 * 60_000 }, { name: "audiences-tick" });
@@ -442,6 +468,7 @@ await getAutomationQueue().upsertJobScheduler("site-retention", { every: 6 * 60 
 await getAutomationQueue().upsertJobScheduler("exports-tick", { every: 15 * 60_000 }, { name: "exports-tick" });
 await getAutomationQueue().upsertJobScheduler("lead-sla-tick", { every: 60_000 }, { name: "lead-sla-tick" });
 await getAutomationQueue().upsertJobScheduler("crm-tick", { every: 5 * 60_000 }, { name: "crm-tick" });
+await getAutomationQueue().upsertJobScheduler("pull-tick", { every: 60_000 }, { name: "pull-tick" });
 await getAutomationQueue().upsertJobScheduler("lead-scoring-tick", { every: 10 * 60_000 }, { name: "lead-scoring-tick" });
 await getAutomationQueue().upsertJobScheduler("lead-scoring-train", { pattern: "30 2 * * *" }, { name: "lead-scoring-train" });
 await getAutomationQueue().upsertJobScheduler("shopify-tick", { every: 30 * 60_000 }, { name: "shopify-tick" });

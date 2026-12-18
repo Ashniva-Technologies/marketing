@@ -71,6 +71,7 @@ export type AutomationJob =
   | { name: "digest-tick" }
   | { name: "spend-tick" }
   | { name: "conversions-tick" }
+  | { name: "pull-tick" }
   | { name: "audiences-tick" }
   | { name: "audience-sync"; audienceId: string }
   | { name: "fx-refresh" }

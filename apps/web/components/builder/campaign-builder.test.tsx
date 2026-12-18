@@ -230,6 +230,21 @@ describe("CampaignBuilder", () => {
     expect(new URLSearchParams(window.location.search).get("draft")).toBeNull();
   });
 
+  it("warns before a reload while an edit is unsaved, and saves it at once", async () => {
+    const { user } = renderWithProviders(<CampaignBuilder initial={dto()} />);
+    const name = await screen.findByRole("textbox", { name: "Campaign name" });
+    const leave = () => {
+      const e = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(leave()).toBe(false);
+    await user.type(name, "!");
+    expect(leave()).toBe(true);
+    // Once saved there is nothing to warn about.
+    await waitFor(() => expect(leave()).toBe(false));
+  });
+
   it("doesn't save on unmount when nothing changed", async () => {
     routes();
     const { unmount } = renderWithProviders(<CampaignBuilder initial={dto()} />);

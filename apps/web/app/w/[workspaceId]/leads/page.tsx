@@ -41,10 +41,11 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { LEAD_SYNC_PLATFORMS } from "@/lib/lead-sync";
 import { errorMessage } from "@/lib/api";
 import { useDateRange, useDateRangeStore } from "@/lib/date-range";
 import { money } from "@/lib/format";
-import { LeadScorePanel, ScorePill } from "@/components/leads/lead-score";
+import { LeadScorePanel, ScoreNumber } from "@/components/leads/lead-score";
 import { LeadFollowUp, LeadToolCards, QualityBadge, SpeedToLead } from "@/components/leads/lead-automation";
 import { useLeadDetail, useLeadRouting } from "@/lib/lead-automation-queries";
 import { useLeads, useUpdateLead } from "@/lib/queries";
@@ -71,8 +72,6 @@ const GROUPS: { label: string; ids: Platform[] }[] = [
   { label: "Stores", ids: ["SHOPIFY"] },
 ];
 
-/** Platforms whose leads are synced today; the rest are listed as coming soon. */
-const LEAD_SYNC_PLATFORMS: readonly Platform[] = ["META"];
 const CRM_INFO = { name: "CRM & website", description: "Leads your CRM or website sends in with a webhook or API key." };
 
 const SOURCES: Record<string, string> = { fb: "Facebook", ig: "Instagram", an: "Audience Network", ms: "Messenger", unknown: "Other" };
@@ -583,6 +582,8 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                     <TableHead>Source</TableHead>
                     <TableHead>Campaign / ad</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>Lead score</TableHead>
+                    <TableHead className="text-right">Likely worth</TableHead>
                     <TableHead className="pr-5 text-right">Est. cost</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -602,11 +603,12 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                         <TableCell data-label="Status">
                           <div>
                             <StatusControl lead={l} canManage={canManage} label={`Status of ${leadName(l)}`} onChange={(s) => setStatus(l, s)} />
-                            <ScorePill lead={l} className="mt-1" />
                             {l.quality && l.quality !== "VALID" && <div className="mt-1"><QualityBadge lead={l} /></div>}
                             {l.note && <div className="mt-1 flex max-w-40 items-center gap-1 truncate text-xs text-muted-foreground" title={l.note}><StickyNote className="size-3 shrink-0" />{l.note}</div>}
                           </div>
                         </TableCell>
+                        <TableCell data-label="Lead score"><ScoreNumber lead={l} /></TableCell>
+                        <TableCell className="text-right tabular-nums" data-label="Likely worth">{l.predictedValue == null ? "—" : money(l.predictedValue, l.currency)}</TableCell>
                         <TableCell className="pr-5 text-right tabular-nums" data-label="Est. cost">{l.estCost == null ? "—" : money(l.estCost, l.currency)}</TableCell>
                       </TableRow>
                     );
@@ -726,7 +728,8 @@ function LeadValue({ lead, canManage, saving, onSave }: { lead: LeadDTO; canMana
   const [draft, setDraft] = useState(lead.value == null ? "" : String(lead.value));
   const { workspace } = useWorkspace();
   const nudge = lead.status === "WON" && lead.value == null;
-  if (!canManage) return lead.value == null ? null : <div className="flex justify-between"><span className="text-muted-foreground">Value</span><span className="font-medium">{money(lead.value, lead.currency)}</span></div>;
+  // A CRM lead's value belongs to the CRM: shown when it sends one, never typed here.
+  if (!canManage || lead.platform === CRM_LEADS) return lead.value == null ? null : <div className="flex justify-between"><span className="text-muted-foreground">Value</span><span className="font-medium">{money(lead.value, lead.currency)}</span></div>;
   const parsed = draft.trim() === "" ? null : parseLeadValue(draft);
   const invalid = draft.trim() !== "" && parsed === null;
   const changed = parsed !== lead.value && !invalid;

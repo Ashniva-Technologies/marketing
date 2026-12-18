@@ -11,6 +11,7 @@ import {
   FileText,
   History,
   LayoutDashboard,
+  LayoutPanelTop,
   LayoutGrid,
   LayoutTemplate,
   ListTodo,
@@ -82,6 +83,7 @@ import {
 } from "@/components/ui/sidebar";
 import { api } from "@/lib/api";
 import { initials } from "@/lib/format";
+import { useWorkspaceLimit } from "@/lib/plan-limits";
 import { useWorkspace } from "./workspace-context";
 
 const NAV_GROUPS = [
@@ -90,6 +92,7 @@ const NAV_GROUPS = [
     items: [
       { href: "overview", label: "Overview", icon: LayoutDashboard },
       { href: "site", label: "Site analytics", icon: Globe, permission: "data:view" },
+      { href: "dashboards", label: "Dashboards", icon: LayoutPanelTop, permission: "data:view" },
       { href: "reports", label: "Reports", icon: FileText },
       { href: "ltv", label: "LTV & true ROAS", icon: ShoppingBag, permission: "data:view" },
       { href: "creative-insights", label: "Creative insights", icon: Lightbulb, permission: "data:view" }, // Creative analytics + competitor ads
@@ -129,6 +132,12 @@ const NAV_GROUPS = [
     ],
   },
 ] as const satisfies readonly { label: string; items: readonly { href: string; label: string; icon: unknown; permission?: Permission }[] }[];
+
+/** The sidebar's name for a workspace page, from the first part of its path. */
+export function pageLabel(segment: string | undefined): string | undefined {
+  const setup: Record<string, string> = { integrations: "Integrations", activity: "Activity log", settings: "Settings" };
+  return NAV_GROUPS.flatMap((g) => g.items as readonly { href: string; label: string }[]).find((i) => i.href === segment)?.label ?? setup[segment ?? ""];
+}
 
 export function AppSidebar() {
   const { me, workspace, can } = useWorkspace();
@@ -234,6 +243,7 @@ export function AppSidebar() {
 
 function WorkspaceSwitcher() {
   const { me, org, workspace, can } = useWorkspace();
+  const wsLimit = useWorkspaceLimit();
   const { isMobile } = useSidebar();
   const router = useRouter();
 
@@ -274,11 +284,17 @@ function WorkspaceSwitcher() {
             {can("workspaces:manage") && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => router.push(`/w/${workspace.id}/settings/workspaces?new=1`)} className="gap-2.5">
+                <DropdownMenuItem
+                  onSelect={() => router.push(wsLimit.atLimit ? `/w/${workspace.id}/settings/billing` : `/w/${workspace.id}/settings/workspaces?new=1`)}
+                  className="gap-2.5"
+                >
                   <span className="flex size-7 items-center justify-center rounded-lg border border-dashed border-input">
                     <Plus className="size-3.5" />
                   </span>
-                  <span>New workspace</span>
+                  <span className="flex flex-col">
+                    <span>New workspace</span>
+                    {wsLimit.atLimit && <span className="text-xs text-muted-foreground">Plan limit reached. View plans</span>}
+                  </span>
                 </DropdownMenuItem>
               </>
             )}

@@ -18,6 +18,7 @@ import { filesRouter } from "./modules/files.routes";
 import { leadIntakeRouter } from "./modules/lead-intake.routes";
 import { whatsappWebhookRouter } from "./modules/whatsapp-inbox.routes";
 import { notificationsRouter } from "./modules/notifications.routes";
+import { publicDashboardsRouter } from "./modules/dashboards-public.routes";
 import { publicApiRouter } from "./modules/public-api.routes";
 import { integrationsApiRouter } from "./modules/integrations-api.routes";
 import { shopifyWebhooksRouter } from "./modules/shopify-webhooks.routes";
@@ -43,6 +44,7 @@ import { onboardingPublicRouter } from "./modules/onboarding-public.routes"; // 
 import { myTasksRouter } from "./modules/client-work.routes";
 import { pushRouter } from "./modules/push.routes";
 import { loadOrg } from "./middleware/auth";
+import { supportRouter } from "./modules/support.routes"; // In-app support (Ashniva Desk)
 import { agencyBillingRouter } from "./modules/agency-billing.routes"; // Client billing
 import { googleAnalyticsCallbackRouter } from "./modules/measurement.routes"; // GA4 + Search Console sign-in
 import { offlineSalesApiRouter } from "./modules/offline-sales-api.routes"; // Offline sales: Developer API
@@ -114,6 +116,7 @@ export function createApp() {
   app.use("/api/portal/feedback", feedbackPublicRouter); // Feedback (NPS) survey links (app host and portal domains)
   app.use("/api/portal", portalRouter);
   app.use("/api/public/reports", publicReportsRouter);
+  app.use("/api/public/dashboards", publicDashboardsRouter); // Dashboard public links and embeds
   app.use("/api/public/pages", landingPublicRouter); // Landing pages: render, form submits, phone codes
   app.use("/api/v1", integrationsApiRouter); // Looker Studio, Zapier / Make (own key check per route)
   app.use("/api/v1", offlineSalesApiRouter); // Offline sales via the Developer API (own key check)
@@ -123,6 +126,7 @@ export function createApp() {
   app.use("/api/inbound", leadIntakeRouter);
   app.use("/api/notifications", requireAuth, notificationsRouter);
   app.use("/api/push", requireAuth, pushRouter);
+  app.use("/api/support", requireAuth, supportRouter);
   app.use("/api/alert-actions", requireAuth, alertActionsRouter);
   app.use("/api/admin", requireAuth, requireSuperAdmin, adminRouter);
   app.use("/api/orgs/:orgId/portal", requireAuth, loadOrg, portalAdminRouter);

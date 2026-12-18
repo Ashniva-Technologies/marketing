@@ -12,18 +12,18 @@ import { cn } from "@/lib/utils";
 import { QuestionChips } from "./question-chips";
 import { TaraAvatar, TypingDots } from "./tara-avatar";
 
-export const TARA_WELCOME = "Namaste! Main Ashniva hoon. Aapko kahan, kya aur kitne budget mein ads chalani hain? Simple bhasha mein likho — main Meta aur Google par poora campaign bana dungi.";
+export const TARA_WELCOME = "Hi! I'm Ashniva. Tell me what you want to advertise, where, and your budget, in plain words. I'll build the whole campaign on Meta and Google.";
 export const EXAMPLE_CHIPS = [
-  { label: "Leads chahiye", text: "Leads chahiye — " },
-  { label: "Sales badhani hai", text: "Sales badhani hai — " },
-  { label: "Store visits", text: "Store visits badhani hain — " },
+  { label: "Get leads", text: "I want more leads — " },
+  { label: "Increase sales", text: "I want to increase sales — " },
+  { label: "Store visits", text: "I want more store visits — " },
 ] as const;
 
 const PLACEHOLDER = {
-  start: "Jaise: Jaipur mein Meta aur Google par Diwali offer, ₹50,000, leads chahiye…",
-  answer: "Ya apne shabdon mein jawab do…",
-  plan: "Plan mein kuch badalna ho to likho…",
-  locked: "Ashniva kaam kar rahi hai…",
+  start: "For example: Diwali offer in Jaipur on Meta and Google, ₹50,000, I want leads…",
+  answer: "Or answer in your own words…",
+  plan: "Type what you want to change in the plan…",
+  locked: "Ashniva is working…",
 } as const;
 
 export interface AgentChatProps {
@@ -96,7 +96,7 @@ export function AgentChat(props: AgentChatProps) {
               <p>{run.error}</p>
               {props.onRetry && canEdit && (
                 <Button size="sm" variant="secondary" className="mt-2.5 rounded-full" onClick={props.onRetry} disabled={pendingAction !== null}>
-                  <Wrench /> Main theek kar deti hoon
+                  <Wrench /> Fix it for me
                 </Button>
               )}
             </Bubble>
@@ -110,7 +110,7 @@ export function AgentChat(props: AgentChatProps) {
             <motion.li initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-2.5 self-start rounded-2xl rounded-bl-md bg-background px-3.5 py-2.5 text-sm" role="status">
               <TaraAvatar size="xs" mood="thinking" float={false} />
               <TypingDots />
-              <span className="text-muted-foreground">{status === "BUILDING" ? "Bana rahi hoon…" : status === "LAUNCHING" ? "Launch kar rahi hoon…" : "Soch rahi hoon…"}</span>
+              <span className="text-muted-foreground">{status === "BUILDING" ? "Building…" : status === "LAUNCHING" ? "Launching…" : "Thinking…"}</span>
               {compact && status === "BUILDING" && props.boardHref && (
                 <Link href={props.boardHref} className="ml-1 text-xs font-semibold text-primary-ink hover:underline">
                   Live dekho
@@ -197,7 +197,7 @@ function MessageBody({ message: m, animate, latest, ...p }: AgentChatProps & { m
             {p.compact && p.boardHref ? (
               <Button size="sm" variant="secondary" className="rounded-full" asChild>
                 <Link href={p.boardHref}>
-                  <SlidersHorizontal /> Plan dekho / badlo
+                  <SlidersHorizontal /> View or change the plan
                 </Link>
               </Button>
             ) : (
@@ -228,11 +228,11 @@ function MessageBody({ message: m, animate, latest, ...p }: AgentChatProps & { m
               <>
                 <Button size="sm" className="rounded-full" onClick={p.onLaunch} disabled={busy}>
                   {p.pendingAction === "launch" ? <Loader2 className="animate-spin" /> : <Rocket />}
-                  Paused mein launch karo
+                  Launch as paused
                 </Button>
                 {p.onShowBoard && (
                   <Button size="sm" variant="secondary" className="rounded-full" onClick={p.onShowBoard}>
-                    Ek ad dobara likho
+                    Rewrite one ad
                   </Button>
                 )}
               </>
@@ -249,7 +249,7 @@ function MessageBody({ message: m, animate, latest, ...p }: AgentChatProps & { m
         {text}
         {latest && status === "FAILED" && p.onRetry && p.canEdit && (
           <Button size="sm" variant="secondary" className="self-start rounded-full" onClick={p.onRetry} disabled={busy}>
-            <Wrench /> Main theek kar deti hoon
+            <Wrench /> Fix it for me
           </Button>
         )}
       </div>
@@ -300,7 +300,7 @@ export function Typewriter({ text }: { text: string }) {
 
 function ExampleChips({ onPick }: { onPick: (text: string) => void }) {
   return (
-    <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Shuru karne ke liye">
+    <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Ways to start">
       {EXAMPLE_CHIPS.map((c) => (
         <button
           key={c.label}
@@ -338,9 +338,9 @@ function Composer({
   }
 
   const placeholder = !canEdit
-    ? "Campaign banane ki permission nahi hai"
+    ? "You don't have permission to create campaigns"
     : mode === "locked" && run?.status === "REVIEW"
-      ? "Board par ad chuno aur 'Dobara likho' dabao"
+      ? "Pick an ad on the board and press 'Rewrite'"
       : PLACEHOLDER[mode];
 
   return (
@@ -352,7 +352,7 @@ function Composer({
       }}
     >
       <label htmlFor={`${uid}-brief`} className="sr-only">
-        Ashniva ko batao
+        Tell Ashniva
       </label>
       <textarea
         ref={box}
@@ -373,7 +373,7 @@ function Composer({
       />
       <Tooltip>
         <TooltipTrigger asChild>
-          <span tabIndex={0} className="inline-flex rounded-full" aria-label="Bol kar batao — Phase 2 mein aayega">
+          <span tabIndex={0} className="inline-flex rounded-full" aria-label="Voice input is coming soon">
             <Button type="button" size="icon" variant="secondary" className="size-11 rounded-full" disabled aria-hidden tabIndex={-1}>
               <Mic />
             </Button>
@@ -381,7 +381,7 @@ function Composer({
         </TooltipTrigger>
         <TooltipContent>Phase 2</TooltipContent>
       </Tooltip>
-      <Button type="submit" size="icon" className="size-11 rounded-full" aria-label="Bhejo" disabled={locked || sending || !draft.trim()}>
+      <Button type="submit" size="icon" className="size-11 rounded-full" aria-label="Send" disabled={locked || sending || !draft.trim()}>
         {sending ? <Loader2 className="animate-spin" /> : <ArrowRight />}
       </Button>
     </form>

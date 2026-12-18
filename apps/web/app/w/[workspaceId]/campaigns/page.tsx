@@ -84,7 +84,7 @@ export default function CampaignsPage() {
               <>
                 <Button asChild variant="secondary">
                   <Link href={`/w/${workspace.id}/agent`}>
-                    <WandSparkles /> AI se banwao
+                    <WandSparkles /> Build with AI
                   </Link>
                 </Button>
                 <Button asChild>

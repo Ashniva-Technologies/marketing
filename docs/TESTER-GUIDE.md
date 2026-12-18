@@ -71,7 +71,7 @@ Settings neeche-left apne naam par click karke milti hain. Sidebar mein Activity
 - [ ] **API keys:** naya key banao (sirf ek baar dikhti hai), hatao.
 - [ ] **Billing aur AI tokens:** plan aur token balance dikhe. Payment asli nahi chalega (Razorpay test mode nahi laga).
 - [ ] **Activity:** upar ke badlav (invite, role, settings) Activity log mein dikhein.
-- [ ] **Integrations:** sab connection cards khulein; sample connections "Sample" dikhayein.
+- [ ] **Integrations:** sab connection cards dikhein. Card par click karke page nahi khulta; kaam uske button (Connect) se hota hai. Sample connections "Sample" dikhayein. Leads abhi sirf Meta aur CRM/website se aati hain (Pinterest, Google waghera se nahi): ye bug nahi hai.
 
 ## Ads, campaigns aur Ashniva AI agent
 
@@ -106,6 +106,9 @@ Ad accounts sample hain, isliye campaign pause, budget badalna ya launch sirf is
 
 **CRM (Integrations → CRM sync, demo LeadSquared card):**
 
+Demo card sirf sample data wali test copy mein hota hai. Kisi aur setup mein switches CRM connect karne ke baad hi dikhte hain.
+
+
 - [ ] Card par switches dikhein: Send new leads, Bring back stages, Write changes back, **Bring in new LeadSquared leads**.
 - [ ] Switch off/on karo; page reload ke baad bhi wahi rahe.
 - [ ] Card par "(N brought in from LeadSquared)" aur **Log** mein IMPORTED / UPDATED entries dikhein.
@@ -116,7 +119,7 @@ Ad accounts sample hain, isliye campaign pause, budget badalna ya launch sirf is
 
 - [ ] **Reports:** naya report banao, PDF aur CSV download karo, schedule set karo, share link kholo (logout karke bhi khule).
 - [ ] **Alerts:** list dikhe; Settings → Alerts mein threshold badlo; snooze karo.
-- [ ] **Automations:** naya rule banao (jaise "CPL 500 se upar ho to campaign pause karo"), "ask first" on karo; suggestions dikhein.
+- [ ] **Automations:** naya rule banao (jaise "CPL 500 se upar ho to campaign pause karo"), "ask first" on karo; suggestions dikhein. Approve button tabhi aata hai jab koi suggestion ho ("Nothing to change" par nahi).
 - [ ] **Ask AI** (upar-right): purani chat dikhe. Naya sawaal poochne par "AI set nahi" jaisa message aana sahi hai.
 - [ ] **Conversions:** Meta aur Google destinations, events log aur late values dikhein.
 - [ ] **Offline sales:** list dikhe; sample CSV upload karo, galat columns par error aaye.
@@ -124,10 +127,24 @@ Ad accounts sample hain, isliye campaign pause, budget badalna ya launch sirf is
 - [ ] **GA4 + Search Console, "Why did this change?", marketing mix model:** Reports ke andar Search, Why aur MMM tabs mein data aur graphs dikhein.
 - [ ] **Budget optimizer aur tired ads:** Automations → Budget optimizer aur Creatives mein suggestions dikhein; "Apply" sirf approval ke baad chale.
 
+## Dashboards (Growth ya Agency plan)
+
+- [ ] **Naya dashboard:** sidebar → Dashboards → New dashboard → template chuno (Client monthly report, Ads performance, Website & leads, Calls...) → editor khule. Jis source ka data nahi hai uske widgets chhut jaate hain aur note dikhta hai.
+- [ ] **Editor:** widget drag karo, resize karo; keyboard se (Tab se widget chuno, arrows se move, Shift+arrows se resize); Cmd+Z undo; `?` dabao to shortcut sheet khule; Pages panel me page rename/reorder/duplicate.
+- [ ] **Data:** Calculated field banao (jaise `{conversionValue} / {clicks}`), Custom grouping banao (campaign naam ke words se buckets) aur table me use karo. Galat formula par message aaye.
+- [ ] **Publish aur history:** Publish karo (note ke saath); History me purana version restore karo; "Discard draft changes" try karo.
+- [ ] **Viewer:** filters (date, platform, campaign) lagao, URL badle; widget menu me View as table, Download CSV, Download PNG. Phone par Filters sheet khule.
+- [ ] **Share:** Share → Link banao (password aur expiry ke saath), private window me kholo; galat password par refuse, link band karo to "isn't available". Agency plan par Embed (allowed site daalo).
+- [ ] **Client portal:** Share me "Show in the client portal" on karo; portal login me Dashboards tab dikhe, filters na hon.
+- [ ] **Email schedule:** Schedule → weekly set karo, apna email daalo, **Send now** dabao. PDF wali email aaye. Send history me entry dikhe. (SMTP set hona chahiye.)
+- [ ] **PDF:** public link ya portal se Download PDF; Hindi text bhi sahi dikhe.
+- [ ] **Report se:** Reports → koi report kholo → Convert to dashboard; report jaisa tha waisa rahe, naya dashboard khule aur numbers report se milen.
+- [ ] **Templates:** editor me Save as template, phir list page par "Your templates" se naya dashboard banao.
+
 ## Site analytics, landing pages aur Links & QR
 
 - [ ] **Site analytics:** Overview, Live, Funnels, Clicks & scroll, Problems & speed, Forms, Recordings, Returning, Ads & leads ke tabs khulein aur data dikhe.
-- [ ] **Attribution (Ads & leads tab):** model badlo (first click, last click, data-driven); numbers badlein.
+- [ ] **Attribution (sidebar → Site analytics → Ads & leads tab):** website add hone ke baad dikhta hai. Model badlo (first click, last click, data-driven); numbers badlein. Data-driven ke liye kam se kam 20 leads chahiye.
 - [ ] **Experiments:** A/B test ki list aur result dikhe.
 - [ ] **Install & goals:** tracker ka code copy ho; naya goal banao.
 - [ ] **Landing pages:** page kholo, builder mein text badlo, publish karo, public link kholo, form bharo. Naya lead Leads mein aaye.

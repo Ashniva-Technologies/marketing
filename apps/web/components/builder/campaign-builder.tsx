@@ -306,7 +306,8 @@ function Editor({
     mounted.current = true;
     return () => {
       mounted.current = false;
-      if (!pending.current || !dirty.current) return;
+      // Edits still waiting for the timer, and edits whose save failed.
+      if (!dirty.current) return;
       pending.current = false;
       dirty.current = false;
       latest.current
@@ -315,6 +316,29 @@ function Editor({
         .catch(() => toast.error("Your last changes to the campaign draft couldn't be saved."));
     };
   }, [queryClient, workspace.id]);
+
+  // Reload, closing the tab or an outside link doesn't unmount cleanly: ask the browser to warn
+  // while something is unsaved, and save at once so choosing to stay leaves nothing behind.
+  useEffect(() => {
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!dirty.current && !inFlight.current) return;
+      e.preventDefault();
+      // Older browsers need returnValue set to show the prompt.
+      e.returnValue = "";
+      if (!dirty.current) return;
+      pending.current = false;
+      dirty.current = false;
+      latest.current
+        .queueSave(latest.current.effective)
+        .then(() => setSaving("saved"))
+        .catch(() => {
+          dirty.current = true;
+          setSaving("error");
+        });
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
 
   // ── Node helpers ──
   const group =
