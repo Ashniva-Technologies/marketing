@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import "@/test-utils/polyfills";
 import { PRESET_LABELS, resolvePreset, useDateRange, useDateRangeStore } from "./date-range";
 
-afterEach(() => useDateRangeStore.setState({ hydrated: false, preset: "30d", custom: null }));
+afterEach(() => useDateRangeStore.setState({ hydrated: false, preset: "30d", custom: null, compare: "previous" }));
 
 describe("resolvePreset", () => {
   it.each([
@@ -14,8 +14,19 @@ describe("resolvePreset", () => {
     ["90d", "2026-08-02", "2026-10-30"],
     ["mtd", "2026-10-01", "2026-10-30"],
     ["last_month", "2026-09-01", "2026-09-30"],
+    ["yesterday", "2026-10-29", "2026-10-29"],
+    ["this_week", "2026-10-26", "2026-10-30"],
+    ["last_week", "2026-10-19", "2026-10-25"],
+    ["ytd", "2026-01-01", "2026-10-30"],
+    ["last_year", "2025-01-01", "2025-12-31"],
   ] as const)("%s → %s..%s", (preset, from, to) => {
     expect(resolvePreset(preset, "2026-10-30")).toEqual({ from, to });
+  });
+
+  it("a week starts on Monday, also when today is a Sunday or a Monday", () => {
+    expect(resolvePreset("this_week", "2026-11-01")).toEqual({ from: "2026-10-26", to: "2026-11-01" });
+    expect(resolvePreset("this_week", "2026-10-26")).toEqual({ from: "2026-10-26", to: "2026-10-26" });
+    expect(resolvePreset("last_week", "2026-10-26")).toEqual({ from: "2026-10-19", to: "2026-10-25" });
   });
 
   it("last month crosses the year boundary", () => {

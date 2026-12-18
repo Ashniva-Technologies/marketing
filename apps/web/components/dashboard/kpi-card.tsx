@@ -24,6 +24,7 @@ export function KpiCard({
   series,
   currency,
   hint,
+  compareLabel = "previous period",
   className,
   style,
 }: {
@@ -33,6 +34,8 @@ export function KpiCard({
   series: TimeseriesPoint[];
   currency: string;
   hint?: string;
+  /** What the number is compared with ("previous period"); null hides the comparison. */
+  compareLabel?: string | null;
   className?: string;
   style?: React.CSSProperties;
 }) {
@@ -62,15 +65,15 @@ export function KpiCard({
         ) : (
           <span className="min-w-0 truncate">{def.label}</span>
         )}
-        <TrendBadge metric={metric} current={value} previous={before} />
+        {compareLabel && <TrendBadge metric={metric} current={value} previous={before} />}
       </div>
       <div className="type-kpi truncate">
         {value == null ? "—" : <AnimatedNumber value={value} format={(v) => def.short(v, currency)} />}
       </div>
-      <div className="truncate text-[0.8125rem] text-muted-foreground">vs {def.short(before, currency)} previous period</div>
+      <div className="truncate text-[0.8125rem] text-muted-foreground">{compareLabel ? `vs ${def.short(before, currency)} ${compareLabel}` : "\u00a0"}</div>
       {/* The strip keeps its height when there's no sparkline, so tiles in a row line up. */}
       <div className="mt-1 h-[34px]" data-testid="kpi-spark">
-        {showSpark && <Sparkline data={spark} tone={sparkTone(metric, value, before)} />}
+        {showSpark && <Sparkline data={spark} tone={compareLabel ? sparkTone(metric, value, before) : "default"} />}
       </div>
     </article>
   );

@@ -11,7 +11,7 @@ import { useProfitSettings } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 /** Profit after ads and where ROAS stands against break-even; a prompt to set the margin until it is known. */
-export function ProfitCard({ totals, previous, currency }: { totals: MetricSet; previous: MetricSet; currency: string }) {
+export function ProfitCard({ totals, previous, currency, showPrevious = true }: { totals: MetricSet; previous: MetricSet; currency: string; showPrevious?: boolean }) {
   const { workspace, can } = useWorkspace();
   const settings = useProfitSettings(workspace.id);
   if (!settings.data) return <Skeleton className="h-28 rounded-xl" />;
@@ -46,7 +46,7 @@ export function ProfitCard({ totals, previous, currency }: { totals: MetricSet; 
   }
 
   const profit = profitAfterAds(totals.spend, totals.conversionValue, margin);
-  const before = previous.conversionValue > 0 ? profitAfterAds(previous.spend, previous.conversionValue, margin) : null;
+  const before = showPrevious && previous.conversionValue > 0 ? profitAfterAds(previous.spend, previous.conversionValue, margin) : null;
   const breakEven = breakEvenRoas(margin);
   const good = profit >= 0;
   const fmt = (v: number) => `${v < 0 ? "−" : ""}${money(Math.abs(v), currency)}`;

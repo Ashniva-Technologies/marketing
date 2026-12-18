@@ -28,6 +28,14 @@ export function previousPeriod(from: string, to: string) {
   return { from: addDays(from, -len), to: addDays(from, -1) };
 }
 
+/** What a period is compared with: the period just before it, or the same dates a year earlier. */
+export type CompareMode = "previous" | "year";
+export const COMPARE_MODES: readonly CompareMode[] = ["previous", "year"];
+
+export function comparisonRange(mode: CompareMode, from: string, to: string) {
+  return mode === "year" ? previousYear(from, to) : previousPeriod(from, to);
+}
+
 /** The same dates one year earlier (29 February becomes 28 February). */
 export function previousYear(from: string, to: string) {
   const back = (iso: string) => {

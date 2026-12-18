@@ -75,6 +75,35 @@ describe("currency conversion in workspace totals", () => {
     vi.restoreAllMocks();
   });
 
+  it("overview can compare with the same dates last year", async () => {
+    await seedRates();
+    const { user, workspace } = await seed();
+    const res = await (await as(user)).get(`/api/workspaces/${workspace.id}/overview?${RANGE}&compare=year`);
+    expect(res.status).toBe(200);
+    expect(res.body.compareRange.from.slice(0, 4)).toBe("2025");
+    expect(res.body.previousTimeseries).toHaveLength(res.body.timeseries.length);
+    expect(res.body.previous.spend).toBe(0);
+    expect((await (await as(user)).get(`/api/workspaces/${workspace.id}/overview?${RANGE}&compare=bogus`)).status).toBe(422);
+  });
+
+  it("overview can be limited to one platform", async () => {
+    await seedRates();
+    const { user, workspace, usdCampaign } = await seed();
+    const api = await as(user);
+    const google = await api.get(`/api/workspaces/${workspace.id}/overview?${RANGE}&platform=GOOGLE`);
+    expect(google.status).toBe(200);
+    expect(google.body.totals.spend).toBe(500);
+    expect(google.body.byPlatform.map((p: { platform: string }) => p.platform)).toEqual(["GOOGLE"]);
+    expect(google.body.topCampaigns.map((c: { id: string }) => c.id)).toEqual([usdCampaign.id]);
+    // The filter still lists both platforms, and the account count is the whole workspace's.
+    expect(google.body.availablePlatforms).toEqual(["GOOGLE", "META"]);
+    expect(google.body.accounts.total).toBe(2);
+    const meta = await api.get(`/api/workspaces/${workspace.id}/overview?${RANGE}&platform=META`);
+    expect(meta.body.totals.spend).toBe(200);
+    expect(meta.body.previous.spend).toBe(50);
+    expect((await api.get(`/api/workspaces/${workspace.id}/overview?${RANGE}&platform=NOPE`)).status).toBe(422);
+  });
+
   it("overview converts each account and day into the workspace currency", async () => {
     await seedRates();
     const { user, workspace, usdCampaign, inrCampaign } = await seed();
@@ -88,6 +117,9 @@ describe("currency conversion in workspace totals", () => {
     expect(body.totals.roas).toBeCloseTo(300 / 700, 6);
     expect(body.totals.impressions).toBe(2_002_000);
     expect(body.previous.spend).toBe(50);
+    // The previous period's own daily points come along for the graph (day 1 against day 1).
+    expect(body.previousTimeseries).toHaveLength(body.timeseries.length);
+    expect(body.previousTimeseries.find((p: { date: string }) => p.date === "2026-10-13")).toMatchObject({ spend: 50 });
 
     const series = Object.fromEntries(body.timeseries.map((p: { date: string; spend: number }) => [p.date, p.spend]));
     expect(series).toMatchObject({ "2026-10-20": 100, "2026-10-21": 500, "2026-10-24": 100, "2026-10-25": 0 });

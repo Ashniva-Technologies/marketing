@@ -47,11 +47,11 @@ import type {
 } from "@ashniva/shared";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { api } from "./api";
-import { useDateRange } from "./date-range";
+import { useCompare, useDateRange } from "./date-range";
 
 export const qk = {
   me: ["me"] as const,
-  overview: (ws: string, from: string, to: string) => ["overview", ws, from, to] as const,
+  overview: (ws: string, from: string, to: string, compare = "previous", platform?: string) => ["overview", ws, from, to, compare, platform ?? "all"] as const,
   campaigns: (ws: string, params: object) => ["campaigns", ws, params] as const,
   campaign: (ws: string, id: string, from: string, to: string) => ["campaign", ws, id, from, to] as const,
   workspaceAdAccounts: (ws: string) => ["workspace-ad-accounts", ws] as const,
@@ -68,11 +68,12 @@ export const qk = {
 export const useMe = () =>
   useQuery({ queryKey: qk.me, queryFn: () => api<MeResponse>("/auth/me"), staleTime: 60_000 });
 
-export function useOverview(workspaceId: string, refetchInterval?: number) {
+export function useOverview(workspaceId: string, platform?: Platform, refetchInterval?: number) {
   const { from, to, ready } = useDateRange();
+  const { mode } = useCompare();
   return useQuery({
-    queryKey: qk.overview(workspaceId, from, to),
-    queryFn: () => api<OverviewResponse>(`/workspaces/${workspaceId}/overview`, { query: { from, to } }),
+    queryKey: qk.overview(workspaceId, from, to, mode, platform),
+    queryFn: () => api<OverviewResponse>(`/workspaces/${workspaceId}/overview`, { query: { from, to, compare: mode, platform } }),
     enabled: ready,
     placeholderData: keepPreviousData,
     refetchInterval,

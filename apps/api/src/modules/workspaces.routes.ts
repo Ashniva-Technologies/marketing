@@ -6,7 +6,9 @@ import {
   dateRangeQuery,
   deriveMetrics,
   emptyTotals,
-  previousPeriod,
+  platformParam,
+  COMPARE_MODES,
+  comparisonRange,
   updateCampaignBudgetSchema,
   updateCampaignStatusSchema,
   type AdGroupRowDTO,
@@ -19,6 +21,7 @@ import {
   type PlatformBreakdown,
 } from "@ashniva/shared";
 import { Router, type Request } from "express";
+import { z } from "zod";
 import { notFound, parse } from "../lib/errors";
 import { aiRouter } from "./ai.routes";
 import { adMediaRouter } from "./ad-media.routes";
@@ -114,8 +117,11 @@ const campaignInclude = { adAccount: { select: { id: true, name: true, currency:
 
 workspacesRouter.get("/overview", async (req, res) => {
   const range = parse(dateRangeQuery, req.query);
-  const compareRange = previousPeriod(range.from, range.to);
-  const accounts = await workspaceAccounts(req.workspace!.id);
+  const { compare, platform } = parse(z.object({ compare: z.enum(COMPARE_MODES as [string, ...string[]]).default("previous"), platform: platformParam.optional() }), req.query);
+  const compareRange = comparisonRange(compare as "previous" | "year", range.from, range.to);
+  const allAccounts = await workspaceAccounts(req.workspace!.id);
+  // `platform` narrows every number on the page to that platform's accounts.
+  const accounts = platform ? allAccounts.filter((a) => a.platform === platform) : allAccounts;
   const accountIds = accounts.map((a) => a.id);
   const platformOf = new Map(accounts.map((a) => [a.id, a.platform]));
   // One rates load covers both periods; every amount below is in the workspace currency.
@@ -171,10 +177,12 @@ workspacesRouter.get("/overview", async (req, res) => {
     totals: deriveMetrics(sumRows(currentRows)),
     previous: deriveMetrics(sumRows(previousRows)),
     timeseries: seriesOf(currentRows, range),
+    previousTimeseries: seriesOf(previousRows, compareRange),
     byPlatform,
+    availablePlatforms: [...new Set(allAccounts.map((a) => a.platform))].sort(),
     topCampaigns,
     accounts: {
-      total: accountIds.length,
+      total: allAccounts.length,
       connections: connections.length,
       failing: connections.filter((c) => c.status !== "ACTIVE" || c.syncStatus === "FAILED").length,
     },
