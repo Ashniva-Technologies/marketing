@@ -96,10 +96,21 @@ export function TimeLog({ ws, orgId, all, currency }: { ws: string; orgId: strin
               </li>
             ))}
           </ul>
-          <div className="flex justify-end gap-6 border-t px-5 py-3 text-sm font-semibold">
-            <span>{total} h</span>
-            {all && <span>{amount(cost, currency)}</span>}
-          </div>
+          <dl className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2 border-t bg-muted/40 px-5 py-4">
+            <dt className="text-sm font-semibold text-muted-foreground">Total for this period</dt>
+            <dd className="flex items-end gap-8">
+              <div className="text-right">
+                <div className="text-xs text-muted-foreground">Hours</div>
+                <div className="text-2xl font-extrabold tracking-tight tabular-nums">{total} h</div>
+              </div>
+              {all && (
+                <div className="text-right">
+                  <div className="text-xs text-muted-foreground">Cost</div>
+                  <div className="text-2xl font-extrabold tracking-tight tabular-nums">{amount(cost, currency)}</div>
+                </div>
+              )}
+            </dd>
+          </dl>
         </>
       )}
     </SectionCard>

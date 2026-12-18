@@ -167,9 +167,9 @@ export default function GeneralSettingsPage() {
 
       {can("org:delete") && (
         <SettingsCard
-          title="Danger zone"
+          title="Delete organization"
           tone="danger"
-          description="Permanently delete this organization and everything in it."
+          description="Permanently delete this organization, its workspaces and all their data."
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <ul className="list-disc space-y-1 pl-4 text-sm text-muted-foreground">

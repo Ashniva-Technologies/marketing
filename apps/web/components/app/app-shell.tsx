@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMe } from "@/lib/queries";
+import { SETTINGS_PAGES } from "@/lib/settings-pages";
 import { AppSidebar, pageLabel } from "./app-sidebar";
 import { CopilotButton } from "@/components/copilot/copilot-panel";
 import { AgentBubble } from "@/components/agent/agent-bubble";
@@ -67,6 +68,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // /w/<id>/<segment>/…: the last part of the breadcrumb, and a way back to that section.
   const segment = pathname.split("/")[3];
   const page = pageLabel(segment);
+  // Settings has its own pages: the breadcrumb ends on the one you are on.
+  const subPage = segment === "settings" ? SETTINGS_PAGES[pathname.split("/")[4] ?? ""] : undefined;
 
   return (
     <WorkspaceProvider me={me.data} org={org} workspace={workspace}>
@@ -86,9 +89,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <span className="hidden md:inline" aria-hidden>
                     /
                   </span>
-                  <Link href={`/w/${workspace.id}/${segment}`} className="truncate font-bold text-foreground hover:underline">
+                  <Link href={`/w/${workspace.id}/${segment}`} className={cn("truncate hover:underline", subPage ? "hidden sm:inline" : "font-bold text-foreground")}>
                     {page}
                   </Link>
+                  {subPage && (
+                    <>
+                      <span className="hidden sm:inline" aria-hidden>
+                        /
+                      </span>
+                      <span className="truncate font-bold text-foreground">{subPage}</span>
+                    </>
+                  )}
                 </>
               )}
             </div>

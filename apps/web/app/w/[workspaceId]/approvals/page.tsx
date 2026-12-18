@@ -321,7 +321,7 @@ function CopyEditor({ value, onChange }: { value: ApprovalCopy[]; onChange: (v: 
 }
 
 function SendDialog({ onClose, onSent }: { onClose: () => void; onSent: (id: string) => void }) {
-  const { workspace } = useWorkspace();
+  const { workspace, can } = useWorkspace();
   const qc = useQueryClient();
   const sources = useSources(true);
   const [kind, setKind] = useState<ApprovalKind>("CREATIVE");
@@ -368,7 +368,16 @@ function SendDialog({ onClose, onSent }: { onClose: () => void; onSent: (id: str
           <DialogTitle>Send for approval</DialogTitle>
           <DialogDescription>Your client sees it in their portal, gets an email, and approves or asks for changes.</DialogDescription>
         </DialogHeader>
-        {s && !s.portalReady && <p className="rounded-lg bg-warning-soft p-3 text-sm">The client portal isn&apos;t on for this workspace yet, so this can&apos;t be sent.</p>}
+        {s && !s.portalReady && (
+          <p className="rounded-lg bg-warning-soft p-3 text-sm">
+            The client portal isn&apos;t on for this workspace yet, so this can&apos;t be sent.{" "}
+            {can("org:update") ? (
+              <Link href={`/w/${workspace.id}/settings/portal`} className="font-semibold underline underline-offset-4">Turn it on in Client portal settings</Link>
+            ) : (
+              "Ask an owner or admin to turn it on in Settings → Client portal."
+            )}
+          </p>
+        )}
         <div className="space-y-4">
           <div role="radiogroup" aria-label="What to send" className="flex flex-wrap gap-1.5">
             {APPROVAL_KINDS.filter((k) => k.key !== "MEDIA_PLAN" /* sent from Media plan */).map((k) => (

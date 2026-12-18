@@ -57,6 +57,15 @@ describe("Integrations · platform cards", () => {
     expect(screen.queryByRole("button", { name: /Change API keys/ })).not.toBeInTheDocument();
   });
 
+  it("lists connected first, then connectable, then Not available yet, then the roadmap", async () => {
+    setup({ role: "ADMIN", connections: [makeConnection({ platform: "SHOPIFY" })] , extra: { "GET /orgs/org_1/ad-accounts": [makeOrgAccount({ platform: "SHOPIFY", workspaceId: "ws_1" })] } });
+    await card("Meta Ads");
+    const order = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(order.indexOf("Meta Ads")).toBeLessThan(order.indexOf("Google Ads"));
+    expect(order.indexOf("Google Ads")).toBeLessThan(order.indexOf("Naukri.com"));
+    expect(order.indexOf("Shopify")).toBeLessThan(order.indexOf("Meta Ads"));
+  });
+
   it("never offers API key setup here, even to the platform owner", async () => {
     setup({ superAdmin: true });
     expect(within(await card("Meta Ads")).getByRole("button", { name: "Connect" })).toBeEnabled();
@@ -293,6 +302,13 @@ describe("Integrations · OAuth result", () => {
     navigation.reset({ pathname: "/w/ws_1/integrations", search: { connected: "META", accounts: "0" } });
     setup();
     await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("Meta Ads signed in, but that login has no ad account", expect.anything()));
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("warns instead of confirming when no found account was added to this workspace", async () => {
+    navigation.reset({ pathname: "/w/ws_1/integrations", search: { connected: "PINTEREST", accounts: "2", added: "0" } });
+    setup();
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("Pinterest Ads signed in, but no ad account was added to this workspace", expect.anything()));
     expect(toast.success).not.toHaveBeenCalled();
   });
 

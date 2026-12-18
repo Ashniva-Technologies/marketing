@@ -100,6 +100,7 @@ function OAuthResultNotice() {
       const n = Number(params.get("accounts") ?? 0);
       const name = PLATFORM_INFO[connected as Platform].name;
       if (n === 0) toast.warning(`${name} signed in, but that login has no ad account`, { description: "Create one on the platform and choose Sync now, or connect a different login." });
+      else if (params.get("added") === "0") toast.warning(`${name} signed in, but no ad account was added to this workspace`, { description: `${n} ad ${n === 1 ? "account was" : "accounts were"} found. They are already used in another workspace, or your plan's ad account limit is full.` });
       else toast.success(`${name} connected`, { description: `${n} ad ${n === 1 ? "account" : "accounts"} found. Your data is syncing now.` });
     }
     if (error) toast.error("Connection failed", { description: error });
@@ -131,6 +132,13 @@ function HowConnectingWorks() {
 }
 
 // ───────────────────────── Platforms ─────────────────────────
+
+function availabilityRank(p: { supported: boolean; configured: boolean }, connected: number) {
+  if (connected > 0) return 0;
+  if (p.supported && p.configured) return 1;
+  if (p.supported) return 2;
+  return 3;
+}
 
 function PlatformsSection() {
   const { org, workspace, can, me } = useWorkspace();
@@ -215,7 +223,8 @@ function PlatformsSection() {
         </div>
       ) : (
         <div className="stagger grid auto-rows-fr grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-3.5">
-          {platforms.data.map((p) => (
+          {/* Connected first, then what can be connected, then "Not available yet", then the roadmap. */}
+          {[...platforms.data].sort((a, b) => availabilityRank(a, hereCount(a.id)) - availabilityRank(b, hereCount(b.id))).map((p) => (
             <PlatformCard
               key={p.id}
               platform={p}

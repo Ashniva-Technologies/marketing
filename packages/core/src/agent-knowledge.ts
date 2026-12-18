@@ -128,8 +128,8 @@ export const KNOWLEDGE: HelpArticle[] = [
   {
     needs: "org:delete",
     ask: ["How do I delete my organization?", "account delete kaise kare", "organization delete", "sab data delete karna hai", "org hatana hai"],
-    en: "Only the owner can, from Settings → General → Danger zone. Everything is deleted, the subscription is cancelled and every member loses access. It can't be undone.",
-    hi: "Sirf Owner, Settings → General → Danger zone se. Sab data delete hota hai, subscription cancel hoti hai aur sab members ka access chala jaata hai. Ye wapas nahi hota.",
+    en: "Only the owner can, from Settings → General → Delete organization. Everything is deleted, the subscription is cancelled and every member loses access. It can't be undone.",
+    hi: "Sirf Owner, Settings → General → Delete organization se. Sab data delete hota hai, subscription cancel hoti hai aur sab members ka access chala jaata hai. Ye wapas nahi hota.",
   },
 
   // ───────── Workspaces and general settings ─────────

@@ -13,7 +13,7 @@ export function SettingsCard({
   title: string;
   description?: React.ReactNode;
   footer?: React.ReactNode;
-  /** "danger" gives the card a red hairline, a red title and a red-tinted footer (Danger zone). */
+  /** "danger" gives the card a red hairline, a red title and a red-tinted footer (e.g. Delete organization). */
   tone?: "default" | "danger";
   className?: string;
   children: React.ReactNode;

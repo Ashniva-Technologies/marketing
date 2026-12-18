@@ -185,7 +185,7 @@ describe("GET /api/oauth/:platform/callback", () => {
     const res = await (await as(owner)).get(`/api/oauth/meta/callback?code=the-code&state=${state}`);
     const { path, params } = redirectParams(res);
     expect(path).toBe(`/w/${workspace.id}/integrations`);
-    expect(params).toEqual({ connected: "META", accounts: "1" });
+    expect(params).toEqual({ connected: "META", accounts: "1", added: "1" });
     expect(res.headers.location!.startsWith(WEB)).toBe(true);
 
     const conn = await prisma.platformConnection.findFirstOrThrow({ where: { orgId: org.id }, include: { adAccounts: true } });
@@ -330,7 +330,7 @@ describe("GET /api/oauth/:platform/callback", () => {
     const auth = await (await as(operator)).post(`/api/orgs/${org.id}/connections/outbrain/authorize`).send({ workspaceId: workspace.id });
     const callback = new URL(auth.body.url);
     const res = await (await as(operator)).get(`${callback.pathname}${callback.search}`);
-    expect(redirectParams(res).params).toEqual({ connected: "OUTBRAIN", accounts: "1" });
+    expect(redirectParams(res).params).toEqual({ connected: "OUTBRAIN", accounts: "1", added: "1" });
     expect(fetchCalls.every((c) => c.headers["ob-token-v1"] === "operator-ob-token")).toBe(true);
     const conn = await prisma.platformConnection.findFirstOrThrow({ where: { orgId: org.id } });
     expect(JSON.parse(decryptSecret(conn.credentialsEnc!))).toEqual({ operatorKeys: "true" });
@@ -384,7 +384,7 @@ describe("GET /api/oauth/:platform/callback", () => {
     expect(redirectParams(noCookie).params.error).toMatch(/expired/i);
 
     const ok = await (await client(owner, await start())).get(`/api/oauth/x/callback?oauth_token=req-token&oauth_verifier=verifier-1`);
-    expect(redirectParams(ok).params).toEqual({ connected: "X", accounts: "1" });
+    expect(redirectParams(ok).params).toEqual({ connected: "X", accounts: "1", added: "1" });
     // The cookie is single-use.
     expect(String(ok.headers["set-cookie"])).toMatch(/ashniva_oauth1=;/);
     const accessCall = fetchCalls.find((c) => c.url.includes("access_token"))!;

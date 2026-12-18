@@ -35,7 +35,7 @@ export function InsightsCard({ items, onOpen }: { items: SiteInsightDTO[]; onOpe
 export function AttributionView({ data }: { data: SiteAttributionDTO }) {
   const t = data.totals;
   if (!data.rows.length) {
-    return <SectionCard rise><EmptyState icon={Target} title="Nothing to credit yet" description="After visitors fill a form with their email or phone and that lead reaches Leads, you will see which ad or channel brought them." /></SectionCard>;
+    return <SectionCard rise><EmptyState icon={Target} title="Nothing to credit yet" description="After visitors fill a form with their email or phone and that lead reaches Leads, you will see which ad or channel brought them. Needs the tracking script on your website (Install tab); leads added in your CRM don't create visits." /></SectionCard>;
   }
   return (
     <div className="space-y-5">

@@ -63,7 +63,7 @@ export function MultiTouchView({ data, model, by, onModel, onBy }: { data: SiteM
         {!data ? (
           <div className="px-5 pb-4"><Skeleton className="h-40 rounded-xl" /></div>
         ) : !data.rows.length && data.dataDriven && !data.dataDriven.ready ? null : !data.rows.length ? (
-          <EmptyState icon={Route} title="Nothing to credit yet" description="Once visitors fill a form with their email or phone and the lead reaches Leads, each of their visits shares the credit here." />
+          <EmptyState icon={Route} title="Nothing to credit yet" description="Once visitors fill a form with their email or phone and the lead reaches Leads, each of their visits shares the credit here. Needs the tracking script on your website (Install tab); leads added in your CRM don't create visits." />
         ) : (
           <Table>
             <TableHeader>

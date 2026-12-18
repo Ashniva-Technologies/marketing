@@ -82,6 +82,14 @@ interface Stats {
   byPlan: Record<string, number>;
 }
 
+const SUBSCRIPTION_BADGE: Record<string, { label: string; variant: "success" | "secondary" | "warning" | "destructive" }> = {
+  TRIALING: { label: "Trialing", variant: "secondary" },
+  ACTIVE: { label: "Active", variant: "success" },
+  PAST_DUE: { label: "Past due", variant: "warning" },
+  CANCELLED: { label: "Cancelled", variant: "destructive" },
+  EXPIRED: { label: "Expired", variant: "destructive" },
+};
+
 interface AdminOrg {
   id: string;
   name: string;
@@ -170,10 +178,12 @@ function AdminConsole() {
     org: AdminOrg,
     body: Record<string, unknown>,
     message: string,
+    warn = false,
   ) {
     try {
       await api(`/admin/orgs/${org.id}`, { method: "PATCH", body });
-      toast.success(message, { description: org.name });
+      // Ending someone's access isn't good news: a warning, not a green success.
+      (warn ? toast.warning : toast.success)(message, { description: org.name });
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["admin-orgs"] }),
         queryClient.invalidateQueries({ queryKey: ["admin-stats"] }),
@@ -378,7 +388,10 @@ function AdminConsole() {
                               {/* A trial with no end date was never granted: the org hasn't bought a plan. */}
                               {o.plan === "TRIAL" && !o.trialEndsAt ? "No plan" : (PLANS[o.plan]?.name ?? o.plan)}
                             </Badge>
-                            {o.locked && (
+                            <Badge variant={SUBSCRIPTION_BADGE[o.subscriptionStatus]?.variant ?? "secondary"} dot>
+                              {SUBSCRIPTION_BADGE[o.subscriptionStatus]?.label ?? o.subscriptionStatus}
+                            </Badge>
+                            {o.locked && o.subscriptionStatus !== "EXPIRED" && (
                               <Badge variant="destructive" dot>Locked</Badge>
                             )}
                           </div>
@@ -464,18 +477,21 @@ function AdminConsole() {
                                   Extend trial 14 days
                                 </DropdownMenuItem>
                               )}
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onSelect={() =>
-                                  update(
-                                    o,
-                                    { subscriptionStatus: "EXPIRED" },
-                                    "Subscription expired",
-                                  )
-                                }
-                              >
-                                Mark expired
-                              </DropdownMenuItem>
+                              {o.subscriptionStatus !== "EXPIRED" && (
+                                <DropdownMenuItem
+                                  variant="destructive"
+                                  onSelect={() =>
+                                    update(
+                                      o,
+                                      { subscriptionStatus: "EXPIRED" },
+                                      "Subscription expired",
+                                      true,
+                                    )
+                                  }
+                                >
+                                  Mark expired
+                                </DropdownMenuItem>
+                              )}
                             </DropdownMenuContent>
                           </DropdownMenu>
                         </TableCell>
