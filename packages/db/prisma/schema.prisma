@@ -146,6 +146,7 @@ model User {
 
   memberships         Membership[]
   notifications       Notification[]
+  supportTickets      SupportTicket[]
   sessions            Session[]
   passwordResetTokens PasswordResetToken[]
   emailVerifications  EmailVerificationToken[]
@@ -251,6 +252,7 @@ model Organization {
   reports             Report[]
   dashboards          Dashboard[]
   dashboardTemplates  DashboardTemplate[]
+  supportTickets      SupportTicket[]
   rules               Rule[]
   notifications       Notification[]
   apiKeys             ApiKey[]
@@ -4647,4 +4649,29 @@ model DashboardTemplate {
 
   @@index([orgId])
   @@map("dashboard_templates")
+}
+
+/// A support ticket a user raised from inside the app. The ticket itself lives in Ashniva Desk; this row
+/// remembers whose it is, so "My tickets" lists only the person's own and reads the live status from Desk.
+model SupportTicket {
+  id          String   @id @default(cuid())
+  orgId       String
+  userId      String
+  /// Desk's ticket id, used to read the status back.
+  deskTicketId String  @unique
+  /// Desk's reference to quote, e.g. T-123.
+  deskKey     String
+  title       String
+  /// The screen the person was on when they raised it.
+  context     String?
+  /// Last status seen from Desk, shown when Desk cannot be reached.
+  lastStatus  String
+  createdAt   DateTime @default(now())
+
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([orgId, createdAt])
+  @@map("support_tickets")
 }
