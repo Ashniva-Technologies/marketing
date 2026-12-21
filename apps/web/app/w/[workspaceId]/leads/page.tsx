@@ -504,7 +504,7 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
           <LeadRoi workspaceId={workspace.id} platform={platform} />
           <CallCampaigns workspaceId={workspace.id} platform={platform} />
 
-          <SpeedToLead workspaceId={workspace.id} />
+          <SpeedToLead workspaceId={workspace.id} platform={platform} />
 
           <div className="space-y-2.5 animate-rise" style={vars({ "--i": 6 })}>
             <div className="flex flex-wrap items-center gap-2.5">

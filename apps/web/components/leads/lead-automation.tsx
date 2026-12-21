@@ -1,6 +1,6 @@
 "use client";
 
-import { LEAD_QUALITY_LABELS, type LeadDTO, type LeadQuality } from "@ashniva/shared";
+import { LEAD_QUALITY_LABELS, type LeadDTO, type LeadPlatform, type LeadQuality } from "@ashniva/shared";
 import { ArrowRight, Gauge, MessageCircle, Phone, ShieldAlert, ShieldCheck, ShieldQuestion, Timer, UserRound } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button";
 import { SectionCard } from "@/components/ui/section-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api";
+import { money } from "@/lib/format";
 import { useLeadActions, useLeadRouting, useLeadSpeed } from "@/lib/lead-automation-queries";
+import { useLeadRoi } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 const QUALITY_TONE: Record<LeadQuality, "success" | "warning" | "destructive"> = { VALID: "success", SUSPICIOUS: "warning", SPAM: "destructive" };
@@ -156,12 +158,15 @@ export function LeadFollowUp({ lead, canManage, workspaceId, timezone }: { lead:
 }
 
 /** Speed to lead for the chosen dates: median time to first contact, share within the first SLA step, per member and campaign. */
-export function SpeedToLead({ workspaceId }: { workspaceId: string }) {
+export function SpeedToLead({ workspaceId, platform }: { workspaceId: string; platform?: LeadPlatform }) {
   const speed = useLeadSpeed(workspaceId);
+  // The same query Lead ROI uses, so the two Revenue figures always agree.
+  const roi = useLeadRoi(workspaceId, platform).data;
   const d = speed.data;
   if (speed.isError) return null;
   if (!d) return <Skeleton className="h-[180px] rounded-xl" />;
-  if (!d.overall.leads) return null;
+  // Leads imported from a CRM's history are never timed, but their money still shows.
+  if (!d.overall.leads && !roi?.totals.revenue && !roi?.received) return null;
   const table = (title: string, rows: typeof d.byMember) =>
     rows.length > 0 && (
       <div className="min-w-0">
@@ -192,12 +197,14 @@ export function SpeedToLead({ workspaceId }: { workspaceId: string }) {
       description={`How fast new leads got a first contact (a status change, call, WhatsApp reply or CRM update). Target: ${d.slaMinutes} min.`}
       action={<Button asChild size="sm" variant="outline"><Link href={`/w/${workspaceId}/leads/routing`}>Routing and SLA <ArrowRight /></Link></Button>}
     >
-      <div className="grid grid-cols-2 gap-3 px-5 pb-4 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 px-5 pb-4 sm:grid-cols-3 xl:grid-cols-6">
         {[
           ["Median first contact", minutes(d.overall.medianMinutes)],
           [`Within ${d.slaMinutes} min`, pct(d.overall.withinSla)],
           ["Contacted", `${d.overall.contacted} of ${d.overall.leads}`],
           ["Waiting now", String(d.waiting.length)],
+          ["Revenue (won leads)", roi ? money(roi.totals.revenue, roi.currency) : "—"],
+          ["Received", roi ? money(roi.received, roi.currency) : "—"],
         ].map(([label, value]) => (
           <div key={label} className="surface-sunken px-3.5 py-2.5">
             <div className="text-xs font-semibold text-muted-foreground">{label}</div>

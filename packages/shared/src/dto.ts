@@ -642,6 +642,8 @@ export interface LeadRoiResponse {
   byPlatform: LeadRoiRow[];
   /** Won leads in the range that have no value yet */
   wonWithoutValue: number;
+  /** Money the CRM reports as received from these leads, whatever their status */
+  received: number;
 }
 
 /** One choice of a lead filter (ad set, ad, form) with how many leads it has in the current filter. */

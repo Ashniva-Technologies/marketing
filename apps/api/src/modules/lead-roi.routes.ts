@@ -1,7 +1,7 @@
 /** Lead ROI: what each campaign's spend turned into, down to won leads and the money they brought. Mounted under the workspace router. */
 import { fxContext } from "@ashniva/core";
 import { prisma, num } from "@ashniva/db";
-import { CRM_LEADS, PLATFORMS, breakEvenRoas, profitAfterAds, type LeadRoiResponse, type LeadRoiRow, type Platform } from "@ashniva/shared";
+import { CRM_LEADS, PLATFORMS, breakEvenRoas, leadBilling, profitAfterAds, type LeadRoiResponse, type LeadRoiRow, type Platform } from "@ashniva/shared";
 import { Router } from "express";
 import { z } from "zod";
 import { parse } from "../lib/errors";
@@ -122,6 +122,13 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
   const unvalued = await prisma.lead.groupBy({ by: ["campaignId", "campaignName", "platform"], where: { workspaceId, createdTime, ...leadPlatform, quality: { not: "SPAM" }, isPartial: false /* abandoned-form leads are left out */, status: "WON", value: null }, _count: { _all: true } });
   for (const u of unvalued) rowFor(u.campaignId, u.campaignName, u.platform).wonWithoutValue += u._count._all;
 
+  // Payments arrive as ordinary CRM fields. A rupee amount in a workspace of another currency is not added up.
+  const paid = await prisma.lead.findMany({ where: { workspaceId, createdTime, ...leadPlatform, quality: { not: "SPAM" }, isPartial: false }, select: { fields: true } });
+  const received = paid.reduce((sum, l) => {
+    const r = leadBilling((l.fields ?? {}) as Record<string, string[]>).received;
+    return r && (!r.currency || r.currency === ws.currency) ? sum + r.amount : sum;
+  }, 0);
+
   const margin = ws.profitMarginPct;
   const accs = [...byCampaign.values()].filter((a) => a.spend > 0 || a.leads > 0);
   const byPlatform = new Map<string, Acc>();
@@ -150,6 +157,7 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
     byCampaign: worstFirst(accs.map((a) => roiRow(a, margin))),
     byPlatform: worstFirst([...byPlatform.values()].map((a) => roiRow(a, margin))),
     wonWithoutValue: total.wonWithoutValue,
+    received: cents(received),
   };
   res.json(body);
 });

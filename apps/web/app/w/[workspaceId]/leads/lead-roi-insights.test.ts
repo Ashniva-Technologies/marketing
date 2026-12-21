@@ -5,7 +5,7 @@ import { roiInsights } from "./lead-roi-insights";
 const row = (o: Partial<LeadRoiRow>): LeadRoiRow => ({ campaignId: "c", name: "C", platform: "META", spend: 0, leads: 0, qualified: 0, won: 0, revenue: 0, wonWithoutValue: 0, costPerLead: null, costPerQualified: null, costPerWon: null, roas: null, profit: null, ...o });
 const report = (campaigns: LeadRoiRow[], o: Partial<LeadRoiResponse> = {}): LeadRoiResponse => ({
   from: "2026-10-01", to: "2026-10-31", currency: "INR", fx: { conversion: "none", currency: "INR", from: [], source: "ECB" }, marginPct: null, breakEvenRoas: null,
-  totals: row({ costPerQualified: 1000 }), byCampaign: campaigns, byPlatform: [], wonWithoutValue: 0, ...o,
+  totals: row({ costPerQualified: 1000 }), byCampaign: campaigns, byPlatform: [], wonWithoutValue: 0, received: 0, ...o,
 });
 
 describe("roiInsights", () => {
