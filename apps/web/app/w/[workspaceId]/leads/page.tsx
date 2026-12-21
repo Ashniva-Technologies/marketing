@@ -12,6 +12,8 @@ import {
   PLATFORM_INFO,
   isPlatform,
   isPlatformShown,
+  leadBilling,
+  type LeadAmount,
   type LeadDTO,
   type LeadSort,
   type LeadStatus,
@@ -78,6 +80,7 @@ const SOURCES: Record<string, string> = { fb: "Facebook", ig: "Instagram", an: "
 const sourceName = (s: string | null) => SOURCES[s ?? "unknown"] ?? s ?? "Other";
 /** Null for missing or blank values, so fallbacks kick in for "" as well. */
 const filled = (v: string | null | undefined) => (v?.trim() ? v : null);
+const billed = (a: LeadAmount | null, currency: string) => (a ? money(a.amount, a.currency ?? currency) : "—");
 const leadName = (l: { name: string | null; email: string | null; phone: string | null }) =>
   filled(l.name) ?? filled(l.email) ?? filled(l.phone) ?? "Unnamed lead";
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "AM" : "PM"}`;
@@ -356,6 +359,9 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
   const statusTotal = data?.byStatus.reduce((a, s) => a + s.count, 0) ?? 0;
   const open = openId ? (data?.leads.find((l) => l.id === openId) ?? (openId === linkLead ? linked.data : null) ?? openSnapshot) : null;
 
+  // Invoice columns only where a CRM actually sent amounts.
+  const hasBilling = data?.leads.some((l) => { const b = leadBilling(l.fields); return b.invoiced || b.received; }) ?? false;
+
   const clearFilters = () => setFilters((f) => ({ ...EMPTY_FILTERS, sort: f.sort, pageSize: f.pageSize }));
   const vars = (v: Record<string, number>) => v as React.CSSProperties;
 
@@ -578,6 +584,8 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="pl-5">Lead</TableHead>
+                    {hasBilling && <TableHead className="text-right">Invoiced</TableHead>}
+                    {hasBilling && <TableHead className="text-right">Payment received</TableHead>}
                     <TableHead>Received</TableHead>
                     <TableHead>Source</TableHead>
                     <TableHead>Campaign / ad</TableHead>
@@ -597,6 +605,8 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                           <div className="text-[0.8125rem] text-muted-foreground [overflow-wrap:anywhere]">{[filled(l.phone), filled(l.email)].filter(Boolean).join(" · ") || "—"}</div>
                           {l.assignedTo && <div className="text-xs text-muted-foreground">Owner: {l.assignedTo.name}</div>}
                         </TableCell>
+                        {hasBilling && <TableCell className="text-right tabular-nums" data-label="Invoiced">{billed(leadBilling(l.fields).invoiced, l.currency)}</TableCell>}
+                        {hasBilling && <TableCell className="text-right tabular-nums" data-label="Payment received">{billed(leadBilling(l.fields).received, l.currency)}</TableCell>}
                         <TableCell className="whitespace-nowrap" data-label="Received"><div><div>{t.date}</div><div className="text-[0.8125rem] text-muted-foreground">{t.time}</div></div></TableCell>
                         <TableCell data-label="Source"><div><Badge variant="secondary">{sourceName(l.source)}</Badge>{l.isOrganic && <div className="mt-1 text-xs text-muted-foreground">Organic</div>}</div></TableCell>
                         <TableCell className="sm:max-w-72" data-label="Campaign / ad"><div className="min-w-0"><div className="truncate">{filled(l.campaignName) ?? "—"}</div><div className="truncate text-[0.8125rem] text-muted-foreground">{filled(l.adName) ?? filled(l.formName) ?? "—"}</div></div></TableCell>
