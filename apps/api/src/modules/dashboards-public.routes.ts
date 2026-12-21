@@ -3,20 +3,23 @@
  * The viewer's range and filters are clamped by what the link allows, and a password-protected link needs a pass
  * from /unlock (an HMAC-signed, expiring value) on every data request.
  */
-import { queryWidgets, todayIn, renderDashboardPdf, runWidget, dashboardRange, signPass, studioToCsv, verifyPass, verifyPassword, StudioError } from "@ashniva/core";
+import { queryWidgets, todayIn, renderDashboardPdf, runWidget, dashboardRange, signPass, sharedRedis, sendMail, esc, studioToCsv, verifyPass, verifyPassword, StudioError } from "@ashniva/core";
 import { prisma, type Dashboard, type DashboardShare } from "@ashniva/db";
 import {
   BRAND,
   dashboardDocSchema,
   parseControls,
+  dashboardControls,
   planHasFeature,
   unlockSchema,
+  shareCodeSchema,
   widgetDataQuery,
   type DashboardDoc,
   type PlanId,
   type PublicDashboardDTO,
   type PublicDashboardMetaDTO,
 } from "@ashniva/shared";
+import { createHash, randomInt } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { HttpError, notFound, parse } from "../lib/errors";
@@ -64,9 +67,9 @@ const brandingOf = (org: Loaded["org"]): PublicDashboardMetaDTO["branding"] =>
 
 /** A protected link needs a valid pass; the pass comes in the x-share-pass header (or ?p= for downloads). */
 function requireUnlocked(req: Request, l: Loaded) {
-  if (!l.share.passwordHash) return;
+  if (!l.share.passwordHash && !l.share.emails.length) return;
   const pass = (req.header("x-share-pass") ?? (typeof req.query.p === "string" ? req.query.p : undefined)) || undefined;
-  if (!verifyPass(`dash:${l.share.id}`, pass)) throw new HttpError(401, "PASSWORD_REQUIRED", "This link needs its password.");
+  if (!verifyPass(`dash:${l.share.id}`, pass)) throw new HttpError(401, "PASSWORD_REQUIRED", "This link needs you to sign in first.");
 }
 
 /** Embeds only work from the sites the owner listed; the browser's frame-ancestors header does the enforcing. */
@@ -86,14 +89,15 @@ function viewRange(l: Loaded, q: { from?: string; to?: string }) {
   return r;
 }
 
-const controlsFor = (l: Loaded, c: string | undefined) => (l.share.allowFilters ? parseControls(c) : {});
+// Only the dashboard's own controls: a link holder can't filter by a field the dashboard never offered.
+const controlsFor = (l: Loaded, c: string | undefined) => (l.share.allowFilters ? dashboardControls(l.doc, parseControls(c)) : {});
 
 publicDashboardsRouter.get("/:token", readLimiter, async (req, res) => {
   const l = await load(req);
   frameHeaders(res, l);
-  const meta: PublicDashboardMetaDTO = { name: l.dashboard.name, requiresPassword: Boolean(l.share.passwordHash), branding: brandingOf(l.org) };
+  const meta: PublicDashboardMetaDTO = { name: l.dashboard.name, requiresPassword: Boolean(l.share.passwordHash), requiresEmail: l.share.emails.length > 0, branding: brandingOf(l.org) };
   const q = parse(widgetDataQuery.pick({ from: true, to: true }), req.query);
-  if (l.share.passwordHash) {
+  if (l.share.passwordHash || l.share.emails.length) {
     const pass = req.header("x-share-pass");
     if (!verifyPass(`dash:${l.share.id}`, pass)) return void res.json(meta);
   }
@@ -111,11 +115,52 @@ publicDashboardsRouter.get("/:token", readLimiter, async (req, res) => {
   res.json(body);
 });
 
+const CODE_TTL_S = 10 * 60;
+const codeKey = (shareId: string, email: string) => `dash-code:${shareId}:${createHash("sha256").update(email).digest("hex")}`;
+const hashCode = (code: string) => createHash("sha256").update(code).digest("hex");
+
+/** Emails a sign-in code to an invited address. The answer is the same for any address, so the list can't be probed. */
+publicDashboardsRouter.post("/:token/code", unlockLimiter, async (req, res) => {
+  const l = await load(req);
+  const { email } = parse(shareCodeSchema, req.body);
+  if (l.share.emails.includes(email)) {
+    const key = codeKey(l.share.id, email);
+    const redis = sharedRedis();
+    // One mail a minute for an address, whoever is asking.
+    if (await redis.set(`${key}:sent`, "1", "EX", 60, "NX")) {
+      const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+      await redis.multi().set(key, hashCode(code), "EX", CODE_TTL_S).del(`${key}:tries`).exec();
+      await sendMail({ to: [email], subject: `${code} is your code for ${l.dashboard.name}`, heading: esc(l.dashboard.name), body: `Your sign-in code is <strong>${code}</strong>. It works for 10 minutes. If you didn't ask for it, ignore this email.` }).catch((err) => console.error("[dashboard-code] email failed", err));
+    }
+  }
+  res.status(202).json({ sent: true });
+});
+
+async function checkCode(shareId: string, email: string, code: string) {
+  const key = codeKey(shareId, email);
+  const redis = sharedRedis();
+  const want = await redis.get(key);
+  if (!want) return false;
+  // Five guesses, then the code is gone.
+  const tries = await redis.incr(`${key}:tries`);
+  await redis.expire(`${key}:tries`, CODE_TTL_S);
+  if (tries > 5) {
+    await redis.del(key);
+    return false;
+  }
+  if (want !== hashCode(code)) return false;
+  // Deleting is what spends the code, so two requests can't both use it.
+  return (await redis.del(key)) === 1;
+}
+
 publicDashboardsRouter.post("/:token/unlock", unlockLimiter, async (req, res) => {
   const l = await load(req);
-  const { password } = parse(unlockSchema, req.body);
-  if (!l.share.passwordHash) return void res.json({ pass: null });
-  if (!(await verifyPassword(password, l.share.passwordHash))) throw new HttpError(401, "WRONG_PASSWORD", "That password isn't right.");
+  const { password, email, code } = parse(unlockSchema, req.body);
+  if (!l.share.passwordHash && !l.share.emails.length) return void res.json({ pass: null });
+  if (l.share.passwordHash && !(await verifyPassword(password ?? "", l.share.passwordHash))) throw new HttpError(401, "WRONG_PASSWORD", "That password isn't right.");
+  if (l.share.emails.length && !(email && code && l.share.emails.includes(email) && (await checkCode(l.share.id, email, code.trim())))) {
+    throw new HttpError(401, "WRONG_CODE", "That code isn't right or has expired.");
+  }
   res.json({ pass: signPass(`dash:${l.share.id}`, PASS_TTL) });
 });
 

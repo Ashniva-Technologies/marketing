@@ -26,7 +26,7 @@ const HOSTILE = [
 
 const NUMBERED = /\?/;
 // Placeholders print as "?" in Prisma.Sql.sql.
-const scopeFor = (key: StudioSourceKey) => (key === "ads" ? /m\."adAccountId" = ANY\(\?/ : key === "lead_roi" ? /m\."adAccountId" = ANY\(\?[\s\S]*l\."workspaceId" = \?/ : key === "website" ? /p\."workspaceId" = \?/ : /\."workspaceId" = \?/);
+const scopeFor = (key: StudioSourceKey) => (key === "ads" ? /m\."adAccountId" = ANY\(\?/ : key === "lead_roi" ? /m\."adAccountId" = ANY\(\?[\s\S]*l\."workspaceId" = \?/ : key === "website" ? /p\."workspaceId" = \?/ : key === "shopify" ? /st\."adAccountId" = ANY\(\?/ : /\."workspaceId" = \?/);
 
 function grouping(key: StudioSourceKey, field: string, evil: string, match: StudioGrouping["rules"][number]["match"]): StudioGrouping {
   return { id: "g1", name: evil.slice(0, 40) || "g", source: key, field, otherLabel: evil.slice(0, 40) || "Other", rules: [{ label: evil.slice(0, 40) || "L", match, values: [evil.slice(0, 100) || "v"] }, { label: "second", match: "in", values: ["a", evil.slice(0, 100)] }] };

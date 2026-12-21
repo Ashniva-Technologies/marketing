@@ -2,13 +2,20 @@
 
 import type { StudioResult, StudioWidget } from "@ashniva/shared";
 import { ArrowDownRight, ArrowUpRight } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Area, AreaChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useState } from "react";
+import { Brush, LabelList, ReferenceLine, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Area, AreaChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { cn } from "@/lib/utils";
 import { formatDim, formatValue, SERIES_COLORS } from "../format";
+import { cumulate, toneOf, TONE_CLASS } from "./chart-data";
+import { BoxplotView, CandlestickView, ComboView, GaugeView, PivotView, SankeyView, ScatterView, TimelineView, TreemapView, WaterfallView } from "./more-charts";
+import { CustomVisual } from "./custom-visual";
+import { GeoView } from "./geo-view";
 
 interface Props {
   widget: StudioWidget;
   result: StudioResult;
+  /** A value of the grouped field was clicked (cross-filter and drill-down) */
+  onPick?: (value: string) => void;
   /** table paging */
   onPage?: (page: number) => void;
   page?: number;
@@ -16,12 +23,68 @@ interface Props {
 
 const axis = { fontSize: 11, fill: "var(--muted-foreground)" } as const;
 
-/** Rows as objects keyed by column, for recharts. */
+/** Rows as objects keyed by column, for recharts. __raw keeps the first field's own value for clicks. */
 function toRecords(result: StudioResult) {
-  return result.rows.map((r) => Object.fromEntries(result.columns.map((c, i) => [c.key, c.kind === "dim" ? formatDim(String(r[i] ?? ""), c.format) : r[i]])));
+  return result.rows.map((r) => ({ __raw: String(r[0] ?? ""), ...Object.fromEntries(result.columns.map((c, i) => [c.key, c.kind === "dim" ? formatDim(String(r[i] ?? ""), c.format) : r[i]])) }) as Record<string, unknown> & { __raw: string });
 }
 
-export function WidgetView({ widget, result, onPage, page = 0 }: Props) {
+/** [field, series, number] rows as one row per field value with a column per series (the 8 biggest). */
+export function breakdown(r: StudioResult): StudioResult {
+  const [dim, by, metric] = r.columns;
+  const size = new Map<string, number>();
+  for (const row of r.rows) size.set(String(row[1]), (size.get(String(row[1])) ?? 0) + (Number(row[2]) || 0));
+  const series = [...size].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k]) => k);
+  const groups = new Map<string, Record<string, number>>();
+  for (const row of r.rows) {
+    const g = groups.get(String(row[0])) ?? {};
+    g[String(row[1])] = Number(row[2]) || 0;
+    groups.set(String(row[0]), g);
+  }
+  const keys = [...groups.keys()];
+  if (dim!.format === "date") keys.sort();
+  return {
+    ...r,
+    columns: [dim!, ...series.map((s, i) => ({ ...metric!, key: `s${i}`, label: formatDim(s, by!.format) }))],
+    rows: keys.map((k) => [k, ...series.map((s) => groups.get(k)![s] ?? 0)]),
+    totals: null,
+    compare: null,
+  };
+}
+
+function hideColumns(r: StudioResult, hidden: string[]): StudioResult {
+  const keep = r.columns.map((c, i) => (hidden.includes(c.key) ? -1 : i)).filter((i) => i >= 0);
+  if (keep.length === r.columns.length) return r;
+  const dims = r.columns.filter((c) => c.kind === "dim").length;
+  return { ...r, columns: keep.map((i) => r.columns[i]!), rows: r.rows.map((row) => keep.map((i) => row[i]!)), totals: r.totals ? keep.filter((i) => i >= dims).map((i) => r.totals![i - dims]!) : null };
+}
+
+export function WidgetView({ widget, result: given, onPage, page = 0, onPick }: Props) {
+  const [hidden, setHidden] = useState<string[]>([]);
+  // A second field on a bar or line chart becomes one series per value.
+  const split = (widget.type === "bar" || widget.type === "stacked_bar" || widget.type === "timeseries") && given.columns.filter((c) => c.kind === "dim").length === 2 ? breakdown(given) : given;
+  const chosen = widget.options?.optionalMetrics ? hideColumns(split, hidden) : split;
+  const result = widget.options?.cumulative && "query" in widget ? cumulate(widget.query.source, chosen) : chosen;
+  const picker = widget.options?.optionalMetrics ? split.columns.filter((c) => c.kind === "metric") : [];
+  const body = <ChartBody widget={widget} result={result} page={page} onPage={onPage} onPick={onPick} />;
+  if (picker.length < 2) return body;
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-1">
+      <div className="flex flex-wrap gap-1" data-no-export>
+        {picker.map((m) => {
+          const on = !hidden.includes(m.key);
+          return (
+            <button key={m.key} type="button" aria-pressed={on} onClick={() => setHidden(on ? (hidden.length + 1 < picker.length ? [...hidden, m.key] : hidden) : hidden.filter((k) => k !== m.key))} className={cn("rounded-full border px-2 py-0.5 text-[11px] font-medium", on ? "bg-muted" : "text-muted-foreground opacity-60")}>
+              {m.label}
+            </button>
+          );
+        })}
+      </div>
+      <div className="min-h-0 flex-1">{body}</div>
+    </div>
+  );
+}
+
+function ChartBody({ widget, result, onPage, page = 0, onPick }: Props) {
   const dims = result.columns.filter((c) => c.kind === "dim");
   const metrics = result.columns.filter((c) => c.kind === "metric");
   const cur = result.currency;
@@ -37,7 +100,7 @@ export function WidgetView({ widget, result, onPage, page = 0 }: Props) {
       const good = change == null ? null : m?.lowerIsBetter ? change < 0 : change > 0;
       return (
         <div className="flex h-full flex-col justify-center gap-1">
-          <div className="tabular text-[1.75rem] font-bold leading-none tracking-tight">{formatValue(value, widget.display.format ?? m?.format ?? "number", cur, { short: true })}</div>
+          <div className={cn("tabular w-fit rounded-md text-[1.75rem] font-bold leading-none tracking-tight", m && toneOf(widget.options?.rules, m.key, value) && `${TONE_CLASS[toneOf(widget.options?.rules, m.key, value)!]} px-1.5 py-1`)}>{formatValue(value, widget.display.format ?? m?.format ?? "number", cur, { short: true })}</div>
           {change != null && (
             <div className={cn("inline-flex w-fit items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold", good ? "bg-success-soft text-success" : "bg-destructive/10 text-destructive")}>
               {change >= 0 ? <ArrowUpRight className="size-3" aria-hidden /> : <ArrowDownRight className="size-3" aria-hidden />}
@@ -57,11 +120,13 @@ export function WidgetView({ widget, result, onPage, page = 0 }: Props) {
             <XAxis dataKey={dims[0]?.key} tick={axis} tickLine={false} axisLine={false} minTickGap={24} />
             <YAxis tick={axis} tickLine={false} axisLine={false} width={48} tickFormatter={(v) => fmt(v)} />
             <Tooltip formatter={(v, n) => [fmt(v, metrics.findIndex((m) => m.key === n)), metrics.find((m) => m.key === n)?.label ?? n]} contentStyle={{ borderRadius: 10, fontSize: 12 }} />
+            {widget.options?.refs?.map((r, i) => <ReferenceLine key={i} y={r.value} stroke="var(--foreground)" strokeDasharray="4 4" label={{ value: r.label, fontSize: 10, position: "insideTopRight" }} />)}
+            {widget.options?.zoom && <Brush dataKey={dims[0]?.key} height={18} stroke="var(--chart-1)" />}
             {metrics.map((m, i) =>
               widget.display.variant === "area" ? (
                 <Area key={m.key} dataKey={m.key} name={m.label} stroke={SERIES_COLORS[i % SERIES_COLORS.length]} fill={SERIES_COLORS[i % SERIES_COLORS.length]} fillOpacity={0.12} strokeWidth={2} dot={false} />
               ) : (
-                <Line key={m.key} dataKey={m.key} name={m.label} stroke={SERIES_COLORS[i % SERIES_COLORS.length]} strokeWidth={2} dot={false} />
+                <Line key={m.key} dataKey={m.key} name={m.label} stroke={SERIES_COLORS[i % SERIES_COLORS.length]} strokeWidth={2} dot={false}>{widget.options?.labels && <LabelList position="top" fontSize={10} formatter={(v: unknown) => fmt(v, i)} />}</Line>
               ),
             )}
           </Chart>
@@ -88,8 +153,12 @@ export function WidgetView({ widget, result, onPage, page = 0 }: Props) {
               </>
             )}
             <Tooltip cursor={{ fill: "var(--muted)" }} formatter={(v, n) => [fmt(v, metrics.findIndex((m) => m.key === n)), metrics.find((m) => m.key === n)?.label ?? n]} contentStyle={{ borderRadius: 10, fontSize: 12 }} />
+            {widget.options?.refs?.map((r, i) => <ReferenceLine key={i} {...(horizontal ? { x: r.value } : { y: r.value })} stroke="var(--foreground)" strokeDasharray="4 4" label={{ value: r.label, fontSize: 10, position: "insideTopRight" }} />)}
+            {widget.options?.zoom && <Brush dataKey={dims[0]?.key} height={18} stroke="var(--chart-1)" />}
             {metrics.map((m, i) => (
-              <Bar key={m.key} dataKey={m.key} name={m.label} fill={SERIES_COLORS[i % SERIES_COLORS.length]} radius={widget.type === "stacked_bar" ? 0 : [4, 4, 0, 0]} stackId={widget.type === "stacked_bar" ? "s" : undefined} />
+              <Bar key={m.key} dataKey={m.key} name={m.label} fill={SERIES_COLORS[i % SERIES_COLORS.length]} radius={widget.type === "stacked_bar" ? 0 : [4, 4, 0, 0]} stackId={widget.type === "stacked_bar" ? "s" : undefined} cursor={onPick ? "pointer" : undefined} onClick={(d: unknown) => onPick?.((d as { payload: { __raw: string } }).payload.__raw)}>
+                {widget.options?.labels && <LabelList position={widget.type === "stacked_bar" ? "center" : "top"} fontSize={10} formatter={(v: unknown) => fmt(v, i)} />}
+              </Bar>
             ))}
           </BarChart>
         </ResponsiveContainer>
@@ -100,7 +169,7 @@ export function WidgetView({ widget, result, onPage, page = 0 }: Props) {
       return (
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
-            <Pie data={data} dataKey={metrics[0]?.key} nameKey={dims[0]?.key} innerRadius={widget.display.donut ? "55%" : 0} outerRadius="85%" paddingAngle={1} stroke="var(--card)">
+            <Pie data={data} dataKey={metrics[0]?.key} nameKey={dims[0]?.key} innerRadius={widget.display.donut ? "55%" : 0} outerRadius="85%" paddingAngle={1} stroke="var(--card)" cursor={onPick ? "pointer" : undefined} onClick={(d: unknown) => onPick?.((d as { payload: { __raw: string } }).payload.__raw)}>
               {data.map((_, i) => <Cell key={i} fill={SERIES_COLORS[i % SERIES_COLORS.length]} />)}
             </Pie>
             <Tooltip formatter={(v) => fmt(v)} contentStyle={{ borderRadius: 10, fontSize: 12 }} />
@@ -124,7 +193,12 @@ export function WidgetView({ widget, result, onPage, page = 0 }: Props) {
                   <tr key={ri} className="border-b last:border-0">
                     {r.map((v, ci) => {
                       const c = result.columns[ci]!;
-                      return <td key={c.key} className={cn("max-w-[16rem] truncate px-2 py-1.5", c.kind === "metric" ? "tabular text-right" : "font-medium", ci === 0 && "sticky left-0 bg-card")}>{formatValue(v, c.format, cur)}</td>;
+                      const tone = c.kind === "metric" ? toneOf(widget.options?.rules, c.key, v) : null;
+                      return (
+                        <td key={c.key} className={cn("max-w-[16rem] truncate px-2 py-1.5", c.kind === "metric" ? "tabular text-right" : "font-medium", ci === 0 && "sticky left-0 bg-card", tone && TONE_CLASS[tone])}>
+                          {ci === 0 && onPick && c.kind === "dim" ? <button type="button" className="underline-offset-2 hover:underline" onClick={() => onPick(String(v ?? ""))}>{formatValue(v, c.format, cur)}</button> : formatValue(v, c.format, cur)}
+                        </td>
+                      );
                     })}
                   </tr>
                 ))}
@@ -171,6 +245,32 @@ export function WidgetView({ widget, result, onPage, page = 0 }: Props) {
         </div>
       );
     }
+    case "pivot":
+      return <PivotView widget={widget} result={result} />;
+    case "combo":
+      return <ComboView widget={widget} result={result} />;
+    case "scatter":
+      return <ScatterView result={result} />;
+    case "gauge":
+      return <GaugeView widget={widget} result={result} />;
+    case "bullet":
+      return <GaugeView widget={widget} result={result} />;
+    case "treemap":
+      return <TreemapView result={result} onPick={onPick} />;
+    case "geo":
+      return <GeoView result={result} onPick={onPick} />;
+    case "sankey":
+      return <SankeyView result={result} />;
+    case "waterfall":
+      return <WaterfallView widget={widget} result={result} />;
+    case "boxplot":
+      return <BoxplotView result={result} />;
+    case "candlestick":
+      return <CandlestickView result={result} />;
+    case "custom":
+      return <CustomVisual url={widget.display.url} title={widget.title ?? "Custom visual"} result={result} />;
+    case "timeline":
+      return <TimelineView result={result} />;
     default:
       return null;
   }

@@ -1,7 +1,7 @@
 "use client";
 
-import { PLATFORM_INFO, PRESET_TITLES, REPORT_PRESETS, resolveReportPreset, type DashboardDoc, type DashboardDTO, type ReportPreset, type StudioWidget } from "@ashniva/shared";
-import { SlidersHorizontal } from "lucide-react";
+import { PLATFORM_INFO, PRESET_TITLES, REPORT_PRESETS, STUDIO_SOURCES, controlKey, resolveReportPreset, type DashboardDoc, type DashboardDTO, type ReportPreset, type StudioWidget } from "@ashniva/shared";
+import { Download, SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { localToday } from "@/lib/date-range";
 import { encodeControls, useStudioValues, useWidgetData, type Controls } from "@/lib/studio-queries";
 import { cn } from "@/lib/utils";
 import { readViewerState, writeViewerState } from "./viewer-url";
-import { DataContext, WidgetFrame, type DataHook } from "./widgets/widget-frame";
+import { CrossFilterContext, PageNavContext, DataContext, WidgetFrame, type DataHook } from "./widgets/widget-frame";
 import { MetaProvider, ViewerFooter, WidgetToolsContext, type WidgetTools } from "./widgets/widget-tools";
 
 /** The 12-column grid on a tablet or desktop; on a phone, reading order with scorecards two across and charts 240px tall. Same markup in the editor's preview. */
@@ -63,10 +63,10 @@ export function PlatformControl({ value, onChange, label = "Platform" }: { value
 const VALUE_SOURCE: Record<string, [string, string]> = { campaign: ["ads", "campaign"], leadSource: ["leads", "leadSource"], site: ["website", "site"] };
 
 /** A picker for a text field (campaign, lead source, site): search, tick values. */
-export function ValuesControl({ ws, kind, label, value, onChange }: { ws: string; kind: string; label: string; value: string[]; onChange: (v: string[]) => void }) {
+export function ValuesControl({ ws, kind, label, value, onChange, from }: { ws: string; kind: string; label: string; value: string[]; onChange: (v: string[]) => void; from?: [string, string] }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [source, dim] = VALUE_SOURCE[kind] ?? ["ads", "campaign"];
+  const [source, dim] = from ?? VALUE_SOURCE[kind] ?? ["ads", "campaign"];
   const values = useStudioValues(ws, source, dim, search, open);
   const shown = [...new Set([...value, ...(values.data?.values ?? [])])];
   return (
@@ -93,6 +93,18 @@ export function ValuesControl({ ws, kind, label, value, onChange }: { ws: string
   );
 }
 
+const without = (controls: Controls, key: string, values: string[]): Controls => {
+  const next = { ...controls, [key]: values };
+  if (!values.length) delete next[key];
+  return next;
+};
+
+/** Type and press Enter: keeps rows whose field contains the text. */
+function TextControl({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const [text, setText] = useState(value);
+  return <input aria-label={label} placeholder={label} value={text} maxLength={100} onChange={(e) => setText(e.target.value)} onBlur={() => text.trim() !== value && onChange(text.trim())} onKeyDown={(e) => e.key === "Enter" && onChange(text.trim())} className="h-9 w-44 rounded-lg border bg-card px-3 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50" />;
+}
+
 export function FilterBar({ ws, doc, state, onChange, locked }: { ws: string; doc: DashboardDoc; state: ViewerState; onChange: (s: ViewerState) => void; locked: boolean }) {
   const isMobile = useIsMobile();
   const range = resolveReportPreset(state.preset, localToday());
@@ -106,13 +118,47 @@ export function FilterBar({ ws, doc, state, onChange, locked }: { ws: string; do
         <SelectContent>{REPORT_PRESETS.map((p) => <SelectItem key={p} value={p}>{PRESET_TITLES[p]}</SelectItem>)}</SelectContent>
       </Select>
       <span className="text-sm text-muted-foreground">{range.from} to {range.to}</span>
-      {doc.controls.items.map((c) =>
-        c.kind === "platform" ? (
-          <PlatformControl key={c.id} label={c.label} value={state.controls.platform ?? []} onChange={(v) => onChange({ ...state, controls: { ...state.controls, platform: v } })} />
-        ) : (
-          <ValuesControl key={c.id} ws={ws} kind={c.kind} label={c.label} value={state.controls[c.kind] ?? []} onChange={(v) => onChange({ ...state, controls: { ...state.controls, [c.kind]: v } })} />
-        ),
-      )}
+      {doc.controls.items.map((c) => {
+        const k = controlKey(c);
+        const value = state.controls[k] ?? [];
+        const set = (v: string[]) => onChange({ ...state, controls: without(state.controls, k, v) });
+        if (c.kind === "platform") return <PlatformControl key={c.id} label={c.label} value={value} onChange={set} />;
+        if (c.kind === "input") return <TextControl key={`${c.id}-${value[0] ?? ""}`} label={c.label} value={value[0] ?? ""} onChange={(v) => set(v ? [v] : [])} />;
+        if (c.kind === "range") {
+          return (
+            <label key={c.id} className="flex h-9 items-center gap-2 rounded-lg border bg-card px-3 text-sm font-medium">
+              {c.label}
+              <input type="range" min={0} max={c.max} step={(c.max ?? 100) / 100} value={value[0] ?? 0} onChange={(e) => set(Number(e.target.value) > 0 ? [e.target.value] : [])} />
+              <span className="tabular w-14 text-right text-xs text-muted-foreground">≥ {Number(value[0] ?? 0)}</span>
+            </label>
+          );
+        }
+        if (c.kind === "dimension") {
+          return (
+            <label key={c.id} className="flex h-9 items-center gap-2 rounded-lg border bg-card px-3 text-sm font-medium">
+              {c.label}
+              <select className="bg-transparent outline-none" value={value[0] ?? ""} onChange={(e) => set(e.target.value ? [e.target.value] : [])}>
+                <option value="">As designed</option>
+                {c.fields?.map((f) => <option key={f} value={f}>{STUDIO_SOURCES[c.source!].dims[f]?.label ?? f}</option>)}
+              </select>
+            </label>
+          );
+        }
+        return <ValuesControl key={c.id} ws={ws} kind={c.kind} label={c.label} value={value} onChange={set} from={c.kind === "field" ? [c.source!, c.field!] : undefined} />;
+      })}
+      {doc.params.filter((p) => p.viewers).map((p) => (
+        <label key={p.key} className="flex h-9 items-center gap-2 rounded-lg border bg-card px-3 text-sm font-medium">
+          {p.label}
+          <input type="number" className="tabular w-24 bg-transparent text-right outline-none" value={state.controls[`=${p.key}`]?.[0] ?? p.value} onChange={(e) => onChange({ ...state, controls: without(state.controls, `=${p.key}`, e.target.value === "" ? [] : [e.target.value]) })} />
+        </label>
+      ))}
+      {Object.entries(state.controls)
+        .filter(([k]) => !k.startsWith("=") && !doc.controls.items.some((c) => controlKey(c) === k))
+        .flatMap(([k, values]) => values.map((v) => (
+          <button key={`${k}:${v}`} type="button" className="inline-flex h-7 items-center gap-1 rounded-full bg-muted px-2.5 text-xs font-medium" aria-label={`Remove filter ${v}`} onClick={() => onChange({ ...state, controls: without(state.controls, k, values.filter((x) => x !== v)) })}>
+            {PLATFORM_INFO[v as keyof typeof PLATFORM_INFO]?.name ?? v} ✕
+          </button>
+        )))}
       {pickedCount > 0 && <button className="text-sm text-muted-foreground underline-offset-2 hover:underline" onClick={() => onChange({ ...state, controls: {} })}>Reset</button>}
     </>
   );
@@ -146,8 +192,14 @@ export function DashboardViewer({ ws, dash, isClient }: { ws: string; dash: Dash
   };
 
   // A client sees the dashboard exactly as it was shared: no range of their own, no filters.
-  const useData: DataHook = (widget, pageNo) =>
-    useWidgetData(ws, dash.id, widget.id, { published, from: isClient ? "" : range.from, to: isClient ? "" : range.to, controls: isClient ? {} : state.controls, page: pageNo });
+  const useData: DataHook = (widget, pageNo, path) => {
+    // A chart left out of a control also ignores it.
+    const controls = Object.fromEntries(Object.entries(state.controls).filter(([k]) => !widget.ignoreControls?.includes(k)));
+    return useWidgetData(ws, dash.id, widget.id, { published, from: isClient ? "" : range.from, to: isClient ? "" : range.to, controls: isClient ? {} : controls, page: pageNo, path });
+  };
+  const crossFilter = isClient
+    ? null
+    : (field: string, value: string) => view({ ...state, controls: without(state.controls, field, state.controls[field]?.includes(value) ? [] : [value]) });
 
   const base = `/api/workspaces/${ws}/dashboards/${dash.id}/widgets`;
   const qs = (w: string) => {
@@ -156,14 +208,25 @@ export function DashboardViewer({ ws, dash, isClient }: { ws: string; dash: Dash
     if (c) p.set("c", c);
     return `${base}/${w}/csv?${p}`;
   };
+  const pdfHref = (() => {
+    const p = new URLSearchParams({ v: published ? "published" : "draft", ...(isClient ? {} : { from: range.from, to: range.to }) });
+    const c = isClient ? undefined : encodeControls(state.controls);
+    if (c) p.set("c", c);
+    return `/api/workspaces/${ws}/dashboards/${dash.id}/pdf?${p}`;
+  })();
   const tools: WidgetTools = { menu: true, csvUrl: qs, editHref: dash.canEdit ? (w) => `/w/${ws}/dashboards/${dash.id}/edit?widget=${encodeURIComponent(w)}` : undefined };
 
   return (
     <DataContext.Provider value={useData}>
+     <CrossFilterContext.Provider value={crossFilter}>
+     <PageNavContext.Provider value={setPageId}>
       <WidgetToolsContext.Provider value={tools}>
         <MetaProvider>
           <div className="space-y-4">
-            <FilterBar ws={ws} doc={dash.doc} state={state} onChange={view} locked={isClient} />
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <FilterBar ws={ws} doc={dash.doc} state={state} onChange={view} locked={isClient} />
+              <Button asChild variant="outline" size="sm"><a href={pdfHref} download><Download /> PDF</a></Button>
+            </div>
             {dash.doc.pages.length > 1 && (
               <div role="tablist" className="flex gap-1 overflow-x-auto border-b">
                 {dash.doc.pages.map((p) => (
@@ -178,6 +241,8 @@ export function DashboardViewer({ ws, dash, isClient }: { ws: string; dash: Dash
           </div>
         </MetaProvider>
       </WidgetToolsContext.Provider>
+     </PageNavContext.Provider>
+     </CrossFilterContext.Provider>
     </DataContext.Provider>
   );
 }

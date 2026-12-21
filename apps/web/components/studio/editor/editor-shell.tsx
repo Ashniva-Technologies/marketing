@@ -28,6 +28,42 @@ import { ShortcutsSheet } from "./shortcuts-sheet";
 const GROUPS = ["Numbers", "Charts", "Tables", "Content"] as const;
 const AUTOSAVE_MS = 1500;
 
+/** Fetches the newest draft and merges it with what is on screen. */
+async function pull(ws: string, id: string) {
+  const latest = await api<DashboardDTO>(`/workspaces/${ws}/dashboards/${id}`);
+  const s = useEditor.getState();
+  if (s.loadedId === id && latest.revision > s.revision && !s.absorb(latest.doc, latest.revision)) s.setSave("conflict");
+}
+
+const LIVE_MS = 4000;
+
+/** Who else is editing, and their changes as they save them. */
+function useLive(ws: string, id: string) {
+  const [others, setOthers] = useState<string[]>([]);
+  useEffect(() => {
+    let busy = false;
+    const tick = async () => {
+      if (busy || document.visibilityState === "hidden") return;
+      busy = true;
+      try {
+        const r = await api<{ revision: number; others: string[] }>(`/workspaces/${ws}/dashboards/${id}/presence`, { method: "POST" });
+        setOthers(r.others ?? []);
+        const s = useEditor.getState();
+        // While a save is on its way, its own answer settles the revision.
+        if (r.revision > s.revision && s.save !== "saving" && s.save !== "conflict") await pull(ws, id);
+      } catch {
+        // The next check will try again.
+      } finally {
+        busy = false;
+      }
+    };
+    void tick();
+    const timer = setInterval(() => void tick(), LIVE_MS);
+    return () => clearInterval(timer);
+  }, [ws, id]);
+  return others;
+}
+
 function useAutosave(ws: string, id: string) {
   const actions = useDashboardActions(ws);
   const save = useEditor((s) => s.save);
@@ -40,9 +76,11 @@ function useAutosave(ws: string, id: string) {
       try {
         const r = await actions.saveDraft(id, snapshot, revision);
         // Edits made while saving leave it dirty so the next round saves them.
-        setSave(useEditor.getState().doc === snapshot ? "saved" : "dirty", r.revision);
+        setSave(useEditor.getState().doc === snapshot ? "saved" : "dirty", r.revision, snapshot);
       } catch (e) {
-        setSave((e as { status?: number }).status === 409 ? "conflict" : "error");
+        if ((e as { status?: number }).status !== 409) return setSave("error");
+        // Someone else saved first: take their draft, put my changes on top, and save again.
+        await pull(ws, id).catch(() => setSave("conflict"));
       }
     }, AUTOSAVE_MS);
     return () => clearTimeout(t);
@@ -81,6 +119,7 @@ export function EditorShell({ ws, dash }: { ws: string; dash: DashboardDTO }) {
   const [meta, setMeta] = useState({ published: dash.publishedVersion, dirty: dash.hasUnpublishedChanges });
 
   useAutosave(ws, dash.id);
+  const others = useLive(ws, dash.id);
   useShortcuts(() => setHelp(true));
 
   const page = doc.pages.find((p) => p.id === pageId) ?? doc.pages[0]!;
@@ -92,7 +131,7 @@ export function EditorShell({ ws, dash }: { ws: string; dash: DashboardDTO }) {
   const range = resolveReportPreset(doc.controls.date.preset, localToday());
   // The editor shows what is on the screen right now, saved or not.
   const useData: DataHook = (widget) =>
-    usePreviewData(ws, { query: widget.query, calcs: doc.calcs, groupings: doc.groupings, from: range.from, to: range.to, compare: widget.query.compare ? doc.controls.date.compare : null, controls: {} });
+    usePreviewData(ws, { query: widget.query, calcs: doc.calcs, groupings: doc.groupings, params: doc.params, from: range.from, to: range.to, compare: widget.query.compare ? doc.controls.date.compare : null, controls: {} });
 
   const add = useCallback((type: WidgetType) => {
     const s = useEditor.getState();
@@ -141,6 +180,7 @@ export function EditorShell({ ws, dash }: { ws: string; dash: DashboardDTO }) {
           <Button asChild variant="ghost" size="icon" aria-label="Back to dashboards"><Link href={`/w/${ws}/dashboards`}><ArrowLeft /></Link></Button>
           <Input aria-label="Dashboard name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} className="h-8 w-64 border-transparent bg-transparent font-bold hover:border-input" />
           <StatusPill dash={{ ...dash, publishedVersion: meta.published }} />
+          {others.length > 0 && <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium" title="Editing now. Changes appear here as they are saved.">Also editing: {others.join(", ")}</span>}
           <div className="ml-auto flex items-center gap-1.5">
             <Button variant="ghost" size="icon" aria-label="Undo" disabled={!canUndo} onClick={() => useEditor.getState().undo()}><Undo2 /></Button>
             <Button variant="ghost" size="icon" aria-label="Redo" disabled={!canRedo} onClick={() => useEditor.getState().redo()}><Redo2 /></Button>

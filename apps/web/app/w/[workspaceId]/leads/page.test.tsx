@@ -83,6 +83,24 @@ describe("Platform leads", () => {
     expect(within(dialog).queryByRole("button", { name: "Save value" })).not.toBeInTheDocument();
   });
 
+  it("shows what a CRM billed and received for each lead", async () => {
+    navigation.reset({ pathname: "/w/ws_1/leads", search: { platform: "CRM" } });
+    leadsApi(() => makeLeads({ leads: [makeLead({ platform: "CRM", fields: { "Billing total": ["₹45,000"], Received: ["₹20,000"] } }), makeLead({ id: "l2", name: "Unbilled", platform: "CRM", fields: { "Billing total": ["-"], Received: ["-"] } })] }));
+    renderWithProviders(<LeadsPage />);
+    expect(await screen.findByRole("columnheader", { name: "Invoiced" })).toBeInTheDocument();
+    const billed = screen.getByText("Ravi Kumar").closest("tr")!;
+    expect(billed.querySelector('[data-label="Invoiced"]')).toHaveTextContent("₹45,000");
+    expect(billed.querySelector('[data-label="Payment received"]')).toHaveTextContent("₹20,000");
+    expect(screen.getByText("Unbilled").closest("tr")!.querySelector('[data-label="Invoiced"]')).toHaveTextContent("—");
+  });
+
+  it("has no invoice columns when no lead carries amounts", async () => {
+    leadsApi(() => makeLeads({ leads: [makeLead()] }));
+    renderWithProviders(<LeadsPage />);
+    await screen.findByText("Ravi Kumar");
+    expect(screen.queryByRole("columnheader", { name: "Invoiced" })).not.toBeInTheDocument();
+  });
+
   it("source buttons stay when one is chosen", async () => {
     leadsApi((q) =>
       q.source

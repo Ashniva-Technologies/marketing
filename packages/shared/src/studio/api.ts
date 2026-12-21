@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { REPORT_PRESETS, type ReportPreset } from "../reports";
 import { dateRangeQuery } from "../schemas";
 import type { StudioSourceMeta } from "./catalog";
-import { CONTROL_KINDS, dashboardNameSchema, querySpecSchema, calcSchema, groupingSchema, type DashboardDoc } from "./doc";
+import { dashboardNameSchema, querySpecSchema, calcSchema, groupingSchema, type DashboardDoc } from "./doc";
 
 export interface DashboardSummaryDTO {
   id: string;
@@ -13,6 +14,9 @@ export interface DashboardSummaryDTO {
   portalVisible: boolean;
   updatedAt: string;
   updatedByName: string | null;
+  folder: string | null;
+  /** Open only to chosen members (and owners and admins) */
+  restricted: boolean;
 }
 
 export interface DashboardDTO extends DashboardSummaryDTO {
@@ -23,6 +27,17 @@ export interface DashboardDTO extends DashboardSummaryDTO {
   viewing: "draft" | "published";
   canEdit: boolean;
 }
+
+export interface ArchivedDashboardDTO {
+  id: string;
+  name: string;
+  archivedAt: string;
+  /** When it will be deleted for good */
+  deletesAt: string;
+}
+
+/** How long an archived dashboard can still be brought back. */
+export const ARCHIVE_KEEP_DAYS = 30;
 
 export interface DashboardVersionDTO {
   version: number;
@@ -42,7 +57,7 @@ export const publishSchema = z.object({ note: z.string().trim().max(200).optiona
 export const patchDashboardSchema = z.object({ name: z.string().trim().min(1).max(80).optional(), description: z.string().trim().max(300).nullable().optional(), portalVisible: z.boolean().optional() });
 export const duplicateSchema = z.object({ targetWorkspaceId: z.string().optional(), name: z.string().trim().min(1).max(80).optional() });
 
-const controlValues = z.partialRecord(z.enum(CONTROL_KINDS), z.array(z.string().max(200)).max(50));
+const controlValues = z.record(z.string().max(70), z.array(z.string().max(200)).max(50));
 /** Widget data: the range and controls a viewer is looking at. Controls travel as base64url JSON in `c`. */
 export const widgetDataQuery = z.object({
   v: z.enum(["draft", "published"]).optional(),
@@ -51,7 +66,17 @@ export const widgetDataQuery = z.object({
   page: z.coerce.number().int().min(0).max(10_000).default(0),
   refresh: z.enum(["0", "1"]).optional(),
   c: z.string().max(4000).optional(),
+  /** How far a viewer has drilled into the chart: base64url JSON of the values clicked */
+  d: z.string().max(1500).optional(),
 });
+export const parsePath = (d: string | undefined): string[] => {
+  if (!d) return [];
+  try {
+    return z.array(z.string().max(200)).max(4).parse(JSON.parse(Buffer.from(d, "base64url").toString("utf8")));
+  } catch {
+    return [];
+  }
+};
 export const parseControls = (c: string | undefined): z.infer<typeof controlValues> => {
   if (!c) return {};
   try {
@@ -65,6 +90,7 @@ export const previewSchema = z.object({
   query: querySpecSchema,
   calcs: z.array(calcSchema).max(30).default([]),
   groupings: z.array(groupingSchema).max(10).default([]),
+  params: z.array(z.object({ key: z.string().max(31), label: z.string().max(40), value: z.number(), viewers: z.boolean().default(true) })).max(10).default([]),
   from: dateRangeQuery.shape.from,
   to: dateRangeQuery.shape.to,
   compare: z.enum(["previous_period", "previous_year"]).nullable().default(null),
@@ -84,9 +110,12 @@ export const createShareSchema = z.object({
   maxLookbackDays: z.number().int().min(7).max(1096).default(365),
   allowFilters: z.boolean().default(false),
   embedOrigins: z.array(z.string().trim().url().max(200)).max(10).default([]),
+  /** Invite by email: only these addresses can open the link */
+  emails: z.array(z.string().trim().toLowerCase().email().max(200)).max(30).default([]),
 });
-export const updateShareSchema = createShareSchema.partial().omit({ kind: true }).extend({ password: z.string().min(6).max(100).nullable().optional() });
-export const unlockSchema = z.object({ password: z.string().max(100) });
+export const updateShareSchema = createShareSchema.partial().omit({ kind: true, emails: true }).extend({ password: z.string().min(6).max(100).nullable().optional() });
+export const unlockSchema = z.object({ password: z.string().max(100).optional(), email: z.string().trim().toLowerCase().max(200).optional(), code: z.string().max(12).optional() });
+export const shareCodeSchema = z.object({ email: z.string().trim().toLowerCase().email().max(200) });
 
 export interface DashboardShareDTO {
   id: string;
@@ -99,6 +128,7 @@ export interface DashboardShareDTO {
   maxLookbackDays: number;
   allowFilters: boolean;
   embedOrigins: string[];
+  emails: string[];
   viewCount: number;
   lastViewedAt: string | null;
   createdAt: string;
@@ -108,6 +138,7 @@ export interface DashboardShareDTO {
 export interface PublicDashboardMetaDTO {
   name: string;
   requiresPassword: boolean;
+  requiresEmail?: boolean;
   branding: { name: string; color: string; logoUrl: string | null; footer: string | null };
 }
 
@@ -129,6 +160,10 @@ export const dashboardScheduleSchema = z.object({
   dayOfWeek: z.number().int().min(0).max(6).default(1),
   dayOfMonth: z.number().int().min(1).max(28).default(1),
   recipients: z.array(z.email("Enter valid email addresses")).min(1, "Add at least one recipient").max(20),
+  /** The emailed copy's date range; null uses the dashboard's own */
+  datePreset: z.enum(REPORT_PRESETS).nullable().default(null),
+  attachCsv: z.boolean().default(false),
+  slack: z.boolean().default(false),
 });
 export interface DashboardScheduleDTO {
   frequency: "DAILY" | "WEEKLY" | "MONTHLY";
@@ -136,6 +171,9 @@ export interface DashboardScheduleDTO {
   dayOfWeek: number;
   dayOfMonth: number;
   recipients: string[];
+  datePreset: ReportPreset | null;
+  attachCsv: boolean;
+  slack: boolean;
   nextRunAt: string;
   lastRunAt: string | null;
   lastStatus: "SUCCESS" | "FAILED" | "SKIPPED" | null;
@@ -166,3 +204,58 @@ export interface DashboardRunDTO {
   error: string | null;
   createdAt: string;
 }
+
+const connectorQuery = z.string().trim().min(1).max(5000);
+/** A source Ashniva reads for you, once now and then once a day. */
+export const datasetConnectorSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("url"), url: z.string().trim().min(1).max(500) }),
+  z.object({ type: z.literal("postgres"), url: z.string().trim().min(1).max(500), query: connectorQuery }),
+  z.object({ type: z.literal("mysql"), url: z.string().trim().min(1).max(500), query: connectorQuery }),
+  z.object({ type: z.literal("bigquery"), connectionId: z.string().max(40), projectId: z.string().trim().regex(/^[a-z][a-z0-9:.-]{4,61}[a-z0-9]$/, "Enter the Google Cloud project id."), query: connectorQuery }),
+  z.object({ type: z.literal("youtube"), apiKey: z.string().trim().min(20).max(100), channel: z.string().trim().regex(/^(UC[\w-]{22}|@[\w.-]{3,30})$/, "Enter the channel id (starts with UC) or its @handle.") }),
+]);
+export type DatasetConnector = z.infer<typeof datasetConnectorSchema>;
+export type DatasetKind = "csv" | "sheet" | DatasetConnector["type"];
+export const DATASET_KIND_LABELS: Record<DatasetKind, string> = { csv: "CSV file", sheet: "Google Sheet", url: "Web address", postgres: "PostgreSQL", mysql: "MySQL", bigquery: "BigQuery", youtube: "YouTube channel" };
+export const studioDatasetSchema = z
+  .object({ name: z.string().trim().min(1).max(60), csv: z.string().max(900_000).optional(), sheetUrl: z.string().max(500).optional(), connect: datasetConnectorSchema.optional() })
+  .refine((b) => [b.csv, b.sheetUrl, b.connect].filter(Boolean).length === 1, "Give one of: a CSV file, a Google Sheet link or a connection.");
+export interface StudioDatasetDTO {
+  id: string;
+  name: string;
+  kind: DatasetKind;
+  rowCount: number;
+  columns: { date: string | null; category: string | null; subcategory: string | null; values: string[] };
+  lastError: string | null;
+  updatedAt: string;
+}
+
+export const dashboardFolderSchema = z.object({ folder: z.string().trim().max(60).nullable() });
+export const dashboardAccessSchema = z.object({ userIds: z.array(z.string().max(40)).max(200) });
+export const dashboardCommentSchema = z.object({ body: z.string().trim().min(1).max(2000), widgetId: z.string().max(40).nullable().default(null) });
+export const dashboardAlertSchema = z.object({ widgetId: z.string().max(40), metric: z.string().max(60), direction: z.enum(["above", "below"]), threshold: z.number().finite() });
+export interface DashboardAccessDTO {
+  userIds: string[];
+  members: { id: string; name: string; role: string; always: boolean }[];
+}
+export interface DashboardCommentDTO {
+  id: string;
+  author: string;
+  mine: boolean;
+  widgetId: string | null;
+  body: string;
+  resolved: boolean;
+  createdAt: string;
+}
+export interface DashboardAlertDTO {
+  id: string;
+  widgetId: string;
+  metric: string;
+  direction: "above" | "below";
+  threshold: number;
+  triggered: boolean;
+  lastValue: number | null;
+}
+
+export const dashboardAiSchema = z.object({ request: z.string().trim().min(5).max(1000) });
+export const dashboardAskSchema = z.object({ question: z.string().trim().min(3).max(500) });

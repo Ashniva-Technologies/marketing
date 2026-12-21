@@ -1,12 +1,13 @@
 /** Emailing a dashboard's published version as a PDF on a schedule. */
 import { prisma } from "@ashniva/db";
-import { BRAND, dashboardDocSchema, planHasFeature, type PlanId } from "@ashniva/shared";
+import { BRAND, dashboardDocSchema, planHasFeature, resolveReportPreset, type PlanId, type ReportPreset } from "@ashniva/shared";
 import { isOrgLocked } from "../entitlements";
 import { esc, sendMail } from "../mailer";
 import { wantedRecipients } from "../report-delivery";
-import { nextRunAt } from "../reports";
+import { deliverToWebhooks } from "../webhooks";
+import { nextRunAt, todayIn } from "../reports";
 import { dashboardRange, queryWidgets, runWidget } from "./dashboard";
-import { renderDashboardPdf } from "./export";
+import { renderDashboardPdf, resultsToCsv } from "./export";
 
 export const dashboardBranding = (org: { plan: string; name: string | null; brandName: string | null; brandColor: string | null; brandLogoUrl: string | null; reportFooter: string | null }) =>
   planHasFeature(org.plan as PlanId, "white_label")
@@ -40,22 +41,37 @@ export async function deliverDashboard(scheduleId: string, trigger: "schedule" |
     }
     const v = await prisma.dashboardVersion.findUniqueOrThrow({ where: { dashboardId_version: { dashboardId: d.id, version: d.publishedVersion } } });
     const doc = dashboardDocSchema.parse(v.doc);
-    const range = dashboardRange(doc, d.workspace.timezone);
+    const range = s.datePreset ? resolveReportPreset(s.datePreset as ReportPreset, todayIn(d.workspace.timezone)) : dashboardRange(doc, d.workspace.timezone);
     const results = new Map<string, Awaited<ReturnType<typeof runWidget>> | null>();
     const hidden = new Set(doc.pages.filter((p) => p.hidePdf).flatMap((p) => p.widgets.map((w) => w.id)));
-    await Promise.all(queryWidgets(doc).filter((w) => !hidden.has(w.id) || doc.pages.every((p) => p.hidePdf)).map(async (w) => void results.set(w.id, await runWidget(d.workspace, doc, w).catch(() => null))));
+    await Promise.all(queryWidgets(doc).filter((w) => !hidden.has(w.id) || doc.pages.every((p) => p.hidePdf)).map(async (w) => void results.set(w.id, await runWidget(d.workspace, doc, w, range).catch(() => null))));
     const branding = dashboardBranding(d.org);
     const pdf = await renderDashboardPdf({ name: d.name, workspaceName: d.workspace.name, range, branding, doc, results });
     const web = process.env.WEB_URL || "http://localhost:3100";
+    const file = `${d.name.replace(/[^\w\- ]+/g, "").trim() || "dashboard"} ${range.from} to ${range.to}`;
     await sendMail({
       to: recipients,
       subject: `${d.name} · ${range.from} to ${range.to}`,
       heading: esc(d.name),
       body: `Your ${esc(s.frequency.toLowerCase())} dashboard for <strong>${esc(d.workspace.name)}</strong> is attached (${range.from} to ${range.to}).`,
       cta: { label: "Open dashboard", url: `${web}/w/${d.workspaceId}/dashboards/${d.id}` },
-      attachments: [{ filename: `${d.name.replace(/[^\w\- ]+/g, "").trim() || "dashboard"} ${range.from} to ${range.to}.pdf`, content: pdf }],
+      attachments: [
+        { filename: `${file}.pdf`, content: pdf },
+        ...(s.attachCsv ? [{ filename: `${file}.csv`, content: Buffer.from(`\ufeff${resultsToCsv(doc, results)}`, "utf8") }] : []),
+      ],
       brand: { name: branding.name, color: branding.color, logoUrl: branding.logoUrl },
     });
+    if (s.slack) {
+      const headline = queryWidgets(doc)
+        .filter((w) => w.type === "scorecard")
+        .slice(0, 6)
+        .flatMap((w) => {
+          const r = results.get(w.id);
+          const value = r?.rows[0]?.[0];
+          return typeof value === "number" ? [`${w.title || r!.columns[0]!.label}: ${Math.round(value * 100) / 100}`] : [];
+        });
+      await deliverToWebhooks({ orgId: d.orgId, workspaceId: d.workspaceId, type: "dashboard.report", title: `${d.name} · ${range.from} to ${range.to}`, body: headline.join("\n") || undefined, link: `/w/${d.workspaceId}/dashboards/${d.id}` });
+    }
     return "SUCCESS";
   } catch (e) {
     status = "FAILED";

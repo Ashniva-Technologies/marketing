@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { EmptyState } from "@/components/app/states";
 import { PasswordInput } from "@/components/password-input";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { localToday } from "@/lib/date-range";
@@ -38,15 +39,31 @@ function Unlock({ token, meta, onPass }: { token: string; meta: PublicDashboardM
   const [pw, setPw] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const askCode = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await pub(token, "/code", null, { method: "POST", body: JSON.stringify({ email: email.trim() }) });
+      setSent(true);
+    } catch (x) {
+      setErr((x as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <form
       className="mx-auto mt-24 w-full max-w-sm space-y-4 rounded-xl border bg-card p-6"
       onSubmit={async (e) => {
         e.preventDefault();
+        if (meta.requiresEmail && !sent) return void askCode();
         setBusy(true);
         setErr(null);
         try {
-          const r = await pub<{ pass: string }>(token, "/unlock", null, { method: "POST", body: JSON.stringify({ password: pw }) });
+          const r = await pub<{ pass: string }>(token, "/unlock", null, { method: "POST", body: JSON.stringify({ ...(meta.requiresPassword ? { password: pw } : {}), ...(meta.requiresEmail ? { email: email.trim(), code: code.trim() } : {}) }) });
           sessionStorage.setItem(passKey(token), r.pass);
           onPass(r.pass);
         } catch (x) {
@@ -57,10 +74,12 @@ function Unlock({ token, meta, onPass }: { token: string; meta: PublicDashboardM
       }}
     >
       <div className="flex items-center gap-2 text-sm font-semibold"><Lock className="size-4" /> {meta.name}</div>
-      <p className="text-sm text-muted-foreground">This dashboard is protected. Enter the password you were given.</p>
-      <PasswordInput value={pw} onChange={(e) => setPw(e.target.value)} aria-label="Password" autoFocus />
+      <p className="text-sm text-muted-foreground">{meta.requiresEmail ? (sent ? "If that address was invited, a 6-digit code is in its inbox." : "Enter the email address this was shared with.") : "This dashboard is protected. Enter the password you were given."}</p>
+      {meta.requiresEmail && <Input type="email" autoFocus required aria-label="Email" placeholder="you@company.com" value={email} disabled={sent} onChange={(e) => setEmail(e.target.value)} />}
+      {meta.requiresEmail && sent && <Input inputMode="numeric" autoFocus aria-label="Code" placeholder="6-digit code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} />}
+      {meta.requiresPassword && (!meta.requiresEmail || sent) && <PasswordInput value={pw} onChange={(e) => setPw(e.target.value)} aria-label="Password" />}
       {err && <p role="alert" className="text-sm text-destructive">{err}</p>}
-      <Button type="submit" className="w-full" disabled={!pw || busy}>Open dashboard</Button>
+      <Button type="submit" className="w-full" disabled={busy || (meta.requiresEmail ? !email || (sent && (code.length < 6 || (meta.requiresPassword && !pw))) : !pw)}>{meta.requiresEmail && !sent ? "Send me a code" : "Open dashboard"}</Button>
     </form>
   );
 }
@@ -161,7 +180,7 @@ export function PublicDashboardView({ token, embed, initialPageId, hideFilters }
               ))}
             </div>
           )}
-          <StaticGrid widgets={page.widgets as StudioWidget[]} />
+          <StaticGrid widgets={page.widgets.map((w) => (w.type === "custom" ? { ...w, display: { url: "" } } : w)) as StudioWidget[]} />
           <ViewerFooter />
           {full.branding.footer && <p className="pt-4 text-center text-xs text-muted-foreground">{full.branding.footer}</p>}
         </main>

@@ -1,6 +1,6 @@
 "use client";
 
-import type { DashboardScheduleDTO } from "@ashniva/shared";
+import { PRESET_TITLES, REPORT_PRESETS, type DashboardScheduleDTO, type ReportPreset } from "@ashniva/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock } from "lucide-react";
 import { useState } from "react";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { useScheduleRuns } from "@/lib/studio-extra-queries";
@@ -17,8 +18,8 @@ const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", 
 const STATUS: Record<string, string> = { SUCCESS: "Sent", FAILED: "Failed", SKIPPED: "Skipped" };
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12}:00 ${h < 12 ? "AM" : "PM"}`;
 
-type Form = { frequency: "DAILY" | "WEEKLY" | "MONTHLY"; hour: number; dayOfWeek: number; dayOfMonth: number; recipients: string };
-const DEFAULT: Form = { frequency: "WEEKLY", hour: 9, dayOfWeek: 1, dayOfMonth: 1, recipients: "" };
+type Form = { frequency: "DAILY" | "WEEKLY" | "MONTHLY"; hour: number; dayOfWeek: number; dayOfMonth: number; recipients: string; datePreset: ReportPreset | null; attachCsv: boolean; slack: boolean };
+const DEFAULT: Form = { frequency: "WEEKLY", hour: 9, dayOfWeek: 1, dayOfMonth: 1, recipients: "", datePreset: null, attachCsv: false, slack: false };
 
 function RunHistory({ ws, dashboardId }: { ws: string; dashboardId: string }) {
   const runs = useScheduleRuns(ws, dashboardId, true);
@@ -49,7 +50,7 @@ function ScheduleForm({ ws, dashboardId, current }: { ws: string; dashboardId: s
     toast.success(msg);
   };
   const save = useMutation({
-    mutationFn: () => api<DashboardScheduleDTO>(url, { method: "PUT", body: { frequency: f.frequency, hour: f.hour, dayOfWeek: f.dayOfWeek, dayOfMonth: f.dayOfMonth, recipients: list } }),
+    mutationFn: () => api<DashboardScheduleDTO>(url, { method: "PUT", body: { frequency: f.frequency, hour: f.hour, dayOfWeek: f.dayOfWeek, dayOfMonth: f.dayOfMonth, recipients: list, datePreset: f.datePreset, attachCsv: f.attachCsv, slack: f.slack } }),
     onSuccess: done("Schedule saved"),
     onError: (e) => toast.error(e.message),
   });
@@ -120,6 +121,26 @@ function ScheduleForm({ ws, dashboardId, current }: { ws: string; dashboardId: s
         <Label htmlFor="sched-to">Send to</Label>
         <Textarea id="sched-to" rows={3} value={f.recipients} onChange={(e) => set("recipients", e.target.value)} placeholder="client@example.com" />
         <p className="text-xs text-muted-foreground">One email address per line. Times are in the workspace&apos;s timezone. The PDF shows the published dashboard.</p>
+      </div>
+      <div className="grid items-end gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label>Date range</Label>
+          <Select value={f.datePreset ?? "own"} onValueChange={(v) => set("datePreset", v === "own" ? null : (v as ReportPreset))}>
+            <SelectTrigger><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="own">As the dashboard is published</SelectItem>
+              {REPORT_PRESETS.map((p) => <SelectItem key={p} value={p}>{PRESET_TITLES[p]}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <label className="flex h-9 items-center justify-between gap-3 text-sm">
+          <span>Also attach the numbers (CSV)</span>
+          <Switch checked={f.attachCsv} onCheckedChange={(v) => set("attachCsv", v)} aria-label="Also attach the numbers as CSV" />
+        </label>
+        <label className="flex h-9 items-center justify-between gap-3 text-sm">
+          <span>Also post the headline numbers to Slack</span>
+          <Switch checked={f.slack} onCheckedChange={(v) => set("slack", v)} aria-label="Also post to Slack" />
+        </label>
       </div>
       {current && (
         <p className="text-sm text-muted-foreground">

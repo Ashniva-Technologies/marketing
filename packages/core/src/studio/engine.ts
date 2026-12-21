@@ -15,6 +15,8 @@ import {
   STUDIO_SOURCES,
   daysBetween,
   evalExpr,
+  paramValues,
+  type DashboardDoc,
   exprRefs,
   isPlatformShown,
   queryProblems,
@@ -66,13 +68,9 @@ export function build(ctx: StudioCtx, p: Planned, range: { from: string; to: str
   const { def } = p;
   const used = new Set<string>();
   const dims = withDims ? p.dimKeys : [];
-  for (const d of dims) {
-    const j = def.dims[d.field]?.join;
-    if (j) used.add(j);
-  }
-  for (const f of p.filters) {
-    const j = def.dims[f.field]?.join;
-    if (j) used.add(j);
+  for (const { field } of [...dims, ...p.filters]) {
+    const dim = def.dims[field];
+    for (const j of [dim?.join, ...(dim?.also ?? [])]) if (j) used.add(j);
   }
   const plan = def.plan(ctx, range, used, fx, dims.map((d) => d.field));
 
@@ -181,8 +179,8 @@ function valuesOf(def: SourceDef, base: Record<string, number | null>): Record<s
   return out;
 }
 
-function cellsOf(def: SourceDef, spec: QuerySpec, calcs: readonly StudioCalc[], base: Record<string, number | null>): StudioCell[] {
-  const all = valuesOf(def, base);
+function cellsOf(def: SourceDef, spec: QuerySpec, calcs: readonly StudioCalc[], base: Record<string, number | null>, params: Record<string, number> = {}): StudioCell[] {
+  const all = { ...valuesOf(def, base), ...params };
   return spec.metrics.map((m) => {
     if (m.startsWith("calc:")) {
       const c = calcs.find((x) => x.id === m.slice(5));
@@ -198,6 +196,8 @@ const formatOf = (spec: QuerySpec, calcs: readonly StudioCalc[], m: string): Stu
 export interface StudioRunOptions {
   calcs?: readonly StudioCalc[];
   groupings?: readonly StudioGrouping[];
+  /** The dashboard's parameters; a viewer's own values arrive as "=key" controls */
+  params?: DashboardDoc["params"];
   /** Skip the cache (an editor pressed Refresh) */
   refresh?: boolean;
   today?: string;
@@ -210,6 +210,8 @@ export async function runStudioQuery(workspaceId: string, req: StudioRequest, op
   const spec = req.query;
   const problems = queryProblems(spec, calcs, undefined, groupings);
   if (problems.length) throw new StudioError("bad_query", problems[0]!);
+  if (spec.blend) return blended(workspaceId, req, opts);
+  const params = paramValues(opts.params ?? [], req.controls);
   if (daysBetween(req.range.from, req.range.to) > STUDIO_LIMITS.maxRangeDays || req.range.from > req.range.to) throw new StudioError("too_wide", "Pick a date range of up to 3 years.");
   const maxDays = spec.source === "website" ? STUDIO_LIMITS.websiteMaxRangeDays : STUDIO_LIMITS.maxRangeDays;
   if (daysBetween(req.range.from, req.range.to) > maxDays) throw new StudioError("too_wide", spec.source === "website" ? "Website numbers cover up to 180 days at a time. Pick a shorter range." : "Pick a date range of up to 3 years.");
@@ -217,17 +219,17 @@ export async function runStudioQuery(workspaceId: string, req: StudioRequest, op
 
   const ctx = await scopeFor(workspaceId);
   const today = opts.today ?? new Date().toISOString().slice(0, 10);
-  const key = `studio:v1:${workspaceId}:${createHash("sha256").update(JSON.stringify({ req, calcs: calcs.filter((c) => spec.metrics.includes(`calc:${c.id}`)), groupings: usedGroupings(spec, groupings), tz: ctx.timezone, cur: ctx.currency })).digest("hex")}`;
+  const key = `studio:v1:${workspaceId}:${createHash("sha256").update(JSON.stringify({ req, calcs: calcs.filter((c) => spec.metrics.includes(`calc:${c.id}`)), groupings: usedGroupings(spec, groupings), params, tz: ctx.timezone, cur: ctx.currency })).digest("hex")}`;
   const ttl = req.range.to >= today ? 300 : 6 * 3600;
-  return cached(key, ttl, Boolean(opts.refresh), () => withSlot(ctx.orgId, () => execute(ctx, req, calcs, groupings)));
+  return cached(key, ttl, Boolean(opts.refresh), () => withSlot(ctx.orgId, () => execute(ctx, req, calcs, groupings, params)));
 }
 
 /** The groupings a query actually uses, so the cache key only changes when they do. */
 const usedGroupings = (spec: QuerySpec, groupings: readonly StudioGrouping[]) =>
   groupings.filter((g) => [...spec.dims.map((d) => d.field), ...spec.filters.map((f) => f.field)].includes(`${GROUPING_PREFIX}${g.id}`));
 
-async function execute(ctx: StudioCtx, req: StudioRequest, calcs: readonly StudioCalc[], groupings: readonly StudioGrouping[]): Promise<StudioResult> {
-  const spec = req.query;
+async function execute(ctx: StudioCtx, req: StudioRequest, calcs: readonly StudioCalc[], groupings: readonly StudioGrouping[], params: Record<string, number>): Promise<StudioResult> {
+  let spec = req.query;
   const def = withGroupings(SOURCES[spec.source], groupings);
   const base = STUDIO_SOURCES[spec.source];
   const meta = {
@@ -238,10 +240,26 @@ async function execute(ctx: StudioCtx, req: StudioRequest, calcs: readonly Studi
   // The viewer's controls become filters on the matching field; a widget without that field ignores the control.
   const ignored: string[] = [];
   const filters = [...spec.filters];
+  const atLeast: { metric: string; min: number }[] = [];
   for (const [kind, values] of Object.entries(req.controls ?? {})) {
     if (!values.length) continue;
-    if (def.dims[kind]) filters.push({ field: kind, op: "in", values: values.slice(0, 50) });
-    else ignored.push(kind);
+    if (kind.startsWith("=")) continue; // parameters, already read
+    if (kind.startsWith(">")) {
+      const min = Number(values[0]);
+      if (Number.isFinite(min)) atLeast.push({ metric: kind.slice(1), min });
+      continue;
+    }
+    if (kind.startsWith("@")) {
+      const field = values[0]!;
+      if (kind.slice(1) !== spec.source || !Object.hasOwn(def.dims, field)) continue;
+      const i = spec.dims.findIndex((d) => meta.dims[d.field]?.type !== "date");
+      if (i >= 0 && !spec.dims.some((d) => d.field === field)) spec = { ...spec, dims: spec.dims.map((d, j) => (j === i ? { field } : d)), sort: spec.sort?.by === spec.dims[i]!.field ? undefined : spec.sort };
+      continue;
+    }
+    const part = kind.startsWith("~");
+    const field = part ? kind.slice(1) : kind;
+    if (Object.hasOwn(def.dims, field) && meta.dims[field]?.type !== "date") filters.push({ field, op: part ? "contains" : "in", values: values.slice(0, 50) });
+    else ignored.push(field);
   }
 
   const dimKeys = spec.dims.map((d) => ({ field: d.field, grain: (meta.dims[d.field]!.type === "date" ? (d.grain ?? "day") : "day") as StudioGrain }));
@@ -259,8 +277,8 @@ async function execute(ctx: StudioCtx, req: StudioRequest, calcs: readonly Studi
     ]);
     const baseOf = (r: RawRow) => Object.fromEntries(planned.baseMeasures.map((m) => [m, numOrNull(r[`m_${m}`])]));
     const truncated = groups.length > STUDIO_LIMITS.maxGroups;
-    const rows = groups.slice(0, STUDIO_LIMITS.maxGroups).map((r) => [...dimKeys.map((_, i) => (r[`d${i}`] == null ? "—" : String(r[`d${i}`]))), ...cellsOf(def, spec, calcs, baseOf(r))]);
-    const totals = total[0] ? cellsOf(def, spec, calcs, baseOf(total[0])) : null;
+    const rows = groups.slice(0, STUDIO_LIMITS.maxGroups).map((r) => [...dimKeys.map((_, i) => (r[`d${i}`] == null ? "—" : String(r[`d${i}`]))), ...cellsOf(def, spec, calcs, baseOf(r), params)]);
+    const totals = total[0] ? cellsOf(def, spec, calcs, baseOf(total[0]), params) : null;
     return { rows: dimKeys.length ? rows : totals ? [totals] : [], totals, truncated };
   };
 
@@ -294,6 +312,10 @@ async function execute(ctx: StudioCtx, req: StudioRequest, calcs: readonly Studi
   const arrange = (rows: StudioCell[][]) => (nDims ? [...rows].sort(sorter) : rows);
 
   let rows = arrange(current.rows);
+  for (const a of atLeast) {
+    const i = columns.findIndex((c) => c.kind === "metric" && c.key === a.metric);
+    if (nDims && i >= 0) rows = rows.filter((r) => Number(r[i] ?? 0) >= a.min);
+  }
   const total = rows.length;
   let page: StudioResult["page"] = null;
   if (req.pageSize) {
@@ -328,7 +350,9 @@ async function fxFor(ctx: StudioCtx, source: QuerySpec["source"], periods: { fro
   // Ads convert from their accounts' currencies; offline sales from the currencies they were entered in.
   const held = source === "offline_sales"
     ? (await prisma.offlineSale.findMany({ where: { workspaceId: ctx.workspaceId }, distinct: ["currency"], select: { currency: true } })).map((r) => ({ id: r.currency, currency: r.currency, platform: "OFFLINE" }))
-    : ctx.accounts;
+    : source === "shopify"
+      ? (await prisma.shopifyOrder.findMany({ where: { store: { adAccountId: { in: ctx.accounts.map((a) => a.id) } } }, distinct: ["currency"], select: { currency: true } })).map((r) => ({ id: r.currency, currency: r.currency, platform: "SHOPIFY" }))
+      : ctx.accounts;
   const ctxFx = await fxContext(ctx.currency, held, { from, to });
   const sources = [...new Set(held.map((a) => a.currency))].filter((c) => c !== ctx.currency);
   if (!sources.length || ctxFx.info.conversion !== "converted") return { fx: empty.fx, info: ctxFx.info };
@@ -350,3 +374,50 @@ const nextDay = (iso: string) => {
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 };
+
+/**
+ * Two sources side by side: each is added up on its own (so nothing is counted twice), then matched on the fields
+ * they are grouped by. A group only one of them has keeps a gap for the other.
+ */
+async function blended(workspaceId: string, req: StudioRequest, opts: StudioRunOptions): Promise<StudioResult> {
+  const { blend, ...query } = req.query;
+  const other = STUDIO_SOURCES[blend!.source];
+  const whole = { ...req, pageSize: undefined, offset: undefined };
+  const [a, b] = await Promise.all([
+    runStudioQuery(workspaceId, { ...whole, query: { ...query, limit: undefined } }, opts),
+    runStudioQuery(workspaceId, { ...whole, query: { source: blend!.source, dims: query.dims, metrics: blend!.metrics, filters: query.filters.filter((f) => Object.hasOwn(other.dims, f.field)), compare: query.compare } }, opts),
+  ]);
+  const n = query.dims.length;
+  const keyOf = (row: StudioCell[]) => JSON.stringify(row.slice(0, n));
+  const join = (left: StudioCell[][], right: StudioCell[][]) => {
+    const byKey = new Map(right.map((r) => [keyOf(r), r.slice(n)]));
+    const seen = new Set<string>();
+    const gap = (len: number): StudioCell[] => Array<StudioCell>(len).fill(null);
+    const rows = left.map((r) => {
+      seen.add(keyOf(r));
+      return [...r, ...(byKey.get(keyOf(r)) ?? gap(blend!.metrics.length))];
+    });
+    for (const r of right) if (!seen.has(keyOf(r))) rows.push([...r.slice(0, n), ...gap(query.metrics.length), ...r.slice(n)]);
+    return rows;
+  };
+  let rows = join(a.rows, b.rows);
+  if (n && a.columns[0]?.format === "date") rows.sort((x, y) => String(x[0]).localeCompare(String(y[0])));
+  const total = rows.length;
+  let page: StudioResult["page"] = null;
+  if (req.pageSize) {
+    const offset = Math.max(0, req.offset ?? 0);
+    rows = rows.slice(offset, offset + req.pageSize);
+    page = { offset, total };
+  } else if (query.limit) rows = rows.slice(0, query.limit);
+  const totals = (x: StudioCell[] | null, y: StudioCell[] | null) => (x && y ? [...x, ...y] : null);
+  return {
+    ...a,
+    columns: [...a.columns, ...b.columns.slice(n).map((c) => ({ ...c, key: `${blend!.source}.${c.key}`, label: `${c.label} (${other.label})` }))],
+    rows,
+    totals: totals(a.totals, b.totals),
+    compare: a.compare && b.compare ? { rows: join(a.compare.rows, b.compare.rows), totals: totals(a.compare.totals, b.compare.totals) } : null,
+    page,
+    truncated: a.truncated || b.truncated,
+    ignoredControls: a.ignoredControls,
+  };
+}

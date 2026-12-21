@@ -11,9 +11,25 @@ export const WIDGET_INFO: Record<WidgetType, { label: string; group: "Numbers" |
   pie: { label: "Pie / donut", group: "Charts", w: 4, h: 6, minW: 3, minH: 4, hint: "Share of a total" },
   table: { label: "Table", group: "Tables", w: 12, h: 8, minW: 4, minH: 4, hint: "Rows with several numbers" },
   funnel: { label: "Funnel", group: "Charts", w: 4, h: 6, minW: 3, minH: 4, hint: "Stage by stage drop-off" },
+  pivot: { label: "Pivot table", group: "Tables", w: 8, h: 8, minW: 4, minH: 4, hint: "Rows against columns" },
+  combo: { label: "Combo chart", group: "Charts", w: 6, h: 6, minW: 4, minH: 4, hint: "Bars with a line, two axes" },
+  scatter: { label: "Scatter / bubble", group: "Charts", w: 6, h: 6, minW: 3, minH: 4, hint: "Two numbers against each other" },
+  gauge: { label: "Gauge", group: "Numbers", w: 3, h: 5, minW: 3, minH: 4, hint: "One number against a maximum" },
+  bullet: { label: "Bullet", group: "Numbers", w: 4, h: 3, minW: 3, minH: 2, hint: "One number against a target" },
+  treemap: { label: "Treemap", group: "Charts", w: 6, h: 6, minW: 3, minH: 4, hint: "Share as sized boxes" },
+  sankey: { label: "Sankey", group: "Charts", w: 8, h: 7, minW: 4, minH: 5, hint: "Flow from one field to another" },
+  waterfall: { label: "Waterfall", group: "Charts", w: 6, h: 6, minW: 3, minH: 4, hint: "How parts add up to a total" },
+  boxplot: { label: "Box plot", group: "Charts", w: 6, h: 6, minW: 3, minH: 4, hint: "Spread of daily values" },
+  candlestick: { label: "Candlestick", group: "Charts", w: 8, h: 6, minW: 4, minH: 4, hint: "Four numbers: open, high, low, close" },
+  timeline: { label: "Timeline", group: "Charts", w: 8, h: 6, minW: 4, minH: 4, hint: "When each one was active" },
+  geo: { label: "World map", group: "Charts", w: 8, h: 7, minW: 4, minH: 4, hint: "Countries shaded by a number" },
+  custom: { label: "Custom visual", group: "Charts", w: 6, h: 6, minW: 3, minH: 3, hint: "Your own chart, from a web page" },
   text: { label: "Text", group: "Content", w: 6, h: 3, minW: 2, minH: 2, hint: "Notes for the reader" },
   image: { label: "Image", group: "Content", w: 4, h: 5, minW: 2, minH: 2, hint: "A logo or picture by link" },
   divider: { label: "Divider", group: "Content", w: 12, h: 1, minW: 2, minH: 1, hint: "A line between sections" },
+  shape: { label: "Shape", group: "Content", w: 3, h: 3, minW: 1, minH: 1, hint: "A box, circle or line" },
+  button: { label: "Button", group: "Content", w: 3, h: 2, minW: 2, minH: 1, hint: "Opens a page or a link" },
+  embed: { label: "Embed", group: "Content", w: 6, h: 8, minW: 3, minH: 4, hint: "Another site in a frame" },
 };
 
 /** The first measure and dimension a fresh widget of this source should use. */
@@ -24,9 +40,16 @@ const START: Record<StudioSourceKey, { metric: string; metrics: string[]; dim: s
   website: { metric: "visitors", metrics: ["visitors", "sessions", "formSubmits"], dim: "channel", funnel: ["visitors", "sessions", "formSubmits"] },
   calls: { metric: "calls", metrics: ["calls", "answered", "missed"], dim: "outcome", funnel: ["calls", "answered", "qualified"] },
   offline_sales: { metric: "revenue", metrics: ["orders", "revenue", "customers"], dim: "channel", funnel: ["orders", "customers", "newCustomers"] },
+  analytics: { metric: "sessions", metrics: ["sessions", "engagedSessions", "keyEvents"], dim: "channelGroup", funnel: ["sessions", "engagedSessions", "keyEvents"] },
+  search: { metric: "clicks", metrics: ["clicks", "impressions", "position"], dim: "query", funnel: ["impressions", "clicks"] },
+  shopify: { metric: "revenue", metrics: ["orders", "revenue", "newCustomers"], dim: "channel", funnel: ["orders", "newCustomers"] },
+  imports: { metric: "value1", metrics: ["value1", "value2", "value3"], dim: "category", funnel: ["value1", "value2"] },
 };
 
-export const isQueryType = (t: WidgetType) => !["text", "image", "divider"].includes(t);
+/** A second text field, for charts that go from one field to another. */
+const SECOND: Record<StudioSourceKey, string> = { ads: "campaignStatus", leads: "status", lead_roi: "campaign", website: "device", calls: "intent", offline_sales: "location", analytics: "medium", search: "page", shopify: "utmSource", imports: "subcategory" };
+
+export const isQueryType = (t: WidgetType) => !["text", "image", "divider", "shape", "button", "embed"].includes(t);
 
 export function defaultWidget(type: WidgetType, source: StudioSourceKey, y: number): StudioWidget {
   const info = WIDGET_INFO[type];
@@ -41,9 +64,28 @@ export function defaultWidget(type: WidgetType, source: StudioSourceKey, y: numb
     case "pie": return { ...base, type, title: "Share", query: query({ dims: [{ field: s.dim }], limit: 8 }), display: { donut: true } };
     case "table": return { ...base, type, title: "Details", query: query({ dims: [{ field: ["ads", "lead_roi", "calls", "offline_sales"].includes(source) ? "campaign" : s.dim }], metrics: s.metrics, sort: { by: s.metric, dir: "desc" } }), display: { pageSize: 25, density: "comfortable" } };
     case "funnel": return { ...base, type, title: "Funnel", query: query({ metrics: s.funnel }), display: {} };
+    case "pivot": return { ...base, type, title: "Pivot", query: query({ dims: [{ field: s.dim }, { field: "date", grain: "month" }] }), display: { heat: false } };
+    case "combo": return { ...base, type, title: "Volume and rate", query: query({ dims: [{ field: "date", grain: "week" }], metrics: s.metrics.slice(0, 2), sort: { by: "date", dir: "asc" } }), display: { rightAxis: true, legend: true } };
+    case "scatter": return { ...base, type, title: "Compare two numbers", query: query({ dims: [{ field: s.dim }], metrics: s.metrics.slice(0, 2), limit: 50 }), display: {} };
+    case "gauge": return { ...base, type, title: STUDIO_SOURCES[source].measures[s.metric]!.label, query: query({}), display: { max: 100 } };
+    case "bullet": return { ...base, type, title: STUDIO_SOURCES[source].measures[s.metric]!.label, query: query({}), display: { max: 100 } };
+    case "treemap": return { ...base, type, title: "Share", query: query({ dims: [{ field: s.dim }], limit: 20 }), display: {} };
+    case "sankey": return { ...base, type, title: "Flow", query: query({ dims: [{ field: s.dim }, { field: SECOND[source] }] }), display: {} };
+    case "waterfall": return { ...base, type, title: "Build-up", query: query({ dims: [{ field: s.dim }], limit: 10 }), display: { total: true } };
+    case "boxplot": return { ...base, type, title: "Daily spread", query: query({ dims: [{ field: s.dim }, { field: "date", grain: "day" }] }), display: {} };
+    case "candlestick": {
+      const four = Object.keys(STUDIO_SOURCES[source].measures).slice(0, 4);
+      return { ...base, type, title: "Open, high, low, close", query: query({ dims: [{ field: "date", grain: "week" }], metrics: four.length === 4 ? four : [...four, ...Array<string>(4 - four.length).fill(s.metric)], sort: { by: "date", dir: "asc" } }), display: {} };
+    }
+    case "timeline": return { ...base, type, title: "Active periods", query: query({ dims: [{ field: s.dim }, { field: "date", grain: "day" }] }), display: {} };
+    case "geo": return { ...base, type, title: "By country", query: query({ dims: [{ field: s.dim }], limit: 200 }), display: {} };
+    case "custom": return { ...base, type, title: "Custom visual", query: query({ dims: [{ field: s.dim }], limit: 20 }), display: { url: "/visuals/example.html" } };
     case "text": return { ...base, type, display: { markdown: "# Heading\nWrite a note for the reader." } };
     case "image": return { ...base, type, display: { url: "", alt: "" } };
     case "divider": return { ...base, type, display: {} };
+    case "shape": return { ...base, type, display: { shape: "rectangle", color: "#e8704e", fill: true } };
+    case "button": return { ...base, type, display: { label: "Open", url: "", pageId: "" } };
+    case "embed": return { ...base, type, display: { url: "" } };
   }
 }
 

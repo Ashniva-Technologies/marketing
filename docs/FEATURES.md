@@ -803,18 +803,29 @@ Code mein hain par app mein **hidden**: TikTok (connector ready), Swiggy, Zepto,
 **Kya hai:** Data Studio jaisa dashboard builder, apne platform ke data par: ads, leads, lead ROI, website, calls, offline sales. Drag-drop grid, charts, tables, funnel, calculated fields, custom groupings, filters, templates. Growth se upar (Growth: 10 dashboards per workspace, Agency: 50; embed sirf Agency).
 **Kahan milega:** Sidebar → **Dashboards** (`/w/<id>/dashboards`). Client portal me **Dashboards** tab (jab kuch share ho).
 **Kaise kaam karta hai:**
-- **Draft aur publish:** editor autosave karta hai (409 conflict banner), publish karne par version banta hai. Viewer sirf published dekhta hai.
+- **Draft aur publish:** editor autosave karta hai (do log saath edit karein to badlav merge hote hain, "Also editing" dikhta hai), publish karne par version banta hai. Viewer sirf published dekhta hai.
 - **Data:** widget ki query safe parameterised SQL me badalti hai (sab values placeholders); ratios aur calc fields JS me sums par. Cache 5 min (aaj shaamil) ya 6 ghante; 8 s statement timeout; range max 3 saal (Website 180 din).
 - **Share:** public link `/d/<token>` (password, expiry, turn-off, fixed ya lookback ke andar range, platform filter), embed `/embed/<token>` (Agency; sirf likhi hui sites frame kar sakti hain), client portal, email schedule (daily/weekly/monthly PDF), PDF aur widget CSV.
 - **Report se:** Reports editor me **Convert to dashboard** ek copy banata hai; report, uska schedule aur share link jaise the waise rehte hain. Totals report ke barabar (test se verify).
 **Editor me:** pages panel (reorder, rename, duplicate, PDF se chhupana), keyboard se move/resize (arrows, Shift+arrows), Cmd+C/V/D, Delete (undo toast), `?` shortcut sheet, Data tab se click ya drag karke widget, Version history (restore, discard draft changes), Save as template (agency templates, org me max 20), Copy to workspace.
 **Viewer me:** har widget ke menu me View as table, Download CSV, Download PNG; Data as of, currency note, filters URL me, phone par Filters sheet. Email schedule ki send history (last 10). Command menu me New dashboard / Open dashboard.
-**Setup chahiye:** Migrations `dashboards`, `dashboard_schedules` aur `dashboard_runs_templates`. Email ke liye SMTP. Website source ke liye site tracking code.
+**Charts aur controls:** pivot, combo, scatter/bubble, gauge, bullet, treemap, sankey, waterfall, boxplot, candlestick, timeline, world map (country level); conditional colours, reference lines, running total, optional metrics, zoom; chart par click = cross-filter, drill-down; list, search box, slider aur grouping badalne wale controls; parameters; shape, button aur embed widgets.
+**Formulas aur blend:** calc fields me `if`, `and`, `or`, `not`, `min`, `max`, `abs`, `round`, `floor`, `ceil`, `sqrt`, `log`, `pow`, `coalesce` aur comparisons. Do sources date/platform/campaign par jod sakte ho (blend). Custom grouping me "ends with" aur "matches pattern".
+**Aur sources:** Google Analytics, Search Console, Shopify orders, aur **Uploaded data** (CSV ya link se shared Google Sheet; 900 KB, 20,000 rows, 20 sets per workspace; pehla date column, do text aur teen number columns).
+**Text/date formula:** Groupings me `concat`, `upper`, `split`, `extract`, `monthname`, `quarter` waghera se naya field.
+**Connections:** Uploaded data me PostgreSQL, MySQL, BigQuery, YouTube channel ya https CSV/JSON link (`integrations:manage`; secrets encrypted; private address refuse; din me ek baar refresh).
+**Custom visual:** aapka https page sandbox iframe me, data postMessage se; public link par load nahi hota.
+**Invite by email:** link sirf likhe hue address khol sakte hain, email par 6-digit code (10 min, 5 koshish).
+**Team:** folders, "who can open" (chune hue members; Owner/Admin hamesha), comments, per-person chart alerts (har ghante; app, email, Slack alert channels), schedule email ke saath Slack message, CSV attach aur date range. **AI:** describe karke draft dashboard, aur dashboard ke numbers par sawaal (AI tokens lagte hain).
+**Archive:** 30 din tak restore; uske baad worker permanently delete karta hai. Archive karte hi share links aur email schedule band ho jaate hain.
+**Setup chahiye:** Migrations `dashboard_schedule_options`, `studio_datasets`, `dashboard_collaboration`, `dashboard_share_emails`, `studio_connectors`, aur `dashboards`, `dashboard_schedules`, `dashboard_runs_templates`. Email ke liye SMTP. Website source ke liye site tracking code.
 **Kaise test karein:** `pnpm exec vitest run --project integration test/integration/dashboards.int.test.ts test/integration/dashboard-sharing.int.test.ts test/integration/studio-engine.int.test.ts packages/core/test/dashboard-schedule.int.test.ts`; web: `--project web apps/web/components/studio`.
 **E2E (Playwright):** `pnpm --filter @ashniva/web e2e` (pehli baar `pnpm --filter @ashniva/web exec playwright install chromium`). Ye apna alag stack chalata hai: Postgres database `ashniva_test_e2e` (har run par drop + migrate + seed), Redis DB 14, API port 4200 aur web ka production build port 3250 - developer ka dev database/servers nahi chhoota. `E2E_SKIP_BUILD=1` pichla build reuse karta hai. Tests: template -> edit -> publish, keyboard se widget move, password wala public link (alag signed-out browser), band link, PDF download (`application/pdf`), phone viewer aur filters sheet. Report `apps/web/e2e/.report`.
 **Limits:**
 - Ek dashboard = ek workspace; agency roll-up nahi.
 - Studio ke "leads" me spam aur partial dono nahi aate; Leads inbox me sirf spam hata hai. Website: Studio event-only sessions ginta hai, site export session ko start din par aur sirf pageview hone par. Isliye numbers thode alag aa sakte hain.
+- World map sirf country level par hai (naam ya 2-letter code); Google Maps nahi bana (API key chahiye). Outline Natural Earth ki hai, jiski India boundary (Kashmir) India ke official map se alag hai.
+- BigQuery, MySQL aur YouTube connectors asli account se test nahi hue (PostgreSQL local database se hua).
 - Nightly rollup nahi bana (tab banega jab asli traffic par website query 2 s se upar jaaye).
 - Embed ki frame-ancestors `proxy.ts` set karta hai; asli iframe me browser se check nahi hua.
 - Playwright suite hai (`apps/web/e2e`), par asli SMTP/iframe-embed us me nahi; vitest + manual browser bhi chalte hain.

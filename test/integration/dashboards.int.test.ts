@@ -222,7 +222,7 @@ describe("copies and the catalog", () => {
     const s = await setup();
     const cat = (await (await as(s.owner)).get(`${s.base}/studio/catalog`)).body;
     const by = Object.fromEntries(cat.sources.map((x: { key: string; available: boolean }) => [x.key, x.available]));
-    expect(by).toEqual({ ads: false, leads: true, lead_roi: true, website: false, calls: true, offline_sales: true });
+    expect(by).toEqual({ ads: false, leads: true, lead_roi: true, website: false, calls: true, offline_sales: true, analytics: false, search: false, shopify: false, imports: false });
     expect(cat.limits.dashboards).toBe(50);
   });
 });

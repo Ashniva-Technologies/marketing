@@ -7,11 +7,20 @@ const widget = (type: WidgetType, i: number) => {
   const base = { id: `w${i}`, title: type === "text" ? undefined : `Widget ${type}`, layout: { x: (i % 2) * 6, y: Math.floor(i / 2) * 4, w: 6, h: 4 } };
   if (type === "text") return { ...base, type, display: { markdown: "# नमस्ते\nहिंदी में लिखा हुआ पाठ — **bold** and a long line ".repeat(3) } };
   if (type === "image") return { ...base, type, display: { url: "https://example.com/x.png", alt: "logo" } };
-  if (type === "divider") return { ...base, type, display: {} };
+  if (type === "divider" || type === "shape" || type === "button" || type === "embed") return { ...base, type, display: {} };
   if (type === "scorecard") return { ...base, type, query: query(["leads"]), display: { sparkline: true } };
   if (type === "funnel") return { ...base, type, query: query(["leads", "contacted", "qualified", "won"]), display: {} };
   if (type === "timeseries") return { ...base, type, query: query(["leads"], [{ field: "date", grain: "day" }]), display: { variant: "line", legend: true } };
   if (type === "table") return { ...base, type, query: query(["leads", "won"], [{ field: "status" }]), display: { pageSize: 25, density: "comfortable" } };
+  const two = [{ field: "platform" }, { field: "status" }];
+  if (type === "pivot" || type === "sankey") return { ...base, type, query: query(["leads"], two), display: {} };
+  if (type === "boxplot" || type === "timeline") return { ...base, type, query: query(["leads"], [{ field: "platform" }, { field: "date", grain: "day" }]), display: {} };
+  if (type === "combo" || type === "scatter") return { ...base, type, query: query(["leads", "won"], [{ field: "platform" }]), display: {} };
+  if (type === "candlestick") return { ...base, type, query: query(["leads", "won", "lost", "qualified"], [{ field: "date", grain: "day" }]), display: {} };
+  if (type === "geo") return { ...base, type, query: query(["leads"], [{ field: "platform" }]), display: {} };
+  if (type === "custom") return { ...base, type, query: query(["leads"], [{ field: "platform" }]), display: {} };
+  if (type === "gauge" || type === "bullet") return { ...base, type, query: query(["leads"]), display: { max: 100, target: 50 } };
+  if (type === "treemap" || type === "waterfall") return { ...base, type, query: query(["leads"], [{ field: "platform" }]), display: {} };
   return { ...base, type, query: query(["leads"], [{ field: "platform" }]), display: type === "pie" ? { donut: true } : { orientation: "vertical", legend: true } };
 };
 

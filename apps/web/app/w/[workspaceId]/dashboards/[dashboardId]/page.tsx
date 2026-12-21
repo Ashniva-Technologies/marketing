@@ -1,5 +1,6 @@
 "use client";
 
+import { Collab } from "@/components/studio/collab";
 import { Pencil } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
@@ -32,6 +33,7 @@ export default function DashboardPage() {
         actions={
           <>
             {d.publishedVersion == null ? <Badge variant="outline">Draft</Badge> : d.hasUnpublishedChanges && d.canEdit ? <Badge variant="info">Unpublished changes</Badge> : null}
+            {org.role !== "CLIENT" && <Collab ws={workspace.id} dash={d} canShare={canShare} />}
             {canShare && d.publishedVersion != null && <ScheduleDialog ws={workspace.id} dashboardId={d.id} />}
             {canShare && d.publishedVersion != null && <ShareDialog ws={workspace.id} dashboardId={d.id} />}
             {d.canEdit && <Button asChild variant="outline"><Link href={`/w/${workspace.id}/dashboards/${d.id}/edit`}><Pencil /> Edit</Link></Button>}

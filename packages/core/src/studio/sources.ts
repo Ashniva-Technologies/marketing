@@ -3,7 +3,7 @@
  * measure by its key, and values always travel as placeholders, so nothing a user types becomes SQL.
  */
 import { Prisma } from "@ashniva/db";
-import { GROUPING_PREFIX, type StudioGrain, type StudioGrouping, type StudioSourceKey } from "@ashniva/shared";
+import { GROUPING_PREFIX, parseTextFormula, textFormulaFields, type TextNode, type StudioGrain, type StudioGrouping, type StudioSourceKey } from "@ashniva/shared";
 
 type Sql = Prisma.Sql;
 const sql = Prisma.sql;
@@ -35,7 +35,7 @@ export interface Fx {
 export interface SourceDef {
   key: StudioSourceKey;
   /** Dimension key → SQL text expression (dates as YYYY-MM-DD), and the joins it needs */
-  dims: Record<string, { sql: (grain: StudioGrain, ctx: StudioCtx) => Sql; join?: string }>;
+  dims: Record<string, { sql: (grain: StudioGrain, ctx: StudioCtx) => Sql; join?: string; also?: string[] }>;
   /** Base measure key → SQL aggregate returning a number */
   measures: Record<string, Sql>;
   /** Ratios: the base measures they need and how to work them out */
@@ -331,7 +331,109 @@ export const offlineSalesSource: SourceDef = {
   },
 };
 
+// ───────── Google Analytics, Search Console, Shopify, uploaded data ─────────
+
+const dailyPlan = (table: Sql, where: Sql[]): SourcePlan => ({ with: [], from: table, where });
+
+export const analyticsSource: SourceDef = {
+  key: "analytics",
+  dims: {
+    date: { sql: (g) => trunc(sql`t.date`, g) },
+    channelGroup: { sql: () => sql`coalesce(nullif(t."channelGroup", ''), '(not set)')` },
+    source: { sql: () => sql`coalesce(nullif(t.source, ''), '(not set)')` },
+    medium: { sql: () => sql`coalesce(nullif(t.medium, ''), '(not set)')` },
+    campaign: { sql: () => sql`coalesce(nullif(t.campaign, ''), '(not set)')` },
+  },
+  measures: {
+    sessions: sql`coalesce(sum(t.sessions), 0)::float8`,
+    totalUsers: sql`coalesce(sum(t."totalUsers"), 0)::float8`,
+    engagedSessions: sql`coalesce(sum(t."engagedSessions"), 0)::float8`,
+    keyEvents: sql`coalesce(sum(t."keyEvents"), 0)::float8`,
+    revenue: sql`coalesce(sum(t.revenue), 0)::float8`,
+  },
+  derived: { engagementRate: { needs: ["engagedSessions", "sessions"], fn: (m) => ratio(m.engagedSessions, m.sessions) } },
+  plan: (ctx, range) => dailyPlan(sql`ga4_daily t`, [sql`t."workspaceId" = ${ctx.workspaceId}`, sql`t.kind = 'channel'`, sql`t.date >= ${range.from}::date AND t.date <= ${range.to}::date`]),
+};
+
+export const searchSource: SourceDef = {
+  key: "search",
+  dims: {
+    date: { sql: (g) => trunc(sql`t.date`, g) },
+    query: { sql: () => sql`t.key`, join: "q" },
+    page: { sql: () => sql`t.key`, join: "p" },
+  },
+  measures: {
+    clicks: sql`coalesce(sum(t.clicks), 0)::float8`,
+    impressions: sql`coalesce(sum(t.impressions), 0)::float8`,
+    // Weighted by impressions here, so a quiet day doesn't count as much as a busy one.
+    position: sql`(sum(t.position * t.impressions) / nullif(sum(t.impressions), 0))::float8`,
+  },
+  derived: {
+    ctr: { needs: ["clicks", "impressions"], fn: (m) => ratio(m.clicks, m.impressions) },
+  },
+  // Google reports totals, queries and pages as separate lists, so one question can only read one of them.
+  plan(ctx, range, joins) {
+    const kind = joins.has("q") && joins.has("p") ? "none" : joins.has("q") ? "query" : joins.has("p") ? "page" : "total";
+    return dailyPlan(sql`gsc_daily t`, [sql`t."workspaceId" = ${ctx.workspaceId}`, sql`t.kind = ${kind}`, sql`t.date >= ${range.from}::date AND t.date <= ${range.to}::date`]);
+  },
+};
+
+export const shopifySource: SourceDef = {
+  key: "shopify",
+  dims: {
+    date: { sql: (g, ctx) => trunc(localDay(sql`o."orderedAt"`, ctx.timezone), g) },
+    store: { sql: () => sql`st."shopDomain"` },
+    channel: { sql: () => sql`o.channel` },
+    platform: { sql: () => sql`coalesce(o.platform::text, 'OTHER')` },
+    utmSource: { sql: () => sql`coalesce(o."utmSource", '(none)')` },
+    utmCampaign: { sql: () => sql`coalesce(o."utmCampaign", '(none)')` },
+    financialStatus: { sql: () => sql`coalesce(o."financialStatus", 'unknown')` },
+  },
+  measures: {
+    orders: sql`count(*)::float8`,
+    revenue: sql`coalesce(sum((o."totalPrice" - o."refundedAmount") * coalesce(fx.factor, 1)), 0)::float8`,
+    refunds: sql`coalesce(sum(o."refundedAmount" * coalesce(fx.factor, 1)), 0)::float8`,
+    newCustomers: sql`(count(*) FILTER (WHERE o."isFirstOrder"))::float8`,
+  },
+  derived: { avgOrder: { needs: ["revenue", "orders"], fn: (m) => ratio(m.revenue, m.orders) } },
+  plan(ctx, range, _joins, fx) {
+    const day = localDay(sql`o."orderedAt"`, ctx.timezone);
+    return {
+      with: [fxCte(fx)],
+      from: sql`shopify_orders o JOIN shopify_stores st ON st.id = o."storeId" LEFT JOIN fx ON fx.currency = o.currency AND fx.day = ${day}`,
+      where: [
+        sql`st."adAccountId" = ANY(${ctx.accounts.map((a) => a.id)}::text[])`,
+        sql`NOT o.test AND o."cancelledAt" IS NULL`,
+        sql`o."orderedAt" >= ${addDay(range.from, -1)}::timestamp AND o."orderedAt" < ${addDay(range.to, 2)}::timestamp`,
+        sql`${day} BETWEEN ${range.from}::date AND ${range.to}::date`,
+      ],
+    };
+  },
+};
+
+export const importsSource: SourceDef = {
+  key: "imports",
+  dims: {
+    date: { sql: (g) => trunc(sql`t.date`, g) },
+    dataset: { sql: () => sql`d.name` },
+    category: { sql: () => sql`coalesce(nullif(t.category, ''), '(blank)')` },
+    subcategory: { sql: () => sql`coalesce(nullif(t.subcategory, ''), '(blank)')` },
+  },
+  measures: {
+    value1: sql`coalesce(sum(t.n1), 0)::float8`,
+    value2: sql`coalesce(sum(t.n2), 0)::float8`,
+    value3: sql`coalesce(sum(t.n3), 0)::float8`,
+    rowCount: sql`count(*)::float8`,
+  },
+  derived: {},
+  plan: (ctx, range) => dailyPlan(sql`studio_dataset_rows t JOIN studio_datasets d ON d.id = t."datasetId"`, [sql`d."workspaceId" = ${ctx.workspaceId}`, sql`t.date >= ${range.from}::date AND t.date <= ${range.to}::date`]),
+};
+
 export const SOURCES: Record<StudioSourceKey, SourceDef> = {
+  analytics: analyticsSource,
+  search: searchSource,
+  shopify: shopifySource,
+  imports: importsSource,
   ads: adsSource,
   leads: leadsSource,
   lead_roi: leadRoiSource,
@@ -340,8 +442,19 @@ export const SOURCES: Record<StudioSourceKey, SourceDef> = {
   offline_sales: offlineSalesSource,
 };
 
+// Weekday and hour of the same moment each source dates its rows by.
+const weekday = (day: Sql): Sql => sql`to_char(${day}, 'ID Dy')`;
+const hourOf = (col: Sql, tz: string): Sql => sql`to_char((${col} AT TIME ZONE 'UTC') AT TIME ZONE ${tz}, 'HH24:00')`;
+adsSource.dims.weekday = { sql: () => weekday(sql`m.date`) };
+for (const source of [analyticsSource, searchSource, importsSource]) source.dims.weekday = { sql: () => weekday(sql`t.date`) };
+leadRoiSource.dims.weekday = { sql: () => weekday(sql`r.d`) };
+for (const [source, col] of [[leadsSource, sql`l."createdTime"`], [websiteSource, sql`e."createdAt"`], [callsSource, sql`k."startedAt"`], [offlineSalesSource, sql`s."orderedAt"`], [shopifySource, sql`o."orderedAt"`]] as const) {
+  source.dims.weekday = { sql: (_g, ctx) => weekday(localDay(col, ctx.timezone)) };
+  source.dims.hour = { sql: (_g, ctx) => hourOf(col, ctx.timezone) };
+}
+
 /** Whether a source's money needs currency conversion (so the rates are loaded). */
-export const usesFx = (key: StudioSourceKey) => key === "ads" || key === "lead_roi" || key === "offline_sales";
+export const usesFx = (key: StudioSourceKey) => key === "ads" || key === "lead_roi" || key === "offline_sales" || key === "shopify";
 
 const escapeLike = (v: string) => v.replace(/[\\%_]/g, (c) => `\\${c}`);
 
@@ -352,10 +465,45 @@ export function groupingSql(base: Sql, g: StudioGrouping): Sql {
       r.match === "contains" ? sql`${base} ILIKE ANY(${r.values.map((v) => `%${escapeLike(v)}%`)}::text[])`
       : r.match === "starts_with" ? sql`${base} ILIKE ANY(${r.values.map((v) => `${escapeLike(v)}%`)}::text[])`
       : r.match === "equals" ? sql`lower(${base}) = ANY(${r.values.map((v) => v.toLowerCase())}::text[])`
+      : r.match === "ends_with" ? sql`${base} ILIKE ANY(${r.values.map((v) => `%${escapeLike(v)}`)}::text[])`
+      // A pattern is a placeholder like any value; a slow one is cut off by the query's time limit.
+      : r.match === "regex" ? sql`${base} ~* ANY(${r.values}::text[])`
       : sql`${base} = ANY(${r.values}::text[])`;
     return sql`WHEN ${test} THEN ${r.label}`;
   });
   return sql`(CASE ${Prisma.join(arms, " ")} ELSE ${g.otherLabel} END)`;
+}
+
+/** A text or date formula as SQL. Every function is written here; literals are placeholders. */
+function formulaSql(n: TextNode, field: (name: string) => Sql): Sql {
+  if (n.t === "text") return sql`${n.v}::text`;
+  if (n.t === "num") return sql`${n.v}::int`;
+  if (n.t === "field") return sql`(${field(n.name)})::text`;
+  const a = n.args.map((x) => formulaSql(x, field));
+  const day = () => sql`(${field("date")})::date`;
+  switch (n.fn) {
+    case "concat": return sql`concat(${Prisma.join(a, ", ")})`;
+    case "upper": return sql`upper(${a[0]!})`;
+    case "lower": return sql`lower(${a[0]!})`;
+    case "proper": return sql`initcap(${a[0]!})`;
+    case "trim": return sql`btrim(${a[0]!})`;
+    case "left": return sql`left(${a[0]!}, ${a[1]!})`;
+    case "right": return sql`right(${a[0]!}, ${a[1]!})`;
+    case "substr": return sql`substr(${a[0]!}, ${a[1]!}, ${a[2]!})`;
+    case "replace": return sql`replace(${a[0]!}, ${a[1]!}, ${a[2]!})`;
+    case "split": return sql`split_part(${a[0]!}, ${a[1]!}, ${a[2]!})`;
+    case "extract": return sql`coalesce(substring(${a[0]!} from ${a[1]!}), '')`;
+    case "length": return sql`length(${a[0]!})::text`;
+    case "contains": return sql`(CASE WHEN strpos(lower(${a[0]!}), lower(${a[1]!})) > 0 THEN ${a[2]!}::text ELSE ${a[3]!}::text END)`;
+    case "year": return sql`to_char(${day()}, 'YYYY')`;
+    case "quarter": return sql`to_char(${day()}, '"Q"Q YYYY')`;
+    case "month": return sql`to_char(${day()}, 'YYYY-MM')`;
+    case "monthname": return sql`to_char(${day()}, 'MM Mon')`;
+    case "dayname": return sql`to_char(${day()}, 'ID Dy')`;
+    case "dayofmonth": return sql`to_char(${day()}, 'DD')`;
+    case "week": return sql`to_char(${day()}, 'IYYY"-W"IW')`;
+    case "dayssince": return sql`(current_date - ${day()})::text`;
+  }
 }
 
 /** The source with the dashboard's groupings added as dimensions named grp:<id>. */
@@ -365,6 +513,15 @@ export function withGroupings(def: SourceDef, groupings: readonly StudioGrouping
   const dims = { ...def.dims };
   for (const g of mine) {
     const field = def.dims[g.field]!;
+    if (g.formula !== undefined) {
+      const used = textFormulaFields(g.formula);
+      if (!used.every((f) => Object.hasOwn(def.dims, f))) continue;
+      const tree = parseTextFormula(g.formula);
+      const joins = used.flatMap((f) => def.dims[f]!.join ?? []);
+      // A formula reads the day itself, whatever the chart buckets dates by.
+      dims[`${GROUPING_PREFIX}${g.id}`] = { sql: (_grain, ctx) => formulaSql(tree, (f) => def.dims[f]!.sql("day", ctx)), join: joins[0], also: joins.slice(1) };
+      continue;
+    }
     dims[`${GROUPING_PREFIX}${g.id}`] = { sql: (grain, ctx) => groupingSql(field.sql(grain, ctx), g), join: field.join };
   }
   return { ...def, dims };

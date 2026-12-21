@@ -758,6 +758,41 @@ export const KNOWLEDGE: HelpArticle[] = [
     hi: "Editor me Publish dabao tab badlav dikhte hain; tab tak wo draft hain. History se purana version restore kar sakte ho.",
   },
   {
+    needs: "dashboards:edit",
+    ask: ["Upload CSV to dashboard", "google sheet dashboard me", "apna data dashboard me kaise", "csv chart", "dashboard data set"],
+    en: "On the Dashboards page open Your own data, upload a CSV or paste a Google Sheet link shared with anyone, then choose Uploaded data as a chart's source.",
+    hi: "Dashboards page par Your own data kholo, CSV upload karo ya link se shared Google Sheet ka link daalo, phir chart me source Uploaded data chuno.",
+  },
+  {
+    needs: "dashboards:edit",
+    ask: ["Build dashboard with AI", "ai se dashboard banao", "dashboard khud banado"],
+    en: "On the Dashboards page describe the numbers you want in the box above the templates and press Build with AI. A draft opens in the editor for you to check.",
+    hi: "Dashboards page par templates ke upar wale box me likho kaunse numbers chahiye aur Build with AI dabao. Draft editor me khulta hai, check kar lo.",
+  },
+  {
+    needs: "integrations:manage",
+    ask: ["Connect database to dashboard", "postgres mysql bigquery dashboard", "youtube data dashboard me", "database connect kaise"],
+    en: "On the Dashboards page open Your own data and use Or connect: PostgreSQL, MySQL, BigQuery, a YouTube channel or a web address with CSV or JSON. It is read once a day; choose Uploaded data as a chart's source.",
+    hi: "Dashboards page par Your own data kholo aur Or connect se PostgreSQL, MySQL, BigQuery, YouTube channel ya CSV/JSON wala web address jodo. Din me ek baar padhta hai; chart me source Uploaded data chuno.",
+  },
+  {
+    needs: "dashboards:share",
+    ask: ["Invite outside person to dashboard", "email invite dashboard", "bahar wale ko dashboard dikhana", "sirf ek email ko dashboard access"],
+    en: "Open the dashboard's Share dialog, choose Public link and write their addresses under Invite by email. Only those people can open it, with a code emailed to them. Turn the link off to remove access.",
+    hi: "Dashboard ka Share kholo, Public link chuno aur Invite by email me unke address likho. Sirf wahi log email par aaye code se khol sakte hain. Access hatane ke liye link band karo.",
+  },
+  {
+    needs: "dashboards:edit",
+    ask: ["Concat text in dashboard", "date formula dashboard", "month name wise chart", "text function dashboard", "custom visual dashboard"],
+    en: "For a text or date formula, open the editor's Data tab, add a Grouping and choose A text or date formula, for example monthname({date}). For your own chart, add the Custom visual widget and give it your page's https address.",
+    hi: "Text ya date formula ke liye editor ke Data tab me Grouping add karo aur A text or date formula chuno, jaise monthname({date}). Apna chart lagane ke liye Custom visual widget add karke apne page ka https address daalo.",
+  },
+  {
+    ask: ["Dashboard alert", "number badhne par batao", "chart alert kaise", "dashboard comment"],
+    en: "Open a dashboard and press Alerts to be told when a number goes above or below a value, or Comments to leave a note for your team.",
+    hi: "Dashboard kholo aur Alerts dabao taaki number upar ya neeche jaaye to pata chale, ya team ke liye Comments likho.",
+  },
+  {
     ask: ["Why is a widget missing in dashboard?", "widget left out", "dashboard widget nahi aaya", "widget khali hai", "template ke kuch widget nahi"],
     en: "Widgets for data that isn't set up in this workspace yet (for example no website or calls) are left out when you start from a template. Set up that source and add the widget again.",
     hi: "Template se banate waqt jis data ka setup is workspace me nahi hai (jaise website ya calls) uske widgets chhoot jaate hain. Wo source set karo aur widget dobara add karo.",

@@ -4,7 +4,7 @@ import { planHasFeature, PRESET_TITLES, REPORT_PRESETS, type DashboardDoc, type 
 import { Archive, CalendarClock, Copy, CopyPlus, ExternalLink, LayoutPanelTop, MoreHorizontal, Pencil, Plus, Share2, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useState, Fragment } from "react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/app/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/app/states";
@@ -20,7 +20,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { timeAgo } from "@/lib/format";
 import { useAgencyTemplates, useTemplateActions } from "@/lib/studio-extra-queries";
+import { AiBuild } from "@/components/studio/ai-build";
+import { ArchivedDashboards } from "@/components/studio/archived";
+import { Datasets } from "@/components/studio/datasets";
 import { useDashboardActions, useDashboards, useStudioCatalog } from "@/lib/studio-queries";
+
+/** Foldered dashboards first, folder by folder; the order inside each stays newest first. */
+const byFolder = <T extends { folder: string | null }>(list: T[]) => [...list].sort((a, b) => (a.folder ? 0 : 1) - (b.folder ? 0 : 1) || (a.folder ?? "").localeCompare(b.folder ?? ""));
 
 export default function DashboardsPage() {
   const { workspace, org, can, me } = useWorkspace();
@@ -73,7 +79,7 @@ export default function DashboardsPage() {
       if (pick.builtin) {
         const built = buildFromTemplate(pick.builtin, available);
         skipped = built.skipped;
-        doc = { schemaVersion: 1, theme: { palette: "brand", surface: "cards", density: "comfortable", showLogo: true }, controls: { date: { preset, compare: "previous_period" }, items: [{ id: "platform", kind: "platform", label: "Platform", default: [] }] }, calcs: [], groupings: [], pages: built.pages } as DashboardDoc;
+        doc = { schemaVersion: 1, theme: { palette: "brand", surface: "cards", density: "comfortable", showLogo: true }, controls: { date: { preset, compare: "previous_period" }, items: [{ id: "platform", kind: "platform", label: "Platform", default: [] }] }, calcs: [], groupings: [], params: [], pages: built.pages } as DashboardDoc;
       } else {
         const t = await tplActions.open(pick.agencyId!);
         const fresh = structuredClone(t.doc!);
@@ -115,6 +121,7 @@ export default function DashboardsPage() {
 
       {canEdit && (list.data?.length ?? 0) < 3 && (
         <section aria-label="Templates" className="space-y-2.5">
+          <AiBuild ws={workspace.id} />
           <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Start from a template</h2>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             {TEMPLATES.map((t) => (
@@ -153,8 +160,11 @@ export default function DashboardsPage() {
       ) : (
         <Card className="overflow-hidden p-0">
           <ul className="divide-y">
-            {list.data.map((d) => (
-              <li key={d.id} className="flex items-center gap-3 px-4 py-3">
+            {byFolder(list.data).map((d, i, all) => (
+              <Fragment key={d.id}>
+              {d.folder && d.folder !== all[i - 1]?.folder && <li className="bg-muted/40 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{d.folder}</li>}
+              {!d.folder && all[i - 1]?.folder && <li className="bg-muted/40 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">No folder</li>}
+              <li className="flex items-center gap-3 px-4 py-3">
                 <Link href={`/w/${workspace.id}/dashboards/${d.id}`} className="min-w-0 flex-1 rounded outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
                   <p className="truncate text-[0.9375rem] font-bold hover:text-primary">{d.name}</p>
                   {d.description && <p className="truncate text-[0.8125rem] text-muted-foreground">{d.description}</p>}
@@ -176,15 +186,19 @@ export default function DashboardsPage() {
                           <DropdownMenuItem disabled={d.publishedVersion == null} onSelect={() => setSchedule(d.id)}><CalendarClock /> Schedule…</DropdownMenuItem>
                         </>
                       )}
-                      <DropdownMenuItem onSelect={() => actions.archive.mutate(d.id, { onSuccess: () => toast.success("Archived"), onError: (e) => toast.error(e.message) })}><Archive /> Archive</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => actions.archive.mutate(d.id, { onSuccess: () => toast.success("Archived. You can restore it for 30 days."), onError: (e) => toast.error(e.message) })}><Archive /> Archive</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
               </li>
+              </Fragment>
             ))}
           </ul>
         </Card>
       )}
+
+      {canEdit && <Datasets ws={workspace.id} />}
+      {canEdit && <ArchivedDashboards ws={workspace.id} />}
 
       <Dialog open={!!pick} onOpenChange={(o) => !o && !busy && setPick(null)}>
         <DialogContent>
