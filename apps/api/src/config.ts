@@ -13,6 +13,9 @@ const schema = z.object({
   OAUTH_STATE_SECRET: z.string().min(32),
   TOKEN_ENCRYPTION_KEY: z.string().length(64),
   TRUST_PROXY: z.coerce.number().default(1),
+  /** Ashniva Desk, where support tickets raised in the app go: its API address (…/api/v1) and this product's `ask_…` key. Both empty = support is off. */
+  DESK_API_URL: z.string().optional().transform((v) => (v ? v.replace(/\/+$/, "") : undefined)),
+  DESK_SUPPORT_KEY: z.string().optional().transform((v) => v || undefined),
 }).superRefine((env, ctx) => {
   // Production cookies are secure-only, so a missing or http WEB_URL would let the API start while nobody can sign in.
   if (env.NODE_ENV === "production" && !/^https:\/\/(?!localhost[:/]|localhost$|127\.)/.test(env.WEB_URL)) {

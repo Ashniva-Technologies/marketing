@@ -44,6 +44,7 @@ import { onboardingPublicRouter } from "./modules/onboarding-public.routes"; // 
 import { myTasksRouter } from "./modules/client-work.routes";
 import { pushRouter } from "./modules/push.routes";
 import { loadOrg } from "./middleware/auth";
+import { supportRouter } from "./modules/support.routes"; // In-app support (Ashniva Desk)
 import { agencyBillingRouter } from "./modules/agency-billing.routes"; // Client billing
 import { googleAnalyticsCallbackRouter } from "./modules/measurement.routes"; // GA4 + Search Console sign-in
 import { offlineSalesApiRouter } from "./modules/offline-sales-api.routes"; // Offline sales: Developer API
@@ -125,6 +126,7 @@ export function createApp() {
   app.use("/api/inbound", leadIntakeRouter);
   app.use("/api/notifications", requireAuth, notificationsRouter);
   app.use("/api/push", requireAuth, pushRouter);
+  app.use("/api/support", requireAuth, supportRouter);
   app.use("/api/alert-actions", requireAuth, alertActionsRouter);
   app.use("/api/admin", requireAuth, requireSuperAdmin, adminRouter);
   app.use("/api/orgs/:orgId/portal", requireAuth, loadOrg, portalAdminRouter);

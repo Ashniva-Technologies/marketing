@@ -15,6 +15,7 @@ import { SETTINGS_PAGES } from "@/lib/settings-pages";
 import { AppSidebar, pageLabel } from "./app-sidebar";
 import { CopilotButton } from "@/components/copilot/copilot-panel";
 import { AgentBubble } from "@/components/agent/agent-bubble";
+import { SupportButton } from "@/components/support/support-button";
 import { CommandMenu } from "./command-menu";
 import { NotificationsBell } from "./notifications-bell";
 import { EmptyState, ErrorState } from "./states";
@@ -106,6 +107,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
               <CommandMenu />
               <CopilotButton />
+              <SupportButton orgId={org.id} />
               <NotificationsBell />
             </div>
           </header>
