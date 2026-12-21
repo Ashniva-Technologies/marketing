@@ -13,6 +13,7 @@ describe("supportProgress", () => {
     ["PUBLISHED_LIVE", "SOLVED"],
     ["COMPLETED", "SOLVED"],
     ["CLOSED", "CLOSED"],
+    ["REMOVED", "REMOVED"],
   ])("%s is %s", (status, progress) => {
     expect(supportProgress(status)).toBe(progress);
     expect(SUPPORT_STATUS_LABELS[status]).toBeTruthy();

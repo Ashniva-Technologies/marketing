@@ -97,6 +97,17 @@ describe("SupportButton", () => {
     expect(within(list).getByText("Solved")).toBeInTheDocument();
   });
 
+  it("says a removed ticket was removed, with no progress steps", async () => {
+    setup([ticket({ status: "REMOVED", progress: "REMOVED" })]);
+    await userEvent.click(screen.getByRole("button", { name: /support/i }));
+    await userEvent.click(await screen.findByRole("tab", { name: /my tickets/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /report is stuck/i }));
+
+    expect(await screen.findByText(/removed this ticket/i)).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Ticket progress" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Replies from the team")).not.toBeInTheDocument();
+  });
+
   it("refuses a file Desk would not take", async () => {
     setup();
     await userEvent.click(screen.getByRole("button", { name: /support/i }));

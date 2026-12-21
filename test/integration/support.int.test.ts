@@ -17,16 +17,20 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 let fetchMock: ReturnType<typeof vi.fn>;
 let deskStatus: string;
 let deskDown: boolean;
+/** What Desk says with a 404, when a test wants one. */
+let deskMissing: string | null;
 
 beforeEach(async () => {
   await resetDb();
   deskStatus = "RECEIVED";
   deskDown = false;
+  deskMissing = null;
   fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (deskDown) throw new Error("connect ECONNREFUSED");
     if (init?.method === "POST") {
       return new Response(JSON.stringify({ ticketId: "11111111-1111-4111-8111-111111111111", key: "T-42", status: "RECEIVED", createdAt: new Date().toISOString(), duplicate: false }), { status: 201 });
     }
+    if (deskMissing) return new Response(JSON.stringify({ statusCode: 404, message: deskMissing }), { status: 404 });
     const id = String(url).split("/").pop();
     return new Response(
       JSON.stringify({ ticketId: id, key: "T-42", status: deskStatus, priority: "MEDIUM", title: "Report is stuck", externalReference: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), resolvedAt: null, updates: [{ at: new Date().toISOString(), body: "We are looking into it." }] }),
@@ -124,6 +128,32 @@ describe("in-app support", () => {
     const res = await (await as(owner)).get("/api/support/tickets");
     expect(res.status).toBe(200);
     expect(res.body[0]).toMatchObject({ status: "RECEIVED", progress: "PENDING", live: false });
+  });
+
+  it("says a ticket deleted in Desk was removed, and remembers it", async () => {
+    const { owner, org } = await setup();
+    const id = (await raise(owner, org.id)).body.id;
+    deskStatus = "IN_DEVELOPMENT";
+    await (await as(owner)).get("/api/support/tickets");
+
+    deskMissing = "Ticket not found";
+    const list = await (await as(owner)).get("/api/support/tickets");
+    expect(list.body[0]).toMatchObject({ status: "REMOVED", progress: "REMOVED", priority: null, live: true });
+    const detail = await (await as(owner)).get(`/api/support/tickets/${id}`);
+    expect(detail.body).toMatchObject({ progress: "REMOVED", updates: [] });
+
+    deskDown = true;
+    const offline = await (await as(owner)).get(`/api/support/tickets/${id}`);
+    expect(offline.body).toMatchObject({ progress: "REMOVED", live: false });
+  });
+
+  it("does not call a ticket removed for any other 404", async () => {
+    const { owner, org } = await setup();
+    await raise(owner, org.id);
+
+    deskMissing = "Cannot GET /api/v2/support/tickets";
+    const list = await (await as(owner)).get("/api/support/tickets");
+    expect(list.body[0]).toMatchObject({ progress: "PENDING", live: false });
   });
 
   it("refuses an organization the person is not in", async () => {

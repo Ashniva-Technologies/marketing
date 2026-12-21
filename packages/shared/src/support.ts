@@ -57,14 +57,18 @@ export const raiseSupportTicketSchema = z.object({
 export type RaiseSupportTicketInput = z.infer<typeof raiseSupportTicketSchema>;
 
 /** Where a ticket stands, in the three words people use. */
-export type SupportProgress = "PENDING" | "IN_PROGRESS" | "SOLVED" | "CLOSED";
+export type SupportProgress = "PENDING" | "IN_PROGRESS" | "SOLVED" | "CLOSED" | "REMOVED";
 
 export const SUPPORT_PROGRESS_LABELS: Record<SupportProgress, string> = {
   PENDING: "Pending",
   IN_PROGRESS: "In progress",
   SOLVED: "Solved",
   CLOSED: "Closed",
+  REMOVED: "Removed",
 };
+
+/** Our own word, not one of Desk's: the team deleted the ticket there. */
+export const SUPPORT_REMOVED = "REMOVED";
 
 /** Desk's client-visible statuses → pending / in progress / solved. An unknown one counts as pending. */
 export function supportProgress(status: string): SupportProgress {
@@ -79,6 +83,8 @@ export function supportProgress(status: string): SupportProgress {
       return "SOLVED";
     case "CLOSED":
       return "CLOSED";
+    case SUPPORT_REMOVED:
+      return "REMOVED";
     default:
       return "PENDING";
   }
@@ -96,6 +102,7 @@ export const SUPPORT_STATUS_LABELS: Record<string, string> = {
   WAITING_FOR_YOU: "Waiting for your reply",
   COMPLETED: "Completed",
   CLOSED: "Closed",
+  [SUPPORT_REMOVED]: "Removed by the support team",
 };
 
 export interface SupportTicketDTO {
