@@ -193,6 +193,30 @@ async function expireConnection(id: string, message: string) {
   await prisma.dataConnection.update({ where: { id }, data: { status: "EXPIRED", lastError: message } });
 }
 
+/** Runs one SELECT in someone's BigQuery project and returns it as a table. Anything that would change data is refused. */
+export async function readBqQuery(accessToken: string, projectId: string, query: string, maxRows: number): Promise<{ header: string[]; rows: string[][] }> {
+  const project = encodeURIComponent(projectId);
+  const plan = await call<{ statistics?: { query?: { statementType?: string } } }>(`${BQ}/projects/${project}/jobs`, {
+    label: "BigQuery",
+    method: "POST",
+    headers: json(accessToken),
+    body: JSON.stringify({ configuration: { dryRun: true, query: { query, useLegacySql: false } } }),
+  });
+  if (plan?.statistics?.query?.statementType !== "SELECT") throw new GoogleExportError("INVALID", "Only a single SELECT query can be used.");
+  const res = await call<{ jobComplete?: boolean; pageToken?: string; schema?: { fields: { name: string; type: string }[] }; rows?: { f: { v: unknown }[] }[] }>(`${BQ}/projects/${project}/queries`, {
+    label: "BigQuery",
+    method: "POST",
+    headers: json(accessToken),
+    // At most 1 GB scanned a read, so a daily refresh can't run up a surprise bill.
+    body: JSON.stringify({ query, useLegacySql: false, maxResults: maxRows + 1, maximumBytesBilled: "1000000000", timeoutMs: 45_000 }),
+  });
+  if (!res?.jobComplete) throw new GoogleExportError("UNAVAILABLE", "BigQuery took too long. Make the query smaller.");
+  if (res.pageToken) throw new GoogleExportError("INVALID", "The result is too big. Sum it up or add a LIMIT.");
+  const fields = res.schema?.fields ?? [];
+  const cell = (v: unknown, type: string) => (v === null || typeof v === "object" ? "" : type === "TIMESTAMP" ? new Date(Number(v) * 1000).toISOString() : String(v));
+  return { header: fields.map((f) => f.name), rows: (res.rows ?? []).map((r) => r.f.map((c, i) => cell(c.v, fields[i]!.type))) };
+}
+
 // ───────── Google Sheets ─────────
 
 export interface SheetTab {

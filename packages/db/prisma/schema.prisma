@@ -401,6 +401,7 @@ model Workspace {
   clientFeedback         ClientFeedback[] // Client feedback (NPS)
   changeLogEntries       ClientChangeLogEntry[] // Client-facing change log
   meetingDecks           MeetingDeck[] // Meeting decks
+  studioDatasets         StudioDataset[] // Dashboards: uploaded CSVs and Google Sheets
   offlineSales           OfflineSale[] // Offline sales import
   offlineSaleImports     OfflineSaleImport[] // Offline sales import
   offlineSaleMappings    OfflineSaleMapping[] // Offline sales import: saved column mappings, Google Sheet pulls
@@ -4533,6 +4534,10 @@ model Dashboard {
   /// Shown to clients in their portal (published dashboards only)
   portalVisible    Boolean   @default(false)
   templateKey      String?
+  /// Groups dashboards on the list page
+  folder           String?
+  /// Members who may open it besides owners, admins and whoever made it; empty means everyone in the workspace
+  restrictedTo     String[]  @default([])
   createdById      String?
   updatedById      String?
   archivedAt       DateTime?
@@ -4545,6 +4550,8 @@ model Dashboard {
   shares    DashboardShare[]
   schedule  DashboardSchedule?
   runs      DashboardRun[]
+  comments  DashboardComment[]
+  alerts    DashboardAlert[]
 
   @@index([workspaceId, archivedAt])
   @@map("dashboards")
@@ -4581,6 +4588,8 @@ model DashboardShare {
   maxLookbackDays Int       @default(365)
   allowFilters    Boolean   @default(false)
   embedOrigins    String[]  @default([])
+  /// When set, only these people can open the link, each with a code sent to their email
+  emails          String[]  @default([])
   viewCount       Int       @default(0)
   lastViewedAt    DateTime?
   createdById     String?
@@ -4601,6 +4610,12 @@ model DashboardSchedule {
   dayOfWeek   Int             @default(1)
   dayOfMonth  Int             @default(1)
   recipients  String[]
+  /// Date range of the emailed copy (a report preset); null uses the dashboard's own
+  datePreset  String?
+  /// Also attach the widgets' numbers as one CSV file
+  attachCsv   Boolean         @default(false)
+  /// Also post the headline numbers to the organization's Slack channels
+  slack       Boolean         @default(false)
   nextRunAt   DateTime
   lastRunAt   DateTime?
   /// "SUCCESS", "FAILED" or "SKIPPED"
@@ -4647,4 +4662,86 @@ model DashboardTemplate {
 
   @@index([orgId])
   @@map("dashboard_templates")
+}
+
+/// A table the workspace brought in for its dashboards: an uploaded CSV or a published Google Sheet.
+model StudioDataset {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  /// Set for a Google Sheet, so it can be read again
+  sheetUrl    String?
+  /// csv, sheet, url, postgres, mysql, bigquery or youtube
+  kind        String   @default("csv")
+  /// A connector's address, query and key: AES-256-GCM encrypted
+  config      String?
+  /// Why the last automatic read failed
+  lastError   String?
+  /// When it was last read, so it is read once a day
+  checkedAt   DateTime?
+  /// Which of the file's headers became category, subcategory and the three numbers
+  columns     Json
+  rowCount    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  rows      StudioDatasetRow[]
+
+  @@unique([workspaceId, name])
+  @@map("studio_datasets")
+}
+
+model StudioDatasetRow {
+  id          BigInt   @id @default(autoincrement())
+  datasetId   String
+  date        DateTime @db.Date
+  category    String   @default("")
+  subcategory String   @default("")
+  n1          Float    @default(0)
+  n2          Float    @default(0)
+  n3          Float    @default(0)
+
+  dataset StudioDataset @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+
+  @@index([datasetId, date])
+  @@map("studio_dataset_rows")
+}
+
+model DashboardComment {
+  id          String    @id @default(cuid())
+  dashboardId String
+  userId      String
+  /// The chart it is about; null for the dashboard as a whole
+  widgetId    String?
+  body        String
+  resolvedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  dashboard Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+
+  @@index([dashboardId, createdAt])
+  @@map("dashboard_comments")
+}
+
+/// "Tell me when this number goes above or below a value."
+model DashboardAlert {
+  id            String    @id @default(cuid())
+  dashboardId   String
+  widgetId      String
+  metric        String
+  /// "above" or "below"
+  direction     String
+  threshold     Float
+  createdById   String
+  /// Whether the condition held at the last check, so one crossing sends one alert
+  triggered     Boolean   @default(false)
+  lastValue     Float?
+  lastCheckedAt DateTime?
+  createdAt     DateTime  @default(now())
+
+  dashboard Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+
+  @@index([lastCheckedAt])
+  @@map("dashboard_alerts")
 }

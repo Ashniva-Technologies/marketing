@@ -1,4 +1,4 @@
-import type { DashboardDoc, StudioWidget } from "@ashniva/shared";
+import { dashboardDocSchema, mergeDocs, type DashboardDoc, type StudioWidget } from "@ashniva/shared";
 import { create } from "zustand";
 
 export type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
@@ -10,6 +10,8 @@ interface EditorState {
   loadedId: string | null;
   doc: DashboardDoc;
   revision: number;
+  /** The draft as the server last had it, for merging someone else's changes into mine */
+  base: DashboardDoc;
   pageId: string;
   selectedId: string | null;
   past: DashboardDoc[];
@@ -25,16 +27,19 @@ interface EditorState {
   setPage: (id: string) => void;
   select: (id: string | null) => void;
   copy: (w: StudioWidget | null) => void;
-  setSave: (s: SaveState, revision?: number) => void;
+  setSave: (s: SaveState, revision?: number, base?: DashboardDoc) => void;
+  /** Brings in the server's newer draft. False when the two can't be put together. */
+  absorb: (theirs: DashboardDoc, revision: number) => boolean;
   say: (message: string) => void;
 }
 
 let last: { group: string; at: number } | null = null;
 
 export const useEditor = create<EditorState>((set, get) => ({
-  doc: { schemaVersion: 1, theme: { palette: "brand", surface: "cards", density: "comfortable", showLogo: true }, controls: { date: { preset: "30d", compare: "previous_period" }, items: [] }, calcs: [], groupings: [], pages: [] },
+  doc: { schemaVersion: 1, theme: { palette: "brand", surface: "cards", density: "comfortable", showLogo: true }, controls: { date: { preset: "30d", compare: "previous_period" }, items: [] }, calcs: [], groupings: [], params: [], pages: [] },
   loadedId: null,
   revision: 1,
+  base: { schemaVersion: 1, theme: { palette: "brand", surface: "cards", density: "comfortable", showLogo: true }, controls: { date: { preset: "30d", compare: "previous_period" }, items: [] }, calcs: [], groupings: [], params: [], pages: [] },
   pageId: "",
   selectedId: null,
   past: [],
@@ -44,7 +49,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   announce: "",
   init: (id, doc, revision) => {
     last = null;
-    set({ loadedId: id, doc, revision, pageId: doc.pages[0]!.id, selectedId: null, past: [], future: [], save: "saved" });
+    set({ loadedId: id, doc, base: doc, revision, pageId: doc.pages[0]!.id, selectedId: null, past: [], future: [], save: "saved" });
   },
   commit: (next, group) => {
     const s = get();
@@ -72,6 +77,19 @@ export const useEditor = create<EditorState>((set, get) => ({
   setPage: (id) => set({ pageId: id, selectedId: null }),
   select: (id) => set({ selectedId: id }),
   copy: (w) => set({ clipboard: w }),
-  setSave: (save, revision) => set(revision === undefined ? { save } : { save, revision }),
+  setSave: (save, revision, base) => set({ save, ...(revision === undefined ? {} : { revision }), ...(base ? { base } : {}) }),
+  absorb: (theirs, revision) => {
+    const s = get();
+    const parsed = dashboardDocSchema.safeParse(mergeDocs(s.base, s.doc, theirs));
+    if (!parsed.success) return false;
+    const merged = parsed.data;
+    const unchanged = JSON.stringify(merged) === JSON.stringify(theirs);
+    const pageId = merged.pages.some((p) => p.id === s.pageId) ? s.pageId : merged.pages[0]!.id;
+    const selectedId = merged.pages.some((p) => p.widgets.some((w) => w.id === s.selectedId)) ? s.selectedId : null;
+    last = null;
+    // Undo history would take the other person's work back out, so it starts again.
+    set({ doc: merged, base: theirs, revision, pageId, selectedId, past: [], future: [], save: unchanged ? "saved" : "dirty" });
+    return true;
+  },
   say: (announce) => set({ announce }),
 }));

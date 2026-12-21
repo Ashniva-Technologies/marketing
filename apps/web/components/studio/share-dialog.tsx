@@ -60,6 +60,7 @@ export function ShareDialog({ ws, dashboardId, open, onOpenChange }: { ws: strin
   const [within, setWithin] = useState(false);
   const [filters, setFilters] = useState(false);
   const [origins, setOrigins] = useState("");
+  const [invite, setInvite] = useState("");
 
   const create = useMutation({
     mutationFn: () => {
@@ -69,6 +70,7 @@ export function ShareDialog({ ws, dashboardId, open, onOpenChange }: { ws: strin
         body: {
           kind,
           ...(password ? { password } : {}),
+          emails: kind === "link" ? invite.split(/[\s,;]+/).filter(Boolean) : [],
           expiresAt: days ? new Date(Date.now() + days * 86_400_000).toISOString() : null,
           rangePolicy: within ? "within" : "fixed",
           allowFilters: filters,
@@ -78,6 +80,7 @@ export function ShareDialog({ ws, dashboardId, open, onOpenChange }: { ws: strin
     },
     onSuccess: () => {
       setPassword("");
+      setInvite("");
       setOrigins("");
       void qc.invalidateQueries({ queryKey: key });
       toast.success("Link created");
@@ -124,9 +127,10 @@ export function ShareDialog({ ws, dashboardId, open, onOpenChange }: { ws: strin
           {shares.data?.map((s) => (
             <div key={s.id} className="space-y-2 rounded-lg border p-3 text-sm">
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2 font-medium"><Link2 className="size-4" /> {s.kind === "embed" ? "Embed" : "Link"}{s.hasPassword ? " · password" : ""}</span>
+                <span className="flex items-center gap-2 font-medium"><Link2 className="size-4" /> {s.kind === "embed" ? "Embed" : "Link"}{s.hasPassword ? " · password" : ""}{s.emails.length ? " · invited only" : ""}</span>
                 <span className="text-xs text-muted-foreground">{s.viewCount} views{s.expiresAt ? ` · expires ${s.expiresAt.slice(0, 10)}` : ""}</span>
               </div>
+              {s.emails.length > 0 && <p className="break-words text-xs text-muted-foreground">{s.emails.join(", ")}</p>}
               <Input readOnly value={urlFor(s)} aria-label="Link" onFocus={(e) => e.currentTarget.select()} />
               <div className="flex flex-wrap gap-2">
                 <CopyButton text={urlFor(s)} label="Copy link" />
@@ -169,6 +173,13 @@ export function ShareDialog({ ws, dashboardId, open, onOpenChange }: { ws: strin
             <Label htmlFor="share-pw">Password (optional)</Label>
             <PasswordInput id="share-pw" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 6 characters" autoComplete="new-password" />
           </div>
+          {kind === "link" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="share-emails">Invite by email (optional)</Label>
+              <Textarea id="share-emails" value={invite} onChange={(e) => setInvite(e.target.value)} placeholder="client@example.com, partner@example.com" rows={2} />
+              <p className="text-xs text-muted-foreground">Only these addresses can open the link, with a code emailed to them. They get the link by email now. Turn the link off to remove access.</p>
+            </div>
+          )}
           {kind === "embed" && (
             <div className="space-y-1.5">
               <Label htmlFor="share-origins">Sites allowed to show it</Label>

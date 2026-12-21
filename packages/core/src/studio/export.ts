@@ -20,6 +20,16 @@ export function studioToCsv(r: StudioResult): string {
   return lines.join("\n");
 }
 
+/** Every data widget's rows in one file, each under its title. Pages hidden from PDF have no results, so they are left out. */
+export function resultsToCsv(doc: DashboardDoc, results: Map<string, StudioResult | null>): string {
+  const blocks: string[] = [];
+  for (const w of doc.pages.flatMap((p) => p.widgets)) {
+    const r = results.get(w.id);
+    if (r) blocks.push(`${csvCell(textCell(w.title || "Widget"))}\n${studioToCsv(r)}`);
+  }
+  return blocks.join("\n\n");
+}
+
 // ───────── PDF ─────────
 
 const INK = "#1c2333";
@@ -137,12 +147,14 @@ export async function renderDashboardPdf(input: DashboardPdfInput): Promise<Buff
       }
       return;
     }
-    if (w.type === "image") return; // an image link is not fetched into a PDF
+    if (w.type === "image" || w.type === "embed") return; // links to pictures and pages are not fetched into a PDF
+    if (w.type === "shape") return;
+    if (w.type === "button") return void text(w.display.label, bx, by + bh / 2 - 4, { font: "S", size: 9, color: brand, width: bw, align: "center" });
     if (!r || r.rows.length === 0) return void text("No data for this range", bx, by + bh / 2 - 4, { size: 8, color: MUTED, width: bw, align: "center" });
 
     const cur = r.currency;
     const mi = metricIdx(r);
-    if (w.type === "scorecard") {
+    if (w.type === "scorecard" || w.type === "gauge" || w.type === "bullet") {
       const c = r.columns[mi];
       const value = r.totals?.[0] ?? r.rows[0]?.[mi] ?? null;
       const prev = r.compare?.totals?.[0] ?? null;
@@ -173,7 +185,8 @@ export async function renderDashboardPdf(input: DashboardPdfInput): Promise<Buff
       text(String(r.rows.at(-1)![0]), cx + cw - 60, by + ch + 3, { size: 6, color: MUTED, width: 60, align: "right" });
       return;
     }
-    if (w.type === "table") {
+    // Charts that don't reduce to ranked bars print as their rows.
+    if (w.type === "table" || w.type === "pivot" || w.type === "boxplot" || w.type === "timeline" || w.type === "scatter" || w.type === "candlestick" || w.type === "custom" || w.type === "geo") {
       const colsN = r.columns.length;
       const first = Math.min(bw * 0.34, 160);
       const other = (bw - first) / Math.max(1, colsN - 1);
@@ -192,7 +205,7 @@ export async function renderDashboardPdf(input: DashboardPdfInput): Promise<Buff
     const isFunnel = w.type === "funnel";
     const items = isFunnel
       ? r.columns.slice(mi).map((c, i) => ({ label: c.label, v: Number(r.totals?.[i] ?? r.rows[0]?.[mi + i]) || 0, c }))
-      : r.rows.map((row) => ({ label: fmt(row[0], r.columns[0], cur), v: Number(row[mi]) || 0, c: r.columns[mi] }));
+      : r.rows.map((row) => ({ label: row.slice(0, mi).map((v, i) => fmt(v, r.columns[i], cur)).join(" → "), v: Number(row[mi]) || 0, c: r.columns[mi] }));
     const max = Math.max(1, ...items.map((i) => i.v));
     const step = Math.max(11, Math.min(18, bh / Math.max(1, items.length)));
     items.slice(0, Math.floor(bh / step)).forEach((it, i) => {

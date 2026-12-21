@@ -3,7 +3,7 @@
  * measures (what to add up). This is only the names and labels, so the web can build its pickers without a round trip;
  * the SQL for each lives in packages/core/src/studio/sources, and a test keeps the two in step.
  */
-export const STUDIO_SOURCE_KEYS = ["ads", "leads", "lead_roi", "website", "calls", "offline_sales"] as const;
+export const STUDIO_SOURCE_KEYS = ["ads", "leads", "lead_roi", "website", "calls", "offline_sales", "analytics", "search", "shopify", "imports"] as const;
 export type StudioSourceKey = (typeof STUDIO_SOURCE_KEYS)[number];
 
 export type StudioFormat = "number" | "money" | "percent" | "ratio" | "minutes";
@@ -183,7 +183,87 @@ export const STUDIO_SOURCES: Record<StudioSourceKey, StudioSourceMeta> = {
       avgOrder: { label: "Average order", format: "money", derived: true },
     },
   },
+  analytics: {
+    key: "analytics",
+    label: "Google Analytics",
+    description: "Sessions, users and key events from your Google Analytics 4 property, by channel. Revenue is in the property's own currency.",
+    dims: {
+      date: { label: "Date", type: "date" },
+      channelGroup: { label: "Channel group", type: "string" },
+      source: { label: "Source", type: "string" },
+      medium: { label: "Medium", type: "string" },
+      campaign: { label: "Campaign", type: "string" },
+    },
+    measures: {
+      sessions: { label: "Sessions", format: "number" },
+      totalUsers: { label: "Users (summed by day)", format: "number" },
+      engagedSessions: { label: "Engaged sessions", format: "number" },
+      keyEvents: { label: "Key events", format: "number" },
+      revenue: { label: "Revenue (property currency)", format: "number" },
+      engagementRate: { label: "Engagement rate", format: "percent", derived: true },
+    },
+  },
+  search: {
+    key: "search",
+    label: "Search Console",
+    description: "How you show up in Google Search. Group by query or by page, not both.",
+    dims: {
+      date: { label: "Date", type: "date" },
+      query: { label: "Search query", type: "string" },
+      page: { label: "Page", type: "string" },
+    },
+    measures: {
+      clicks: { label: "Clicks", format: "number" },
+      impressions: { label: "Impressions", format: "number" },
+      ctr: { label: "CTR", format: "percent", derived: true },
+      position: { label: "Average position", format: "number", lowerIsBetter: true },
+    },
+  },
+  shopify: {
+    key: "shopify",
+    label: "Shopify orders",
+    description: "Orders from your Shopify store, without test and cancelled orders, and where they came from.",
+    dims: {
+      date: { label: "Order date", type: "date" },
+      store: { label: "Store", type: "string" },
+      channel: { label: "Channel", type: "string" },
+      platform: { label: "Platform", type: "platform" },
+      utmSource: { label: "UTM source", type: "string" },
+      utmCampaign: { label: "UTM campaign", type: "string" },
+      financialStatus: { label: "Payment status", type: "string" },
+    },
+    measures: {
+      orders: { label: "Orders", format: "number" },
+      revenue: { label: "Revenue after refunds", format: "money" },
+      refunds: { label: "Refunded", format: "money", lowerIsBetter: true },
+      newCustomers: { label: "First orders", format: "number" },
+      avgOrder: { label: "Average order", format: "money", derived: true },
+    },
+  },
+  imports: {
+    key: "imports",
+    label: "Uploaded data",
+    description: "Your own CSV files and Google Sheets. Filter by data set; the value columns follow the file's order.",
+    dims: {
+      date: { label: "Date", type: "date" },
+      dataset: { label: "Data set", type: "string" },
+      category: { label: "Category (1st text column)", type: "string" },
+      subcategory: { label: "Sub-category (2nd text column)", type: "string" },
+    },
+    measures: {
+      value1: { label: "Value 1", format: "number" },
+      value2: { label: "Value 2", format: "number" },
+      value3: { label: "Value 3", format: "number" },
+      rowCount: { label: "Rows", format: "number" },
+    },
+  },
 };
+
+/** Parts of the date as fields of their own, e.g. which weekday brings the most leads. */
+for (const source of Object.values(STUDIO_SOURCES)) {
+  source.dims.weekday = { label: "Day of week", type: "string" };
+  if (["leads", "website", "calls", "offline_sales", "shopify"].includes(source.key)) source.dims.hour = { label: "Hour of day", type: "string" };
+}
 
 export const GRAINS = ["day", "week", "month"] as const;
 export type StudioGrain = (typeof GRAINS)[number];

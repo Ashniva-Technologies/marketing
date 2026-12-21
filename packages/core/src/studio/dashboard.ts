@@ -2,7 +2,7 @@
  * Running a saved dashboard's widgets: which range, which controls, which compare period. One place, so the member
  * viewer, the client portal, public links and PDF export all work out the numbers the same way.
  */
-import { QUERY_WIDGETS, previousPeriod, previousYear, resolveReportPreset, type DashboardDoc, type StudioResult, type StudioWidget } from "@ashniva/shared";
+import { QUERY_WIDGETS, drillQuery, previousPeriod, previousYear, resolveReportPreset, type DashboardDoc, type StudioResult, type StudioWidget } from "@ashniva/shared";
 import { todayIn } from "../reports";
 import { runStudioQuery } from "./engine";
 
@@ -15,6 +15,8 @@ export interface ViewOptions {
   /** Table page, 0-based */
   page?: number;
   refresh?: boolean;
+  /** Values clicked to drill into the chart */
+  path?: string[];
 }
 
 type QueryWidget = Extract<StudioWidget, { query: unknown }>;
@@ -37,7 +39,7 @@ export async function runWidget(workspace: { id: string; timezone: string }, doc
   const size = widget.type === "table" ? widget.display.pageSize : undefined;
   return runStudioQuery(
     workspace.id,
-    { query: widget.query, range, compareRange, controls, ...(size ? { pageSize: size, offset: (o.page ?? 0) * size } : {}) },
-    { calcs: doc.calcs, groupings: doc.groupings, refresh: o.refresh },
+    { query: drillQuery(widget.query, widget.options?.drill, o.path ?? []), range, compareRange, controls, ...(size ? { pageSize: size, offset: (o.page ?? 0) * size } : {}) },
+    { calcs: doc.calcs, groupings: doc.groupings, params: doc.params, refresh: o.refresh },
   );
 }

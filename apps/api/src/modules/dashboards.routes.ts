@@ -5,11 +5,13 @@
  * Viewers read published dashboards only, and widget data is fetched with GET (a saved query the server looks up), so
  * a locked organization can still look at its dashboards and a viewer never sends a query of their own.
  */
-import { assertFeature, audit, deliverDashboard, EntitlementError, hashPassword, nextDashboardRun, randomToken, runStudioQuery, StudioError, todayIn } from "@ashniva/core";
+import { assertFeature, audit, deliverDashboard, EntitlementError, esc, sendMail, hashPassword, nextDashboardRun, randomToken, runStudioQuery, StudioError, todayIn } from "@ashniva/core";
 import { prisma, Prisma, type Dashboard } from "@ashniva/db";
 import {
+  ARCHIVE_KEEP_DAYS,
   can,
   DASHBOARDS_PER_WORKSPACE,
+  type ArchivedDashboardDTO,
   STUDIO_LIMITS,
   STUDIO_SOURCES,
   STUDIO_SOURCE_KEYS,
@@ -24,6 +26,8 @@ import {
   duplicateSchema,
   hasAllWorkspaceAccess,
   parseControls,
+  parsePath,
+  drillQuery,
   parseDashboardDoc,
   patchDashboardSchema,
   planHasFeature,
@@ -48,6 +52,7 @@ import { Router, type Request } from "express";
 import { z } from "zod";
 import { badRequest, conflict, forbidden, HttpError, notFound, parse } from "../lib/errors";
 import { requirePermission } from "../middleware/auth";
+import { mayOpen } from "./dashboards-access";
 
 export const dashboardsRouter = Router({ mergeParams: true });
 
@@ -84,6 +89,8 @@ const summary = (d: Dashboard, who: Map<string, string | null>): DashboardSummar
   portalVisible: d.portalVisible,
   updatedAt: d.updatedAt.toISOString(),
   updatedByName: d.updatedById ? (who.get(d.updatedById) ?? null) : null,
+  folder: d.folder,
+  restricted: d.restrictedTo.length > 0,
 });
 
 const blankDoc = () => dashboardDocSchema.parse({ pages: [{ id: "overview", title: "Overview", widgets: [] }] });
@@ -104,14 +111,22 @@ async function publishedDoc(d: Dashboard): Promise<DashboardDoc> {
 
 dashboardsRouter.get("/studio/catalog", requirePermission("data:view"), async (req, res) => {
   requirePlan(req);
-  const [hasAds, hasSite] = await Promise.all([
+  const [hasGa4, hasGsc, hasShop, hasImports, hasAds, hasSite] = await Promise.all([
+    prisma.ga4Daily.findFirst({ where: { workspaceId: req.workspace!.id }, select: { id: true } }).then(Boolean),
+    prisma.gscDaily.findFirst({ where: { workspaceId: req.workspace!.id }, select: { id: true } }).then(Boolean),
+    prisma.shopifyStore.count({ where: { adAccount: { workspaceId: req.workspace!.id } } }).then((n) => n > 0),
+    prisma.studioDataset.count({ where: { workspaceId: req.workspace!.id } }).then((n) => n > 0),
     prisma.adAccount.count({ where: { workspaceId: req.workspace!.id } }).then((n) => n > 0),
     prisma.siteProperty.count({ where: { workspaceId: req.workspace!.id } }).then((n) => n > 0),
   ]);
   const plan = req.org!.plan as PlanId;
   const dto: StudioCatalogDTO = {
     sources: STUDIO_SOURCE_KEYS.map((k) => {
-      const missing = k === "ads" && !hasAds ? "Connect an ad account to use this." : k === "website" && !hasSite ? "Add your site's tracking code to use this." : null;
+      const missing = k === "ads" && !hasAds ? "Connect an ad account to use this." : k === "website" && !hasSite ? "Add your site's tracking code to use this."
+        : k === "analytics" && !hasGa4 ? "Connect Google Analytics under Integrations to use this."
+        : k === "search" && !hasGsc ? "Connect Search Console under Integrations to use this."
+        : k === "shopify" && !hasShop ? "Connect a Shopify store to use this."
+        : k === "imports" && !hasImports ? "Upload a CSV or add a Google Sheet on the Dashboards page to use this." : null;
       return { ...STUDIO_SOURCES[k], available: !missing, reason: missing };
     }),
     limits: { pages: STUDIO_LIMITS.pages, widgetsPerPage: STUDIO_LIMITS.widgetsPerPage, maxRangeDays: STUDIO_LIMITS.maxRangeDays, dashboards: DASHBOARDS_PER_WORKSPACE[plan] },
@@ -138,7 +153,7 @@ dashboardsRouter.get("/studio/values/:source/:dim", requirePermission("data:view
   res.json({ values: result.rows.map((r) => String(r[0])) });
 });
 
-async function run(workspaceId: string, request: StudioRequest, opts: { calcs?: DashboardDoc["calcs"]; groupings?: DashboardDoc["groupings"]; refresh?: boolean } = {}) {
+async function run(workspaceId: string, request: StudioRequest, opts: { params?: DashboardDoc["params"]; calcs?: DashboardDoc["calcs"]; groupings?: DashboardDoc["groupings"]; refresh?: boolean } = {}) {
   try {
     return await runStudioQuery(workspaceId, request, opts);
   } catch (err) {
@@ -155,10 +170,11 @@ async function run(workspaceId: string, request: StudioRequest, opts: { calcs?: 
 
 dashboardsRouter.get("/dashboards", requirePermission("data:view"), async (req, res) => {
   requirePlan(req);
-  const rows = await prisma.dashboard.findMany({
+  const all = await prisma.dashboard.findMany({
     where: { workspaceId: req.workspace!.id, archivedAt: null, ...(isClient(req) ? { publishedVersion: { not: null }, portalVisible: true } : {}) },
     orderBy: { updatedAt: "desc" },
   });
+  const rows = all.filter((d) => mayOpen(req, d));
   const who = await names(rows.map((r) => r.updatedById));
   res.json(rows.map((d) => summary(d, who)));
 });
@@ -238,9 +254,34 @@ dashboardsRouter.patch("/dashboards/:id", requirePermission("dashboards:edit"), 
 
 dashboardsRouter.delete("/dashboards/:id", requirePermission("dashboards:edit"), async (req, res) => {
   const d = await find(req, String(req.params.id));
-  await prisma.dashboard.update({ where: { id: d.id }, data: { archivedAt: new Date(), updatedById: req.userId } });
+  // Links and the email schedule end here, so restoring can't quietly reopen outside access.
+  await prisma.$transaction([
+    prisma.dashboard.update({ where: { id: d.id }, data: { archivedAt: new Date(), updatedById: req.userId } }),
+    prisma.dashboardShare.updateMany({ where: { dashboardId: d.id, revokedAt: null }, data: { revokedAt: new Date() } }),
+    prisma.dashboardSchedule.deleteMany({ where: { dashboardId: d.id } }),
+  ]);
   await audit({ orgId: d.orgId, workspaceId: d.workspaceId, userId: req.userId, action: "dashboard.archived", entityType: "dashboard", entityId: d.id, entityName: d.name, ip: req.ip });
   res.status(204).end();
+});
+
+// ───────── Archive ─────────
+
+dashboardsRouter.get("/dashboards-archived", requirePermission("dashboards:edit"), async (req, res) => {
+  requirePlan(req);
+  const rows = await prisma.dashboard.findMany({ where: { workspaceId: req.workspace!.id, archivedAt: { not: null } }, orderBy: { archivedAt: "desc" } });
+  res.json(rows.filter((d) => mayOpen(req, d)).map((d): ArchivedDashboardDTO => ({ id: d.id, name: d.name, archivedAt: d.archivedAt!.toISOString(), deletesAt: new Date(d.archivedAt!.getTime() + ARCHIVE_KEEP_DAYS * 86_400_000).toISOString() })));
+});
+
+dashboardsRouter.post("/dashboards/:id/unarchive", requirePermission("dashboards:edit"), async (req, res) => {
+  requirePlan(req);
+  const d = await prisma.dashboard.findFirst({ where: { id: String(req.params.id), workspaceId: req.workspace!.id, archivedAt: { not: null } } });
+  if (!d) throw notFound("Dashboard");
+  const limit = DASHBOARDS_PER_WORKSPACE[req.org!.plan as PlanId];
+  if ((await prisma.dashboard.count({ where: { workspaceId: d.workspaceId, archivedAt: null } })) >= limit) throw new EntitlementError("PLAN_LIMIT", `This workspace can have ${limit} dashboards on your plan. Archive one first.`);
+  // It comes back off the client portal: whoever restores it decides again whether clients see it.
+  const restored = await prisma.dashboard.update({ where: { id: d.id }, data: { archivedAt: null, portalVisible: false, updatedById: req.userId } });
+  await audit({ orgId: d.orgId, workspaceId: d.workspaceId, userId: req.userId, action: "dashboard.unarchived", entityType: "dashboard", entityId: d.id, entityName: d.name, ip: req.ip });
+  res.json(summary(restored, await names([req.userId ?? null])));
 });
 
 // ───────── Publish and versions ─────────
@@ -295,7 +336,7 @@ dashboardsRouter.post("/dashboards/:id/duplicate", requirePermission("dashboards
   const limit = DASHBOARDS_PER_WORKSPACE[req.org!.plan as PlanId];
   if ((await prisma.dashboard.count({ where: { workspaceId, archivedAt: null } })) >= limit) throw new EntitlementError("PLAN_LIMIT", `That workspace already has ${limit} dashboards, the most your plan allows.`);
   const copy = await prisma.dashboard.create({
-    data: { orgId: d.orgId, workspaceId, name: input.name ?? `${d.name} (copy)`, description: d.description, draft: d.draft as Prisma.InputJsonValue, templateKey: d.templateKey, createdById: req.userId, updatedById: req.userId },
+    data: { orgId: d.orgId, workspaceId, name: input.name ?? `${d.name} (copy)`, description: d.description, draft: d.draft as Prisma.InputJsonValue, templateKey: d.templateKey, restrictedTo: workspaceId === d.workspaceId ? d.restrictedTo : [], createdById: req.userId, updatedById: req.userId },
   });
   await audit({ orgId: d.orgId, workspaceId, userId: req.userId, action: workspaceId === d.workspaceId ? "dashboard.duplicated" : "dashboard.copied_to_workspace", entityType: "dashboard", entityId: copy.id, entityName: copy.name, ip: req.ip });
   res.status(201).json({ ...summary(copy, await names([req.userId ?? null])), workspaceId });
@@ -326,8 +367,8 @@ dashboardsRouter.get("/dashboards/:id/widgets/:widgetId/data", requirePermission
 
   const result = await run(
     req.workspace!.id,
-    { query: widget.query, range, compareRange, controls, ...(paged ? { pageSize: paged, offset: q.page * paged } : {}) },
-    { calcs: doc.calcs, groupings: doc.groupings, refresh: q.refresh === "1" && canEdit(req) },
+    { query: drillQuery(widget.query, widget.options?.drill, parsePath(q.d)), range, compareRange, controls, ...(paged ? { pageSize: paged, offset: q.page * paged } : {}) },
+    { calcs: doc.calcs, groupings: doc.groupings, params: doc.params, refresh: q.refresh === "1" && canEdit(req) },
   );
   res.json(result);
 });
@@ -338,12 +379,12 @@ dashboardsRouter.post("/dashboards/preview", requirePermission("dashboards:edit"
   const b = parse(previewSchema, req.body);
   const range = { from: b.from, to: b.to };
   const compareRange = b.query.compare && b.compare ? (b.compare === "previous_year" ? previousYear(range.from, range.to) : previousPeriod(range.from, range.to)) : null;
-  res.json(await run(req.workspace!.id, { query: b.query, range, compareRange, controls: b.controls }, { calcs: b.calcs, groupings: b.groupings, refresh: b.refresh }));
+  res.json(await run(req.workspace!.id, { query: b.query, range, compareRange, controls: b.controls }, { calcs: b.calcs, groupings: b.groupings, params: b.params, refresh: b.refresh }));
 });
 
 // ───────── Sharing ─────────
 
-const shareDto = (s: { id: string; kind: string; token: string; passwordHash: string | null; expiresAt: Date | null; revokedAt: Date | null; rangePolicy: string; maxLookbackDays: number; allowFilters: boolean; embedOrigins: string[]; viewCount: number; lastViewedAt: Date | null; createdAt: Date }): DashboardShareDTO => ({
+const shareDto = (s: { id: string; kind: string; token: string; passwordHash: string | null; expiresAt: Date | null; revokedAt: Date | null; rangePolicy: string; maxLookbackDays: number; allowFilters: boolean; embedOrigins: string[]; emails: string[]; viewCount: number; lastViewedAt: Date | null; createdAt: Date }): DashboardShareDTO => ({
   id: s.id,
   kind: s.kind as "link" | "embed",
   token: s.token,
@@ -354,10 +395,21 @@ const shareDto = (s: { id: string; kind: string; token: string; passwordHash: st
   maxLookbackDays: s.maxLookbackDays,
   allowFilters: s.allowFilters,
   embedOrigins: s.embedOrigins,
+  emails: s.emails,
   viewCount: s.viewCount,
   lastViewedAt: s.lastViewedAt?.toISOString() ?? null,
   createdAt: s.createdAt.toISOString(),
 });
+
+/** Each invited person gets the link; opening it still asks for a code sent to that address. */
+async function sendShareInvites(share: { emails: string[]; token: string }, dashboardName: string, workspaceName: string) {
+  const url = `${process.env.WEB_URL || "http://localhost:3100"}/d/${share.token}`;
+  await Promise.all(
+    share.emails.map((to) =>
+      sendMail({ to: [to], subject: `${dashboardName} has been shared with you`, heading: esc(dashboardName), body: `A dashboard from <strong>${esc(workspaceName)}</strong> has been shared with ${esc(to)}. Open it and ask for your sign-in code.`, cta: { label: "Open dashboard", url } }).catch((err) => console.error("[dashboard-invite] email failed", err)),
+    ),
+  );
+}
 
 /** Embeds (and their custom origins) are an Agency feature, like white labelling. */
 function requireEmbed(req: Request) {
@@ -379,10 +431,12 @@ dashboardsRouter.post("/dashboards/:id/shares", requirePermission("dashboards:sh
   if (d.publishedVersion == null) throw badRequest("Publish the dashboard before sharing it.");
   if (b.expiresAt && new Date(b.expiresAt) <= new Date()) throw badRequest("The expiry date must be in the future.");
   if (b.kind === "link" && b.embedOrigins.length) throw badRequest("Only embeds have allowed sites.");
+  if (b.kind === "embed" && b.emails.length) throw badRequest("Invite by email works with links, not embeds.");
   const share = await prisma.dashboardShare.create({
     data: {
       dashboardId: d.id,
       kind: b.kind,
+      emails: [...new Set(b.emails)],
       token: randomToken(24),
       passwordHash: b.password ? await hashPassword(b.password) : null,
       expiresAt: b.expiresAt ? new Date(b.expiresAt) : null,
@@ -394,6 +448,7 @@ dashboardsRouter.post("/dashboards/:id/shares", requirePermission("dashboards:sh
     },
   });
   await audit({ orgId: d.orgId, workspaceId: d.workspaceId, userId: req.userId, action: "dashboard.shared", entityType: "dashboard", entityId: d.id, entityName: d.name });
+  if (share.emails.length) await sendShareInvites(share, d.name, req.workspace!.name);
   res.status(201).json(shareDto(share));
 });
 
@@ -432,12 +487,15 @@ dashboardsRouter.delete("/dashboards/:id/shares/:shareId", requirePermission("da
 
 // ───────── Email schedule ─────────
 
-const scheduleDto = (s: { frequency: string; hour: number; dayOfWeek: number; dayOfMonth: number; recipients: string[]; nextRunAt: Date; lastRunAt: Date | null; lastStatus: string | null; lastError: string | null }): DashboardScheduleDTO => ({
+const scheduleDto = (s: { datePreset: string | null; attachCsv: boolean; slack: boolean; frequency: string; hour: number; dayOfWeek: number; dayOfMonth: number; recipients: string[]; nextRunAt: Date; lastRunAt: Date | null; lastStatus: string | null; lastError: string | null }): DashboardScheduleDTO => ({
   frequency: s.frequency as DashboardScheduleDTO["frequency"],
   hour: s.hour,
   dayOfWeek: s.dayOfWeek,
   dayOfMonth: s.dayOfMonth,
   recipients: s.recipients,
+  datePreset: s.datePreset as DashboardScheduleDTO["datePreset"],
+  attachCsv: s.attachCsv,
+  slack: s.slack,
   nextRunAt: s.nextRunAt.toISOString(),
   lastRunAt: s.lastRunAt?.toISOString() ?? null,
   lastStatus: s.lastStatus as DashboardScheduleDTO["lastStatus"],

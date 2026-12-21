@@ -18,6 +18,6 @@ describe("widget registry", () => {
   });
   it("every widget type is listed once", () => {
     expect(new Set(WIDGET_TYPES).size).toBe(WIDGET_TYPES.length);
-    expect(WIDGET_TYPES.length).toBe(10);
+    expect(WIDGET_TYPES.length).toBe(26);
   });
 });

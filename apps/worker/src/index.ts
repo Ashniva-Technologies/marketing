@@ -1,3 +1,4 @@
+import { ARCHIVE_KEEP_DAYS } from "@ashniva/shared";
 /**
  * Background worker:
  *  - sync queue: platform data syncs and the periodic re-sync fan-out
@@ -22,6 +23,7 @@ const {
   checkSpendBudgets,
   deliverConversion,
   deliverReport,
+  checkDashboardAlerts, refreshDueDatasets,
   deliverDashboard,
   enqueueSync,
   evaluateRule,
@@ -144,9 +146,13 @@ const automationWorker = new Worker(
           where: { nextRunAt: { lte: now }, dashboard: { archivedAt: null, workspace: { archivedAt: null } } },
           select: { id: true, nextRunAt: true, dashboard: { select: { org: { select: { plan: true, trialEndsAt: true, subscriptionStatus: true, currentPeriodEnd: true } } } } },
         });
+        // Archived dashboards are kept for a while, then deleted for good (versions, links and history go with them).
+        await prisma.dashboard.deleteMany({ where: { archivedAt: { lt: new Date(now.getTime() - ARCHIVE_KEEP_DAYS * 86_400_000) } } });
         const due = scheduled.filter((r) => !isOrgLocked(r.dashboard.org));
         for (const r of due) await queue.add("dashboard-email", { scheduleId: r.id }, { jobId: `dashboard-${r.id}-${r.nextRunAt.getTime()}` });
-        return { queued: due.length };
+        const alerted = await checkDashboardAlerts(now);
+        const refreshed = await refreshDueDatasets(now);
+        return { queued: due.length, alerted, refreshed };
       }
       case "dashboard-email": {
         const status = await deliverDashboard(job.data.scheduleId);

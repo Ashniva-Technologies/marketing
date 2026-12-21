@@ -48,13 +48,15 @@ export const encodeControls = (c: Controls) => {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 };
 
+export const encodePath = (path: string[] | undefined) => (path?.length ? encodeControls(path as unknown as Controls) : undefined);
+
 /** A saved widget's numbers, for the viewer. The server looks the query up; we only say which range and controls. */
-export function useWidgetData(ws: string, id: string, widgetId: string, o: { published: boolean; from: string; to: string; controls: Controls; page: number; enabled?: boolean }) {
+export function useWidgetData(ws: string, id: string, widgetId: string, o: { published: boolean; from: string; to: string; controls: Controls; page: number; path?: string[]; enabled?: boolean }) {
   return useQuery({
-    queryKey: ["widget-data", ws, id, widgetId, o.published, o.from, o.to, JSON.stringify(o.controls), o.page],
+    queryKey: ["widget-data", ws, id, widgetId, o.published, o.from, o.to, JSON.stringify(o.controls), o.page, JSON.stringify(o.path ?? [])],
     queryFn: () =>
       api<StudioResult>(`/workspaces/${ws}/dashboards/${id}/widgets/${widgetId}/data`, {
-        query: { v: o.published ? "published" : "draft", from: o.from, to: o.to, page: o.page, c: encodeControls(o.controls) },
+        query: { v: o.published ? "published" : "draft", from: o.from, to: o.to, page: o.page, c: encodeControls(o.controls), d: encodePath(o.path) },
       }),
     placeholderData: keepPreviousData,
     enabled: o.enabled ?? true,
@@ -64,10 +66,10 @@ export function useWidgetData(ws: string, id: string, widgetId: string, o: { pub
 }
 
 /** An unsaved widget's numbers, for the editor. */
-export function usePreviewData(ws: string, o: { query: QuerySpec; calcs: StudioCalc[]; groupings: StudioGrouping[]; from: string; to: string; compare: "previous_period" | "previous_year" | null; controls: Controls; enabled?: boolean }) {
+export function usePreviewData(ws: string, o: { query: QuerySpec; calcs: StudioCalc[]; groupings: StudioGrouping[]; params?: DashboardDoc["params"]; from: string; to: string; compare: "previous_period" | "previous_year" | null; controls: Controls; enabled?: boolean }) {
   return useQuery({
-    queryKey: ["studio-preview", ws, JSON.stringify([o.query, o.calcs, o.groupings, o.from, o.to, o.compare, o.controls])],
-    queryFn: () => api<StudioResult>(`/workspaces/${ws}/dashboards/preview`, { method: "POST", body: { query: o.query, calcs: o.calcs, groupings: o.groupings, from: o.from, to: o.to, compare: o.compare, controls: o.controls } }),
+    queryKey: ["studio-preview", ws, JSON.stringify([o.query, o.calcs, o.groupings, o.from, o.to, o.compare, o.controls, o.params])],
+    queryFn: () => api<StudioResult>(`/workspaces/${ws}/dashboards/preview`, { method: "POST", body: { query: o.query, calcs: o.calcs, groupings: o.groupings, params: o.params, from: o.from, to: o.to, compare: o.compare, controls: o.controls } }),
     placeholderData: keepPreviousData,
     enabled: o.enabled ?? true,
     staleTime: 60_000,
@@ -104,6 +106,7 @@ export function useDashboardActions(ws: string) {
       mutationFn: ({ id, ...b }: { id: string; name?: string; description?: string | null; portalVisible?: boolean }) => api<DashboardSummaryDTO>(`/workspaces/${ws}/dashboards/${id}`, { method: "PATCH", body: b }),
       onSuccess: refresh,
     }),
+    unarchive: useMutation({ mutationFn: (id: string) => api<DashboardSummaryDTO>(`/workspaces/${ws}/dashboards/${id}/unarchive`, { method: "POST" }), onSuccess: () => { refresh(); void qc.invalidateQueries({ queryKey: ["dashboards-archived", ws] }); } }),
     archive: useMutation({ mutationFn: (id: string) => api<void>(`/workspaces/${ws}/dashboards/${id}`, { method: "DELETE" }), onSuccess: refresh }),
     duplicate: useMutation({
       mutationFn: ({ id, targetWorkspaceId }: { id: string; targetWorkspaceId?: string }) => api<DashboardSummaryDTO & { workspaceId: string }>(`/workspaces/${ws}/dashboards/${id}/duplicate`, { method: "POST", body: { targetWorkspaceId } }),

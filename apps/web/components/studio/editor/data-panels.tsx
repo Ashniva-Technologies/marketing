@@ -1,6 +1,6 @@
 "use client";
 
-import { checkExpr, GROUP_MATCHES, GROUPING_PREFIX, STUDIO_SOURCES, STUDIO_SOURCE_KEYS, type DashboardDoc, type StudioCalc, type StudioGrouping, type StudioSourceKey } from "@ashniva/shared";
+import { checkExpr, checkTextFormula, textFormulaFields, TEXT_FUNCTIONS, GROUP_MATCHES, GROUPING_PREFIX, STUDIO_SOURCES, STUDIO_SOURCE_KEYS, type DashboardDoc, type StudioCalc, type StudioGrouping, type StudioSourceKey } from "@ashniva/shared";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { newId } from "../templates";
 import { Field, Pick } from "./properties";
 
 const FORMATS = [{ value: "number", label: "Number" }, { value: "money", label: "Money" }, { value: "percent", label: "Percent" }, { value: "ratio", label: "Ratio (×)" }] as const;
-const MATCH_LABELS: Record<(typeof GROUP_MATCHES)[number], string> = { contains: "contains", equals: "is exactly", starts_with: "starts with", in: "is one of" };
+const MATCH_LABELS: Record<(typeof GROUP_MATCHES)[number], string> = { contains: "contains", equals: "is exactly", starts_with: "starts with", ends_with: "ends with", in: "is one of", regex: "matches pattern" };
 
 /** How many widgets use a calculated field or a grouping, so deleting one doesn't silently break them. */
 export function usageOf(doc: DashboardDoc, ref: string) {
@@ -18,16 +18,16 @@ export function usageOf(doc: DashboardDoc, ref: string) {
   return n;
 }
 
-function CalcForm({ initial, onSave, onCancel, taken }: { initial: StudioCalc; onSave: (c: StudioCalc) => void; onCancel: () => void; taken: Set<string> }) {
+function CalcForm({ initial, onSave, onCancel, taken, params }: { initial: StudioCalc; onSave: (c: StudioCalc) => void; onCancel: () => void; taken: Set<string>; params: string[] }) {
   const [c, setC] = useState(initial);
   const measures = Object.entries(STUDIO_SOURCES[c.source].measures);
-  const problem = c.expr.trim() === "" ? "Write a formula." : checkExpr(c.expr, new Set(measures.map(([k]) => k)));
+  const problem = c.expr.trim() === "" ? "Write a formula." : checkExpr(c.expr, new Set([...measures.map(([k]) => k), ...params]));
   const nameProblem = !c.name.trim() ? "Give it a name." : taken.has(c.name.trim().toLowerCase()) ? "Another calculated field has this name." : null;
   return (
     <div className="space-y-2.5 rounded-lg border p-3">
       <Field label="Name"><Input value={c.name} maxLength={60} onChange={(e) => setC({ ...c, name: e.target.value })} /></Field>
       <Field label="Source"><Pick value={c.source} onChange={(source: StudioSourceKey) => setC({ ...c, source, expr: "" })} options={STUDIO_SOURCE_KEYS.map((k) => ({ value: k, label: STUDIO_SOURCES[k].label }))} /></Field>
-      <Field label="Formula" hint="Use + − × ÷ and brackets, e.g. {conversionValue} / {spend}">
+      <Field label="Formula" hint="+ − × ÷, > < =, and if(), min(), max(), round(), coalesce()… e.g. if({spend} > 0, {conversionValue} / {spend}, 0)">
         <Input value={c.expr} maxLength={200} aria-invalid={!!problem} onChange={(e) => setC({ ...c, expr: e.target.value })} className="font-mono text-sm" />
       </Field>
       <div className="flex flex-wrap gap-1" aria-label="Fields you can use">
@@ -73,6 +73,7 @@ export function CalcsEditor({ doc, onChange }: { doc: DashboardDoc; onChange: (d
       {message && <p role="alert" className="text-xs text-destructive">{message}</p>}
       {editing && (
         <CalcForm
+          params={doc.params.map((p) => `p_${p.key}`)}
           initial={editing}
           taken={new Set(doc.calcs.filter((c) => c.id !== editing.id).map((c) => c.name.toLowerCase()))}
           onCancel={() => setEditing(null)}
@@ -91,14 +92,24 @@ function GroupingForm({ initial, onSave, onCancel }: { initial: StudioGrouping; 
   const [texts, setTexts] = useState(() => g.rules.map((r) => r.values.join(", ")));
   const setRule = (i: number, patch: Partial<StudioGrouping["rules"][number]>) => setG({ ...g, rules: g.rules.map((r, j) => (j === i ? { ...r, ...patch } : r)) });
   const parsed = g.rules.map((r, i) => ({ ...r, values: (texts[i] ?? "").split(",").map((v) => v.trim()).filter(Boolean) }));
-  const problem = !g.name.trim() ? "Give it a name." : parsed.some((r) => !r.label.trim()) ? "Every bucket needs a name." : parsed.some((r) => r.values.length === 0) ? "Every bucket needs at least one word to look for." : null;
+  const byFormula = g.formula !== undefined;
+  const formulaProblem = byFormula ? checkTextFormula(g.formula!, new Set(Object.keys(STUDIO_SOURCES[g.source].dims))) : null;
+  const problem = !g.name.trim() ? "Give it a name." : byFormula ? formulaProblem : parsed.some((r) => !r.label.trim()) ? "Every bucket needs a name." : parsed.some((r) => r.values.length === 0) ? "Every bucket needs at least one word to look for." : null;
   return (
     <div className="space-y-2.5 rounded-lg border p-3">
       <Field label="Name"><Input value={g.name} maxLength={40} onChange={(e) => setG({ ...g, name: e.target.value })} /></Field>
       <div className="grid grid-cols-2 gap-2">
         <Field label="Source"><Pick value={g.source} onChange={(source: StudioSourceKey) => setG({ ...g, source, field: textDims(source)[0]![0] })} options={STUDIO_SOURCE_KEYS.map((k) => ({ value: k, label: STUDIO_SOURCES[k].label }))} /></Field>
-        <Field label="Group by"><Pick value={g.field} onChange={(field) => setG({ ...g, field })} options={textDims(g.source).map(([k, d]) => ({ value: k, label: d.label }))} /></Field>
+        {!byFormula && <Field label="Group by"><Pick value={g.field} onChange={(field) => setG({ ...g, field })} options={textDims(g.source).map(([k, d]) => ({ value: k, label: d.label }))} /></Field>}
       </div>
+      <Field label="Made from"><Pick value={byFormula ? "formula" : "buckets"} onChange={(v) => setG({ ...g, formula: v === "formula" ? "" : undefined, rules: v === "formula" ? [] : [{ label: "", match: "contains", values: [] }] })} options={[{ value: "buckets", label: "Buckets I name" }, { value: "formula", label: "A text or date formula" }]} /></Field>
+      {byFormula && (
+        <Field label="Formula" hint={'e.g. concat({platform}, " / ", {campaign}), split({campaign}, "_", 1), monthname({date}), quarter({date})'}>
+          <Input value={g.formula} maxLength={200} aria-invalid={!!formulaProblem} className="font-mono text-sm" onChange={(e) => setG({ ...g, formula: e.target.value })} />
+          <p className="text-xs text-muted-foreground">Functions: {Object.keys(TEXT_FUNCTIONS).join(", ")}</p>
+        </Field>
+      )}
+      {!byFormula && (<>
       <p className="text-xs text-muted-foreground">Rows go into the first bucket that matches.</p>
       {g.rules.map((r, i) => (
         <div key={i} className="space-y-1.5 rounded-md bg-muted/50 p-2">
@@ -112,10 +123,11 @@ function GroupingForm({ initial, onSave, onCancel }: { initial: StudioGrouping; 
       ))}
       {g.rules.length < 20 && <Button variant="ghost" size="sm" onClick={() => { setG({ ...g, rules: [...g.rules, { label: "", match: "contains", values: [] }] }); setTexts([...texts, ""]); }}><Plus /> Add bucket</Button>}
       <Field label="Everything else is called"><Input value={g.otherLabel} maxLength={40} onChange={(e) => setG({ ...g, otherLabel: e.target.value })} /></Field>
+      </>)}
       {problem && <p role="alert" className="text-xs text-destructive">{problem}</p>}
       <div className="flex justify-end gap-2">
         <Button size="sm" variant="outline" onClick={onCancel}>Cancel</Button>
-        <Button size="sm" disabled={!!problem} onClick={() => onSave({ ...g, name: g.name.trim(), otherLabel: g.otherLabel.trim() || "Other", rules: parsed.map((r) => ({ ...r, label: r.label.trim() })) })}>Save</Button>
+        <Button size="sm" disabled={!!problem} onClick={() => onSave({ ...g, name: g.name.trim(), otherLabel: g.otherLabel.trim() || "Other", rules: byFormula ? [] : parsed.map((r) => ({ ...r, label: r.label.trim() })), field: byFormula ? (textFormulaFields(g.formula!)[0] ?? g.field) : g.field })}>Save</Button>
       </div>
     </div>
   );
@@ -135,7 +147,7 @@ export function GroupingsEditor({ doc, onChange }: { doc: DashboardDoc; onChange
       <ul className="space-y-1">
         {doc.groupings.map((g) => (
           <li key={g.id} className="flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-sm">
-            <span className="min-w-0 flex-1"><span className="block truncate font-medium">{g.name}</span><span className="block truncate text-xs text-muted-foreground">{STUDIO_SOURCES[g.source].dims[g.field]?.label} · {g.rules.length} bucket{g.rules.length === 1 ? "" : "s"}</span></span>
+            <span className="min-w-0 flex-1"><span className="block truncate font-medium">{g.name}</span><span className="block truncate text-xs text-muted-foreground">{g.formula ?? `${STUDIO_SOURCES[g.source].dims[g.field]?.label} · ${g.rules.length} bucket${g.rules.length === 1 ? "" : "s"}`}</span></span>
             <Button variant="ghost" size="icon" aria-label={`Edit ${g.name}`} onClick={() => { setMessage(null); setEditing(g); }}><Pencil /></Button>
             <Button variant="ghost" size="icon" aria-label={`Delete ${g.name}`} onClick={() => {
               const n = usageOf(doc, `${GROUPING_PREFIX}${g.id}`);
