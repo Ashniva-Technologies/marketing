@@ -57,6 +57,7 @@ export interface DeskStatus {
 }
 
 const TIMEOUT_MS = 15_000;
+export const DESK_TICKET_GONE = "DESK_TICKET_GONE";
 
 async function deskFetch(path: string, init: { method: "GET" | "POST"; body?: unknown; idempotencyKey?: string }): Promise<unknown> {
   const { DESK_API_URL, DESK_SUPPORT_KEY } = config();
@@ -80,7 +81,8 @@ async function deskFetch(path: string, init: { method: "GET" | "POST"; body?: un
   const text = await res.json().catch(() => null) as { message?: string | string[] } | null;
   const detail = Array.isArray(text?.message) ? text.message.join(", ") : text?.message;
   if (res.status === 400 || res.status === 422) throw new HttpError(422, "SUPPORT_REJECTED", detail ?? "The support desk did not accept this ticket.");
-  if (res.status === 404) throw new HttpError(404, "NOT_FOUND", "Ticket not found.");
+  // Desk's own words for a ticket it no longer has. Any other 404 (a wrong DESK_API_URL, say) must not read as that.
+  if (res.status === 404) throw new HttpError(404, detail === "Ticket not found" ? DESK_TICKET_GONE : "NOT_FOUND", "Ticket not found.");
   if (res.status === 429) throw new HttpError(429, "SUPPORT_BUSY", "Too many tickets just now. Please wait a minute and try again.");
   // 401/403 mean our key is wrong or support is switched off or half set up in Desk: not something the user can fix,
   // so they get a plain sentence and the real reason goes to the log for whoever runs the app.

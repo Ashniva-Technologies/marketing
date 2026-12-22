@@ -4,14 +4,15 @@ import {
   SUPPORT_LIMITS,
   raiseSupportTicketSchema,
   supportProgress,
+  SUPPORT_REMOVED,
   type SupportConfigDTO,
   type SupportTicketDetailDTO,
   type SupportTicketDTO,
 } from "@ashniva/shared";
 import { Router } from "express";
 import multer from "multer";
-import { DESK_TYPE, deskEnabled, raiseDeskTicket, readDeskTicket, type DeskStatus } from "../lib/desk-support";
-import { badRequest, notFound, parse } from "../lib/errors";
+import { DESK_TICKET_GONE, DESK_TYPE, deskEnabled, raiseDeskTicket, readDeskTicket, type DeskStatus } from "../lib/desk-support";
+import { badRequest, HttpError, notFound, parse } from "../lib/errors";
 
 /**
  * In-app support. Mounted at /api/support behind requireAuth.
@@ -47,7 +48,7 @@ function toDTO(row: Row, desk: DeskStatus | null): SupportTicketDTO {
     title: row.title,
     status,
     progress: supportProgress(status),
-    priority: desk?.priority ?? null,
+    priority: desk?.priority || null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: desk?.updatedAt ?? row.createdAt.toISOString(),
     resolvedAt: desk?.resolvedAt ?? null,
@@ -61,13 +62,24 @@ async function readLive(row: Row): Promise<DeskStatus | null> {
   try {
     const desk = await readDeskTicket(row.deskTicketId);
     // Remember it, so the list still says something sensible while Desk is unreachable.
-    if (desk.status !== row.lastStatus) {
-      await prisma.supportTicket.update({ where: { id: row.id }, data: { lastStatus: desk.status } }).catch(() => undefined);
-    }
+    await rememberStatus(row, desk.status);
     return desk;
-  } catch {
-    return null;
+  } catch (error) {
+    if (!(error instanceof HttpError && error.code === DESK_TICKET_GONE)) return null;
+    // Desk answered: the team deleted it. Say so rather than show the old status for ever.
+    await rememberStatus(row, SUPPORT_REMOVED);
+    return removed(row);
   }
+}
+
+async function rememberStatus(row: Row, status: string): Promise<void> {
+  if (status === row.lastStatus) return;
+  await prisma.supportTicket.update({ where: { id: row.id }, data: { lastStatus: status } }).catch(() => undefined);
+}
+
+function removed(row: Row): DeskStatus {
+  const createdAt = row.createdAt.toISOString();
+  return { ticketId: row.deskTicketId, key: row.deskKey, status: SUPPORT_REMOVED, priority: "", title: row.title, externalReference: null, createdAt, updatedAt: createdAt, resolvedAt: null, updates: [] };
 }
 
 supportRouter.get("/tickets", async (req, res) => {

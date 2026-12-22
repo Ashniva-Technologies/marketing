@@ -14,7 +14,7 @@ import {
 } from "@ashniva/shared";
 import { ArrowLeft, CheckCircle2, Circle, FileText, LifeBuoy, Loader2, Paperclip, X } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { FormField } from "@/components/form-field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,7 @@ const PROGRESS_BADGE: Record<SupportProgress, "warning" | "info" | "success" | "
   IN_PROGRESS: "info",
   SOLVED: "success",
   CLOSED: "secondary",
+  REMOVED: "secondary",
 };
 
 const newRequestId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -200,23 +201,25 @@ function NewTicketForm({ orgId, onRaised }: { orgId: string; onRaised: (t: Suppo
 }
 
 function FilePreview({ file }: { file: File }) {
-  const [url, setUrl] = useState<string | null>(null);
-  // The preview address is made when the file shows up and given back when it goes, so nothing leaks.
-  useEffect(() => {
-    if (!file.type.startsWith("image/")) return;
-    let made: string | null = null;
-    try {
-      made = URL.createObjectURL(file);
-    } catch {
-      /* no preview: the file name is still shown */
-    }
-    setUrl(made);
-    return () => {
-      if (made) URL.revokeObjectURL(made);
-    };
-  }, [file]);
+  // The preview address is made when the picture appears and given back when it goes, so nothing leaks.
+  const show = useCallback(
+    (img: HTMLImageElement | null) => {
+      if (!img) return;
+      let made: string | null = null;
+      try {
+        made = URL.createObjectURL(file);
+        img.src = made;
+      } catch {
+        /* no preview: the file name is still shown */
+      }
+      return () => {
+        if (made) URL.revokeObjectURL(made);
+      };
+    },
+    [file],
+  );
   // eslint-disable-next-line @next/next/no-img-element
-  if (url) return <img src={url} alt="" className="size-10 shrink-0 rounded-md border object-cover" />;
+  if (file.type.startsWith("image/")) return <img ref={show} alt="" className="size-10 shrink-0 rounded-md border object-cover" />;
   return <span className="grid size-10 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"><FileText className="size-4" /></span>;
 }
 
@@ -266,21 +269,25 @@ function TicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
           </div>
           <Progress progress={q.data.progress} status={q.data.status} />
           {!q.data.live && <p className="rounded-lg bg-warning-soft px-3 py-2 text-xs">We could not reach the support desk just now, so this is the last status we saw. It will refresh by itself.</p>}
-          <section className="grid gap-2">
-            <h4 className="text-[13px] font-semibold">Replies from the team</h4>
-            {q.data.updates.length === 0 ? (
-              <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">No reply yet. We will update this page as soon as the team writes back.</p>
-            ) : (
-              <ol className="grid gap-2">
-                {q.data.updates.map((u, i) => (
-                  <li key={i} className="rounded-xl bg-muted/60 p-3">
-                    <p className="text-sm whitespace-pre-wrap">{u.body}</p>
-                    <p className="mt-1 text-xs text-muted-foreground">{dateTime(u.at)}</p>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
+          {q.data.progress === "REMOVED" ? (
+            <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">The support team removed this ticket, so there will be no more updates. If you still need help, raise a new one.</p>
+          ) : (
+            <section className="grid gap-2">
+              <h4 className="text-[13px] font-semibold">Replies from the team</h4>
+              {q.data.updates.length === 0 ? (
+                <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">No reply yet. We will update this page as soon as the team writes back.</p>
+              ) : (
+                <ol className="grid gap-2">
+                  {q.data.updates.map((u, i) => (
+                    <li key={i} className="rounded-xl bg-muted/60 p-3">
+                      <p className="text-sm whitespace-pre-wrap">{u.body}</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{dateTime(u.at)}</p>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          )}
         </>
       )}
     </div>
@@ -288,7 +295,7 @@ function TicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
 }
 
 function Progress({ progress, status }: { progress: SupportProgress; status: string }) {
-  if (progress === "CLOSED") return <Badge variant="secondary" className="w-fit">{SUPPORT_STATUS_LABELS[status] ?? "Closed"}</Badge>;
+  if (progress === "CLOSED" || progress === "REMOVED") return <Badge variant="secondary" className="w-fit">{SUPPORT_STATUS_LABELS[status] ?? "Closed"}</Badge>;
   const at = STEPS.indexOf(progress);
   return (
     <div className="grid gap-2">
