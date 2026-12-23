@@ -29,6 +29,8 @@ interface CallOptions {
   json?: unknown;
 }
 
+const X_CONVERSION_KEYS = ["conversion_custom", "conversion_site_visits", "conversion_sign_ups", "conversion_downloads", "conversion_purchases"];
+
 export class XAdsConnector implements AdPlatformConnector {
   readonly platform = "X" as const;
   constructor(private readonly config: XConfig) {}
@@ -186,8 +188,22 @@ export class XAdsConnector implements AdPlatformConnector {
             placement: "ALL_ON_TWITTER",
           },
         }).catch((err) => ({ data: noRowsUnlessFatal<Row>(err) }));
+        // Conversions come in their own call: X advises keeping them apart from the other groups, and a failure here must not lose the rest.
+        const conv = await this.call<{ data?: Row[] }>(`${ADS}/stats/accounts/${account.externalId}`, auth, {
+          query: {
+            entity: "CAMPAIGN",
+            entity_ids: batch.join(","),
+            start_time: midnightIn(from, tz),
+            end_time: midnightIn(addDay(last, 1), tz),
+            granularity: "DAY",
+            metric_groups: "WEB_CONVERSION",
+            placement: "ALL_ON_TWITTER",
+          },
+        }).catch(() => ({ data: [] as Row[] }));
+        const convById = new Map<string, Record<string, any>>((conv.data ?? []).map((r) => [String(r.id), r.id_data?.[0]?.metrics ?? {}]));
         for (const row of res.data ?? []) {
           const metrics = row.id_data?.[0]?.metrics ?? {};
+          const cm = convById.get(String(row.id)) ?? {};
           const length = Math.max(...["impressions", "clicks", "billed_charge_local_micro", "video_total_views"].map((k) => (Array.isArray(metrics[k]) ? metrics[k].length : 0)));
           for (let d = 0; d < length; d++) {
             out.push({
@@ -197,7 +213,9 @@ export class XAdsConnector implements AdPlatformConnector {
               impressions: Number(metrics.impressions?.[d] ?? 0),
               clicks: Number(metrics.clicks?.[d] ?? 0),
               spend: Number(metrics.billed_charge_local_micro?.[d] ?? 0) / 1_000_000,
-              conversions: 0,
+              // X's own "Total Conversions": custom + site visits + sign-ups + downloads + purchases. Each key is an object whose `metric` is a per-day count.
+              conversions: X_CONVERSION_KEYS.reduce((sum, k) => sum + Number(cm[k]?.metric?.[d] ?? 0), 0),
+              // Left at 0: the unit of `sale_amount` is not confirmed against a live account.
               conversionValue: 0,
               videoViews: Number(metrics.video_total_views?.[d] ?? 0),
               // The ENGAGEMENT group is already asked for; these come with it. Left out when X sent none of them.
