@@ -24,6 +24,7 @@ export function KpiCard({
   series,
   currency,
   hint,
+  label,
   compareLabel = "previous period",
   className,
   style,
@@ -34,12 +35,15 @@ export function KpiCard({
   series: TimeseriesPoint[];
   currency: string;
   hint?: string;
+  /** The platform's own name for the metric; the shared one when left out. */
+  label?: string;
   /** What the number is compared with ("previous period"); null hides the comparison. */
   compareLabel?: string | null;
   className?: string;
   style?: React.CSSProperties;
 }) {
   const def = METRICS[metric]!;
+  const name = label ?? def.label;
   const value = totals[metric] as number | null;
   const before = previous[metric] as number | null;
   const spark = useMemo(() => series.map((p) => (deriveMetrics(p)[metric] as number | null) ?? 0), [series, metric]);
@@ -57,13 +61,13 @@ export function KpiCard({
           <Tooltip>
             <TooltipTrigger asChild>
               <span className="min-w-0 cursor-help truncate underline decoration-muted-foreground/40 decoration-dotted underline-offset-4">
-                {def.label}
+                {name}
               </span>
             </TooltipTrigger>
             <TooltipContent className="max-w-56">{hint}</TooltipContent>
           </Tooltip>
         ) : (
-          <span className="min-w-0 truncate">{def.label}</span>
+          <span className="min-w-0 truncate">{name}</span>
         )}
         {compareLabel && <TrendBadge metric={metric} current={value} previous={before} />}
       </div>

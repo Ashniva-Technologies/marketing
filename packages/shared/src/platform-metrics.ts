@@ -1,0 +1,242 @@
+import { z } from "zod";
+import { PLATFORMS, type Platform } from "./platforms";
+
+/**
+ * Which metric cards the Overview shows for one platform (or for all of them), in the way each
+ * platform's own column picker groups and names them ("Modify metrics" in Google Ads).
+ *
+ * Phase 0 only has what `metrics_daily` stores today (impressions, clicks, spend, conversions,
+ * conversionValue, videoViews), so every catalog is built from those keys. A platform can rename a
+ * metric and put it in its own group; the number behind it is the same stored counter or ratio.
+ */
+
+export type LayoutScope = "ALL" | Platform;
+
+export const LAYOUT_SCOPES: readonly LayoutScope[] = ["ALL", ...PLATFORMS];
+
+/** The metric keys a layout may hold. Every one is available on `MetricSet`. */
+export const OVERVIEW_METRIC_KEYS = [
+  "spend",
+  "impressions",
+  "clicks",
+  "ctr",
+  "cpc",
+  "cpm",
+  "conversions",
+  "cpa",
+  "conversionRate",
+  "conversionValue",
+  "roas",
+  "videoViews",
+] as const;
+export type OverviewMetricKey = (typeof OVERVIEW_METRIC_KEYS)[number];
+
+export const MAX_CARDS = 16;
+export const MAX_GRAPH = 4;
+
+export interface CatalogMetric {
+  key: OverviewMetricKey;
+  /** The platform's own name for it. */
+  label: string;
+  /** One line shown in the picker and on the card's tooltip. */
+  hint: string;
+  /** Set when our number is worked out differently from the platform's own; shown in the picker. */
+  note?: string;
+}
+
+export interface CatalogGroup {
+  id: string;
+  title: string;
+  metrics: CatalogMetric[];
+}
+
+export interface PlatformCatalog {
+  scope: LayoutScope;
+  /** Name of the picker ("Modify metrics" in Google Ads, "Customize columns" in Meta). */
+  pickerTitle: string;
+  groups: CatalogGroup[];
+  /** What a user who never customised sees. */
+  defaults: OverviewMetricKey[];
+  /** The platform's own recommended columns, shown first in the picker. */
+  recommended: OverviewMetricKey[];
+  /** Default metrics on the graph. */
+  defaultGraph: OverviewMetricKey[];
+}
+
+/** Meaning of each metric on any platform; platforms only rename it. */
+const BASE: Record<OverviewMetricKey, { label: string; hint: string }> = {
+  spend: { label: "Spend", hint: "Total amount spent." },
+  impressions: { label: "Impressions", hint: "Number of times your ads were shown." },
+  clicks: { label: "Clicks", hint: "Clicks on your ads." },
+  ctr: { label: "CTR", hint: "Click-through rate: clicks divided by impressions." },
+  cpc: { label: "CPC", hint: "Average cost per click: spend divided by clicks." },
+  cpm: { label: "CPM", hint: "Cost per 1,000 impressions." },
+  conversions: { label: "Conversions", hint: "Conversions reported by the platform's own tracking." },
+  cpa: { label: "Cost / conv.", hint: "Average cost per conversion: spend divided by conversions." },
+  conversionRate: { label: "Conv. rate", hint: "Conversions divided by clicks." },
+  conversionValue: { label: "Conv. value", hint: "Value of the conversions, as the platform tracks it." },
+  roas: { label: "ROAS", hint: "Return on ad spend: conversion value divided by spend." },
+  videoViews: { label: "Video views", hint: "Video views as the platform counts them." },
+};
+
+type Names = Partial<Record<OverviewMetricKey, string | { label: string; hint?: string; note?: string }>>;
+
+interface PlatformSpec {
+  pickerTitle: string;
+  names: Names;
+  recommended: OverviewMetricKey[];
+  /** Group titles; platforms group the same stored metrics in their own words. */
+  groups?: { id: string; title: string; keys: OverviewMetricKey[] }[];
+  hasVideo?: boolean;
+}
+
+const STANDARD_GROUPS: { id: string; title: string; keys: OverviewMetricKey[] }[] = [
+  { id: "performance", title: "Performance", keys: ["clicks", "impressions", "ctr", "cpc", "cpm", "spend"] },
+  { id: "conversions", title: "Conversions", keys: ["conversions", "cpa", "conversionRate"] },
+  { id: "value", title: "Conversion value", keys: ["conversionValue", "roas"] },
+];
+
+const DEFAULT_CARDS: OverviewMetricKey[] = ["spend", "conversionValue", "roas", "conversions", "cpa", "ctr", "cpc", "impressions"];
+const DEFAULT_GRAPH: OverviewMetricKey[] = ["spend", "conversionValue"];
+
+const GOOGLE_NOTE_RATE = "Google divides conversions by interactions. Until interactions are synced, this uses clicks.";
+
+const SPECS: Partial<Record<Platform, PlatformSpec>> = {
+  GOOGLE: {
+    pickerTitle: "Modify metrics",
+    recommended: ["clicks", "impressions", "cpc", "spend"],
+    names: {
+      spend: { label: "Cost", hint: "The total amount you were charged for clicks or impressions." },
+      cpc: { label: "Avg. CPC", hint: "Average cost per click." },
+      cpa: { label: "Cost / conv.", hint: "Cost divided by conversions." },
+      conversionRate: { label: "Conv. rate", hint: "Conversions divided by interactions.", note: GOOGLE_NOTE_RATE },
+      conversionValue: { label: "Conv. value", hint: "The total value of your conversions." },
+      roas: { label: "Conv. value / cost", hint: "Conversion value divided by cost." },
+      videoViews: { label: "Video views", hint: "Views of your video ads." },
+    },
+    groups: [
+      { id: "performance", title: "Performance", keys: ["clicks", "impressions", "ctr", "cpc", "spend", "cpm"] },
+      { id: "conversions", title: "Conversions", keys: ["conversions", "cpa", "conversionRate"] },
+      { id: "value", title: "Conversion value", keys: ["conversionValue", "roas"] },
+    ],
+    hasVideo: true,
+  },
+  META: {
+    pickerTitle: "Customize columns",
+    recommended: ["spend", "impressions", "clicks", "cpc", "ctr", "cpm"],
+    names: {
+      spend: { label: "Amount spent", hint: "The estimated total amount of money you've spent." },
+      clicks: { label: "Clicks (all)", hint: "The number of clicks on your ads." },
+      ctr: { label: "CTR (all)", hint: "Clicks (all) divided by impressions." },
+      cpc: { label: "CPC (all)", hint: "Amount spent divided by clicks (all)." },
+      cpm: { label: "CPM", hint: "Cost per 1,000 impressions." },
+      conversions: { label: "Conversions", hint: "Purchases and leads Meta reports.", note: "Meta's Results depends on each ad set's goal; this adds purchases and leads." },
+      cpa: { label: "Cost per conversion", hint: "Amount spent divided by conversions." },
+      conversionValue: { label: "Conversion value", hint: "Value of the purchases Meta reports." },
+      roas: { label: "ROAS", hint: "Conversion value divided by amount spent." },
+      videoViews: { label: "Video plays", hint: "Video plays." },
+    },
+    groups: [
+      { id: "performance", title: "Performance", keys: ["spend", "impressions", "cpm", "clicks", "ctr", "cpc"] },
+      { id: "conversions", title: "Conversions", keys: ["conversions", "cpa", "conversionRate", "conversionValue", "roas"] },
+    ],
+    hasVideo: true,
+  },
+  LINKEDIN: { pickerTitle: "Edit columns", recommended: ["spend", "impressions", "clicks", "ctr", "cpc"], names: { conversionValue: "Conversion value", conversions: "Conversions" }, hasVideo: true },
+  MICROSOFT: { pickerTitle: "Columns", recommended: ["clicks", "impressions", "ctr", "cpc", "spend"], names: { spend: "Spend", cpc: "Avg. CPC", cpa: "Cost / conv.", conversionValue: "Revenue", roas: "Return on ad spend" }, hasVideo: true },
+  TIKTOK: { pickerTitle: "Customize columns", recommended: ["spend", "cpc", "cpm", "impressions", "clicks", "ctr"], names: { spend: "Cost", cpc: "CPC (destination)", clicks: "Clicks (destination)", ctr: "CTR (destination)", conversions: "Conversions", cpa: "Cost per conversion", conversionRate: "Conversion rate (CVR)", videoViews: "Video views" }, hasVideo: true },
+  SNAPCHAT: { pickerTitle: "Customize columns", recommended: ["spend", "impressions", "clicks", "ctr", "cpc"], names: { clicks: "Swipe ups", ctr: "Swipe-up rate", cpc: "eCPSU", conversionValue: "Purchases value", roas: "ROAS", videoViews: "Video views" }, hasVideo: true },
+  PINTEREST: { pickerTitle: "Columns", recommended: ["spend", "impressions", "clicks", "ctr", "cpc", "cpm"], names: { clicks: "Pin clicks", ctr: "Pin click rate", cpc: "CPC", cpm: "eCPM", videoViews: "Video 3-sec views" }, hasVideo: true },
+  AMAZON: { pickerTitle: "Columns", recommended: ["spend", "clicks", "impressions", "conversions", "conversionValue", "roas"], names: { spend: "Spend", conversions: "Orders", conversionValue: "Sales", cpa: "Cost per order", conversionRate: "Order rate", roas: "ROAS" } },
+  X: { pickerTitle: "Columns", recommended: ["spend", "impressions", "clicks", "ctr", "cpc"], names: { spend: "Spend", clicks: "Link clicks", cpc: "Cost per link click", ctr: "Link click rate", videoViews: "Video views" }, hasVideo: true },
+  APPLE: { pickerTitle: "Columns", recommended: ["spend", "impressions", "clicks", "ctr", "cpc", "conversions"], names: { clicks: "Taps", ctr: "TTR", cpc: "Avg CPT", cpm: "Avg CPM", conversions: "Installs", cpa: "CPA", conversionRate: "Conversion rate" } },
+  SPOTIFY: { pickerTitle: "Columns", recommended: ["spend", "impressions", "clicks", "ctr", "cpc"], names: {} },
+  CRITEO: { pickerTitle: "Columns", recommended: ["spend", "impressions", "clicks", "ctr", "cpc", "conversions"], names: { impressions: "Displays", spend: "Cost", conversions: "Sales", conversionValue: "Revenue", cpa: "CPO", roas: "ROAS" } },
+  TABOOLA: { pickerTitle: "Columns", recommended: ["spend", "impressions", "clicks", "ctr", "cpc", "cpm"], names: { spend: "Spent", cpc: "CPC", conversions: "Conversions", cpa: "CPA" } },
+  OUTBRAIN: { pickerTitle: "Columns", recommended: ["spend", "impressions", "clicks", "ctr", "cpc"], names: { spend: "Spend", cpc: "CPC", conversions: "Conversions", cpa: "CPA" } },
+  TRADEDESK: { pickerTitle: "Columns", recommended: ["spend", "impressions", "clicks", "ctr", "cpm"], names: { spend: "Advertiser cost", cpm: "aCPM" }, hasVideo: true },
+  YAHOO: { pickerTitle: "Columns", recommended: ["spend", "impressions", "clicks", "ctr", "cpc", "cpm"], names: {}, hasVideo: true },
+  REDDIT: { pickerTitle: "Columns", recommended: ["spend", "impressions", "clicks", "ctr", "cpc"], names: {}, hasVideo: true },
+  QUORA: { pickerTitle: "Columns", recommended: ["spend", "impressions", "clicks", "ctr", "cpc"], names: {} },
+};
+
+function describe(key: OverviewMetricKey, names: Names): CatalogMetric {
+  const base = BASE[key];
+  const n = names[key];
+  if (!n) return { key, ...base };
+  if (typeof n === "string") return { key, label: n, hint: base.hint };
+  return { key, label: n.label, hint: n.hint ?? base.hint, ...(n.note ? { note: n.note } : {}) };
+}
+
+function build(scope: LayoutScope): PlatformCatalog {
+  const spec = scope === "ALL" ? undefined : SPECS[scope];
+  const names = spec?.names ?? {};
+  const groups = (spec?.groups ?? STANDARD_GROUPS).map((g) => ({ id: g.id, title: g.title, keys: [...g.keys] }));
+  if (spec?.hasVideo || scope === "ALL") groups.push({ id: "video", title: "Video", keys: ["videoViews"] });
+  const have = new Set(groups.flatMap((g) => g.keys));
+  // A spec's own grouping might skip a metric; it still has to be reachable.
+  const missing = OVERVIEW_METRIC_KEYS.filter((k) => !have.has(k) && (k !== "videoViews" || spec?.hasVideo || scope === "ALL"));
+  if (missing.length) groups.push({ id: "more", title: "More", keys: missing });
+  return {
+    scope,
+    pickerTitle: spec?.pickerTitle ?? "Modify metrics",
+    groups: groups.map((g) => ({ id: g.id, title: g.title, metrics: g.keys.map((k) => describe(k, names)) })),
+    defaults: [...DEFAULT_CARDS],
+    recommended: spec?.recommended ?? ["spend", "impressions", "clicks", "ctr", "cpc"],
+    defaultGraph: [...DEFAULT_GRAPH],
+  };
+}
+
+const CACHE = new Map<LayoutScope, PlatformCatalog>();
+
+/** The catalog of one platform, or of "ALL" for the page without a platform filter. */
+export function platformCatalog(scope: LayoutScope): PlatformCatalog {
+  let c = CACHE.get(scope);
+  if (!c) {
+    c = build(scope);
+    CACHE.set(scope, c);
+  }
+  return c;
+}
+
+/** The platform's own name and hint for one metric. */
+export function metricInfo(scope: LayoutScope, key: OverviewMetricKey): CatalogMetric {
+  for (const g of platformCatalog(scope).groups) {
+    const m = g.metrics.find((x) => x.key === key);
+    if (m) return m;
+  }
+  return { key, ...BASE[key] };
+}
+
+export function catalogKeys(scope: LayoutScope): OverviewMetricKey[] {
+  return platformCatalog(scope).groups.flatMap((g) => g.metrics.map((m) => m.key));
+}
+
+export interface OverviewLayout {
+  scope: LayoutScope;
+  cards: OverviewMetricKey[];
+  graph: OverviewMetricKey[];
+  /** False when this is the default, nothing saved. */
+  custom: boolean;
+}
+
+export const overviewLayoutSchema = z.object({
+  cards: z.array(z.enum(OVERVIEW_METRIC_KEYS)).max(MAX_CARDS),
+  graph: z.array(z.enum(OVERVIEW_METRIC_KEYS)).max(MAX_GRAPH),
+});
+export type OverviewLayoutInput = z.infer<typeof overviewLayoutSchema>;
+
+/** Drops repeats and metrics the platform doesn't offer; keeps the user's order. */
+export function cleanLayout(scope: LayoutScope, input: { cards: readonly string[]; graph: readonly string[] }): { cards: OverviewMetricKey[]; graph: OverviewMetricKey[] } {
+  const allowed = new Set<string>(catalogKeys(scope));
+  const pick = (list: readonly string[], max: number) => [...new Set(list)].filter((k): k is OverviewMetricKey => allowed.has(k)).slice(0, max);
+  return { cards: pick(input.cards, MAX_CARDS), graph: pick(input.graph, MAX_GRAPH) };
+}
+
+export function defaultLayout(scope: LayoutScope): OverviewLayout {
+  const c = platformCatalog(scope);
+  const ok = new Set(catalogKeys(scope));
+  return { scope, cards: c.defaults.filter((k) => ok.has(k)), graph: c.defaultGraph.filter((k) => ok.has(k)), custom: false };
+}
+
+export const isLayoutScope = (v: string): v is LayoutScope => (LAYOUT_SCOPES as readonly string[]).includes(v);

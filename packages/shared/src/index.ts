@@ -1,6 +1,7 @@
 export * from "./brand";
 export * from "./platforms";
 export * from "./metrics";
+export * from "./platform-metrics";
 export * from "./roles";
 export * from "./schemas";
 export * from "./dto";

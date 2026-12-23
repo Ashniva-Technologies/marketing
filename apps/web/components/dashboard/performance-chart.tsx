@@ -1,32 +1,22 @@
 "use client";
 
-import { deriveMetrics, LOWER_IS_BETTER, percentChange, type MetricKey, type TimeseriesPoint } from "@ashniva/shared";
-import { useMemo, useState } from "react";
-import { Area, Bar, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis } from "recharts";
+import { defaultLayout, deriveMetrics, LOWER_IS_BETTER, metricInfo, percentChange, type LayoutScope, type MetricKey, type OverviewMetricKey, type TimeseriesPoint } from "@ashniva/shared";
+import { useEffect, useMemo, useState } from "react";
+import { Area, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis } from "recharts";
 import { METRICS } from "@/components/metrics";
 import { SectionCard } from "@/components/ui/section-card";
-import { Segmented, segmentedItemClass } from "@/components/ui/segmented";
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { longDate, shortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type View = "spend_revenue" | "conversions" | "clicks" | "cpa";
+const MAX_LINES = 4;
 
-const VIEWS: { id: View; label: string }[] = [
-  { id: "spend_revenue", label: "Spend & revenue" },
-  { id: "conversions", label: "Conversions" },
-  { id: "clicks", label: "Clicks" },
-  { id: "cpa", label: "Cost / conv." },
-];
-
-const config = {
-  spend: { label: "Spend", color: "var(--chart-1)" },
-  conversionValue: { label: "Revenue", color: "var(--chart-2)" },
-  conversions: { label: "Conversions", color: "var(--chart-1)" },
-  clicks: { label: "Clicks", color: "var(--chart-1)" },
-  cpa: { label: "Cost / conv.", color: "var(--chart-1)" },
-} satisfies ChartConfig;
+/** Metrics that share an axis when they are drawn together. */
+const UNIT: Record<OverviewMetricKey, "money" | "count" | "percent" | "ratio"> = {
+  spend: "money", cpc: "money", cpm: "money", cpa: "money", conversionValue: "money",
+  impressions: "count", clicks: "count", conversions: "count", videoViews: "count",
+  ctr: "percent", conversionRate: "percent", roas: "ratio",
+};
 
 export interface ChartCompare {
   /** Daily points of the compared dates, day 1 against day 1 */
@@ -36,55 +26,92 @@ export interface ChartCompare {
   range: { from: string; to: string };
 }
 
-type Row = TimeseriesPoint & { cpa: number | null; prevDate: string | null; [k: `prev_${string}`]: number | string | null };
+type Row = TimeseriesPoint & { prevDate: string | null; [k: string]: number | string | null };
 
 const shortRange = (r: { from: string; to: string }) => (r.from === r.to ? longDate(r.from) : `${longDate(r.from)} – ${longDate(r.to)}`);
 
-export function PerformanceChart({ series, currency, compare, range }: { series: TimeseriesPoint[]; currency: string; compare?: ChartCompare | null; range?: { from: string; to: string } }) {
-  const [view, setView] = useState<View>("spend_revenue");
+export function PerformanceChart({
+  series,
+  currency,
+  compare,
+  range,
+  scope = "ALL",
+  options = defaultLayout("ALL").cards,
+  initial = defaultLayout("ALL").graph,
+}: {
+  series: TimeseriesPoint[];
+  currency: string;
+  compare?: ChartCompare | null;
+  range?: { from: string; to: string };
+  scope?: LayoutScope;
+  /** The metrics that can be drawn: the cards on the page. */
+  options?: OverviewMetricKey[];
+  /** The lines drawn to start with. */
+  initial?: OverviewMetricKey[];
+}) {
+  const [picked, setPicked] = useState<OverviewMetricKey[]>(initial);
+  const initialKey = initial.join(",");
+  useEffect(() => setPicked(initial), [initialKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const keys = (picked.filter((k) => options.includes(k)).length ? picked.filter((k) => options.includes(k)) : options.slice(0, 1)).slice(0, MAX_LINES);
+  const toggleLine = (k: OverviewMetricKey) =>
+    setPicked((cur) => (cur.includes(k) ? (cur.length > 1 ? cur.filter((x) => x !== k) : cur) : cur.length >= MAX_LINES ? [...cur.slice(1), k] : [...cur, k]));
+  const label = (k: string) => metricInfo(scope, k as OverviewMetricKey).label;
+  const config = useMemo(
+    () => Object.fromEntries(keys.map((k, i) => [k, { label: label(k), color: `var(--chart-${(i % 5) + 1})` }])) as ChartConfig,
+    [keys.join(","), scope], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const data = useMemo<Row[]>(
     () =>
       series.map((p, i) => {
         const before = compare?.series[i];
-        const row: Row = { ...p, cpa: deriveMetrics(p).cpa, prevDate: before?.date ?? null };
+        const now = deriveMetrics(p);
+        const row = { ...p, prevDate: before?.date ?? null } as Row;
+        for (const k of keys) row[k] = now[k] as number;
         if (before) {
           const m = deriveMetrics(before);
-          row.prev_spend = before.spend;
-          row.prev_conversionValue = before.conversionValue;
-          row.prev_conversions = before.conversions;
-          row.prev_clicks = before.clicks;
-          row.prev_cpa = m.cpa;
+          for (const k of keys) row[`prev_${k}`] = m[k] as number | null;
         }
         return row;
       }),
-    [series, compare],
+    [series, compare, keys.join(",")], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const keys = view === "spend_revenue" ? (["spend", "conversionValue"] as const) : ([view] as const);
-  const yFormat = (v: number) => METRICS[keys[0]]!.short(v, currency);
+  // Lines in the same unit share the left axis; the first other unit gets the right one.
+  const sideOf = (k: OverviewMetricKey) => (UNIT[k] === UNIT[keys[0]!] ? "left" : "right");
+  const rightKey = keys.find((k) => sideOf(k) === "right");
+  const yFormat = (v: number) => METRICS[keys[0]!]!.short(v, currency);
   const tickInterval = Math.max(0, Math.ceil(data.length / 8) - 1);
   const showPrev = !!compare && compare.series.length > 0;
-  const bars = view === "conversions" || view === "clicks";
 
   return (
     <SectionCard
       rise
       title="Performance"
-      description={showPrev ? `Daily totals across all connected platforms, with the ${compare!.label} dotted` : "Daily totals across all connected platforms"}
+      description={showPrev ? `Daily totals, with the ${compare!.label} dotted` : "Daily totals"}
       headerClassName="[&>div:last-child]:max-w-full [&>div:last-child]:min-w-0 [&>div:last-child]:shrink"
       bodyClassName="px-2 sm:px-4"
       action={
-        <Segmented>
-          <ToggleGroup type="single" value={view} onValueChange={(v) => v && setView(v as View)} spacing={0.5} className="gap-0.5">
-            {VIEWS.map((v) => (
-              <ToggleGroupItem key={v.id} value={v.id} className={segmentedItemClass}>
-                {v.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </Segmented>
+        <div className="flex flex-wrap justify-end gap-1.5" role="group" aria-label="Metrics on the graph">
+          {options.map((k) => {
+            const on = keys.includes(k);
+            return (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggleLine(k)}
+                className={cn(
+                  "h-7 rounded-full border px-3 text-[0.8125rem] font-semibold transition-colors focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:outline-none",
+                  on ? "border-transparent bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                {label(k)}
+              </button>
+            );
+          })}
+        </div>
       }
     >
-      <ChartContainer key={view} config={config} className="aspect-auto h-[300px] w-full animate-soft-fade [animation-delay:0ms]">
+      <ChartContainer key={keys.join(",")} config={config} className="aspect-auto h-[300px] w-full animate-soft-fade [animation-delay:0ms]">
         <ComposedChart data={data} margin={{ left: 4, right: 8, top: 8 }}>
           <defs>
             {keys.map((k) => (
@@ -97,40 +124,35 @@ export function PerformanceChart({ series, currency, compare, range }: { series:
           <CartesianGrid vertical={false} stroke="var(--border)" />
           <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={10} tickFormatter={shortDate} interval={tickInterval} />
           <YAxis yAxisId="left" tickLine={false} axisLine={false} width={56} tickFormatter={yFormat} />
-          {!bars && keys.length > 1 && (
-            <YAxis yAxisId="right" orientation="right" tickLine={false} axisLine={false} width={56} tickFormatter={(v: number) => METRICS[keys[1]!]!.short(v, currency)} />
-          )}
-          <Tooltip cursor={bars ? { fill: "var(--muted)", opacity: 0.6 } : { stroke: "var(--border)" }} content={<ChartTip keys={keys} currency={currency} compare={showPrev ? compare! : null} />} />
-          {bars ? (
-            <>
-              {showPrev && <Bar yAxisId="left" dataKey={`prev_${view}`} fill={`var(--color-${view})`} fillOpacity={0.3} radius={[6, 6, 3, 3]} maxBarSize={14} isAnimationActive={false} />}
-              <Bar yAxisId="left" dataKey={view} fill={`var(--color-${view})`} radius={[6, 6, 3, 3]} maxBarSize={14} animationDuration={600} animationEasing="ease-out" />
-            </>
-          ) : (
-            keys.map((k, i) => {
-              const axis = i === 0 ? "left" : "right";
-              return [
-                showPrev && (
-                  <Line key={`prev-${k}`} yAxisId={axis} type="monotone" dataKey={`prev_${k}`} stroke={`var(--color-${k})`} strokeOpacity={0.55} strokeWidth={2} strokeDasharray="2 4" strokeLinecap="round" dot={false} activeDot={{ r: 3.5, strokeWidth: 2, stroke: "var(--card)" }} isAnimationActive={false} connectNulls />
-                ),
-                <Area key={k} yAxisId={axis} type="monotone" dataKey={k} stroke={`var(--color-${k})`} strokeWidth={2} fill={`url(#fill-${k})`} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }} animationDuration={900} animationEasing="ease-out" connectNulls />,
-              ];
-            })
-          )}
+          {rightKey && <YAxis yAxisId="right" orientation="right" tickLine={false} axisLine={false} width={56} tickFormatter={(v: number) => METRICS[rightKey]!.short(v, currency)} />}
+          <Tooltip cursor={{ stroke: "var(--border)" }} content={<ChartTip keys={keys} currency={currency} compare={showPrev ? compare! : null} nameOf={label} />} />
+          {keys.map((k, i) => {
+            const axis = sideOf(k);
+            return [
+              showPrev && (
+                <Line key={`prev-${k}`} yAxisId={axis} type="monotone" dataKey={`prev_${k}`} stroke={`var(--color-${k})`} strokeOpacity={0.55} strokeWidth={2} strokeDasharray="2 4" strokeLinecap="round" dot={false} activeDot={{ r: 3.5, strokeWidth: 2, stroke: "var(--card)" }} isAnimationActive={false} connectNulls />
+              ),
+              i === 0 ? (
+                <Area key={k} yAxisId={axis} type="monotone" dataKey={k} stroke={`var(--color-${k})`} strokeWidth={2} fill={`url(#fill-${k})`} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }} animationDuration={900} animationEasing="ease-out" connectNulls />
+              ) : (
+                <Line key={k} yAxisId={axis} type="monotone" dataKey={k} stroke={`var(--color-${k})`} strokeWidth={2} dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--card)" }} animationDuration={900} animationEasing="ease-out" connectNulls />
+              ),
+            ];
+          })}
         </ComposedChart>
       </ChartContainer>
       <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1.5 px-2 text-[0.8125rem] text-muted-foreground sm:px-1">
-        {keys.map((k, i) => (
+        {keys.map((k) => (
           <span key={k} className="inline-flex items-center gap-1.5">
             <span className="h-0.5 w-5 rounded-full" style={{ background: config[k].color }} />
             <span className="font-medium text-foreground">{config[k].label}</span>
             {range && <span>{shortRange(range)}</span>}
-            {view === "spend_revenue" && <span className="text-muted-foreground/60">({i === 0 ? "left" : "right"} axis)</span>}
+            {rightKey && <span className="text-muted-foreground/60">({sideOf(k) === "left" ? "left" : "right"} axis)</span>}
           </span>
         ))}
         {showPrev && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-5 border-t-2 border-dotted" style={{ borderColor: config[keys[0]].color, opacity: 0.6 }} />
+            <span className="w-5 border-t-2 border-dotted" style={{ borderColor: config[keys[0]!]?.color, opacity: 0.6 }} />
             <span className="font-medium text-foreground">Compared</span>
             <span>{shortRange(compare!.range)}</span>
           </span>
@@ -147,6 +169,7 @@ function ChartTip({
   keys,
   currency,
   compare,
+  nameOf,
 }: {
   active?: boolean;
   payload?: { dataKey?: string | number; value?: number | null; payload?: Row }[];
@@ -154,6 +177,7 @@ function ChartTip({
   keys: readonly string[];
   currency: string;
   compare: ChartCompare | null;
+  nameOf: (k: string) => string;
 }) {
   if (!active || !payload?.length || !label) return null;
   const row = payload[0]?.payload;
@@ -178,7 +202,7 @@ function ChartTip({
             <div key={k} className="space-y-1">
               <div className="flex items-center gap-1.5 font-semibold text-foreground">
                 <span className="size-2 rounded-full" style={{ background: `var(--color-${k})` }} />
-                {m.label}
+                {nameOf(k)}
               </div>
               <div className="flex items-center justify-between gap-4">
                 <span className="text-muted-foreground">{compare ? "This day" : "Value"}</span>

@@ -2,6 +2,9 @@
 
 import type {
   AdAccountDTO,
+  LayoutScope,
+  OverviewLayout,
+  OverviewLayoutInput,
   AdMediaDTO,
   ArchivedWorkspaceDTO,
   AuditLogDTO,
@@ -77,6 +80,27 @@ export function useOverview(workspaceId: string, platform?: Platform, refetchInt
     enabled: ready,
     placeholderData: keepPreviousData,
     refetchInterval,
+  });
+}
+
+const layoutKey = (ws: string, scope: LayoutScope) => ["overview-layout", ws, scope] as const;
+
+/** The signed-in user's metric cards for the Overview, for one platform (or "ALL"). */
+export const useOverviewLayout = (workspaceId: string, scope: LayoutScope) =>
+  useQuery({
+    queryKey: layoutKey(workspaceId, scope),
+    queryFn: () => api<OverviewLayout>(`/workspaces/${workspaceId}/overview/layout`, { query: { scope } }),
+    staleTime: 5 * 60_000,
+  });
+
+export function useSaveOverviewLayout(workspaceId: string, scope: LayoutScope) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: OverviewLayoutInput | null) =>
+      input
+        ? api<OverviewLayout>(`/workspaces/${workspaceId}/overview/layout`, { method: "PUT", query: { scope }, body: input })
+        : api<OverviewLayout>(`/workspaces/${workspaceId}/overview/layout`, { method: "DELETE", query: { scope } }),
+    onSuccess: (layout) => queryClient.setQueryData(layoutKey(workspaceId, scope), layout),
   });
 }
 

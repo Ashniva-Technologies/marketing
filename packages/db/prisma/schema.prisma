@@ -154,6 +154,7 @@ model User {
   connectionsCreated  PlatformConnection[]
   auditLogs           AuditLog[]
   notificationPrefs   NotificationPreference?
+  overviewLayouts     OverviewLayout[]
   aiConversations     AiConversation[]
   pushSubscriptions   PushSubscription[]
   pushPreference      PushPreference?
@@ -348,6 +349,7 @@ model Workspace {
 
   org                    Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
   members                MembershipWorkspace[]
+  overviewLayouts        OverviewLayout[]
   adAccounts             AdAccount[]
   auditLogs              AuditLog[]
   creatives              Creative[]
@@ -1214,6 +1216,23 @@ model NotificationPreference {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("notification_preferences")
+}
+
+/// Which metric cards and graph lines one user sees on a workspace's Overview, per platform ("ALL" = no platform filter).
+/// No row means the default set.
+model OverviewLayout {
+  userId      String
+  workspaceId String
+  scope       String
+  cards       String[]
+  graph       String[]
+  updatedAt   DateTime @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@id([userId, workspaceId, scope])
+  @@map("overview_layouts")
 }
 
 // ───────────────────────── Phase 4: platform ─────────────────────────

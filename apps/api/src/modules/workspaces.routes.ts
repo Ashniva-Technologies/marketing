@@ -2,6 +2,10 @@ import { addTotals, changeCampaignBudget, changeCampaignStatus, fxContext, round
 import { num, prisma, type Prisma } from "@ashniva/db";
 import {
   bulkCampaignActionSchema,
+  cleanLayout,
+  defaultLayout,
+  isLayoutScope,
+  overviewLayoutSchema,
   campaignListQuery,
   dateRangeQuery,
   deriveMetrics,
@@ -17,12 +21,13 @@ import {
   type CampaignDetailResponse,
   type CampaignListResponse,
   type MetricTotals,
+  type OverviewLayout,
   type OverviewResponse,
   type PlatformBreakdown,
 } from "@ashniva/shared";
 import { Router, type Request } from "express";
 import { z } from "zod";
-import { notFound, parse } from "../lib/errors";
+import { badRequest, notFound, parse } from "../lib/errors";
 import { aiRouter } from "./ai.routes";
 import { adMediaRouter } from "./ad-media.routes";
 import { builderRouter } from "./builder.routes";
@@ -192,6 +197,40 @@ workspacesRouter.get("/overview", async (req, res) => {
     fx: fx.info,
   };
   res.json(body);
+});
+
+// The signed-in user's own metric cards for one platform (or "ALL"). Nothing saved means the default set.
+const layoutScope = z.object({ scope: z.string().default("ALL") }).transform((q, ctx) => {
+  if (!isLayoutScope(q.scope)) {
+    ctx.addIssue({ code: "custom", message: "Unknown platform" });
+    return z.NEVER;
+  }
+  return q.scope;
+});
+
+workspacesRouter.get("/overview/layout", async (req, res) => {
+  const scope = parse(layoutScope, req.query);
+  const row = await prisma.overviewLayout.findUnique({ where: { userId_workspaceId_scope: { userId: req.userId!, workspaceId: req.workspace!.id, scope } } });
+  if (!row) return res.json(defaultLayout(scope));
+  const clean = cleanLayout(scope, row);
+  res.json({ scope, ...clean, custom: true } satisfies OverviewLayout);
+});
+
+workspacesRouter.put("/overview/layout", async (req, res) => {
+  const scope = parse(layoutScope, req.query);
+  const input = parse(overviewLayoutSchema, req.body);
+  const clean = cleanLayout(scope, input);
+  if (clean.cards.length === 0) throw badRequest("Keep at least one metric.");
+  const key = { userId: req.userId!, workspaceId: req.workspace!.id, scope };
+  await prisma.overviewLayout.upsert({ where: { userId_workspaceId_scope: key }, create: { ...key, ...clean }, update: clean });
+  res.json({ scope, ...clean, custom: true } satisfies OverviewLayout);
+});
+
+/** Back to the default set. */
+workspacesRouter.delete("/overview/layout", async (req, res) => {
+  const scope = parse(layoutScope, req.query);
+  await prisma.overviewLayout.deleteMany({ where: { userId: req.userId!, workspaceId: req.workspace!.id, scope } });
+  res.json(defaultLayout(scope));
 });
 
 // ───────── Campaigns ─────────
