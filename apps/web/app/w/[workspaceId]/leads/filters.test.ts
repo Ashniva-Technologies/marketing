@@ -54,14 +54,15 @@ describe("lead filters in the URL", () => {
   });
 
   it("keeps the sales / operation filters in the URL and ignores unknown values", () => {
-    const f = { ...EMPTY_FILTERS, salesStatus: "NOT_REACHABLE", opsStatus: "PROFILE_SHARED", lostArea: "OPERATIONS", lostReason: "NO_SUITABLE_PROFILE", serviceStatus: "ONGOING", needsLostReason: "true" as const, opsAlert: "true" as const };
+    const f = { ...EMPTY_FILTERS, salesStatus: "NOT_REACHABLE", opsStatus: "PROFILE_SHARED", lostArea: "OPERATIONS", lostReason: "NO_SUITABLE_PROFILE", serviceStatus: "ONGOING", needsLostReason: "true" as const, opsAlert: "true" as const, followUp: "overdue" as const };
     const params = filtersToParams(f);
     expect(filtersFromParams(params)).toMatchObject(f);
-    expect(activeFilterCount(f)).toBe(7);
-    const bad = filtersFromParams(new URLSearchParams("salesStatus=nope&opsStatus=x&lostReason=y&needsLostReason=false"));
+    expect(activeFilterCount(f)).toBe(8);
+    const bad = filtersFromParams(new URLSearchParams("salesStatus=nope&opsStatus=x&lostReason=y&needsLostReason=false&followUp=soon"));
     expect(bad.salesStatus).toBeUndefined();
     expect(bad.opsStatus).toBeUndefined();
     expect(bad.lostReason).toBeUndefined();
     expect(bad.needsLostReason).toBeUndefined();
+    expect(bad.followUp).toBeUndefined();
   });
 });

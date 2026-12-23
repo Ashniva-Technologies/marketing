@@ -110,3 +110,4 @@ export * from "./studio/ai";
 export * from "./agent-match";
 export { deleteMemory, listMemories, saveMemory } from "./agent-memory";
 export * from "./lead-status-backfill";
+export * from "./lead-follow-ups";

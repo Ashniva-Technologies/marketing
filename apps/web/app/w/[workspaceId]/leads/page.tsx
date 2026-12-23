@@ -55,6 +55,7 @@ import { errorMessage } from "@/lib/api";
 import { useDateRange, useDateRangeStore } from "@/lib/date-range";
 import { money } from "@/lib/format";
 import { LeadScorePanel, ScoreNumber } from "@/components/leads/lead-score";
+import { FollowUpsPanel } from "@/components/leads/follow-ups";
 import { FineStatusBadges, LeadTimeline, STAGE_TONE, StatusModelPanel } from "@/components/leads/status-model";
 import { LeadFollowUp, LeadToolCards, QualityBadge, SpeedToLead } from "@/components/leads/lead-automation";
 import { useLeadDetail, useLeadRouting } from "@/lib/lead-automation-queries";
@@ -457,6 +458,11 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                 <Chip pressed={filters.needsLostReason === "true"} onClick={() => set({ needsLostReason: filters.needsLostReason ? undefined : "true" })}>
                   Needs lost reason <em className="tabular">{data.needsLostReason ?? 0}</em>
                 </Chip>
+                {(["overdue", "today", "upcoming"] as const).map((f) => (
+                  <Chip key={f} pressed={filters.followUp === f} onClick={() => set({ followUp: filters.followUp === f ? undefined : f })}>
+                    Follow-up {f}
+                  </Chip>
+                ))}
                 <Chip pressed={filters.opsAlert === "true"} onClick={() => set({ opsAlert: filters.opsAlert ? undefined : "true" })}>
                   Profile unavailable <em className="tabular">{data.opsAlerts ?? 0}</em>
                 </Chip>
@@ -759,6 +765,9 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                 </div>
                 <div className="animate-rise" style={vars({ "--i": 3 })}>
                   <LeadCalls key={open.id} leadId={open.id} />
+                </div>
+                <div className="animate-rise" style={vars({ "--i": 3 })}>
+                  <FollowUpsPanel key={open.id} workspaceId={workspace.id} lead={open} canManage={canManage} timezone={data.timezone} />
                 </div>
                 <div className="space-y-2 animate-rise" style={vars({ "--i": 4 })}>
                   <div className="text-[0.8125rem] font-semibold text-muted-foreground">Status history</div>

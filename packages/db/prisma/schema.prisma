@@ -787,6 +787,7 @@ model Lead {
   leadSource LeadSource?         @relation(fields: [leadSourceId], references: [id], onDelete: SetNull)
   crmLinks   CrmLeadLink[]
   statusEvents LeadStatusEvent[]
+  followUps    LeadFollowUp[]
 
   @@unique([orgId, platform, externalId])
   @@unique([leadSourceId, crmId])
@@ -830,6 +831,30 @@ model LeadStatusEvent {
   @@index([leadId, at])
   @@index([workspaceId, field, at])
   @@map("lead_status_events")
+}
+
+/// A follow-up someone scheduled on a lead (call back, send a quote). Open until `doneAt`; closed automatically when the lead is Won or Lost.
+model LeadFollowUp {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  leadId         String
+  dueAt          DateTime
+  assignedToId   String?
+  note           String?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  doneAt         DateTime?
+  doneById       String?
+  /// DONE, or why it closed without anyone doing it: LEAD_WON, LEAD_LOST, CANCELLED
+  outcome        String?
+  /// Set when the reminder went out, so it fires once
+  reminderSentAt DateTime?
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, doneAt])
+  @@index([workspaceId, doneAt, dueAt])
+  @@map("lead_follow_ups")
 }
 
 // ───────────────────────── Conversions API ─────────────────────────

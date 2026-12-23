@@ -659,6 +659,20 @@ export interface UpdateLeadInput {
   paidAmount?: number | null;
 }
 
+/** One follow-up on a lead (GET/POST /leads/:id/follow-ups). */
+export interface LeadFollowUpDTO {
+  id: string;
+  leadId: string;
+  dueAt: string;
+  note: string | null;
+  assignedToId: string | null;
+  assignedToName: string | null;
+  doneAt: string | null;
+  /** DONE, CANCELLED, LEAD_WON or LEAD_LOST once closed */
+  outcome: string | null;
+  overdue: boolean;
+}
+
 /** One row of a lead's status timeline (GET /leads/:id/history). */
 export interface LeadHistoryEventDTO {
   id: string;

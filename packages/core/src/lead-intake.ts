@@ -23,6 +23,7 @@ import { CONVERSION_MAX_AGE_MS, queueLeadConversions } from "./conversions";
 import { sha256 } from "./crypto";
 import { markFirstContact, onLeadsArrived } from "./lead-routing";
 import { leadFieldEventData } from "./lead-workflow";
+import { setNextFollowUp } from "./lead-follow-ups";
 import { NEW_LEAD_FIELDS, planStatusChange, type StatusPatch } from "./lead-status";
 import { pushNewLeads } from "./push-notifications";
 
@@ -97,6 +98,8 @@ interface IncomingLead {
   bookingValue: number | null;
   paidAmount: number | null;
   milestones: NonNullable<StatusPatch["milestones"]>;
+  /** The CRM's next follow-up time (a future moment) */
+  followUpAt: Date | null;
   /** The sender's own status word, as received (kept even when it maps to no stage) */
   externalStatus: string | null;
   note: string | null;
@@ -205,6 +208,9 @@ export function readLead(raw: unknown, map?: LeadFieldMap | null): IncomingLead 
     if (when && !Number.isNaN(when.getTime()) && when.getTime() <= Date.now() + 60_000) milestones[key] = when;
   }
   for (const k of DERIVED_KEYS) if (entries.has(k)) used.add(k);
+  const followRaw = entries.get("nextfollowupat")?.value ?? entries.get("followupat")?.value;
+  const followUp = typeof followRaw === "string" ? new Date(followRaw) : null;
+  const followUpAt = followUp && !Number.isNaN(followUp.getTime()) ? followUp : null;
 
   const rawDate = take("createdAt", 40);
   let createdTime: Date | null = null;
@@ -246,7 +252,7 @@ export function readLead(raw: unknown, map?: LeadFieldMap | null): IncomingLead 
   // A CRM that sends its own display words ("Not Reachable") has those kept as the status it used; else the word it sent.
   const labels = [entries.get("salesstatuslabel")?.value, entries.get("opsstatuslabel")?.value].map((v) => text(v, 40)).filter((v): v is string => !!v);
   const externalStatus = labels.length ? labels.join(" / ").slice(0, 80) : rawStatus;
-  return { crmId, phoneCrmId, reference, name, email, phone, status, fine, lostReason, lostRemarks, bookingValue, paidAmount, milestones, externalStatus, note, source, campaignName, createdTime, metaLeadId, gclid, value, fields };
+  return { crmId, phoneCrmId, reference, name, email, phone, status, fine, lostReason, lostRemarks, bookingValue, paidAmount, milestones, followUpAt, externalStatus, note, source, campaignName, createdTime, metaLeadId, gclid, value, fields };
 }
 
 /** The lead this one is a newer copy of: sent before by this source, or already synced from Meta. */
@@ -313,6 +319,7 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
       for (const ev of plan?.events ?? []) await tx.leadStatusEvent.create({ data: leadFieldEventData(current, ev, current.status, plan!.stage, { via: source.name, kind: "SOURCE", crmConnectionId: undefined, userId: null, at: when, externalStatus: input.externalStatus }) });
       return row;
     });
+    if (input.followUpAt && input.followUpAt > when) await setNextFollowUp(lead, input.followUpAt).catch(() => undefined);
     return { lead, outcome: "UPDATED", stageChanged, reference: input.reference };
   }
 
@@ -351,6 +358,7 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
       },
     },
   });
+  if (input.followUpAt && input.followUpAt > new Date()) await setNextFollowUp(lead, input.followUpAt).catch(() => undefined);
   return { lead, outcome: "CREATED", stageChanged: true, reference: input.reference };
 }
 

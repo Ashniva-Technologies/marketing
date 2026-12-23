@@ -183,6 +183,20 @@ export function conversionLevelsReached(lead: {
   return out;
 }
 
+/** The soonest of a lead's open follow-up times, or null. */
+export function nextFollowUpOf(dueDates: (Date | string)[]): Date | null {
+  let best: Date | null = null;
+  for (const v of dueDates) {
+    const d = new Date(v);
+    if (!Number.isNaN(d.getTime()) && (!best || d < best)) best = d;
+  }
+  return best;
+}
+
+/** Where a lead stands on follow-ups, for the list filter and its chips. */
+export const FOLLOW_UP_FILTERS = ["overdue", "today", "upcoming", "none"] as const;
+export type FollowUpFilter = (typeof FOLLOW_UP_FILTERS)[number];
+
 export const CUSTOMER_TYPES = ["FIRST_TIME", "EXISTING", "PREVIOUSLY_UNCONVERTED"] as const;
 export const LEAD_TYPES = ["NEW_ENQUIRY", "REPEAT_REQUIREMENT", "CROSS_SELLING", "REACTIVATED"] as const;
 export const REQUIREMENT_TYPES = ["SAME_SERVICE", "NEW_SERVICE"] as const;

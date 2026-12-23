@@ -2,6 +2,7 @@
 
 import { isDynamicKey, isLiveMetric } from "@ashniva/shared";
 import type {
+  LeadFollowUpDTO,
   LeadHistoryEventDTO,
   AdAccountDTO,
   OverviewCatalogExtras,
@@ -451,4 +452,29 @@ export function useSetSpendLimit(workspaceId: string) {
       api(`/workspaces/${workspaceId}/ad-accounts/${accountId}/spend-limit`, { method: "PUT", body: { amount } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: spendKey(workspaceId) }),
   });
+}
+
+/** A lead's follow-ups (open first), and the changes that schedule or finish one. */
+export const useLeadFollowUps = (workspaceId: string, leadId: string | null) =>
+  useQuery({
+    queryKey: ["lead-follow-ups", workspaceId, leadId],
+    queryFn: () => api<{ followUps: LeadFollowUpDTO[] }>(`/workspaces/${workspaceId}/leads/${leadId}/follow-ups`),
+    enabled: Boolean(leadId),
+  });
+
+export function useFollowUpActions(workspaceId: string, leadId: string) {
+  const qc = useQueryClient();
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ["lead-follow-ups", workspaceId, leadId] });
+    void qc.invalidateQueries({ queryKey: ["leads", workspaceId] });
+  };
+  const schedule = useMutation({
+    mutationFn: (body: { dueAt: string; note?: string | null }) => api<LeadFollowUpDTO>(`/workspaces/${workspaceId}/leads/${leadId}/follow-ups`, { method: "POST", body }),
+    onSuccess: done,
+  });
+  const finish = useMutation({
+    mutationFn: (v: { id: string; outcome?: "DONE" | "CANCELLED" }) => api<LeadFollowUpDTO>(`/workspaces/${workspaceId}/leads/${leadId}/follow-ups/${v.id}`, { method: "PATCH", body: { outcome: v.outcome ?? "DONE" } }),
+    onSuccess: done,
+  });
+  return { schedule, finish };
 }

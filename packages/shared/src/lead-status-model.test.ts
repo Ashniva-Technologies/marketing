@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  nextFollowUpOf,
   conversionLevelsReached,
   CONVERSION_LEVELS,
   LOST_REASONS,
@@ -175,5 +176,12 @@ describe("conversionLevelsReached", () => {
     expect(conversionLevelsReached({ status: "WON", qualifiedAt: at, bookingConfirmedAt: at, deployedAt: at, paidAt: at }).map((l) => l.key)).toEqual(["QUALIFIED", "WON", "DEPLOYED", "PAID"]);
     // Lost after booking: the Won level stays reached.
     expect(conversionLevelsReached({ status: "LOST", bookingConfirmedAt: at }).map((l) => l.key)).toContain("WON");
+  });
+});
+
+describe("nextFollowUpOf", () => {
+  it("is the soonest valid time, or null", () => {
+    expect(nextFollowUpOf([])).toBeNull();
+    expect(nextFollowUpOf(["2026-12-05T10:00:00Z", new Date("2026-12-03T10:00:00Z"), "nonsense"])?.toISOString()).toBe("2026-12-03T10:00:00.000Z");
   });
 });

@@ -6,6 +6,7 @@
 import { num, prisma, type Lead, type LeadStatus, type Prisma } from "@ashniva/db";
 import { audit } from "./audit";
 import { queueLeadConversions, queueLeadValueUpdate } from "./conversions";
+import { closeOpenFollowUps } from "./lead-follow-ups";
 import { queueCrmWriteBack, queueSourceWriteBack, type CrmWriteField } from "./crm-queue";
 import { markFirstContact } from "./lead-routing";
 import { settlePredictedConversions } from "./predicted-conversions";
@@ -144,6 +145,8 @@ export async function changeLead(lead: Lead, input: LeadChangeInput, actor: Lead
   if (statusChanged) await queueLeadConversions([saved.id]).catch((err) => console.error("[conversions] status change not queued", saved.id, err));
   // A value joins the stage's event while it is still queued, or goes once on its own after it was sent (see queueLeadValueUpdate).
   if (changes.value) await queueLeadValueUpdate(saved.id).catch((err) => console.error("[conversions] value not queued", saved.id, err));
+  // Won or Lost: nothing left to follow up.
+  if (statusChanged && (saved.status === "WON" || saved.status === "LOST")) await closeOpenFollowUps(saved.id, saved.status === "WON" ? "LEAD_WON" : "LEAD_LOST").catch((err) => console.error("[leads] follow-ups not closed", saved.id, err));
   if (statusChanged || changes.value) await settlePredictedConversions(saved.id).catch((err) => console.error("[conversions] predicted value not settled", saved.id, err));
   // Linked CRM records hear of it too (write-back), except the CRM the change came from.
   const crmFields = (["status", "value", "note"] as const).filter((k) => (k === "status" ? anyStatus : changes[k]) && (k !== "note" || saved.note)) as CrmWriteField[];

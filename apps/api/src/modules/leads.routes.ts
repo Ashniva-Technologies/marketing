@@ -1,6 +1,8 @@
-import { LeadChangeError, audit, changeLead, contactOf, fxContext, markFirstContact } from "@ashniva/core";
-import { prisma, num, type Lead, type Prisma } from "@ashniva/db";
+import { FollowUpError, LeadChangeError, audit, changeLead, completeFollowUp, contactOf, setNextFollowUp, fxContext, markFirstContact, scheduleFollowUp } from "@ashniva/core";
+import { prisma, num, type Lead, type LeadFollowUp, type Prisma } from "@ashniva/db";
 import {
+  FOLLOW_UP_FILTERS,
+  type LeadFollowUpDTO,
   CRM_LEADS,
   LEAD_NOTE_MAX,
   LEAD_QUALITIES,
@@ -65,6 +67,8 @@ const query = z.object({
   serviceStatus: z.enum(SERVICE_STATUS_KEYS).optional(),
   needsLostReason: z.enum(["true"]).optional(),
   opsAlert: z.enum(["true"]).optional(),
+  /** Follow-ups: overdue, due today, upcoming, or none scheduled (open leads only) */
+  followUp: z.enum(FOLLOW_UP_FILTERS).optional(),
   sort: z.enum(LEAD_SORTS).default("newest"),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
@@ -90,6 +94,18 @@ function leadWhere(q: LeadsQuery, workspaceId: string, createdTime: Prisma.DateT
   if (q.serviceStatus) and.push({ serviceStatus: q.serviceStatus });
   if (q.needsLostReason) and.push({ lostReasonMissing: true, status: "LOST" });
   if (q.opsAlert) and.push({ opsStatus: "PROFILE_UNAVAILABLE" });
+  if (q.followUp) {
+    const now = new Date();
+    const endOfDay = new Date(now);
+    endOfDay.setHours(23, 59, 59, 999);
+    const open: Prisma.LeadWhereInput = { status: { notIn: ["WON", "LOST"] } };
+    and.push(
+      q.followUp === "overdue" ? { ...open, nextFollowUpAt: { lt: now } }
+      : q.followUp === "today" ? { ...open, nextFollowUpAt: { gte: now, lte: endOfDay } }
+      : q.followUp === "upcoming" ? { ...open, nextFollowUpAt: { gt: endOfDay } }
+      : { ...open, nextFollowUpAt: null },
+    );
+  }
   if (q.hasPhone) and.push(q.hasPhone === "true" ? present("phone") : missing("phone"));
   if (q.hasEmail) and.push(q.hasEmail === "true" ? present("email") : missing("email"));
   if (q.search) and.push({ OR: ["name", "email", "phone", "adName", "campaignName", "formName"].map((k) => ({ [k]: { contains: q.search, mode: "insensitive" as const } })) });
@@ -467,15 +483,17 @@ const updateLead = z
     lostRemarks: z.string().trim().max(500).nullable().optional(),
     bookingValue: money("booking value"),
     paidAmount: money("paid amount"),
+    /** Schedules a follow-up at this time; null cancels the open ones */
+    followUpAt: z.coerce.date({ error: "Choose a date and time." }).nullable().optional(),
     note: z.string().trim().max(LEAD_NOTE_MAX, `Keep the note under ${LEAD_NOTE_MAX.toLocaleString("en-IN")} characters.`).nullable().optional(),
     value: z.number({ error: "Enter the value as a number." }).min(0, "The value can't be negative.").max(LEAD_VALUE_MAX, "That value is too large.").nullable().optional(),
   })
   .strict()
-  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "Send a status, a note or a value.", path: ["status"] });
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "Send a status, a note, a value or a follow-up time.", path: ["status"] });
 
 /** Moves a lead through the follow-up workflow and/or edits its note. Analysts and clients only read. */
 leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (req, res) => {
-  const input = parse(updateLead, req.body);
+  const { followUpAt, ...input } = parse(updateLead, req.body);
   const lead = await prisma.lead.findFirst({ where: { id: String(req.params.leadId), workspaceId: req.workspace!.id } });
   if (!lead) throw notFound("Lead");
 
@@ -490,7 +508,12 @@ leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (re
     if (err instanceof LeadChangeError) throw new HttpError(422, err.code, err.message, { lostReason: [err.message] });
     throw err;
   }
-  const { lead: saved, changes } = result;
+  let { lead: saved } = result;
+  const { changes } = result;
+  if (followUpAt !== undefined) {
+    await setNextFollowUp(saved, followUpAt, req.userId!).catch(followUpHttp);
+    saved = (await prisma.lead.findUnique({ where: { id: saved.id } })) ?? saved;
+  }
   const status = saved.status;
   // After the save, so a problem here can never undo or block the user's change.
   // Speed to lead: moving a lead on from New is the first contact.
@@ -499,6 +522,58 @@ leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (re
   // The cost estimate belongs to the list view; it is not recomputed for one lead.
   const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: req.workspace!.id }, select: { currency: true } });
   res.json(toDTO(saved, null, ws.currency, users));
+});
+
+const followUpBody = z.object({
+  dueAt: z.coerce.date(),
+  note: z.string().trim().max(500).nullish(),
+  assignedToId: id.nullish(),
+});
+
+const toFollowUpDTO = (f: LeadFollowUp, names: Map<string, string>, now = new Date()): LeadFollowUpDTO => ({
+  id: f.id,
+  leadId: f.leadId,
+  dueAt: f.dueAt.toISOString(),
+  note: f.note,
+  assignedToId: f.assignedToId,
+  assignedToName: f.assignedToId ? (names.get(f.assignedToId) ?? null) : null,
+  doneAt: f.doneAt?.toISOString() ?? null,
+  outcome: f.outcome,
+  overdue: !f.doneAt && f.dueAt < now,
+});
+
+async function followUpNames(rows: LeadFollowUp[]) {
+  const ids = [...new Set(rows.map((r) => r.assignedToId).filter((v): v is string => !!v))];
+  return new Map((ids.length ? await prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } }) : []).map((u) => [u.id, u.name]));
+}
+
+const followUpHttp = (err: unknown): never => {
+  if (err instanceof FollowUpError) throw err.code === "not_found" ? notFound("Follow-up") : new HttpError(422, err.code, err.message);
+  throw err;
+};
+
+/** A lead's follow-ups: open ones first (soonest due), then the last few closed. */
+leadsRouter.get("/leads/:leadId/follow-ups", async (req, res) => {
+  const lead = await prisma.lead.findFirst({ where: { id: String(req.params.leadId), workspaceId: req.workspace!.id }, select: { id: true } });
+  if (!lead) throw notFound("Lead");
+  const rows = await prisma.leadFollowUp.findMany({ where: { leadId: lead.id }, orderBy: [{ doneAt: { sort: "asc", nulls: "first" } }, { dueAt: "asc" }], take: 50 });
+  const names = await followUpNames(rows);
+  res.json({ followUps: rows.map((r) => toFollowUpDTO(r, names)) });
+});
+
+leadsRouter.post("/leads/:leadId/follow-ups", requirePermission("leads:manage"), async (req, res) => {
+  const input = parse(followUpBody, req.body);
+  const lead = await prisma.lead.findFirst({ where: { id: String(req.params.leadId), workspaceId: req.workspace!.id } });
+  if (!lead) throw notFound("Lead");
+  const row = await scheduleFollowUp(lead, { dueAt: input.dueAt, note: input.note, assignedToId: input.assignedToId, createdById: req.userId! }).catch(followUpHttp);
+  res.status(201).json(toFollowUpDTO(row, await followUpNames([row])));
+});
+
+/** Done (default) or cancelled. */
+leadsRouter.patch("/leads/:leadId/follow-ups/:followUpId", requirePermission("leads:manage"), async (req, res) => {
+  const { outcome } = parse(z.object({ outcome: z.enum(["DONE", "CANCELLED"]).default("DONE") }), req.body ?? {});
+  const row = await completeFollowUp(req.workspace!.id, String(req.params.followUpId), req.userId!, outcome).catch(followUpHttp);
+  res.json(toFollowUpDTO(row, await followUpNames([row])));
 });
 
 /** The lead's status timeline, newest first: every stage, sales, operation, service, payment and lost-reason change. */
