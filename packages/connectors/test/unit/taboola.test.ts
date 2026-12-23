@@ -139,7 +139,7 @@ describe("Taboola metrics", () => {
     const rows = await operator().fetchMetrics(customer, acct, { from: "2026-10-01", to: "2026-10-02" });
     expect(rows).toEqual([
       { date: "2026-10-01", level: "CAMPAIGN", externalId: "111", impressions: 2000, clicks: 31, spend: 4.25, conversions: 3, conversionValue: 120.5, videoViews: 0 },
-      { date: "2026-10-02", level: "CAMPAIGN", externalId: "111", impressions: 900, clicks: 0, spend: 0, conversions: 0, conversionValue: 0, videoViews: 0 },
+      { date: "2026-10-02", level: "CAMPAIGN", externalId: "111", impressions: 900, clicks: 0, spend: 0, conversions: 0, conversionValue: 0, videoViews: 0, extra: { visibleImpressions: 900 } },
     ]);
     expect(Object.fromEntries((await hits())[0]!.url.searchParams)).toEqual({ start_date: "2026-10-01", end_date: "2026-10-02" });
   });

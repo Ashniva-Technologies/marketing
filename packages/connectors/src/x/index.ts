@@ -200,6 +200,10 @@ export class XAdsConnector implements AdPlatformConnector {
               conversions: 0,
               conversionValue: 0,
               videoViews: Number(metrics.video_total_views?.[d] ?? 0),
+              // The ENGAGEMENT group is already asked for; these come with it. Left out when X sent none of them.
+              extra: Array.isArray(metrics.engagements)
+                ? { engagements: Number(metrics.engagements?.[d] ?? 0), likes: Number(metrics.likes?.[d] ?? 0), reposts: Number(metrics.retweets?.[d] ?? 0), replies: Number(metrics.replies?.[d] ?? 0), linkClicks: Number(metrics.url_clicks?.[d] ?? 0) }
+                : undefined,
             });
           }
         }

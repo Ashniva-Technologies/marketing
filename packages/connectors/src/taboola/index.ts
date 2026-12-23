@@ -142,6 +142,8 @@ export class TaboolaConnector implements AdPlatformConnector {
       conversions: Number(r.cpa_actions_num ?? 0),
       conversionValue: Number(r.conversions_value ?? 0),
       videoViews: 0,
+      // What Taboola's own screens call Impressions: ads that were actually in view (`impressions` counts every ad served).
+      extra: r.visible_impressions == null ? undefined : { visibleImpressions: Number(r.visible_impressions) },
     }));
   }
 

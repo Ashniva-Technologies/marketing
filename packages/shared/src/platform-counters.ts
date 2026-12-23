@@ -73,6 +73,46 @@ export const PLATFORM_COUNTERS: Partial<Record<Platform, PlatformCounterSpec>> =
     ],
     ratios: [{ name: "videoCompletionRate", label: "Video completion rate", hint: "Video views at 100% divided by video views.", group: "Video", kind: "percent", a: "videoCompletions", b: "videoViews" }],
   },
+  APPLE: {
+    counters: [
+      { name: "tapInstalls", label: "Tap installs", hint: "Installs by people who tapped the ad.", group: "Installs" },
+      { name: "viewInstalls", label: "View installs", hint: "Installs by people who saw the ad but did not tap it.", group: "Installs" },
+      { name: "newDownloads", label: "New downloads", hint: "First-time downloads of your app.", group: "Installs" },
+      { name: "redownloads", label: "Redownloads", hint: "People who had the app before and downloaded it again.", group: "Installs" },
+    ],
+    ratios: [
+      { name: "costPerNewDownload", label: "Cost per new download", hint: "Amount spent divided by new downloads.", group: "Installs", kind: "money", a: "spend", b: "newDownloads" },
+      { name: "installRate", label: "Conversion rate (installs per tap)", hint: "Tap installs divided by taps.", group: "Installs", kind: "percent", a: "tapInstalls", b: "clicks" },
+    ],
+  },
+  X: {
+    counters: [
+      { name: "engagements", label: "Engagements", hint: "All the ways people interact with the post: likes, reposts, replies, clicks, follows.", group: "Engagement" },
+      { name: "likes", label: "Likes", hint: "Likes on the promoted post.", group: "Engagement" },
+      { name: "reposts", label: "Reposts", hint: "Reposts of the promoted post.", group: "Engagement" },
+      { name: "replies", label: "Replies", hint: "Replies to the promoted post.", group: "Engagement" },
+      { name: "linkClicks", label: "Link clicks", hint: "Clicks on the link in the post.", group: "Performance" },
+    ],
+    ratios: [
+      { name: "engagementRate", label: "Engagement rate", hint: "Engagements divided by impressions.", group: "Engagement", kind: "percent", a: "engagements", b: "impressions" },
+      { name: "costPerEngagement", label: "Cost per engagement", hint: "Amount spent divided by engagements.", group: "Engagement", kind: "money", a: "spend", b: "engagements" },
+      { name: "costPerLinkClick", label: "Cost per link click", hint: "Amount spent divided by link clicks.", group: "Performance", kind: "money", a: "spend", b: "linkClicks" },
+    ],
+  },
+  TABOOLA: {
+    counters: [{ name: "visibleImpressions", label: "Visible impressions", hint: "Ads that were actually in view. Taboola's own screens call this Impressions.", group: "Performance" }],
+    ratios: [
+      { name: "visibleCtr", label: "Visible CTR", hint: "Clicks divided by visible impressions.", group: "Performance", kind: "percent", a: "clicks", b: "visibleImpressions" },
+      { name: "visibleCpm", label: "Visible CPM", hint: "Amount spent per 1,000 visible impressions.", group: "Performance", kind: "money", a: "spend", b: "visibleImpressions", scale: 1000 },
+    ],
+  },
+  OUTBRAIN: {
+    counters: [{ name: "totalConversions", label: "Total conversions", hint: "Click-through and view-through conversions, as Outbrain's own screens total them.", group: "Conversions" }],
+    ratios: [
+      { name: "costPerTotalConversion", label: "Cost per total conversion", hint: "Amount spent divided by total conversions.", group: "Conversions", kind: "money", a: "spend", b: "totalConversions" },
+      { name: "totalConversionRate", label: "Total conversion rate", hint: "Total conversions divided by clicks.", group: "Conversions", kind: "percent", a: "totalConversions", b: "clicks" },
+    ],
+  },
   PINTEREST: {
     counters: [
       { name: "outboundClicks", label: "Outbound clicks", hint: "Clicks that take people to your website.", group: "Performance" },
