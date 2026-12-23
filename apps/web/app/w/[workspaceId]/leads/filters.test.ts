@@ -52,4 +52,16 @@ describe("lead filters in the URL", () => {
     expect(rangeParams({ preset: "30d", from: "a", to: "b" })).toEqual({ range: "30d" });
     expect(rangeParams({ preset: "custom", from: "2026-10-01", to: "2026-10-02" })).toEqual({ from: "2026-10-01", to: "2026-10-02" });
   });
+
+  it("keeps the sales / operation filters in the URL and ignores unknown values", () => {
+    const f = { ...EMPTY_FILTERS, salesStatus: "NOT_REACHABLE", opsStatus: "PROFILE_SHARED", lostArea: "OPERATIONS", lostReason: "NO_SUITABLE_PROFILE", serviceStatus: "ONGOING", needsLostReason: "true" as const, opsAlert: "true" as const };
+    const params = filtersToParams(f);
+    expect(filtersFromParams(params)).toMatchObject(f);
+    expect(activeFilterCount(f)).toBe(7);
+    const bad = filtersFromParams(new URLSearchParams("salesStatus=nope&opsStatus=x&lostReason=y&needsLostReason=false"));
+    expect(bad.salesStatus).toBeUndefined();
+    expect(bad.opsStatus).toBeUndefined();
+    expect(bad.lostReason).toBeUndefined();
+    expect(bad.needsLostReason).toBeUndefined();
+  });
 });

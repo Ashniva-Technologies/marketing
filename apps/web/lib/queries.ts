@@ -2,6 +2,7 @@
 
 import { isDynamicKey, isLiveMetric } from "@ashniva/shared";
 import type {
+  LeadHistoryEventDTO,
   AdAccountDTO,
   OverviewCatalogExtras,
   LayoutScope,
@@ -199,18 +200,33 @@ export function useUpdateLead(workspaceId: string) {
       if (body.status !== undefined) patch.status = body.status;
       if (body.note !== undefined) patch.note = body.note?.trim() || null;
       if (body.value !== undefined) patch.value = body.value;
+      if (body.salesStatus !== undefined) patch.salesStatus = body.salesStatus;
+      if (body.opsStatus !== undefined) patch.opsStatus = body.opsStatus;
+      if (body.serviceStatus !== undefined) patch.serviceStatus = body.serviceStatus;
+      if (body.paymentStatus !== undefined) patch.paymentStatus = body.paymentStatus;
       return patchLists(id, patch);
     },
     onError: (_err, _vars, snapshot) => snapshot?.forEach(([key, data]) => queryClient.setQueryData(key, data)),
     // Only the workflow fields: the list keeps its own cost estimate.
-    onSuccess: (saved) =>
-      void patchLists(saved.id, { status: saved.status, note: saved.note, value: saved.value, statusUpdatedAt: saved.statusUpdatedAt, statusUpdatedBy: saved.statusUpdatedBy }),
+    onSuccess: (saved) => {
+      const { estCost: _cost, ...workflow } = saved;
+      void patchLists(saved.id, workflow);
+      void queryClient.invalidateQueries({ queryKey: ["lead-history", workspaceId, saved.id] });
+    },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["lead-roi", workspaceId] });
       return queryClient.invalidateQueries({ queryKey: ["leads", workspaceId] });
     },
   });
 }
+
+/** A lead's status timeline (every stage, sales, operation, service, payment and lost-reason change). */
+export const useLeadHistory = (workspaceId: string, leadId: string | null) =>
+  useQuery({
+    queryKey: ["lead-history", workspaceId, leadId],
+    queryFn: () => api<{ events: LeadHistoryEventDTO[] }>(`/workspaces/${workspaceId}/leads/${leadId}/history`),
+    enabled: Boolean(leadId),
+  });
 
 export const useAdMedia = (workspaceId: string, adId: string | null) =>
   useQuery({

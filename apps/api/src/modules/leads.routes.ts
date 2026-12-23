@@ -1,4 +1,4 @@
-import { audit, changeLead, contactOf, fxContext, markFirstContact } from "@ashniva/core";
+import { LeadChangeError, audit, changeLead, contactOf, fxContext, markFirstContact } from "@ashniva/core";
 import { prisma, num, type Lead, type Prisma } from "@ashniva/db";
 import {
   CRM_LEADS,
@@ -8,7 +8,14 @@ import {
   LEAD_STATUSES,
   LEAD_STATUS_LABELS,
   LEAD_VALUE_MAX,
+  LOST_REASON_KEYS,
+  OPS_STATUS_KEYS,
+  PAYMENT_STATUS_KEYS,
   PLATFORMS,
+  RESPONSIBLE_AREAS,
+  SALES_STATUS_KEYS,
+  SERVICE_STATUS_KEYS,
+  type LeadHistoryEventDTO,
   type LeadDTO,
   type LeadFacet,
   type LeadSort,
@@ -17,7 +24,7 @@ import {
 } from "@ashniva/shared";
 import { Router } from "express";
 import { z } from "zod";
-import { notFound, parse } from "../lib/errors";
+import { HttpError, notFound, parse } from "../lib/errors";
 import { requirePermission } from "../middleware/auth";
 import { workspaceAccounts } from "./analytics.service";
 
@@ -50,6 +57,14 @@ const query = z.object({
   quality: z.enum([...LEAD_QUALITIES, "all"]).optional(),
   /** A member's user id, or "unassigned" */
   assignee: id.optional(),
+  salesStatus: z.enum(SALES_STATUS_KEYS).optional(),
+  opsStatus: z.enum(OPS_STATUS_KEYS).optional(),
+  marketingClass: z.string().trim().max(30).optional(),
+  lostReason: z.enum(LOST_REASON_KEYS).optional(),
+  lostArea: z.enum(RESPONSIBLE_AREAS).optional(),
+  serviceStatus: z.enum(SERVICE_STATUS_KEYS).optional(),
+  needsLostReason: z.enum(["true"]).optional(),
+  opsAlert: z.enum(["true"]).optional(),
   sort: z.enum(LEAD_SORTS).default("newest"),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
@@ -66,6 +81,15 @@ const missing = (k: "phone" | "email"): Prisma.LeadWhereInput => ({ OR: [{ [k]: 
 /** Every filter of the query, combined (AND). The status filter is left out with `withoutStatus`. */
 function leadWhere(q: LeadsQuery, workspaceId: string, createdTime: Prisma.DateTimeFilter, opts: { withoutStatus?: boolean } = {}): Prisma.LeadWhereInput {
   const and: Prisma.LeadWhereInput[] = [];
+  // A brand-new lead that no one has touched carries no sales status yet: it is a New Lead.
+  if (q.salesStatus) and.push(q.salesStatus === "NEW_LEAD" ? { OR: [{ salesStatus: "NEW_LEAD" }, { salesStatus: null, status: "NEW" }] } : { salesStatus: q.salesStatus });
+  if (q.opsStatus) and.push({ opsStatus: q.opsStatus });
+  if (q.marketingClass) and.push({ marketingClass: q.marketingClass });
+  if (q.lostReason) and.push({ lostReason: q.lostReason });
+  if (q.lostArea) and.push({ lostArea: q.lostArea });
+  if (q.serviceStatus) and.push({ serviceStatus: q.serviceStatus });
+  if (q.needsLostReason) and.push({ lostReasonMissing: true, status: "LOST" });
+  if (q.opsAlert) and.push({ opsStatus: "PROFILE_UNAVAILABLE" });
   if (q.hasPhone) and.push(q.hasPhone === "true" ? present("phone") : missing("phone"));
   if (q.hasEmail) and.push(q.hasEmail === "true" ? present("email") : missing("email"));
   if (q.search) and.push({ OR: ["name", "email", "phone", "adName", "campaignName", "formName"].map((k) => ({ [k]: { contains: q.search, mode: "insensitive" as const } })) });
@@ -237,6 +261,27 @@ export const toDTO = (l: Lead, estCost: number | null, currency: string, users: 
   whatsappAutoReplyAt: l.whatsappAutoReplyAt?.toISOString() ?? null,
   emailAutoReplyAt: l.emailAutoReplyAt?.toISOString() ?? null,
   autoReplyError: l.autoReplyError,
+  salesStatus: l.salesStatus,
+  opsStatus: l.opsStatus,
+  marketingClass: l.marketingClass,
+  opsOutcome: l.opsOutcome,
+  lostReason: l.lostReason,
+  lostArea: l.lostArea,
+  lostRemarks: l.lostRemarks,
+  lostReasonMissing: l.lostReasonMissing,
+  serviceStatus: l.serviceStatus,
+  paymentStatus: l.paymentStatus,
+  qualifiedAt: l.qualifiedAt?.toISOString() ?? null,
+  forwardedAt: l.forwardedAt?.toISOString() ?? null,
+  bookingConfirmedAt: l.bookingConfirmedAt?.toISOString() ?? null,
+  deployedAt: l.deployedAt?.toISOString() ?? null,
+  paidAt: l.paidAt?.toISOString() ?? null,
+  cancelledAfterBookingAt: l.cancelledAfterBookingAt?.toISOString() ?? null,
+  lostAt: l.lostAt?.toISOString() ?? null,
+  bookingValue: l.bookingValue == null ? null : num(l.bookingValue),
+  paidAmount: l.paidAmount == null ? null : num(l.paidAmount),
+  nextFollowUpAt: l.nextFollowUpAt?.toISOString() ?? null,
+  externalStatus: l.externalStatus,
 });
 
 /** Names of the people who last changed these leads' status or note. */
@@ -274,6 +319,18 @@ leadsRouter.get("/leads", async (req, res) => {
   // Status counts ignore the status filter, so every status tab keeps its number.
   const statusRows = await prisma.lead.groupBy({ by: ["status"], where: leadWhere(q, req.workspace!.id, createdTime, { withoutStatus: true }), _count: { _all: true } });
   const statusCount = new Map(statusRows.map((r) => [r.status, r._count._all]));
+  const settings = await prisma.leadSettings.findUnique({ where: { workspaceId: req.workspace!.id }, select: { statusModel: true } });
+  const statusModel = settings?.statusModel === "SALES_OPS" ? ("SALES_OPS" as const) : ("SIMPLE" as const);
+  // The finer counts ignore their own filter, like the stage tabs, so the chips keep their numbers.
+  const [salesRows, opsRows, needsReason, opsAlerts] =
+    statusModel === "SALES_OPS"
+      ? await Promise.all([
+          prisma.lead.groupBy({ by: ["salesStatus"], where: { ...leadWhere({ ...q, salesStatus: undefined }, req.workspace!.id, createdTime), salesStatus: { not: null } }, _count: { _all: true } }),
+          prisma.lead.groupBy({ by: ["opsStatus"], where: { ...leadWhere({ ...q, opsStatus: undefined }, req.workspace!.id, createdTime), opsStatus: { not: null } }, _count: { _all: true } }),
+          prisma.lead.count({ where: leadWhere({ ...q, needsLostReason: "true" }, req.workspace!.id, createdTime) }),
+          prisma.lead.count({ where: leadWhere({ ...q, opsAlert: "true" }, req.workspace!.id, createdTime) }),
+        ])
+      : [[], [], 0, 0];
   const hiddenSpam = q.quality ? 0 : await prisma.lead.count({ where: leadWhere({ ...q, quality: "SPAM" }, req.workspace!.id, createdTime) });
 
   const priced = costs.filter((c): c is number => c != null);
@@ -312,6 +369,15 @@ leadsRouter.get("/leads", async (req, res) => {
       costPerQualified: qualifiedTotal > 0 && totalCost != null ? totalCost / qualifiedTotal : null,
     },
     byStatus: LEAD_STATUSES.map((status) => ({ status, count: statusCount.get(status) ?? 0 })),
+    statusModel,
+    ...(statusModel === "SALES_OPS"
+      ? {
+          bySales: salesRows.flatMap((r) => (r.salesStatus ? [{ salesStatus: r.salesStatus, count: r._count._all }] : [])),
+          byOps: opsRows.flatMap((r) => (r.opsStatus ? [{ opsStatus: r.opsStatus, count: r._count._all }] : [])),
+          needsLostReason: needsReason,
+          opsAlerts,
+        }
+      : {}),
     bySource: [...bySource].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count),
     byPlatform: [...byPlatform].map(([platform, count]) => ({ platform: platform as LeadsResponse["byPlatform"][number]["platform"], count })).sort((a, b) => b.count - a.count),
     byHour,
@@ -389,14 +455,23 @@ leadsRouter.get("/leads/export", requirePermission("leads:export"), async (req, 
   res.send("﻿" + lines.join("\r\n"));
 });
 
+const money = (what: string) => z.number({ error: `Enter the ${what} as a number.` }).min(0, `The ${what} can't be negative.`).max(LEAD_VALUE_MAX, `That ${what} is too large.`).nullable().optional();
 const updateLead = z
   .object({
     status: z.enum(LEAD_STATUSES, { error: "Choose a status." }).optional(),
+    salesStatus: z.enum(SALES_STATUS_KEYS, { error: "Choose a sales status." }).optional(),
+    opsStatus: z.enum(OPS_STATUS_KEYS, { error: "Choose an operation status." }).nullable().optional(),
+    serviceStatus: z.enum(SERVICE_STATUS_KEYS, { error: "Choose a service status." }).nullable().optional(),
+    paymentStatus: z.enum(PAYMENT_STATUS_KEYS, { error: "Choose a payment status." }).nullable().optional(),
+    lostReason: z.enum(LOST_REASON_KEYS, { error: "Choose a lost reason." }).nullable().optional(),
+    lostRemarks: z.string().trim().max(500).nullable().optional(),
+    bookingValue: money("booking value"),
+    paidAmount: money("paid amount"),
     note: z.string().trim().max(LEAD_NOTE_MAX, `Keep the note under ${LEAD_NOTE_MAX.toLocaleString("en-IN")} characters.`).nullable().optional(),
     value: z.number({ error: "Enter the value as a number." }).min(0, "The value can't be negative.").max(LEAD_VALUE_MAX, "That value is too large.").nullable().optional(),
   })
   .strict()
-  .refine((v) => v.status !== undefined || v.note !== undefined || v.value !== undefined, { message: "Send a status, a note or a value.", path: ["status"] });
+  .refine((v) => Object.values(v).some((x) => x !== undefined), { message: "Send a status, a note or a value.", path: ["status"] });
 
 /** Moves a lead through the follow-up workflow and/or edits its note. Analysts and clients only read. */
 leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (req, res) => {
@@ -404,8 +479,18 @@ leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (re
   const lead = await prisma.lead.findFirst({ where: { id: String(req.params.leadId), workspaceId: req.workspace!.id } });
   if (!lead) throw notFound("Lead");
 
+  // People in the app must give a reason when they close a lead as lost (workspaces on the sales / operation model, or any request that names a finer status).
+  const settings = await prisma.leadSettings.findUnique({ where: { workspaceId: req.workspace!.id }, select: { statusModel: true } });
+  const strict = settings?.statusModel === "SALES_OPS" || input.salesStatus !== undefined || input.opsStatus !== undefined;
   // The same path as a change a CRM sync brings in: audit log, conversions, late values (lead-workflow.ts in @ashniva/core).
-  const { lead: saved, changes } = await changeLead(lead, input, { orgId: req.org!.id, userId: req.userId!, ip: req.ip });
+  let result;
+  try {
+    result = await changeLead(lead, input, { orgId: req.org!.id, userId: req.userId!, ip: req.ip }, { lostReason: strict ? "strict" : "flag" });
+  } catch (err) {
+    if (err instanceof LeadChangeError) throw new HttpError(422, err.code, err.message, { lostReason: [err.message] });
+    throw err;
+  }
+  const { lead: saved, changes } = result;
   const status = saved.status;
   // After the save, so a problem here can never undo or block the user's change.
   // Speed to lead: moving a lead on from New is the first contact.
@@ -414,4 +499,26 @@ leadsRouter.patch("/leads/:leadId", requirePermission("leads:manage"), async (re
   // The cost estimate belongs to the list view; it is not recomputed for one lead.
   const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: req.workspace!.id }, select: { currency: true } });
   res.json(toDTO(saved, null, ws.currency, users));
+});
+
+/** The lead's status timeline, newest first: every stage, sales, operation, service, payment and lost-reason change. */
+leadsRouter.get("/leads/:leadId/history", async (req, res) => {
+  const lead = await prisma.lead.findFirst({ where: { id: String(req.params.leadId), workspaceId: req.workspace!.id }, select: { id: true } });
+  if (!lead) throw notFound("Lead");
+  const rows = await prisma.leadStatusEvent.findMany({ where: { leadId: lead.id }, orderBy: [{ at: "desc" }, { id: "desc" }], take: 200 });
+  const userIds = [...new Set(rows.filter((r) => r.actorKind === "USER" && r.actorId).map((r) => r.actorId!))];
+  const users = userIds.length ? new Map((await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } })).map((u) => [u.id, u.name])) : new Map<string, string>();
+  const events: LeadHistoryEventDTO[] = rows.map((r) => ({
+    id: r.id,
+    at: r.at.toISOString(),
+    field: r.field,
+    from: r.fromValue,
+    to: r.toValue,
+    lostReason: r.lostReason,
+    remarks: r.remarks,
+    actorKind: r.actorKind,
+    by: r.actorKind === "USER" ? (r.actorId ? (users.get(r.actorId) ?? "Former member") : null) : r.via,
+    externalStatus: r.externalStatus,
+  }));
+  res.json({ events });
 });

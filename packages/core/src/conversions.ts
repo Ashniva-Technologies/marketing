@@ -145,6 +145,8 @@ export async function queueLeadConversions(leadIds: string[], eventTime = new Da
     if (lead.isPartial) continue;
     const google = destination.platform === "GOOGLE";
     if (lead.quality === "SPAM" && !spamSignal.has(lead.workspaceId)) continue;
+    // A Duplicate Lead is silent: the original lead already carries the signal.
+    if (lead.marketingClass === "Duplicate") continue;
     const stage = lead.quality === "SPAM" ? ("LOST" as const) : lead.status;
     // Google only learns of a lead through the click id (gclid): the one its lead form sent, or one the same person left on the tracked site.
     const gclid = google ? (lead.gclid ?? (await clickOf(lead, "gclid"))?.id ?? null) : null;

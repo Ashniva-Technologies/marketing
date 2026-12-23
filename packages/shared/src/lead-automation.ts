@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 import type { LeadStatus } from "./dto";
-import { callingCodeOfDefaults, countryCallingCodeOf, NO_COUNTRY, parsePhone, phoneRegionTerms, type PhoneDefaults } from "./phone";
+import { STATUS_MODELS } from "./lead-status-model";import { callingCodeOfDefaults, countryCallingCodeOf, NO_COUNTRY, parsePhone, phoneRegionTerms, type PhoneDefaults } from "./phone";
 
 // ───────── Fake / spam lead detection ─────────
 
@@ -316,6 +316,8 @@ export const leadSettingsSchema = z
     emailBody: z.string().trim().max(3000, "Keep the message under 3,000 characters.").nullable(),
     duplicateWindowHours: z.number().int().min(1, "Use at least 1 hour.").max(720, "Use at most 30 days (720 hours)."),
     spamSignal: z.boolean(),
+    /** SIMPLE keeps the five-stage workflow; SALES_OPS shows sales / operation statuses, lost reasons and service status. Left out = unchanged. */
+    statusModel: z.enum(STATUS_MODELS).optional(),
     /** The WhatsApp number instant replies use for a campaign's leads (else the routing rule's, else the default) */
     whatsappCampaignNumbers: z
       .array(z.object({ campaignId: z.string().trim().min(1).max(50), accountId: z.string().trim().min(1).max(50) }).strict())
@@ -343,6 +345,7 @@ export const DEFAULT_LEAD_SETTINGS: LeadSettingsDTO = {
   emailBody: null,
   duplicateWindowHours: 24,
   spamSignal: false,
+  statusModel: "SIMPLE",
   whatsappCampaignNumbers: [],
 };
 

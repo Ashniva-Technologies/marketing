@@ -5,7 +5,7 @@
  * A link made with "lead feedback" also lists the workspace's recent leads with the name and contact
  * hidden, and lets the client mark each one good or bad and leave a comment.
  */
-import { audit, isOrgLocked, leadStatusEventData, notify, queueLeadConversions } from "@ashniva/core";
+import { audit, isOrgLocked, leadStatusEventData, notify, stageColumns, queueLeadConversions } from "@ashniva/core";
 import { prisma, type Membership, type SiteProperty, type SiteShare } from "@ashniva/db";
 import { maskContact, maskName, siteLeadFeedbackSchema, type SiteShareInfoDTO, type SiteSharedLeadDTO, isQualifiedStage } from "@ashniva/shared";
 import type express from "express";
@@ -93,7 +93,7 @@ export function mountSiteShare(app: express.Express) {
       await prisma.$transaction([
         prisma.lead.update({
           where: { id: lead.id },
-          data: { ...(move ? { status, statusUpdatedAt: new Date(), statusUpdatedById: null } : {}), clientComment: comment, clientCommentAt: new Date() },
+          data: { ...(move ? { ...stageColumns(lead, status, new Date(), status === "LOST" ? { reason: "OTHER", remarks: "Client rated as bad" } : undefined), status, statusUpdatedAt: new Date(), statusUpdatedById: null } : {}), clientComment: comment, clientCommentAt: new Date() },
         }),
         ...(move ? [prisma.leadStatusEvent.create({ data: leadStatusEventData(lead, lead.status, status, { via: "Client share link", kind: "PORTAL", userId: null }) })] : []),
       ]);

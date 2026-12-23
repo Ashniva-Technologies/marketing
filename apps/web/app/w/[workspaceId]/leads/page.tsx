@@ -5,6 +5,12 @@ import {
   LEAD_SORTS,
   LEAD_STATUSES,
   LEAD_STATUS_LABELS,
+  LOST_REASONS,
+  OPS_STATUSES,
+  RESPONSIBLE_AREAS,
+  RESPONSIBLE_AREA_LABELS,
+  SALES_STATUSES,
+  SERVICE_STATUSES,
   CRM_LEADS,
   PLATFORMS,
   parseLeadValue,
@@ -18,6 +24,7 @@ import {
   type LeadSort,
   type LeadStatus,
   type Platform,
+  type UpdateLeadInput,
 } from "@ashniva/shared";
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Clock, Contact, Download, Mail, Phone, Search, StickyNote, TriangleAlert, X, Webhook } from "lucide-react";
 import Link from "next/link";
@@ -48,6 +55,7 @@ import { errorMessage } from "@/lib/api";
 import { useDateRange, useDateRangeStore } from "@/lib/date-range";
 import { money } from "@/lib/format";
 import { LeadScorePanel, ScoreNumber } from "@/components/leads/lead-score";
+import { FineStatusBadges, LeadTimeline, STAGE_TONE, StatusModelPanel } from "@/components/leads/status-model";
 import { LeadFollowUp, LeadToolCards, QualityBadge, SpeedToLead } from "@/components/leads/lead-automation";
 import { useLeadDetail, useLeadRouting } from "@/lib/lead-automation-queries";
 import { useLeads, useUpdateLead } from "@/lib/queries";
@@ -235,13 +243,7 @@ function PlatformGallery() {
   );
 }
 
-const STATUS_TONE: Record<LeadStatus, string> = {
-  NEW: "bg-info-soft text-info",
-  CONTACTED: "bg-warning-soft text-warning",
-  QUALIFIED: "bg-violet-soft text-violet",
-  WON: "bg-success-soft text-success",
-  LOST: "bg-neutral-soft text-muted-foreground",
-};
+const STATUS_TONE = STAGE_TONE;
 
 function StatusBadge({ status }: { status: LeadStatus }) {
   return <Badge dot className={STATUS_TONE[status]}>{LEAD_STATUS_LABELS[status]}</Badge>;
@@ -350,6 +352,20 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
     );
   };
 
+  const salesOps = data?.statusModel === "SALES_OPS";
+  /** A change to the finer statuses (sales, operation, service, payment, lost reason) from the lead sheet. */
+  const patchLead = (lead: LeadDTO, patch: UpdateLeadInput, done?: () => void) =>
+    update.mutate(
+      { id: lead.id, ...patch },
+      {
+        onSuccess: () => {
+          toast.success("Status updated", { description: leadName(lead) });
+          done?.();
+        },
+        onError: (err) => toast.error(`Couldn't update ${leadName(lead)}`, { description: errorMessage(err) }),
+      },
+    );
+
   const peak = data ? Math.max(...data.byHour) : 0;
   const bestHour = data && peak > 0 ? data.byHour.indexOf(peak) : null;
   const topSource = data?.bySource[0];
@@ -434,6 +450,47 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
               </Chip>
             ))}
           </div>
+
+          {salesOps && (
+            <div className="space-y-2.5 animate-rise" style={vars({ "--i": 3 })} role="group" aria-label="Sales and operation filters">
+              <div className="flex flex-wrap items-center gap-2">
+                <Chip pressed={filters.needsLostReason === "true"} onClick={() => set({ needsLostReason: filters.needsLostReason ? undefined : "true" })}>
+                  Needs lost reason <em className="tabular">{data.needsLostReason ?? 0}</em>
+                </Chip>
+                <Chip pressed={filters.opsAlert === "true"} onClick={() => set({ opsAlert: filters.opsAlert ? undefined : "true" })}>
+                  Profile unavailable <em className="tabular">{data.opsAlerts ?? 0}</em>
+                </Chip>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <NativeSelect aria-label="Sales status" value={filters.salesStatus ?? ""} onChange={(e) => set({ salesStatus: e.target.value || undefined })} wrapperClassName={filterWrap}>
+                  <option value="">All sales statuses</option>
+                  {SALES_STATUSES.map((s) => {
+                    const n = data.bySales?.find((x) => x.salesStatus === s.key)?.count;
+                    return <option key={s.key} value={s.key}>{s.label}{n ? ` (${n})` : ""}</option>;
+                  })}
+                </NativeSelect>
+                <NativeSelect aria-label="Operation status" value={filters.opsStatus ?? ""} onChange={(e) => set({ opsStatus: e.target.value || undefined })} wrapperClassName={filterWrap}>
+                  <option value="">All operation statuses</option>
+                  {OPS_STATUSES.map((s) => {
+                    const n = data.byOps?.find((x) => x.opsStatus === s.key)?.count;
+                    return <option key={s.key} value={s.key}>{s.label}{n ? ` (${n})` : ""}</option>;
+                  })}
+                </NativeSelect>
+                <NativeSelect aria-label="Lost area" value={filters.lostArea ?? ""} onChange={(e) => set({ lostArea: e.target.value || undefined, lostReason: undefined })} wrapperClassName={filterWrap}>
+                  <option value="">Any lost area</option>
+                  {RESPONSIBLE_AREAS.map((a) => <option key={a} value={a}>{RESPONSIBLE_AREA_LABELS[a]}</option>)}
+                </NativeSelect>
+                <NativeSelect aria-label="Lost reason" value={filters.lostReason ?? ""} onChange={(e) => set({ lostReason: e.target.value || undefined })} wrapperClassName={filterWrap}>
+                  <option value="">Any lost reason</option>
+                  {LOST_REASONS.filter((r) => !filters.lostArea || r.area === filters.lostArea).map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+                </NativeSelect>
+                <NativeSelect aria-label="Service status" value={filters.serviceStatus ?? ""} onChange={(e) => set({ serviceStatus: e.target.value || undefined })} wrapperClassName={filterWrap}>
+                  <option value="">Any service status</option>
+                  {SERVICE_STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+                </NativeSelect>
+              </div>
+            </div>
+          )}
 
           {data.total > 0 && (
             <div className="grid gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -612,7 +669,7 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                         <TableCell className="sm:max-w-72" data-label="Campaign / ad"><div className="min-w-0"><div className="truncate">{filled(l.campaignName) ?? "—"}</div><div className="truncate text-[0.8125rem] text-muted-foreground">{filled(l.adName) ?? filled(l.formName) ?? "—"}</div></div></TableCell>
                         <TableCell data-label="Status">
                           <div>
-                            <StatusControl lead={l} canManage={canManage} label={`Status of ${leadName(l)}`} onChange={(s) => setStatus(l, s)} />
+                            {salesOps ? <FineStatusBadges lead={l} /> : <StatusControl lead={l} canManage={canManage} label={`Status of ${leadName(l)}`} onChange={(s) => setStatus(l, s)} />}
                             {l.quality && l.quality !== "VALID" && <div className="mt-1"><QualityBadge lead={l} /></div>}
                             {l.note && <div className="mt-1 flex max-w-40 items-center gap-1 truncate text-xs text-muted-foreground" title={l.note}><StickyNote className="size-3 shrink-0" />{l.note}</div>}
                           </div>
@@ -654,15 +711,21 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
               </SheetHeader>
               <div className="flex-1 space-y-5 overflow-y-auto px-[22px] pb-6 text-sm">
                 <div className="space-y-2 animate-rise">
-                  <div className="text-[0.8125rem] font-semibold text-muted-foreground">Status</div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <StatusControl lead={open} canManage={canManage} label="Lead status" onChange={(s) => setStatus(open, s)} />
-                    {open.statusUpdatedAt && (
-                      <span className="text-xs text-muted-foreground">
-                        Updated {when(open.statusUpdatedAt, data.timezone).date}{open.statusUpdatedBy ? ` by ${open.statusUpdatedBy.name}` : ""}
-                      </span>
-                    )}
-                  </div>
+                  {salesOps ? (
+                    <StatusModelPanel lead={open} canManage={canManage} saving={update.isPending} timezone={data.timezone} onUpdate={(patch, done) => patchLead(open, patch, done)} />
+                  ) : (
+                    <>
+                      <div className="text-[0.8125rem] font-semibold text-muted-foreground">Status</div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <StatusControl lead={open} canManage={canManage} label="Lead status" onChange={(s) => setStatus(open, s)} />
+                      </div>
+                    </>
+                  )}
+                  {open.statusUpdatedAt && (
+                    <span className="block text-xs text-muted-foreground">
+                      Updated {when(open.statusUpdatedAt, data.timezone).date}{open.statusUpdatedBy ? ` by ${open.statusUpdatedBy.name}` : ""}
+                    </span>
+                  )}
                 </div>
                 <div className="animate-rise" style={vars({ "--i": 1 })}>
                   <LeadFollowUp lead={open} canManage={canManage} workspaceId={workspace.id} timezone={data.timezone} />
@@ -696,6 +759,10 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                 </div>
                 <div className="animate-rise" style={vars({ "--i": 3 })}>
                   <LeadCalls key={open.id} leadId={open.id} />
+                </div>
+                <div className="space-y-2 animate-rise" style={vars({ "--i": 4 })}>
+                  <div className="text-[0.8125rem] font-semibold text-muted-foreground">Status history</div>
+                  <LeadTimeline key={open.id} workspaceId={workspace.id} leadId={open.id} timezone={data.timezone} />
                 </div>
                 <div className="animate-rise" style={vars({ "--i": 4 })}>
                   <LeadJourney key={open.id} leadId={open.id} />

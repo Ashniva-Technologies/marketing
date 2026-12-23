@@ -9,8 +9,13 @@ import { queueLeadConversions, queueLeadValueUpdate } from "./conversions";
 import { queueCrmWriteBack, queueSourceWriteBack, type CrmWriteField } from "./crm-queue";
 import { markFirstContact } from "./lead-routing";
 import { settlePredictedConversions } from "./predicted-conversions";
+import { planStatusChange, type FieldEvent, type StatusPatch } from "./lead-status";
 
-export interface LeadChangeInput {
+export { LeadChangeError } from "./lead-status";
+export type { StatusPatch } from "./lead-status";
+
+export interface LeadChangeInput extends Omit<StatusPatch, "status"> {
+  /** One of the five stages. The finer sales / operation fields below win over it when both are sent. */
   status?: LeadStatus;
   /** undefined keeps it; "" or null clears it */
   note?: string | null;
@@ -43,6 +48,8 @@ export interface LeadChangeOptions {
   writeBack?: "all" | "none";
   /** Count the change as the first contact. "status" (default) leaves it to the caller, "crm" and "api" mark it when the stage moved off New. */
   markContact?: false | "crm";
+  /** Closed Lost without a valid reason: "strict" refuses it (people in the app), "flag" (default) accepts it and marks it "Needs lost reason" (CRMs, webhooks, portal) */
+  lostReason?: "strict" | "flag";
 }
 
 function actorKindOf(actor: LeadChangeActor): LeadActorKind {
@@ -70,39 +77,54 @@ export function leadStatusEventData(lead: Pick<Lead, "id" | "workspaceId">, from
   };
 }
 
+/** A timeline row for one field of the status model. Run inside the transaction that changes the lead. */
+export function leadFieldEventData(lead: Pick<Lead, "id" | "workspaceId">, event: FieldEvent, stageFrom: LeadStatus, stageTo: LeadStatus, actor: Pick<LeadChangeActor, "userId" | "via" | "kind" | "at" | "crmConnectionId" | "externalStatus">): Prisma.LeadStatusEventUncheckedCreateInput {
+  const base = leadStatusEventData(lead, stageFrom, stageTo, actor);
+  return { ...base, field: event.field, fromValue: event.from, toValue: event.to, lostReason: event.lostReason ?? null, remarks: event.remarks ?? null };
+}
+
 export type LeadChanges = Record<string, { from: unknown; to: unknown }>;
 
 /** Applies the change, records it in the audit log and queues what the ad platforms should hear. Returns the saved lead. */
 export async function changeLead(lead: Lead, input: LeadChangeInput, actor: LeadChangeActor, options: LeadChangeOptions = {}): Promise<{ lead: Lead; changes: LeadChanges }> {
   const note = input.note === undefined ? lead.note : input.note || null;
-  const status = input.status ?? lead.status;
   const changes: LeadChanges = {};
-  if (status !== lead.status) changes.status = { from: lead.status, to: status };
+  // The status model (sales / operation / service / payment / lost reason): one pure plan says what changes and what is refused.
+  const { note: _n, value: _v, ...statusInput } = input;
+  const wantsStatus = Object.values(statusInput).some((v) => v !== undefined);
+  const at = actor.at ?? new Date();
+  const plan = wantsStatus ? planStatusChange(lead, statusInput, { at, lostReason: options.lostReason ?? "flag" }) : null;
+  if (plan) Object.assign(changes, plan.changes);
+  const status = plan?.stage ?? lead.status;
   if (note !== lead.note) changes.note = { from: lead.note, to: note };
   const was = lead.value == null ? null : num(lead.value);
   const value = input.value === undefined ? was : input.value == null ? null : Math.round(input.value * 100) / 100;
   if (value !== was) changes.value = { from: was, to: value };
   if (!Object.keys(changes).length) return { lead, changes };
+  const statusChanged = !!changes.status;
+  const fineChanged = !!plan && (plan.fineChanged || !!plan.events.length);
+  const anyStatus = statusChanged || fineChanged;
 
   const saved = await prisma.$transaction(async (tx) => {
     const row = await tx.lead.update({
       where: { id: lead.id },
       data: {
+        ...(plan?.data ?? {}),
         status,
         note,
         value,
-        statusUpdatedAt: actor.at ?? new Date(),
+        statusUpdatedAt: at,
         statusUpdatedById: actor.userId ?? null,
-        ...(changes.status && actor.externalStatus ? { externalStatus: actor.externalStatus.slice(0, 80), externalStatusAt: actor.at ?? new Date() } : {}),
+        ...(anyStatus && actor.externalStatus ? { externalStatus: actor.externalStatus.slice(0, 80), externalStatusAt: at } : {}),
       },
     });
-    if (changes.status) await tx.leadStatusEvent.create({ data: leadStatusEventData(lead, lead.status, status, actor) });
+    for (const ev of plan?.events ?? []) await tx.leadStatusEvent.create({ data: leadFieldEventData(lead, ev, lead.status, status, actor) });
     await audit(
       {
         orgId: actor.orgId,
         workspaceId: lead.workspaceId,
         userId: actor.userId ?? null,
-        action: changes.status ? "lead.status_changed" : changes.note ? "lead.note_changed" : "lead.value_changed",
+        action: anyStatus ? "lead.status_changed" : changes.note ? "lead.note_changed" : "lead.value_changed",
         entityType: "lead",
         entityId: lead.id,
         entityName: lead.name?.trim() || lead.email?.trim() || lead.phone?.trim() || "Unnamed lead",
@@ -115,13 +137,13 @@ export async function changeLead(lead: Lead, input: LeadChangeInput, actor: Lead
     return row;
   });
   // After the save, so a problem here can never undo or block the change.
-  if (changes.status && options.markContact === "crm" && status !== "NEW") await markFirstContact(saved.id, "crm").catch((err) => console.error("[leads] first contact not saved", saved.id, err));
-  if (changes.status) await queueLeadConversions([saved.id]).catch((err) => console.error("[conversions] status change not queued", saved.id, err));
+  if (statusChanged && options.markContact === "crm" && status !== "NEW") await markFirstContact(saved.id, "crm").catch((err) => console.error("[leads] first contact not saved", saved.id, err));
+  if (statusChanged) await queueLeadConversions([saved.id]).catch((err) => console.error("[conversions] status change not queued", saved.id, err));
   // A value joins the stage's event while it is still queued, or goes once on its own after it was sent (see queueLeadValueUpdate).
   if (changes.value) await queueLeadValueUpdate(saved.id).catch((err) => console.error("[conversions] value not queued", saved.id, err));
-  if (changes.status || changes.value) await settlePredictedConversions(saved.id).catch((err) => console.error("[conversions] predicted value not settled", saved.id, err));
+  if (statusChanged || changes.value) await settlePredictedConversions(saved.id).catch((err) => console.error("[conversions] predicted value not settled", saved.id, err));
   // Linked CRM records hear of it too (write-back), except the CRM the change came from.
-  const crmFields = (["status", "value", "note"] as const).filter((k) => changes[k] && (k !== "note" || saved.note)) as CrmWriteField[];
+  const crmFields = (["status", "value", "note"] as const).filter((k) => (k === "status" ? anyStatus : changes[k]) && (k !== "note" || saved.note)) as CrmWriteField[];
   const writeBack = options.writeBack !== "none" && crmFields.length > 0;
   if (writeBack) await queueCrmWriteBack(saved.id, crmFields, { exceptConnectionId: actor.crmConnectionId }).catch((err) => console.error("[crm] write-back not queued", saved.id, err));
   // A lead that came from a lead source (any CRM) is written back to that CRM when the source is set up for it.

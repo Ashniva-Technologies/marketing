@@ -8,6 +8,7 @@ import { CONVERSION_MAX_AGE_MS, queueLeadConversions } from "./conversions";
 import { sha256 } from "./crypto";
 import { markFirstContact, onLeadsArrived } from "./lead-routing";
 import { leadStatusEventData } from "./lead-workflow";
+import { NEW_LEAD_FIELDS, stageColumns } from "./lead-status";
 import { pushNewLeads } from "./push-notifications";
 
 /** Request history kept per source. */
@@ -197,7 +198,7 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
         ...(input.gclid ? { gclid: input.gclid } : {}),
         ...(input.campaignName && !current.connectionId ? { campaignName: input.campaignName } : {}),
         ...(Object.keys(input.fields).length ? { fields: { ...(current.fields as Record<string, string[]>), ...input.fields } } : {}),
-        ...(stageChanged ? { status: input.status! } : {}),
+        ...(stageChanged ? { ...stageColumns(current, input.status!, when), status: input.status! } : {}),
         // The sender's own word for the stage, whenever it sends one
         ...(input.externalStatus ? { externalStatus: input.externalStatus, externalStatusAt: when } : {}),
         ...(noteChanged ? { note: input.note } : {}),
@@ -230,6 +231,7 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
       value: input.value,
       fields: input.fields,
       createdTime: input.createdTime ?? new Date(),
+      ...(stageColumns(NEW_LEAD_FIELDS, input.status ?? "NEW") as Record<string, unknown>),
       status: input.status ?? "NEW",
       note: input.note,
       // The first stage on the lead's timeline

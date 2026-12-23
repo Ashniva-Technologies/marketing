@@ -118,6 +118,13 @@ function Settings({ settings, members, whatsappConnected, numbers, canManage }: 
             <span className="text-[0.8125rem] text-muted-foreground">The same phone, email or IP address sent again within this time counts against the lead.</span>
             <Input id="dup-hours" type="number" min={1} max={720} value={s.duplicateWindowHours} onChange={(e) => set({ duplicateWindowHours: Number(e.target.value) })} disabled={!canManage} className="w-32" />
           </div>
+          <Toggle
+            label="Sales and operation statuses"
+            hint="Off: leads move through New, Contacted, Qualified, Won and Lost. On: the 12 sales and 15 operation statuses, a required lost reason, service status and a status history. Turned on by itself when the Carelix CRM is connected."
+            checked={s.statusModel === "SALES_OPS"}
+            onChange={(v) => set({ statusModel: v ? "SALES_OPS" : "SIMPLE" })}
+            disabled={!canManage}
+          />
           <Toggle label="Tell Meta about spam" hint="Off: spam is never sent as a conversion. On: it goes as a Lost (bad lead) signal so Meta finds fewer like it." checked={s.spamSignal} onChange={(v) => set({ spamSignal: v })} disabled={!canManage} />
         </div>
       </SectionCard>

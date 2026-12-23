@@ -5,7 +5,7 @@
  * A client sees only workspaces the agency turned on for the portal and that their membership can open,
  * and only the dashboard cards the agency picked for each workspace.
  */
-import { audit, getFile, hashPassword, isOrgLocked, keyFromUrl, leadStatusEventData, notify, queueLeadConversions, randomToken, sendMail, sha256, verifyPassword } from "@ashniva/core";
+import { audit, getFile, hashPassword, isOrgLocked, keyFromUrl, leadStatusEventData, notify, stageColumns, queueLeadConversions, randomToken, sendMail, sha256, verifyPassword } from "@ashniva/core";
 import { prisma, type ClientPortal, type Membership, type Organization, type Workspace } from "@ashniva/db";
 import {
   canHidePoweredBy,
@@ -465,7 +465,7 @@ ws.post("/leads/:leadId/feedback", authLimiter, async (req, res) => {
   await prisma.$transaction([
     prisma.lead.update({
       where: { id: lead.id },
-      data: { ...(move ? { status, statusUpdatedAt: new Date(), statusUpdatedById: null } : {}), clientComment: comment, clientCommentAt: new Date() },
+      data: { ...(move ? { ...stageColumns(lead, status, new Date(), status === "LOST" ? { reason: "OTHER", remarks: "Client rated as bad" } : undefined), status, statusUpdatedAt: new Date(), statusUpdatedById: null } : {}), clientComment: comment, clientCommentAt: new Date() },
     }),
     ...(move ? [prisma.leadStatusEvent.create({ data: leadStatusEventData(lead, lead.status, status, { via: `Client portal: ${req.portalCtx!.host}`, kind: "PORTAL", userId: null }) })] : []),
   ]);
