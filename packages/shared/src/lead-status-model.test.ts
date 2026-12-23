@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  conversionLevelsReached,
   CONVERSION_LEVELS,
   LOST_REASONS,
   OPS_STATUSES,
@@ -163,5 +164,16 @@ describe("no hard-coded qualified pairs", () => {
       .filter((f) => PAIR.test(readFileSync(f, "utf8")))
       .map((f) => path.relative(root, f));
     expect(hits).toEqual([]);
+  });
+});
+
+describe("conversionLevelsReached", () => {
+  it("lists the levels a lead has reached, in order, and keeps them after a later change", () => {
+    const at = new Date("2026-12-01T00:00:00Z");
+    expect(conversionLevelsReached({ status: "NEW" })).toEqual([]);
+    expect(conversionLevelsReached({ status: "QUALIFIED", qualifiedAt: at }).map((l) => l.key)).toEqual(["QUALIFIED"]);
+    expect(conversionLevelsReached({ status: "WON", qualifiedAt: at, bookingConfirmedAt: at, deployedAt: at, paidAt: at }).map((l) => l.key)).toEqual(["QUALIFIED", "WON", "DEPLOYED", "PAID"]);
+    // Lost after booking: the Won level stays reached.
+    expect(conversionLevelsReached({ status: "LOST", bookingConfirmedAt: at }).map((l) => l.key)).toContain("WON");
   });
 });

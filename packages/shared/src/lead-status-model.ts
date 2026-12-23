@@ -166,6 +166,23 @@ export const CONVERSION_LEVELS = [
 ] as const;
 export type ConversionLevelKey = (typeof CONVERSION_LEVELS)[number]["key"];
 
+/** The conversion levels a lead has reached, with the date of each. A level is reached once and stays (a later cancellation is reported on its own, not taken back). */
+export function conversionLevelsReached(lead: {
+  status: LeadStatus;
+  qualifiedAt?: Date | string | null;
+  bookingConfirmedAt?: Date | string | null;
+  deployedAt?: Date | string | null;
+  paidAt?: Date | string | null;
+}): { key: ConversionLevelKey; at: Date | null }[] {
+  const d = (v: Date | string | null | undefined) => (v ? new Date(v) : null);
+  const out: { key: ConversionLevelKey; at: Date | null }[] = [];
+  if (isQualifiedStage(lead.status) || lead.qualifiedAt) out.push({ key: "QUALIFIED", at: d(lead.qualifiedAt) });
+  if (lead.status === "WON" || lead.bookingConfirmedAt) out.push({ key: "WON", at: d(lead.bookingConfirmedAt) });
+  if (lead.deployedAt) out.push({ key: "DEPLOYED", at: d(lead.deployedAt) });
+  if (lead.paidAt) out.push({ key: "PAID", at: d(lead.paidAt) });
+  return out;
+}
+
 export const CUSTOMER_TYPES = ["FIRST_TIME", "EXISTING", "PREVIOUSLY_UNCONVERTED"] as const;
 export const LEAD_TYPES = ["NEW_ENQUIRY", "REPEAT_REQUIREMENT", "CROSS_SELLING", "REACTIVATED"] as const;
 export const REQUIREMENT_TYPES = ["SAME_SERVICE", "NEW_SERVICE"] as const;

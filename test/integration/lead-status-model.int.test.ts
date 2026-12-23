@@ -160,4 +160,39 @@ describe("lead status model", () => {
     expect(again.total).toBe(0);
     expect(await prisma.leadStatusEvent.count({ where: { leadId: w.id } })).toBe(2);
   });
+
+  it("conversion levels: Deployed and Paid are reported but never sent; the booking value becomes the Won value; a cancellation after booking is kept, nothing is taken back", async () => {
+    const s = await setup();
+    const lead = await s.make({ status: "QUALIFIED", salesStatus: "FORWARDED_TO_OPS", opsStatus: "PROFILE_SHARED", qualifiedAt: new Date(), forwardedAt: new Date() });
+    const conv = `${s.base}/conversions`;
+    expect((await s.api.put(`${conv}/destination`).send({ connectionId: s.connection.id, datasetId: "123456789012", mappings: DEFAULT_CONVERSION_MAPPINGS, privacyAccepted: true })).status).toBe(200);
+    expect((await s.api.post(`${conv}/toggle`).send({ enabled: true })).status).toBe(200);
+
+    let r = await s.api.patch(`${s.base}/leads/${lead.id}`).send({ opsStatus: "BOOKING_CONFIRMED", bookingValue: 18000 });
+    expect(r.body).toMatchObject({ status: "WON" });
+    expect(Number(r.body.value)).toBe(18000);
+    r = await s.api.patch(`${s.base}/leads/${lead.id}`).send({ serviceStatus: "ONGOING" });
+    expect(r.body.deployedAt).toBeTruthy();
+    r = await s.api.patch(`${s.base}/leads/${lead.id}`).send({ paymentStatus: "PAID", paidAmount: 18000 });
+    expect(r.body.paidAt).toBeTruthy();
+    r = await s.api.patch(`${s.base}/leads/${lead.id}`).send({ serviceStatus: "CANCELLED" });
+    expect(r.body.status).toBe("WON");
+
+    const rows = await prisma.conversionEvent.findMany({ where: { leadId: lead.id } });
+    expect(rows.map((e) => e.eventId).sort()).toEqual([`${lead.id}-WON`]);
+    expect(Number((rows.find((e) => e.eventId.endsWith("-WON"))!.payload as { custom_data: { value?: number } }).custom_data.value ?? 0)).toBe(18000);
+    const { conversionLevelsReached } = await import("@ashniva/shared");
+    const now = await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } });
+    expect(conversionLevelsReached(now).map((l) => l.key)).toEqual(["QUALIFIED", "WON", "DEPLOYED", "PAID"]);
+  });
+
+  it("a lead from the Carelix feed has no phone, email or click id: no ad conversion is made for it, and nothing is queued as a failure", async () => {
+    const s = await setup();
+    const lead = await s.make({ platform: null, connectionId: null, externalId: "crm:src:7", crmId: "7", status: "QUALIFIED", salesStatus: "QUALIFIED_LEAD", qualifiedAt: new Date() });
+    const conv = `${s.base}/conversions`;
+    await s.api.put(`${conv}/destination`).send({ connectionId: s.connection.id, datasetId: "123456789012", mappings: DEFAULT_CONVERSION_MAPPINGS, privacyAccepted: true });
+    await s.api.post(`${conv}/toggle`).send({ enabled: true });
+    await s.api.patch(`${s.base}/leads/${lead.id}`).send({ opsStatus: "BOOKING_CONFIRMED" });
+    expect(await prisma.conversionEvent.count({ where: { leadId: lead.id } })).toBe(0);
+  });
 });

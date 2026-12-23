@@ -98,7 +98,10 @@ export async function changeLead(lead: Lead, input: LeadChangeInput, actor: Lead
   const status = plan?.stage ?? lead.status;
   if (note !== lead.note) changes.note = { from: lead.note, to: note };
   const was = lead.value == null ? null : num(lead.value);
-  const value = input.value === undefined ? was : input.value == null ? null : Math.round(input.value * 100) / 100;
+  let value = input.value === undefined ? was : input.value == null ? null : Math.round(input.value * 100) / 100;
+  // A confirmed booking's value is what the lead is worth, unless someone entered a value already: it goes to the ad platforms with Won.
+  const booked = plan?.data.bookingValue ?? lead.bookingValue;
+  if (status === "WON" && !value && booked != null && Number(booked) > 0 && (input.value === undefined || input.value == null)) value = Math.round(Number(booked) * 100) / 100;
   if (value !== was) changes.value = { from: was, to: value };
   if (!Object.keys(changes).length) return { lead, changes };
   const statusChanged = !!changes.status;
