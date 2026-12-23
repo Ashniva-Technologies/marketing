@@ -125,6 +125,7 @@ describe("sync after a gap", () => {
 
     await syncConnection(connection.id, "manual");
 
-    expect(asked).toEqual([daysAgo(37).toISOString().slice(0, 10)]);
+    // 30 days since the last sync, plus the 28 days Meta restates.
+    expect(asked).toEqual([daysAgo(58).toISOString().slice(0, 10)]);
   });
 });
