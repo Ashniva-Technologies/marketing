@@ -276,8 +276,8 @@ describe("Microsoft metrics", () => {
     expect((await hits({ path: "/GenerateReport/Submit" }))[0]!.headers.get("customeraccountid")).toBe(ACCT);
 
     expect(rows.filter((r) => r.level === "CAMPAIGN")).toEqual([
-      { date: "2026-10-01", level: "CAMPAIGN", externalId: "804001", impressions: 1234, clicks: 56, spend: 1099.5, conversions: 3, conversionValue: 4500.25, videoViews: 0 },
-      { date: "2026-10-02", level: "CAMPAIGN", externalId: "804001", impressions: 10, clicks: 0, spend: 0, conversions: 0, conversionValue: 0, videoViews: 0 },
+      { date: "2026-10-01", level: "CAMPAIGN", externalId: "804001", impressions: 1234, clicks: 56, spend: 1099.5, conversions: 3, conversionValue: 4500.25, videoViews: 0, extra: { allConversions: 0, viewThroughConversions: 0, allRevenue: 0 } },
+      { date: "2026-10-02", level: "CAMPAIGN", externalId: "804001", impressions: 10, clicks: 0, spend: 0, conversions: 0, conversionValue: 0, videoViews: 0, extra: { allConversions: 0, viewThroughConversions: 0, allRevenue: 0 } },
     ]);
     expect(rows.find((r) => r.level === "AD_GROUP")).toMatchObject({ externalId: "1300001", spend: 1099.5 });
     // Ad ids match fetchStructure's "<adGroupId>~<adId>"; a "--" cell parses as 0.

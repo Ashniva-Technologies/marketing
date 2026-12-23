@@ -194,14 +194,14 @@ export class SnapchatConnector implements AdPlatformConnector {
     const endTime = localIso(zonedTimeToUtc(after.getUTCFullYear(), after.getUTCMonth() + 1, after.getUTCDate(), 0, 0, 0, zone), zone);
     const out: ExternalMetricRow[] = [];
     for (const [level, breakdown] of levels) {
-      const res = await this.call<Row>(`/adaccounts/${account.externalId}/stats`, auth, {
-        query: {
-          breakdown,
-          granularity: "DAY",
-          start_time: startTime,
-          end_time: endTime,
-          fields: "impressions,swipes,spend,conversion_purchases,conversion_purchases_value,video_views",
-        },
+      const baseFields = "impressions,swipes,spend,conversion_purchases,conversion_purchases_value,video_views";
+      const stats = (fields: string) => this.call<Row>(`/adaccounts/${account.externalId}/stats`, auth, { query: { breakdown, granularity: "DAY", start_time: startTime, end_time: endTime, fields } });
+      // Video quartiles, shares and saves on top; a field Snapchat refuses falls back to the basics.
+      let withExtras = true;
+      const res = await stats(`${baseFields},quartile_1,quartile_2,quartile_3,view_completion,shares,saves`).catch((err: unknown) => {
+        if (!(err instanceof ConnectorError) || err.code !== "INVALID_REQUEST") throw err;
+        withExtras = false;
+        return stats(baseFields);
       });
       for (const ts of res.timeseries_stats ?? []) {
         for (const entity of ts.timeseries_stat?.breakdown_stats?.[breakdown] ?? []) {
@@ -217,6 +217,7 @@ export class SnapchatConnector implements AdPlatformConnector {
               conversions: Number(s.conversion_purchases ?? 0),
               conversionValue: Number(s.conversion_purchases_value ?? 0) / MICRO,
               videoViews: Number(s.video_views ?? 0),
+              extra: withExtras ? { videoQ1: Number(s.quartile_1 ?? 0), videoQ2: Number(s.quartile_2 ?? 0), videoQ3: Number(s.quartile_3 ?? 0), videoCompletions: Number(s.view_completion ?? 0), shares: Number(s.shares ?? 0), saves: Number(s.saves ?? 0) } : null,
             });
           }
         }

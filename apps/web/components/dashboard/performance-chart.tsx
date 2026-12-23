@@ -1,6 +1,6 @@
 "use client";
 
-import { cardLabel, defaultLayout, deriveMetrics, hasDailyLine, LOWER_IS_BETTER, metricFormatKey, parseDynamicKey, percentChange, withExtras, type LayoutScope, type MetricKey, type OverviewCatalogExtras, type TimeseriesPoint } from "@ashniva/shared";
+import { cardLabel, defaultLayout, deriveMetrics, hasDailyLine, LOWER_IS_BETTER, metricFormatKey, metricKind, parseDynamicKey, percentChange, withExtras, type LayoutScope, type MetricKey, type OverviewCatalogExtras, type TimeseriesPoint } from "@ashniva/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis } from "recharts";
 import { METRICS } from "@/components/metrics";
@@ -84,10 +84,10 @@ export function PerformanceChart({
     [series, compare, scope, keys.join(",")], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Lines in the same unit share the left axis; the first other unit gets the right one.
-  const unitOf = (k: string) => UNIT[k] ?? (parseDynamicKey(k)?.kind === "convValue" ? "money" : "count");
+  const unitOf = (k: string) => metricKind(scope, k) ?? UNIT[k] ?? (parseDynamicKey(k)?.kind === "convValue" ? "money" : "count");
   const sideOf = (k: string) => (unitOf(k) === unitOf(keys[0]!) ? "left" : "right");
   const rightKey = keys.find((k) => sideOf(k) === "right");
-  const yFormat = (v: number) => METRICS[metricFormatKey(keys[0]!)]!.short(v, currency);
+  const yFormat = (v: number) => METRICS[metricFormatKey(keys[0]!, scope)]!.short(v, currency);
   const tickInterval = Math.max(0, Math.ceil(data.length / 8) - 1);
   const showPrev = !!compare && compare.series.length > 0;
 
@@ -133,8 +133,8 @@ export function PerformanceChart({
           <CartesianGrid vertical={false} stroke="var(--border)" />
           <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={10} tickFormatter={shortDate} interval={tickInterval} />
           <YAxis yAxisId="left" tickLine={false} axisLine={false} width={56} tickFormatter={yFormat} />
-          {rightKey && <YAxis yAxisId="right" orientation="right" tickLine={false} axisLine={false} width={56} tickFormatter={(v: number) => METRICS[metricFormatKey(rightKey)]!.short(v, currency)} />}
-          <Tooltip cursor={{ stroke: "var(--border)" }} content={<ChartTip keys={keys} currency={currency} compare={showPrev ? compare! : null} nameOf={label} />} />
+          {rightKey && <YAxis yAxisId="right" orientation="right" tickLine={false} axisLine={false} width={56} tickFormatter={(v: number) => METRICS[metricFormatKey(rightKey, scope)]!.short(v, currency)} />}
+          <Tooltip cursor={{ stroke: "var(--border)" }} content={<ChartTip keys={keys} currency={currency} compare={showPrev ? compare! : null} nameOf={label} scope={scope} />} />
           {keys.map((k, i) => {
             const axis = sideOf(k);
             return [
@@ -179,6 +179,7 @@ function ChartTip({
   currency,
   compare,
   nameOf,
+  scope,
 }: {
   active?: boolean;
   payload?: { dataKey?: string | number; value?: number | null; payload?: Row }[];
@@ -187,6 +188,7 @@ function ChartTip({
   currency: string;
   compare: ChartCompare | null;
   nameOf: (k: string) => string;
+  scope: LayoutScope;
 }) {
   if (!active || !payload?.length || !label) return null;
   const row = payload[0]?.payload;
@@ -206,7 +208,7 @@ function ChartTip({
           const up = known && change > 0;
           // More spend isn't good or bad by itself, so it stays neutral; every other metric is judged.
           const good = flat || !known || k === "spend" ? null : LOWER_IS_BETTER.has(k as MetricKey) ? !up : up;
-          const m = METRICS[metricFormatKey(k)]!;
+          const m = METRICS[metricFormatKey(k, scope)]!;
           return (
             <div key={k} className="space-y-1">
               <div className="flex items-center gap-1.5 font-semibold text-foreground">

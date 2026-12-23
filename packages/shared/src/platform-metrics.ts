@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { MetricSet } from "./metrics";
 import { PLATFORMS, type Platform } from "./platforms";
+import { counterSpecs, evalRatio, isPlatKey, platItem, PLAT_PREFIX, type CounterKind } from "./platform-counters";
 
 /**
  * Which metric cards the Overview shows for one platform (or for all of them), in the way each
@@ -59,7 +60,8 @@ export const MAX_CARDS = 16;
 export const MAX_GRAPH = 4;
 
 export interface CatalogMetric {
-  key: OverviewMetricKey;
+  /** A fixed metric key, or `plat:<name>` for a counter only this platform reports. */
+  key: string;
   /** The platform's own name for it. */
   label: string;
   /** One line shown in the picker and on the card's tooltip. */
@@ -198,6 +200,10 @@ export interface ExtraTotals {
   /** Impressions and conversions on only the days that have interactions, so rates ignore days synced before we stored them. */
   impCovered: number;
   convCovered: number;
+  /** Counters of platforms that keep them in `extra` (LinkedIn, Microsoft, Snapchat, Pinterest), summed over days that have them. */
+  counters?: Record<string, number>;
+  /** Totals of those same days, so ratios ignore days synced before the counters. Spend is raw (account currency) against all spend. */
+  cov?: { imp: number; clicks: number; conv: number; videoViews: number; spendCov: number; spendAll: number };
   /** Per action / category conversions asked for (`conv:action:123`), for one day or the range. */
   dyn?: Record<string, number>;
   /** Whole-range numbers (impression share); only on the range totals. */
@@ -205,6 +211,24 @@ export interface ExtraTotals {
 }
 
 export type OverviewValues = MetricSet & Record<string, number | null>;
+
+function addPlatformCounters(out: OverviewValues, set: MetricSet, ex: ExtraTotals | null | undefined, scope: LayoutScope) {
+  const spec = scope === "ALL" ? null : counterSpecs(scope);
+  if (!spec) return;
+  const share = ex?.cov?.spendAll ? ex.cov.spendCov / ex.cov.spendAll : 0;
+  const synced = !!ex?.counters && !!ex.cov && ex.cov.imp + ex.cov.clicks > 0;
+  const side = (name: string): number | null => {
+    if (!synced || !ex) return null;
+    if (name === "spend") return set.spend * share;
+    if (name === "impressions") return ex.cov!.imp;
+    if (name === "clicks") return ex.cov!.clicks;
+    if (name === "conversions") return ex.cov!.conv;
+    if (name === "videoViews") return ex.cov!.videoViews;
+    return ex.counters![name] ?? 0;
+  };
+  for (const c of spec.counters) out[`${PLAT_PREFIX}${c.name}`] = side(c.name);
+  for (const r of spec.ratios) out[`${PLAT_PREFIX}${r.name}`] = evalRatio(r, side);
+}
 
 const ratioOf = (n: number, d: number) => (d > 0 ? n / d : null);
 
@@ -237,6 +261,7 @@ export function withExtras(set: MetricSet, ex: ExtraTotals | null | undefined, s
   out.leads = ex?.leads ?? null;
   out.costPerLead = ex?.leads != null ? ratioOf(coveredSpend, ex.leads) : null;
   out.postEngagement = ex?.postEngagement ?? null;
+  addPlatformCounters(out, set, ex, scope);
   for (const k of LIVE_METRIC_KEYS) out[k] = ex?.live?.[k] ?? null;
   // Reach is for the range; frequency and its cost follow from it and the range's impressions and spend.
   const reach = ex?.live?.reach ?? null;
@@ -346,6 +371,18 @@ function build(scope: LayoutScope): PlatformCatalog {
   const names = spec?.names ?? {};
   const groups = (spec?.groups ?? STANDARD_GROUPS).map((g) => ({ id: g.id, title: g.title, keys: [...g.keys] }));
   if (spec?.hasVideo || scope === "ALL") groups.push({ id: "video", title: "Video", keys: ["videoViews"] });
+  const own = scope === "ALL" ? null : counterSpecs(scope);
+  const nameOf = new Map<string, { label: string; hint: string }>();
+  if (own) {
+    for (const item of [...own.counters, ...own.ratios]) {
+      const key = `${PLAT_PREFIX}${item.name}`;
+      nameOf.set(key, { label: item.label, hint: item.hint });
+      const title = item.group;
+      const existing = groups.find((g) => g.title === title);
+      if (existing) existing.keys.push(key as OverviewMetricKey);
+      else groups.push({ id: title.toLowerCase().replace(/\W+/g, "-"), title, keys: [key as OverviewMetricKey] });
+    }
+  }
   const have = new Set(groups.flatMap((g) => g.keys));
   // A spec's own grouping might skip a metric; it still has to be reachable.
   const missing = OVERVIEW_METRIC_KEYS.filter((k) => !have.has(k) && !EXTRA_ONLY.includes(k) && (k !== "videoViews" || spec?.hasVideo || scope === "ALL"));
@@ -353,7 +390,7 @@ function build(scope: LayoutScope): PlatformCatalog {
   return {
     scope,
     pickerTitle: spec?.pickerTitle ?? "Modify metrics",
-    groups: groups.map((g) => ({ id: g.id, title: g.title, metrics: g.keys.map((k) => describe(k, names)) })),
+    groups: groups.map((g) => ({ id: g.id, title: g.title, metrics: g.keys.map((k) => (nameOf.has(k) ? { key: k, ...nameOf.get(k)! } : describe(k, names))) })),
     defaults: [...DEFAULT_CARDS],
     recommended: spec?.recommended ?? ["spend", "impressions", "clicks", "ctr", "cpc"],
     defaultGraph: [...DEFAULT_GRAPH],
@@ -373,7 +410,9 @@ export function platformCatalog(scope: LayoutScope): PlatformCatalog {
 }
 
 /** Which entry of METRIC_FORMATS formats a card: per-action conversions like `conversions`, their value like `conversionValue`. */
-export function metricFormatKey(key: string): string {
+export function metricFormatKey(key: string, scope: LayoutScope = "ALL"): string {
+  const kind = metricKind(scope, key);
+  if (kind) return kind === "money" ? "cpc" : kind === "percent" ? "ctr" : "impressions";
   const d = parseDynamicKey(key);
   return d ? (d.kind === "conv" ? "conversions" : "conversionValue") : key;
 }
@@ -381,24 +420,30 @@ export function metricFormatKey(key: string): string {
 /** Name of any card: the platform's own for fixed metrics, the action or category name for per-action ones. */
 export function cardLabel(scope: LayoutScope, key: string, extras?: OverviewCatalogExtras | null): string {
   const d = parseDynamicKey(key);
-  if (!d) return metricInfo(scope, key as OverviewMetricKey).label;
+  if (!d) return metricInfo(scope, key).label;
   const name = d.by === "action" ? (extras?.actions.find((a) => a.id === d.id)?.name ?? `Action ${d.id}`) : conversionCategoryLabel(d.id);
   return d.kind === "conv" ? name : `${name} (value)`;
+}
+
+/** Count, money or percent: what axis and format a card belongs to. */
+export function metricKind(scope: LayoutScope, key: string): CounterKind | "ratio" | null {
+  const item = scope === "ALL" ? null : platItem(scope, key);
+  return item ? item.kind : null;
 }
 
 /** Whether a card has a daily line to draw. Whole-range numbers (impression share) don't. */
 export const hasDailyLine = (key: string) => !isLiveMetric(key);
 
 /** The platform's own name and hint for one metric. */
-export function metricInfo(scope: LayoutScope, key: OverviewMetricKey): CatalogMetric {
+export function metricInfo(scope: LayoutScope, key: string): CatalogMetric {
   for (const g of platformCatalog(scope).groups) {
     const m = g.metrics.find((x) => x.key === key);
     if (m) return m;
   }
-  return { key, ...BASE[key] };
+  return { key, ...(BASE[key as OverviewMetricKey] ?? { label: key, hint: "" }) };
 }
 
-export function catalogKeys(scope: LayoutScope): OverviewMetricKey[] {
+export function catalogKeys(scope: LayoutScope): string[] {
   return platformCatalog(scope).groups.flatMap((g) => g.metrics.map((m) => m.key));
 }
 
@@ -411,7 +456,7 @@ export interface OverviewLayout {
   custom: boolean;
 }
 
-const cardKey = z.string().refine((k) => (OVERVIEW_METRIC_KEYS as readonly string[]).includes(k) || isDynamicKey(k), "Unknown metric");
+const cardKey = z.string().refine((k) => (OVERVIEW_METRIC_KEYS as readonly string[]).includes(k) || isDynamicKey(k) || isPlatKey(k), "Unknown metric");
 export const overviewLayoutSchema = z.object({
   cards: z.array(cardKey).max(MAX_CARDS),
   graph: z.array(cardKey).max(MAX_GRAPH),

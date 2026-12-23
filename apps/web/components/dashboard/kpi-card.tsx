@@ -44,7 +44,7 @@ export function KpiCard({
   className?: string;
   style?: React.CSSProperties;
 }) {
-  const def = METRICS[metricFormatKey(metric)]!;
+  const def = METRICS[metricFormatKey(metric, scope)]!;
   const name = label ?? def.label;
   const value = totals[metric] as number | null;
   const before = previous[metric] as number | null;

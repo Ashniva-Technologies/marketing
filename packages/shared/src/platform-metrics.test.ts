@@ -123,3 +123,45 @@ describe("Meta's own metrics", () => {
     expect(none.frequency).toBeNull();
   });
 });
+
+describe("platform counters", () => {
+  const ex = {
+    interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0,
+    counters: { leads: 20, leadFormOpens: 80, engagements: 500, videoCompletions: 30 },
+    cov: { imp: 10000, clicks: 400, conv: 0, videoViews: 100, spendCov: 600, spendAll: 1000 },
+  };
+
+  it("lists a platform's own counters in the picker under its own group names", () => {
+    const keys = catalogKeys("LINKEDIN");
+    expect(keys).toEqual(expect.arrayContaining(["plat:leads", "plat:leadFormOpens", "plat:costPerLead", "plat:engagementRate"]));
+    expect(catalogKeys("PINTEREST")).toContain("plat:outboundClicks");
+    expect(catalogKeys("META")).not.toContain("plat:leads");
+    expect(metricInfo("LINKEDIN", "plat:leadFormCompletionRate").label).toBe("Lead form completion rate");
+    expect(platformCatalog("LINKEDIN").groups.map((g) => g.title)).toEqual(expect.arrayContaining(["Lead generation", "Engagement"]));
+  });
+
+  it("works ratios from the days that have the counters", () => {
+    const set = deriveMetrics({ ...emptyTotals(), spend: 1000, impressions: 30000 });
+    const v = withExtras(set, ex, "LINKEDIN");
+    expect(v["plat:leads"]).toBe(20);
+    expect(v["plat:costPerLead"]).toBeCloseTo(30); // 600 of the 1,000 spent is on days with counters
+    expect(v["plat:leadFormCompletionRate"]).toBeCloseTo(0.25);
+    expect(v["plat:engagementRate"]).toBeCloseTo(0.05);
+    expect(v["plat:videoCompletionRate"]).toBeCloseTo(0.3);
+  });
+
+  it("is unknown, not zero, before any day has them", () => {
+    const set = deriveMetrics({ ...emptyTotals(), spend: 1000 });
+    const v = withExtras(set, { interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0 }, "LINKEDIN");
+    expect(v["plat:leads"]).toBeNull();
+    expect(v["plat:costPerLead"]).toBeNull();
+  });
+
+  it("formats them by kind and keeps them to their platform's layouts", () => {
+    expect(metricFormatKey("plat:costPerLead", "LINKEDIN")).toBe("cpc");
+    expect(metricFormatKey("plat:engagementRate", "LINKEDIN")).toBe("ctr");
+    expect(metricFormatKey("plat:leads", "LINKEDIN")).toBe("impressions");
+    expect(cleanLayout("LINKEDIN", { cards: ["plat:leads", "plat:saves"], graph: [] }).cards).toEqual(["plat:leads"]);
+    expect(cleanLayout("SNAPCHAT", { cards: ["plat:leads", "plat:saves"], graph: [] }).cards).toEqual(["plat:saves"]);
+  });
+});

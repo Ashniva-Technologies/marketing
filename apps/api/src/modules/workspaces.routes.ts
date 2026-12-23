@@ -4,6 +4,7 @@ import {
   bulkCampaignActionSchema,
   cleanLayout,
   conversionCategoryLabel,
+  counterSpecs,
   isDynamicKey,
   isLiveMetric,
   parseDynamicKey,
@@ -158,6 +159,40 @@ const NO_EXTRA: ExtraTotals = { interactions: null, allConversions: null, phoneC
 const NULLABLE_COUNTERS = ["interactions", "allConversions", "phoneCalls", "linkClicks", "landingPageViews", "purchases", "leads", "postEngagement"] as const;
 const PLAIN_SUMS = ["impCovered", "convCovered", "metaImpCovered", "metaSpendCovered", "metaSpendAll"] as const;
 
+/** Per day sums of a platform's `extra` counters, with the common totals of the same days for ratios. */
+async function counterDaily(accountIds: string[], r: { from: string; to: string }): Promise<Map<string, { counters: Record<string, number>; cov: NonNullable<ExtraTotals["cov"]> }>> {
+  const [counts, cov] = await Promise.all([
+    prisma.$queryRaw<{ date: Date; key: string; total: number }[]>`
+      SELECT m.date, e.key, SUM(e.value::float8) AS total
+      FROM metrics_daily m, jsonb_each_text(m.extra) e
+      WHERE m.level = 'CAMPAIGN' AND m."adAccountId" = ANY(${accountIds}) AND m.extra IS NOT NULL AND m.date >= ${r.from}::date AND m.date <= ${r.to}::date
+      GROUP BY m.date, e.key`,
+    prisma.$queryRaw<{ date: Date; imp: number; clicks: number; conv: number; videoViews: number; spendCov: number; spendAll: number }[]>`
+      SELECT date,
+             COALESCE(SUM(impressions) FILTER (WHERE extra IS NOT NULL), 0)::float8 AS imp,
+             COALESCE(SUM(clicks) FILTER (WHERE extra IS NOT NULL), 0)::float8 AS clicks,
+             COALESCE(SUM(conversions) FILTER (WHERE extra IS NOT NULL), 0)::float8 AS conv,
+             COALESCE(SUM("videoViews") FILTER (WHERE extra IS NOT NULL), 0)::float8 AS "videoViews",
+             COALESCE(SUM(spend) FILTER (WHERE extra IS NOT NULL), 0)::float8 AS "spendCov",
+             COALESCE(SUM(spend), 0)::float8 AS "spendAll"
+      FROM metrics_daily
+      WHERE level = 'CAMPAIGN' AND "adAccountId" = ANY(${accountIds}) AND date >= ${r.from}::date AND date <= ${r.to}::date
+      GROUP BY date`,
+  ]);
+  const out = new Map<string, { counters: Record<string, number>; cov: NonNullable<ExtraTotals["cov"]> }>();
+  for (const c of cov) out.set(c.date.toISOString().slice(0, 10), { counters: {}, cov: { imp: c.imp, clicks: c.clicks, conv: c.conv, videoViews: c.videoViews, spendCov: c.spendCov, spendAll: c.spendAll } });
+  for (const c of counts) {
+    const day = out.get(c.date.toISOString().slice(0, 10));
+    if (day) day.counters[c.key] = c.total;
+  }
+  return out;
+}
+
+function mergeCounters(days: Map<string, ExtraTotals> | null, counters: Map<string, { counters: Record<string, number>; cov: NonNullable<ExtraTotals["cov"]> }> | null) {
+  if (!days || !counters) return;
+  for (const [day, c] of counters) days.set(day, { ...(days.get(day) ?? NO_EXTRA), counters: c.counters, cov: c.cov });
+}
+
 function sumExtras(days: Map<string, ExtraTotals>): ExtraTotals {
   const t: ExtraTotals = { ...NO_EXTRA };
   for (const d of days.values()) {
@@ -166,6 +201,14 @@ function sumExtras(days: Map<string, ExtraTotals>): ExtraTotals {
       if (v != null) t[k] = (t[k] ?? 0) + v;
     }
     for (const k of PLAIN_SUMS) t[k] = (t[k] ?? 0) + (d[k] ?? 0);
+    if (d.counters) {
+      t.counters = t.counters ?? {};
+      for (const [k, v] of Object.entries(d.counters)) t.counters[k] = (t.counters[k] ?? 0) + v;
+    }
+    if (d.cov) {
+      const c = (t.cov = t.cov ?? { imp: 0, clicks: 0, conv: 0, videoViews: 0, spendCov: 0, spendAll: 0 });
+      for (const k of Object.keys(c) as (keyof typeof c)[]) c[k] += d.cov[k];
+    }
   }
   return t;
 }
@@ -235,9 +278,11 @@ workspacesRouter.get("/overview", async (req, res) => {
 
   // Google's own counters (interactions, all conversions, phone calls). Counts, so no currency to convert.
   const googleIds = accounts.filter((a) => a.platform === "GOOGLE" || a.platform === "META").map((a) => a.id);
+  const counterIds = platform && counterSpecs(platform) ? accounts.map((a) => a.id) : [];
+  const [counterNow, counterBefore] = counterIds.length ? await Promise.all([counterDaily(counterIds, range), counterDaily(counterIds, compareRange)]) : [null, null];
   const dynKeys = wanted.filter(isDynamicKey).slice(0, 16);
   const liveWanted = wanted.some(isLiveMetric);
-  const [extraNow, extraBefore, dynNow, dynBefore, liveNow, liveBefore] = googleIds.length
+  const [extraNow0, extraBefore0, dynNow, dynBefore, liveNow, liveBefore] = googleIds.length
     ? await Promise.all([
         extraDaily(googleIds, range),
         extraDaily(googleIds, compareRange),
@@ -247,6 +292,11 @@ workspacesRouter.get("/overview", async (req, res) => {
         liveWanted && compare !== "none" ? rangeShares(googleIds, compareRange) : null,
       ])
     : [null, null, null, null, null, null];
+  // Platforms without Google/Meta columns still get a day map when they keep counters.
+  const extraNow = extraNow0 ?? (counterNow ? new Map<string, ExtraTotals>() : null);
+  const extraBefore = extraBefore0 ?? (counterBefore ? new Map<string, ExtraTotals>() : null);
+  mergeCounters(extraNow, counterNow);
+  mergeCounters(extraBefore, counterBefore);
 
   const platformTotals = new Map<string, { totals: MetricTotals }[]>();
   for (const r of currentRows) {

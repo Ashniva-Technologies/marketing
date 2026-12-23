@@ -374,7 +374,16 @@ export class MicrosoftAdsConnector implements AdPlatformConnector {
     ];
     const out: ExternalMetricRow[] = [];
     for (const [level, type, columns, idOf] of reports) {
-      const rows = await this.runReport(auth, account, type, columns, range);
+      // All conversions, view-through and all revenue on top; a report that refuses one asks again for the basics.
+      let rows: Row[];
+      let withExtras = true;
+      try {
+        rows = await this.runReport(auth, account, type, [...columns, "AllConversions", "ViewThroughConversions", "AllRevenue"], range);
+      } catch (err) {
+        if (!(err instanceof ConnectorError) || err.code !== "INVALID_REQUEST") throw err;
+        withExtras = false;
+        rows = await this.runReport(auth, account, type, columns, range);
+      }
       for (const r of rows) {
         out.push({
           date: String(r.TimePeriod).slice(0, 10),
@@ -386,6 +395,7 @@ export class MicrosoftAdsConnector implements AdPlatformConnector {
           conversions: num(r.Conversions),
           conversionValue: num(r.Revenue),
           videoViews: 0,
+          extra: withExtras ? { allConversions: num(r.AllConversions), viewThroughConversions: num(r.ViewThroughConversions), allRevenue: num(r.AllRevenue) } : null,
         });
       }
     }

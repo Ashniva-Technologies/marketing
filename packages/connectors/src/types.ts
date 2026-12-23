@@ -112,6 +112,8 @@ export interface ExternalMetricRow {
   purchases?: number | null;
   leads?: number | null;
   postEngagement?: number | null;
+  /** Counters of platforms that keep them in a map (see PLATFORM_COUNTERS in shared) */
+  extra?: Record<string, number> | null;
 }
 
 /** A customer's own API keys for a platform without a sign-in (field keys from CONNECT_CREDENTIALS). */

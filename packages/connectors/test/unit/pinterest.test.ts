@@ -195,8 +195,8 @@ describe("Pinterest metrics", () => {
     server.use(...structure(1), analytics());
     const rows = await pin().fetchMetrics(auth(), acct, { from: "2026-10-01", to: "2026-10-07" });
     expect(rows).toHaveLength(6);
-    expect(rows[0]).toEqual({ date: "2026-10-01", level: "CAMPAIGN", externalId: "c-0", impressions: 1200, clicks: 33, spend: 4.56, conversions: 2, conversionValue: 99.99, videoViews: 10 });
-    expect(rows[1]).toEqual({ date: "2026-10-07", level: "CAMPAIGN", externalId: "c-0", impressions: 5, clicks: 0, spend: 1, conversions: 0, conversionValue: 0, videoViews: 0 });
+    expect(rows[0]).toEqual({ date: "2026-10-01", level: "CAMPAIGN", externalId: "c-0", impressions: 1200, clicks: 33, spend: 4.56, conversions: 2, conversionValue: 99.99, videoViews: 10, extra: { outboundClicks: 0, engagements: 0, videoCompletions: 0 } });
+    expect(rows[1]).toEqual({ date: "2026-10-07", level: "CAMPAIGN", externalId: "c-0", impressions: 5, clicks: 0, spend: 1, conversions: 0, conversionValue: 0, videoViews: 0, extra: { outboundClicks: 0, engagements: 0, videoCompletions: 0 } });
     expect(rows.map((r) => r.level)).toEqual(["CAMPAIGN", "CAMPAIGN", "AD_GROUP", "AD_GROUP", "AD", "AD"]);
     const calls = await hits({ path: "/analytics" });
     expect(calls.map((c) => [c.url.searchParams.get("start_date"), c.url.searchParams.get("end_date"), c.url.searchParams.get("granularity")])).toEqual([

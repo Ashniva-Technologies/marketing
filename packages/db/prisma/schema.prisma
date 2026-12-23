@@ -632,6 +632,8 @@ model MetricDaily {
   leads            Decimal?    @db.Decimal(14, 2)
   /// Meta: post engagements
   postEngagement   Int?
+  /// Counters a platform reports beyond the common ones (LinkedIn leads, Snapchat video quartiles...): name → number. Null where the platform has none or the day was synced before we stored them.
+  extra            Json?
   updatedAt        DateTime    @updatedAt
 
   adAccount AdAccount @relation(fields: [adAccountId], references: [id], onDelete: Cascade)

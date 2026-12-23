@@ -122,3 +122,25 @@ describe("overview Meta counters", () => {
     expect(r.body.timeseries.find((p: { date: string }) => p.date === "2026-10-19").extra.linkClicks).toBeNull();
   });
 });
+
+describe("overview counters in extra", () => {
+  it("sums a platform's counters by name, with the days that have them for ratios", async () => {
+    const { api, made } = await setup();
+    const { createConnection } = await import("../helpers/factories");
+    const { prisma } = await import("../helpers/db");
+    const { adAccount: acct } = await createConnection(made.org.id, { platform: "LINKEDIN", workspaceId: made.workspace.id });
+    const campaign = await prisma.campaign.create({ data: { adAccountId: acct.id, platform: "LINKEDIN", externalId: "l1", name: "Leads", status: "ACTIVE" } });
+    const row = (date: string, extra: object | null) =>
+      prisma.metricDaily.create({
+        data: { date: new Date(`${date}T00:00:00Z`), level: "CAMPAIGN", entityId: campaign.id, campaignId: campaign.id, adAccountId: acct.id, platform: "LINKEDIN", impressions: 1000, clicks: 50, spend: 100, ...(extra ? { extra: extra as never } : {}) },
+      });
+    await row("2026-10-19", null);
+    await row("2026-10-20", { leads: 4, engagements: 60 });
+    await row("2026-10-21", { leads: 6, engagements: 40 });
+    const r = await api.get(`/api/workspaces/${made.workspace.id}/overview?from=2026-10-19&to=2026-10-21&platform=LINKEDIN&compare=previous`);
+    expect(r.status).toBe(200);
+    expect(r.body.extras.totals.counters).toEqual({ leads: 10, engagements: 100 });
+    expect(r.body.extras.totals.cov).toMatchObject({ imp: 2000, clicks: 100, spendCov: 200, spendAll: 300 });
+    expect(r.body.timeseries.find((p: { date: string }) => p.date === "2026-10-20").extra.counters).toEqual({ leads: 4, engagements: 60 });
+  });
+});

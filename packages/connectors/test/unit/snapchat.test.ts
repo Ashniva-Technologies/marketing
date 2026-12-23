@@ -214,8 +214,8 @@ describe("Snapchat metrics", () => {
     server.use(statsHandler());
     const rows = await snap().fetchMetrics(auth(), acct, { from: "2026-10-01", to: "2026-10-02" });
     expect(rows).toHaveLength(6);
-    expect(rows[0]).toEqual({ date: "2026-10-01", level: "CAMPAIGN", externalId: "camp-1", impressions: 1000, clicks: 25, spend: 12.345678, conversions: 3, conversionValue: 45, videoViews: 400 });
-    expect(rows[1]).toEqual({ date: "2026-10-02", level: "CAMPAIGN", externalId: "camp-1", impressions: 50, clicks: 0, spend: 1, conversions: 0, conversionValue: 0, videoViews: 0 });
+    expect(rows[0]).toEqual({ date: "2026-10-01", level: "CAMPAIGN", externalId: "camp-1", impressions: 1000, clicks: 25, spend: 12.345678, conversions: 3, conversionValue: 45, videoViews: 400, extra: { videoQ1: 0, videoQ2: 0, videoQ3: 0, videoCompletions: 0, shares: 0, saves: 0 } });
+    expect(rows[1]).toEqual({ date: "2026-10-02", level: "CAMPAIGN", externalId: "camp-1", impressions: 50, clicks: 0, spend: 1, conversions: 0, conversionValue: 0, videoViews: 0, extra: { videoQ1: 0, videoQ2: 0, videoQ3: 0, videoCompletions: 0, shares: 0, saves: 0 } });
     expect(rows.map((r) => r.level)).toEqual(["CAMPAIGN", "CAMPAIGN", "AD_GROUP", "AD_GROUP", "AD", "AD"]);
     const calls = await hits({ path: "/stats" });
     expect(calls.map((c) => c.url.searchParams.get("breakdown"))).toEqual(["campaign", "adsquad", "ad"]);
