@@ -1,0 +1,203 @@
+
+1. Recommended sales lead statuses
+Status
+ | Meaning
+ | Marketing classification
+ | New Lead
+ | Enquiry received
+ | New
+ | Contact Attempted
+ | Call or message attempted
+ | Pending
+ | Not Reachable
+ | Customer not responding
+ | Pending
+ | Contacted
+ | Successfully connected
+ | Contacted
+ | Requirement Pending
+ | Requirement not yet confirmed
+ | Pending
+ | Qualified Lead
+ | Genuine customer with confirmed requirement
+ | Qualified
+ | Forwarded to Operations
+ | Sent to operations for fulfillment
+ | Qualified
+ | Future Prospect
+ | Customer requires service in future
+ | Nurturing
+ | Closed Lost
+ | Genuine lead not converted
+ | Lost
+ | Invalid Lead
+ | Wrong number or irrelevant enquiry
+ | Invalid
+ | Spam Lead
+ | Fake or spam enquiry
+ | Spam
+ | Duplicate Lead
+ | Existing enquiry received again
+ | Duplicate
+ | Forwarding a lead to operations should not create another independent marketing lead. Both departments should work on the same Lead ID with their respective statuses.
+2. Recommended operation lead statuses
+Replace your existing operation status dropdown with the following:
+Operation status
+ | Marketing outcome
+ | New Operation Lead
+ | Qualified
+ | Requirement Confirmed
+ | Qualified
+ | Profile Searching
+ | In Progress
+ | Profile Pending
+ | In Progress
+ | Profile Unavailable
+ | In Progress – Alert
+ | Profile Shared
+ | In Progress
+ | Awaiting Customer Response
+ | In Progress
+ | Interview Scheduled
+ | In Progress
+ | Profile Rejected
+ | In Progress
+ | Profile Selected
+ | In Progress
+ | Negotiation
+ | In Progress
+ | Awaiting Booking Confirmation
+ | In Progress
+ | Booking Confirmed
+ | Won
+ | Future Prospect
+ | Nurturing
+ | Closed Lost
+ | Lost
+ | For services that do not require profile sharing, such as certain on-call consultations or scheduled visits, allow the relevant stages to be skipped.
+Recommended lead conversion flow
+
+3. Which status should be considered Won?
+I recommend tracking conversion at four different levels.
+Conversion stage
+ | Condition
+ | Qualified Lead
+ | Genuine requirement confirmed
+ | Won Lead
+ | Customer accepts the service, price and booking is confirmed
+ | Successful Deployment
+ | Service actually starts
+ | Paid Customer
+ | Payment successfully received
+ | For marketing performance, consider Booking Confirmed as Won, but separately monitor successful deployments and actual revenue.
+Sometimes a customer confirms a booking but cancels before deployment. Therefore, also track Cancelled After Booking and net confirmed bookings separately.
+Do not consider profile sharing, price negotiation or merely generating an invoice as a won lead.
+4. Mandatory lost lead reasons
+Instead of having Price Issue or Inactive as independent primary statuses, add a mandatory Lost Reason dropdown when an employee selects Closed Lost.
+Lost reason
+ | Responsible area to investigate
+ | Price too high
+ | Pricing
+ | Customer chose competitor
+ | Sales
+ | No suitable profile available
+ | Operations
+ | Staff unavailable in location
+ | Operations
+ | Profile rejected by customer
+ | Operations
+ | Delay in response
+ | Sales
+ | Delay in profile sharing
+ | Operations
+ | Customer requirement cancelled
+ | Customer
+ | Customer arranged service independently
+ | Customer
+ | Customer not reachable after follow-ups
+ | Sales / Operations
+ | Service not available in location
+ | Service coverage
+ | Payment terms not accepted
+ | Commercial
+ | Other – mandatory remarks
+ | Review required
+ | This will help you identify whether marketing is generating poor-quality leads or genuine leads are being lost due to internal operational failures.
+5. Keep service status separate from lead status
+Your current CRM already has an Ongoing/Stopped column. Expand it into a separate Service Status field.
+Service status
+ | Meaning
+ | Deployment Pending
+ | Booking confirmed, waiting to start
+ | Deployment Scheduled
+ | Start date and time confirmed
+ | Ongoing
+ | Service currently active
+ | Temporarily Paused
+ | Service temporarily suspended
+ | Replacement Required
+ | Customer requires replacement staff
+ | Completed
+ | Service successfully completed
+ | Discontinued
+ | Customer stopped ongoing service
+ | Cancelled
+ | Booking or service cancelled
+ | Important: If a customer used your services for three months and then discontinued, the original lead remains Won. Discontinuing the service does not mean you lost the original lead.
+Similarly, Follow Up should be a scheduled activity available at any relevant lead stage, rather than replacing the actual lead status.
+.
+8. Add these new fields to the operation lead form
+Based on your existing Edit Operation Lead screen, I recommend adding:
+Field
+ | Available values
+ | Customer ID
+ | Permanent customer reference
+ | Previous Lead ID
+ | Linked historical lead
+ | Customer Type
+ | First-time / Existing / Previously unconverted
+ | Lead Type
+ | New enquiry / Repeat requirement / Cross-selling / Reactivated enquiry
+ | Requirement Type
+ | Same service / New service
+ | Previous Service
+ | Auto-populated
+ | Previous Staff
+ | Auto-populated
+ | Previous Vendor
+ | Auto-populated
+ | Preferred Staff
+ | Same staff / New staff / No preference
+ | Original Acquisition Source
+ | First recorded source
+ | Current Enquiry Source
+ | Google / Meta / Direct / Referral / Other
+ | Booking Confirmation Date
+ | Automatically recorded
+ | Lost Reason
+ | Mandatory when Closed Lost
+ | Follow-up Date & Time
+ | Available for open leads
+ | Also add two buttons inside the existing customer profile:
+Create New Requirement
+View Previous Leads & Services
+When a call or form arrives from an existing mobile number, the CRM should first display the previous customer history and check for any open requirement before creating a new lead. A shared family mobile number should also allow multiple patient profiles.
+ing conversion events externally.
+10. Final recommended CRM structure
+Record
+ | Purpose
+ | Customer ID
+ | Permanent customer identity
+ | Patient ID
+ | Individual patient within a customer or family
+ | Lead ID
+ | Each independent new requirement
+ | Booking ID
+ | Each confirmed booking
+ | Deployment ID
+ | Each staff deployment
+ | Renewal ID
+ | Each service extension
+ | Invoice ID
+ | Billing and payments
+ | My strongest recommendation for Carelix is to maintain separate Sales Status, Operations Status, Conversion Outcome, Service Status and Payment Status fields. This will give you accurate marketing analytics, customer lifetime value, repeat business tracking and department-wise accountability without losing historical data.

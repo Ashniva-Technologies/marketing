@@ -7,6 +7,7 @@ import { LEAD_NOTE_MAX, LEAD_STATUSES, parseLeadValue, type LeadFieldMap, type L
 import { CONVERSION_MAX_AGE_MS, queueLeadConversions } from "./conversions";
 import { sha256 } from "./crypto";
 import { markFirstContact, onLeadsArrived } from "./lead-routing";
+import { leadStatusEventData } from "./lead-workflow";
 import { pushNewLeads } from "./push-notifications";
 
 /** Request history kept per source. */
@@ -50,6 +51,8 @@ interface IncomingLead {
   email: string | null;
   phone: string | null;
   status: LeadStatus | null;
+  /** The sender's own status word, as received (kept even when it maps to no stage) */
+  externalStatus: string | null;
   note: string | null;
   source: string | null;
   campaignName: string | null;
@@ -157,7 +160,7 @@ export function readLead(raw: unknown, map?: LeadFieldMap | null): IncomingLead 
   // A lead first sent with only a phone number must still be found once its email arrives too.
   const phoneDigits = phone?.replace(/\D/g, "");
   const phoneCrmId = !reference && email && phoneDigits ? `auto:${sha256(phoneDigits).slice(0, 32)}` : null;
-  return { crmId, phoneCrmId, reference, name, email, phone, status, note, source, campaignName, createdTime, metaLeadId, gclid, value, fields };
+  return { crmId, phoneCrmId, reference, name, email, phone, status, externalStatus: rawStatus, note, source, campaignName, createdTime, metaLeadId, gclid, value, fields };
 }
 
 /** The lead this one is a newer copy of: sent before by this source, or already synced from Meta. */
@@ -179,7 +182,9 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
     const stageChanged = input.status !== null && input.status !== current.status;
     const noteChanged = input.note !== null && input.note !== current.note;
     const valueChanged = input.value !== null && input.value !== (current.value == null ? null : Number(current.value));
-    const lead = await prisma.lead.update({
+    const when = new Date();
+    const lead = await prisma.$transaction(async (tx) => {
+      const row = await tx.lead.update({
       where: { id: current.id },
       data: {
         ...(valueChanged ? { value: input.value } : {}),
@@ -193,16 +198,22 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
         ...(input.campaignName && !current.connectionId ? { campaignName: input.campaignName } : {}),
         ...(Object.keys(input.fields).length ? { fields: { ...(current.fields as Record<string, string[]>), ...input.fields } } : {}),
         ...(stageChanged ? { status: input.status! } : {}),
+        // The sender's own word for the stage, whenever it sends one
+        ...(input.externalStatus ? { externalStatus: input.externalStatus, externalStatusAt: when } : {}),
         ...(noteChanged ? { note: input.note } : {}),
         // A new value counts too (as it does when the team edits a lead), so exports and late conversion values pick it up.
-        ...(stageChanged || noteChanged || valueChanged ? { statusUpdatedAt: new Date(), statusUpdatedById: null } : {}),
+        ...(stageChanged || noteChanged || valueChanged ? { statusUpdatedAt: when, statusUpdatedById: null } : {}),
       },
+      });
+      if (stageChanged) await tx.leadStatusEvent.create({ data: leadStatusEventData(current, current.status, input.status!, { via: source.name, kind: "SOURCE", crmConnectionId: undefined, userId: null, at: when, externalStatus: input.externalStatus }) });
+      return row;
     });
     return { lead, outcome: "UPDATED", stageChanged, reference: input.reference };
   }
 
   const lead = await prisma.lead.create({
     data: {
+      ...(input.externalStatus ? { externalStatus: input.externalStatus, externalStatusAt: new Date() } : {}),
       orgId: source.orgId,
       workspaceId: source.workspaceId,
       leadSourceId: source.id,
@@ -221,6 +232,8 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
       createdTime: input.createdTime ?? new Date(),
       status: input.status ?? "NEW",
       note: input.note,
+      // The first stage on the lead's timeline
+      statusEvents: { create: { workspaceId: source.workspaceId, actorKind: "SOURCE", via: source.name, field: "stage", fromValue: null, toValue: input.status ?? "NEW", stageFrom: null, stageTo: input.status ?? "NEW", externalStatus: input.externalStatus } },
     },
   });
   return { lead, outcome: "CREATED", stageChanged: true, reference: input.reference };

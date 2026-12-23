@@ -28,6 +28,7 @@ import { decryptSecret, encryptSecret, sha256 } from "./crypto";
 import { isOrgLocked } from "./entitlements";
 import { ingestLeads } from "./lead-intake";
 import { markFirstContact } from "./lead-routing";
+import { changeLead } from "./lead-workflow";
 import { signPayload, validateWebhookUrl, isPrivateAddress, WebhookUrlError } from "./webhooks";
 
 const TIMEOUT_MS = 10_000;
@@ -428,35 +429,13 @@ export async function createLeadViaApi(orgId: string, workspaceId: string, body:
 export async function updateLeadStatusViaApi(orgId: string, leadId: string, input: ApiLeadStatusInput, apiKeyName: string | null) {
   const lead = await prisma.lead.findFirst({ where: { id: leadId, orgId } });
   if (!lead) throw new HookError("Lead not found.", 404);
-  const changes: Record<string, { from: unknown; to: unknown }> = {};
-  if (input.status !== lead.status) changes.status = { from: lead.status, to: input.status };
-  const note = input.note === undefined ? lead.note : input.note || null;
-  if (note !== lead.note) changes.note = { from: lead.note, to: note };
-  const was = lead.value == null ? null : num(lead.value);
-  const value = input.value === undefined ? was : input.value == null ? null : Math.round(input.value * 100) / 100;
-  if (value !== was) changes.value = { from: was, to: value };
-  if (Object.keys(changes).length) {
-    await prisma.$transaction(async (tx) => {
-      await tx.lead.update({ where: { id: lead.id }, data: { status: input.status, note, value, statusUpdatedAt: new Date(), statusUpdatedById: null } });
-      await audit(
-        {
-          orgId,
-          workspaceId: lead.workspaceId,
-          userId: null,
-          action: changes.status ? "lead.status_changed" : changes.note ? "lead.note_changed" : "lead.value_changed",
-          entityType: "lead",
-          entityId: lead.id,
-          entityName: lead.name?.trim() || lead.email?.trim() || lead.phone?.trim() || "Unnamed lead",
-          changes: { ...changes, via: { from: null, to: apiKeyName ? `API key ${apiKeyName}` : "API" } },
-        },
-        tx,
-      );
-    });
-    // After the save, as in the app: a problem here never undoes the change.
-    if (changes.status && input.status !== "NEW") await markFirstContact(lead.id, "crm").catch((err) => console.error("[hooks] first contact not saved", lead.id, err));
-    if (changes.status) await queueLeadConversions([lead.id]).catch((err) => console.error("[hooks] conversions not queued", lead.id, err));
-    if (changes.value) await queueLeadValueUpdate(lead.id).catch((err) => console.error("[hooks] value not queued", lead.id, err));
-  }
+  // The same service the app uses, so audit, history, conversions and the predicted-value settle are the same. Nothing is written back: the caller owns the other system.
+  const { changes } = await changeLead(
+    lead,
+    { status: input.status, note: input.note, value: input.value },
+    { orgId, via: apiKeyName ? `API key ${apiKeyName}` : "API", kind: "API" },
+    { writeBack: "none", markContact: "crm" },
+  );
   const saved = await prisma.lead.findUniqueOrThrow({ where: { id: lead.id }, include: leadInclude });
   return { changed: Object.keys(changes), lead: leadHookData(saved) };
 }

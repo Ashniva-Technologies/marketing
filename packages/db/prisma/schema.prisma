@@ -748,11 +748,15 @@ model Lead {
   isPartial           Boolean     @default(false)
   /// When the person proved they own the phone number (a one-time code on a landing page form)
   verifiedPhoneAt     DateTime?
+  /// The status word the sender used for the last status change, exactly as received ("Not Reachable", "Booking Confirmed"), and when it arrived
+  externalStatus      String?
+  externalStatusAt    DateTime?
 
   workspace  Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   connection PlatformConnection? @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   leadSource LeadSource?         @relation(fields: [leadSourceId], references: [id], onDelete: SetNull)
   crmLinks   CrmLeadLink[]
+  statusEvents LeadStatusEvent[]
 
   @@unique([orgId, platform, externalId])
   @@unique([leadSourceId, crmId])
@@ -764,6 +768,33 @@ model Lead {
   @@index([slaStartAt])
   @@index([workspaceId, quality])
   @@map("leads")
+}
+
+/// One change to a lead's status, kept as that lead's timeline (and for time-in-stage reports).
+/// AuditLog keeps the org-wide record; this is per lead. `field` is "stage" today; the finer sales / ops / service fields come later.
+model LeadStatusEvent {
+  id             String      @id @default(cuid())
+  workspaceId    String
+  leadId         String
+  at             DateTime    @default(now())
+  /// USER, CRM, SOURCE, API, PORTAL, AI, OFFLINE_SALE, SYSTEM or BACKFILL
+  actorKind      String
+  actorId        String?
+  /// Who or what, in words: "HubSpot", "API key Zapier", "Client portal: ..."
+  via            String?
+  field          String      @default("stage")
+  fromValue      String?
+  toValue        String?
+  stageFrom      LeadStatus?
+  stageTo        LeadStatus?
+  /// The sender's own status word, as received
+  externalStatus String?
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, at])
+  @@index([workspaceId, field, at])
+  @@map("lead_status_events")
 }
 
 // ───────────────────────── Conversions API ─────────────────────────

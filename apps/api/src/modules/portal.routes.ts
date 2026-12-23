@@ -5,7 +5,7 @@
  * A client sees only workspaces the agency turned on for the portal and that their membership can open,
  * and only the dashboard cards the agency picked for each workspace.
  */
-import { audit, getFile, hashPassword, isOrgLocked, keyFromUrl, notify, queueLeadConversions, randomToken, sendMail, sha256, verifyPassword } from "@ashniva/core";
+import { audit, getFile, hashPassword, isOrgLocked, keyFromUrl, leadStatusEventData, notify, queueLeadConversions, randomToken, sendMail, sha256, verifyPassword } from "@ashniva/core";
 import { prisma, type ClientPortal, type Membership, type Organization, type Workspace } from "@ashniva/db";
 import {
   canHidePoweredBy,
@@ -461,10 +461,13 @@ ws.post("/leads/:leadId/feedback", authLimiter, async (req, res) => {
   const comment = input.comment === undefined ? lead.clientComment : input.comment || null;
   if (!move && comment === lead.clientComment) return void res.status(204).end();
 
-  await prisma.lead.update({
-    where: { id: lead.id },
-    data: { ...(move ? { status, statusUpdatedAt: new Date(), statusUpdatedById: null } : {}), clientComment: comment, clientCommentAt: new Date() },
-  });
+  await prisma.$transaction([
+    prisma.lead.update({
+      where: { id: lead.id },
+      data: { ...(move ? { status, statusUpdatedAt: new Date(), statusUpdatedById: null } : {}), clientComment: comment, clientCommentAt: new Date() },
+    }),
+    ...(move ? [prisma.leadStatusEvent.create({ data: leadStatusEventData(lead, lead.status, status, { via: `Client portal: ${req.portalCtx!.host}`, kind: "PORTAL", userId: null }) })] : []),
+  ]);
   await audit({
     orgId: org.id,
     workspaceId: workspace.id,

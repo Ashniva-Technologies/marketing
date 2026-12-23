@@ -5,7 +5,7 @@
  * A link made with "lead feedback" also lists the workspace's recent leads with the name and contact
  * hidden, and lets the client mark each one good or bad and leave a comment.
  */
-import { audit, isOrgLocked, notify, queueLeadConversions } from "@ashniva/core";
+import { audit, isOrgLocked, leadStatusEventData, notify, queueLeadConversions } from "@ashniva/core";
 import { prisma, type Membership, type SiteProperty, type SiteShare } from "@ashniva/db";
 import { maskContact, maskName, siteLeadFeedbackSchema, type SiteShareInfoDTO, type SiteSharedLeadDTO } from "@ashniva/shared";
 import type express from "express";
@@ -90,10 +90,13 @@ export function mountSiteShare(app: express.Express) {
       const comment = input.comment === undefined ? lead.clientComment : input.comment || null;
       if (!move && comment === lead.clientComment) return void res.status(204).end();
 
-      await prisma.lead.update({
-        where: { id: lead.id },
-        data: { ...(move ? { status, statusUpdatedAt: new Date(), statusUpdatedById: null } : {}), clientComment: comment, clientCommentAt: new Date() },
-      });
+      await prisma.$transaction([
+        prisma.lead.update({
+          where: { id: lead.id },
+          data: { ...(move ? { status, statusUpdatedAt: new Date(), statusUpdatedById: null } : {}), clientComment: comment, clientCommentAt: new Date() },
+        }),
+        ...(move ? [prisma.leadStatusEvent.create({ data: leadStatusEventData(lead, lead.status, status, { via: "Client share link", kind: "PORTAL", userId: null }) })] : []),
+      ]);
       const label = lead.name?.trim() || lead.email?.trim() || lead.phone?.trim() || "Unnamed lead";
       await audit({
         orgId: org.id,
