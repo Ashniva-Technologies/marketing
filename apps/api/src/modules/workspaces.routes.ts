@@ -1,8 +1,13 @@
-import { addTotals, changeCampaignBudget, changeCampaignStatus, fxContext, roundMoney, scaleMoney, type Actor } from "@ashniva/core";
+import { addTotals, rangeShares, changeCampaignBudget, changeCampaignStatus, fxContext, roundMoney, scaleMoney, type Actor } from "@ashniva/core";
 import { num, prisma, type Prisma } from "@ashniva/db";
 import {
   bulkCampaignActionSchema,
   cleanLayout,
+  conversionCategoryLabel,
+  isDynamicKey,
+  isLiveMetric,
+  parseDynamicKey,
+  type OverviewCatalogExtras,
   defaultLayout,
   isLayoutScope,
   overviewLayoutSchema,
@@ -148,14 +153,47 @@ function sumExtras(days: Map<string, ExtraTotals>): ExtraTotals {
   return t;
 }
 
-function withExtraSeries(points: TimeseriesPoint[], days: Map<string, ExtraTotals> | null): TimeseriesPoint[] {
+function withExtraSeries(points: TimeseriesPoint[], days: Map<string, ExtraTotals> | null, dyn: Map<string, Record<string, number>> | null): TimeseriesPoint[] {
   if (!days) return points;
-  return points.map((p) => ({ ...p, extra: days.get(p.date) ?? { interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0 } }));
+  return points.map((p) => ({ ...p, extra: { ...(days.get(p.date) ?? { interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0 }), dyn: dyn?.get(p.date) ?? {} } }));
+}
+
+/** Per day, the conversions (or value) of each asked-for conversion action or category. */
+async function dynDaily(accountIds: string[], r: { from: string; to: string }, keys: string[]): Promise<Map<string, Record<string, number>> | null> {
+  const wanted = keys.flatMap((k) => { const p = parseDynamicKey(k); return p ? [{ key: k, ...p }] : []; });
+  if (wanted.length === 0) return null;
+  const rows = await prisma.conversionActionDaily.findMany({
+    where: {
+      adAccountId: { in: accountIds },
+      date: { gte: new Date(`${r.from}T00:00:00Z`), lte: new Date(`${r.to}T00:00:00Z`) },
+      OR: [{ actionId: { in: wanted.filter((w) => w.by === "action").map((w) => w.id) } }, { category: { in: wanted.filter((w) => w.by === "category").map((w) => w.id) } }],
+    },
+  });
+  const out = new Map<string, Record<string, number>>();
+  for (const row of rows) {
+    const day = row.date.toISOString().slice(0, 10);
+    const rec = out.get(day) ?? {};
+    for (const w of wanted) {
+      const hit = w.by === "action" ? row.actionId === w.id : row.category === w.id;
+      if (hit) rec[w.key] = (rec[w.key] ?? 0) + Number(w.kind === "conv" ? row.conversions : row.conversionValue);
+    }
+    out.set(day, rec);
+  }
+  // A day with no row for a wanted action is a real zero: the action was synced, it just had none.
+  return out;
+}
+
+function sumDyn(days: Map<string, Record<string, number>> | null): Record<string, number> | undefined {
+  if (!days) return undefined;
+  const t: Record<string, number> = {};
+  for (const rec of days.values()) for (const [k, v] of Object.entries(rec)) t[k] = (t[k] ?? 0) + v;
+  return t;
 }
 
 workspacesRouter.get("/overview", async (req, res) => {
   const range = parse(dateRangeQuery, req.query);
-  const { compare, platform } = parse(z.object({ compare: z.enum(COMPARE_MODES as [string, ...string[]]).default("previous"), platform: platformParam.optional() }), req.query);
+  const { compare, platform, cards } = parse(z.object({ compare: z.enum(COMPARE_MODES as [string, ...string[]]).default("previous"), platform: platformParam.optional(), cards: z.string().max(2000).optional() }), req.query);
+  const wanted = (cards ?? "").split(",").filter(Boolean);
   const compareRange = comparisonRange(compare as "previous" | "year", range.from, range.to);
   const allAccounts = await workspaceAccounts(req.workspace!.id);
   // `platform` narrows every number on the page to that platform's accounts.
@@ -180,9 +218,18 @@ workspacesRouter.get("/overview", async (req, res) => {
 
   // Google's own counters (interactions, all conversions, phone calls). Counts, so no currency to convert.
   const googleIds = accounts.filter((a) => a.platform === "GOOGLE").map((a) => a.id);
-  const [extraNow, extraBefore] = googleIds.length
-    ? await Promise.all([extraDaily(googleIds, range), extraDaily(googleIds, compareRange)])
-    : [null, null];
+  const dynKeys = wanted.filter(isDynamicKey).slice(0, 16);
+  const liveWanted = wanted.some(isLiveMetric);
+  const [extraNow, extraBefore, dynNow, dynBefore, liveNow, liveBefore] = googleIds.length
+    ? await Promise.all([
+        extraDaily(googleIds, range),
+        extraDaily(googleIds, compareRange),
+        dynDaily(googleIds, range, dynKeys),
+        dynDaily(googleIds, compareRange, dynKeys),
+        liveWanted ? rangeShares(googleIds, range) : null,
+        liveWanted && compare !== "none" ? rangeShares(googleIds, compareRange) : null,
+      ])
+    : [null, null, null, null, null, null];
 
   const platformTotals = new Map<string, { totals: MetricTotals }[]>();
   for (const r of currentRows) {
@@ -220,9 +267,9 @@ workspacesRouter.get("/overview", async (req, res) => {
     currency: req.workspace!.currency,
     totals: deriveMetrics(sumRows(currentRows)),
     previous: deriveMetrics(sumRows(previousRows)),
-    timeseries: withExtraSeries(seriesOf(currentRows, range), extraNow),
-    previousTimeseries: withExtraSeries(seriesOf(previousRows, compareRange), extraBefore),
-    extras: extraNow && extraBefore ? { totals: sumExtras(extraNow), previous: sumExtras(extraBefore) } : null,
+    timeseries: withExtraSeries(seriesOf(currentRows, range), extraNow, dynNow),
+    previousTimeseries: withExtraSeries(seriesOf(previousRows, compareRange), extraBefore, dynBefore),
+    extras: extraNow && extraBefore ? { totals: { ...sumExtras(extraNow), dyn: sumDyn(dynNow), live: liveNow ? { ...liveNow } : undefined }, previous: { ...sumExtras(extraBefore), dyn: sumDyn(dynBefore), live: liveBefore ? { ...liveBefore } : undefined } } : null,
     byPlatform,
     availablePlatforms: [...new Set(allAccounts.map((a) => a.platform))].sort(),
     topCampaigns,
@@ -244,6 +291,27 @@ const layoutScope = z.object({ scope: z.string().default("ALL") }).transform((q,
     return z.NEVER;
   }
   return q.scope;
+});
+
+/** Conversion actions and categories on the workspace's Google accounts (what had conversions in the last 90 days), for the picker. */
+workspacesRouter.get("/overview/catalog", async (req, res) => {
+  const scope = parse(layoutScope, req.query);
+  const empty: OverviewCatalogExtras = { actions: [], categories: [] };
+  if (scope !== "GOOGLE") return res.json(empty);
+  const accounts = (await workspaceAccounts(req.workspace!.id)).filter((a) => a.platform === "GOOGLE");
+  if (accounts.length === 0) return res.json(empty);
+  const since = new Date(Date.now() - 90 * 86_400_000);
+  const rows = await prisma.conversionActionDaily.findMany({
+    where: { adAccountId: { in: accounts.map((a) => a.id) }, date: { gte: since } },
+    distinct: ["actionId"],
+    orderBy: [{ date: "desc" }],
+    select: { actionId: true, actionName: true, category: true },
+  });
+  const actions = rows.map((r) => ({ id: r.actionId, name: r.actionName, category: r.category })).sort((a, b) => a.name.localeCompare(b.name));
+  const counts = new Map<string, number>();
+  for (const a of actions) counts.set(a.category, (counts.get(a.category) ?? 0) + 1);
+  const categories = [...counts.entries()].map(([category, n]) => ({ category, label: conversionCategoryLabel(category), actions: n })).sort((a, b) => a.label.localeCompare(b.label));
+  res.json({ actions, categories } satisfies OverviewCatalogExtras);
 });
 
 workspacesRouter.get("/overview/layout", async (req, res) => {

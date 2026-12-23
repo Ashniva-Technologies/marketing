@@ -26,6 +26,7 @@ import type {
   BuilderAsset,
   ConnectorAuth,
   ExternalAdAccount,
+  ExternalConversionDay,
   ExternalMetricRow,
   LocationExclusions,
   LocationRestoreState,
@@ -451,6 +452,36 @@ export class GoogleAdsConnector implements AdPlatformConnector {
       }
     }
     return out;
+  }
+
+  async fetchConversionActions(auth: ConnectorAuth, account: AccountRef, range: { from: string; to: string }): Promise<ExternalConversionDay[]> {
+    const rows = await this.search(
+      auth,
+      account,
+      `SELECT segments.date, segments.conversion_action, segments.conversion_action_name, segments.conversion_action_category,
+              metrics.conversions, metrics.conversions_value
+       FROM customer WHERE segments.date BETWEEN '${range.from}' AND '${range.to}'`,
+    );
+    return rows.flatMap((r) => {
+      const seg = r.segments as Record<string, string | undefined>;
+      const actionId = String(seg.conversionAction ?? "").split("/").pop();
+      if (!actionId) return [];
+      const m = r.metrics ?? {};
+      return [{ date: seg.date!, actionId, name: seg.conversionActionName ?? actionId, category: seg.conversionActionCategory ?? "UNKNOWN", conversions: Number(m.conversions ?? 0), conversionValue: Number(m.conversionsValue ?? 0) }];
+    });
+  }
+
+  /** Search and display impression share for the whole range; Google gives them as fractions of eligible impressions. */
+  async fetchRangeMetrics(auth: ConnectorAuth, account: AccountRef, range: { from: string; to: string }): Promise<Record<string, number | null>> {
+    const rows = await this.search(
+      auth,
+      account,
+      `SELECT metrics.search_impression_share, metrics.content_impression_share, metrics.impressions
+       FROM customer WHERE segments.date BETWEEN '${range.from}' AND '${range.to}'`,
+    );
+    const m = rows[0]?.metrics ?? {};
+    const num = (v: unknown) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
+    return { searchImpressionShare: num(m.searchImpressionShare), contentImpressionShare: num(m.contentImpressionShare), impressions: num(m.impressions) };
   }
 
   /**

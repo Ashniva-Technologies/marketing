@@ -96,6 +96,8 @@ export const METRIC_FORMATS: Record<string, MetricFormat> = {
   interactions: { label: "Interactions", format: (v, c) => number(v, { currency: c }), short: (v, c) => compact(v, c) },
   interactionRate: { label: "Interaction rate", format: (v) => percent(v), short: (v) => percent(v) },
   allConversions: { label: "All conv.", format: (v, c) => number(v, { decimals: 1, currency: c }), short: (v, c) => compact(v, c) },
+  searchImpressionShare: { label: "Search impr. share", format: (v) => percent(v), short: (v) => percent(v) },
+  contentImpressionShare: { label: "Impression share", format: (v) => percent(v), short: (v) => percent(v) },
   phoneCalls: { label: "Phone calls", format: (v, c) => number(v, { currency: c }), short: (v, c) => compact(v, c) },
 };
 

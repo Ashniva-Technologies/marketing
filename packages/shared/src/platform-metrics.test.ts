@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { deriveMetrics, emptyTotals } from "./metrics";
 import { PLATFORMS } from "./platforms";
-import { withExtras, catalogKeys, cleanLayout, defaultLayout, isLayoutScope, metricInfo, platformCatalog, OVERVIEW_METRIC_KEYS } from "./platform-metrics";
+import { cardLabel, conversionCategoryLabel, isDynamicKey, metricFormatKey, parseDynamicKey, withExtras, catalogKeys, cleanLayout, defaultLayout, isLayoutScope, metricInfo, platformCatalog, OVERVIEW_METRIC_KEYS } from "./platform-metrics";
 
 describe("platform metric catalogs", () => {
   it("gives every platform every stored metric exactly once (video only where it exists)", () => {
     for (const scope of ["ALL", ...PLATFORMS] as const) {
       const keys = catalogKeys(scope);
       expect(new Set(keys).size, scope).toBe(keys.length);
-      for (const k of OVERVIEW_METRIC_KEYS.filter((k) => !["videoViews", "interactions", "interactionRate", "allConversions", "phoneCalls"].includes(k))) expect(keys, `${scope} ${k}`).toContain(k);
+      for (const k of OVERVIEW_METRIC_KEYS.filter((k) => !["videoViews", "interactions", "interactionRate", "allConversions", "phoneCalls", "searchImpressionShare", "contentImpressionShare"].includes(k))) expect(keys, `${scope} ${k}`).toContain(k);
     }
   });
 
@@ -65,5 +65,35 @@ describe("platform metric catalogs", () => {
     expect(isLayoutScope("GOOGLE")).toBe(true);
     expect(isLayoutScope("ALL")).toBe(true);
     expect(isLayoutScope("google")).toBe(false);
+  });
+});
+
+describe("per-action and per-category cards", () => {
+  it("recognises the keys and nothing else", () => {
+    expect(isDynamicKey("conv:action:123")).toBe(true);
+    expect(isDynamicKey("convValue:category:PURCHASE")).toBe(true);
+    expect(isDynamicKey("conv:action:1;drop")).toBe(false);
+    expect(isDynamicKey("spend")).toBe(false);
+    expect(parseDynamicKey("convValue:action:9")).toEqual({ kind: "convValue", by: "action", id: "9" });
+  });
+
+  it("names them from the account and formats them like conversions / their value", () => {
+    const extras = { actions: [{ id: "123", name: "Phone Call Click", category: "PHONE_CALL_LEAD" }], categories: [] };
+    expect(cardLabel("GOOGLE", "conv:action:123", extras)).toBe("Phone Call Click");
+    expect(cardLabel("GOOGLE", "convValue:action:123", extras)).toBe("Phone Call Click (value)");
+    expect(cardLabel("GOOGLE", "conv:category:PURCHASE")).toBe("Purchases/Sales");
+    expect(metricFormatKey("conv:action:1")).toBe("conversions");
+    expect(metricFormatKey("convValue:category:LEAD")).toBe("conversionValue");
+    expect(conversionCategoryLabel("SUBMIT_LEAD_FORM")).toBe("Submit lead forms");
+  });
+
+  it("keeps them on Google layouts only, and carries their values and impression share into the card values", () => {
+    expect(cleanLayout("GOOGLE", { cards: ["conv:action:1", "spend"], graph: [] }).cards).toEqual(["conv:action:1", "spend"]);
+    expect(cleanLayout("META", { cards: ["conv:action:1", "spend"], graph: [] }).cards).toEqual(["spend"]);
+    const set = deriveMetrics(emptyTotals());
+    const v = withExtras(set, { interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0, dyn: { "conv:action:1": 4 }, live: { searchImpressionShare: 0.62 } }, "GOOGLE");
+    expect(v["conv:action:1"]).toBe(4);
+    expect(v.searchImpressionShare).toBe(0.62);
+    expect(v.contentImpressionShare).toBeNull();
   });
 });

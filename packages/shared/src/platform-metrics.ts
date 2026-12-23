@@ -34,6 +34,9 @@ export const OVERVIEW_METRIC_KEYS = [
   "interactionRate",
   "allConversions",
   "phoneCalls",
+  // Google Ads, asked of Google for the whole date range (cannot be added up from days).
+  "searchImpressionShare",
+  "contentImpressionShare",
 ] as const;
 export type OverviewMetricKey = (typeof OVERVIEW_METRIC_KEYS)[number];
 
@@ -87,10 +90,66 @@ const BASE: Record<OverviewMetricKey, { label: string; hint: string }> = {
   interactionRate: { label: "Interaction rate", hint: "Interactions divided by impressions." },
   allConversions: { label: "All conv.", hint: "Every conversion action, including the ones not counted in Conversions." },
   phoneCalls: { label: "Phone calls", hint: "Calls from call assets and call-only ads." },
+  searchImpressionShare: { label: "Search impr. share", hint: "Impressions on the Search Network divided by the impressions you were eligible for." },
+  contentImpressionShare: { label: "Impression share", hint: "Impressions on the Display Network divided by the impressions you were eligible for." },
 };
 
+/** Numbers Google only gives for a whole date range. They have no daily line and are fetched when the page opens. */
+export const LIVE_METRIC_KEYS = ["searchImpressionShare", "contentImpressionShare"] as const;
+export const isLiveMetric = (k: string): k is (typeof LIVE_METRIC_KEYS)[number] => (LIVE_METRIC_KEYS as readonly string[]).includes(k);
+
+/**
+ * Per named conversion action or per category (Google Ads): `conv:action:123`, `convValue:category:PURCHASE`.
+ * The names come from the account, so these keys are not in the fixed list.
+ */
+const DYNAMIC_KEY = /^(conv|convValue):(action|category):[A-Za-z0-9_-]{1,64}$/;
+export const isDynamicKey = (k: string) => DYNAMIC_KEY.test(k);
+export const dynamicKey = (kind: "conv" | "convValue", by: "action" | "category", id: string) => `${kind}:${by}:${id}`;
+export function parseDynamicKey(k: string): { kind: "conv" | "convValue"; by: "action" | "category"; id: string } | null {
+  if (!DYNAMIC_KEY.test(k)) return null;
+  const [kind, by, id] = k.split(":") as ["conv" | "convValue", "action" | "category", string];
+  return { kind, by, id };
+}
+
+/** Google's category names as its own panel words them. Anything not listed is shown in plain words. */
+export const CONVERSION_CATEGORY_LABELS: Record<string, string> = {
+  PURCHASE: "Purchases/Sales",
+  SIGNUP: "Sign-ups",
+  PAGE_VIEW: "Views of a key page",
+  PHONE_CALL_LEAD: "Phone call leads",
+  CONTACT: "Contacts",
+  SUBMIT_LEAD_FORM: "Submit lead forms",
+  DOWNLOAD: "Downloads",
+  QUALIFIED_LEAD: "Leads",
+  CONVERTED_LEAD: "Leads",
+  IMPORTED_LEAD: "Leads",
+  LEAD: "Leads",
+  ADD_TO_CART: "Add to cart",
+  BEGIN_CHECKOUT: "Begin checkout",
+  BOOK_APPOINTMENT: "Book appointment",
+  GET_DIRECTIONS: "Get directions",
+  MESSAGE_LEAD: "Message leads",
+  REQUEST_QUOTE: "Request quote",
+  STORE_VISIT: "Store visits",
+  STORE_SALE: "Store sales",
+  SUBSCRIBE_PAID: "Paid subscriptions",
+  OUTBOUND_CLICK: "Outbound clicks",
+  ENGAGEMENT: "Engagement",
+  DEFAULT: "Other",
+  UNKNOWN: "Other",
+  UNSPECIFIED: "Other",
+};
+export const conversionCategoryLabel = (c: string) => CONVERSION_CATEGORY_LABELS[c] ?? c.toLowerCase().replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase());
+
+/** The conversion actions and categories one account holds, for the picker. */
+export interface OverviewCatalogExtras {
+  actions: { id: string; name: string; category: string }[];
+  /** Categories with at least one action. */
+  categories: { category: string; label: string; actions: number }[];
+}
+
 /** Metrics that exist only on some platforms. A catalog lists them only where the connector fills them. */
-const EXTRA_ONLY: OverviewMetricKey[] = ["interactions", "interactionRate", "allConversions", "phoneCalls"];
+const EXTRA_ONLY: OverviewMetricKey[] = ["interactions", "interactionRate", "allConversions", "phoneCalls", "searchImpressionShare", "contentImpressionShare"];
 export const EXTRA_COUNTERS = ["interactions", "allConversions", "phoneCalls"] as const;
 
 /** The additive counters some connectors store beyond the common ones, for one day or a whole range. */
@@ -101,9 +160,13 @@ export interface ExtraTotals {
   /** Impressions and conversions on only the days that have interactions, so rates ignore days synced before we stored them. */
   impCovered: number;
   convCovered: number;
+  /** Per action / category conversions asked for (`conv:action:123`), for one day or the range. */
+  dyn?: Record<string, number>;
+  /** Whole-range numbers (impression share); only on the range totals. */
+  live?: Record<string, number | null>;
 }
 
-export type OverviewValues = MetricSet & Record<(typeof EXTRA_COUNTERS)[number] | "interactionRate", number | null>;
+export type OverviewValues = MetricSet & Record<string, number | null>;
 
 const ratioOf = (n: number, d: number) => (d > 0 ? n / d : null);
 
@@ -121,6 +184,8 @@ export function withExtras(set: MetricSet, ex: ExtraTotals | null | undefined, s
     phoneCalls: ex?.phoneCalls ?? null,
   };
   if (scope === "GOOGLE" && interactions != null && ex) out.conversionRate = ratioOf(ex.convCovered, interactions);
+  for (const [k, v] of Object.entries(ex?.dyn ?? {})) out[k] = v;
+  for (const k of LIVE_METRIC_KEYS) out[k] = ex?.live?.[k] ?? null;
   return out;
 }
 
@@ -166,6 +231,7 @@ const SPECS: Partial<Record<Platform, PlatformSpec>> = {
       { id: "performance", title: "Performance", keys: ["clicks", "impressions", "ctr", "cpc", "spend", "interactions", "interactionRate", "cpm"] },
       { id: "conversions", title: "Conversions", keys: ["conversions", "cpa", "conversionRate", "allConversions"] },
       { id: "value", title: "Conversion value", keys: ["conversionValue", "roas"] },
+      { id: "competitive", title: "Competitive Metrics", keys: ["searchImpressionShare", "contentImpressionShare"] },
       { id: "calls", title: "Call details", keys: ["phoneCalls"] },
     ],
     hasVideo: true,
@@ -248,6 +314,23 @@ export function platformCatalog(scope: LayoutScope): PlatformCatalog {
   return c;
 }
 
+/** Which entry of METRIC_FORMATS formats a card: per-action conversions like `conversions`, their value like `conversionValue`. */
+export function metricFormatKey(key: string): string {
+  const d = parseDynamicKey(key);
+  return d ? (d.kind === "conv" ? "conversions" : "conversionValue") : key;
+}
+
+/** Name of any card: the platform's own for fixed metrics, the action or category name for per-action ones. */
+export function cardLabel(scope: LayoutScope, key: string, extras?: OverviewCatalogExtras | null): string {
+  const d = parseDynamicKey(key);
+  if (!d) return metricInfo(scope, key as OverviewMetricKey).label;
+  const name = d.by === "action" ? (extras?.actions.find((a) => a.id === d.id)?.name ?? `Action ${d.id}`) : conversionCategoryLabel(d.id);
+  return d.kind === "conv" ? name : `${name} (value)`;
+}
+
+/** Whether a card has a daily line to draw. Whole-range numbers (impression share) don't. */
+export const hasDailyLine = (key: string) => !isLiveMetric(key);
+
 /** The platform's own name and hint for one metric. */
 export function metricInfo(scope: LayoutScope, key: OverviewMetricKey): CatalogMetric {
   for (const g of platformCatalog(scope).groups) {
@@ -263,22 +346,25 @@ export function catalogKeys(scope: LayoutScope): OverviewMetricKey[] {
 
 export interface OverviewLayout {
   scope: LayoutScope;
-  cards: OverviewMetricKey[];
-  graph: OverviewMetricKey[];
+  /** Fixed metric keys and, on Google, per-action / per-category keys. */
+  cards: string[];
+  graph: string[];
   /** False when this is the default, nothing saved. */
   custom: boolean;
 }
 
+const cardKey = z.string().refine((k) => (OVERVIEW_METRIC_KEYS as readonly string[]).includes(k) || isDynamicKey(k), "Unknown metric");
 export const overviewLayoutSchema = z.object({
-  cards: z.array(z.enum(OVERVIEW_METRIC_KEYS)).max(MAX_CARDS),
-  graph: z.array(z.enum(OVERVIEW_METRIC_KEYS)).max(MAX_GRAPH),
+  cards: z.array(cardKey).max(MAX_CARDS),
+  graph: z.array(cardKey).max(MAX_GRAPH),
 });
 export type OverviewLayoutInput = z.infer<typeof overviewLayoutSchema>;
 
 /** Drops repeats and metrics the platform doesn't offer; keeps the user's order. */
-export function cleanLayout(scope: LayoutScope, input: { cards: readonly string[]; graph: readonly string[] }): { cards: OverviewMetricKey[]; graph: OverviewMetricKey[] } {
+export function cleanLayout(scope: LayoutScope, input: { cards: readonly string[]; graph: readonly string[] }): { cards: string[]; graph: string[] } {
   const allowed = new Set<string>(catalogKeys(scope));
-  const pick = (list: readonly string[], max: number) => [...new Set(list)].filter((k): k is OverviewMetricKey => allowed.has(k)).slice(0, max);
+  const ok = (k: string) => allowed.has(k) || (scope === "GOOGLE" && isDynamicKey(k));
+  const pick = (list: readonly string[], max: number) => [...new Set(list)].filter(ok).slice(0, max);
   return { cards: pick(input.cards, MAX_CARDS), graph: pick(input.graph, MAX_GRAPH) };
 }
 

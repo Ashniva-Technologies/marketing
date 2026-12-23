@@ -424,6 +424,27 @@ describe("Google fetchMetrics", () => {
   });
 });
 
+describe("Google conversion actions and range metrics", () => {
+  it("reads conversions per named action, keyed by the action's id", async () => {
+    server.use(
+      googleSearch({
+        customer: [
+          { segments: { date: "2026-10-01", conversionAction: "customers/1/conversionActions/555", conversionActionName: "Phone Call Click", conversionActionCategory: "PHONE_CALL_LEAD" }, metrics: { conversions: 3, conversionsValue: 30 } },
+          { segments: { date: "2026-10-01" }, metrics: { conversions: 1 } },
+        ],
+      }),
+    );
+    const out = await g().fetchConversionActions!(auth(), acct, { from: "2026-10-01", to: "2026-10-01" });
+    expect(out).toEqual([{ date: "2026-10-01", actionId: "555", name: "Phone Call Click", category: "PHONE_CALL_LEAD", conversions: 3, conversionValue: 30 }]);
+  });
+
+  it("reads impression share for the whole range", async () => {
+    server.use(googleSearch({ customer: [{ metrics: { searchImpressionShare: 0.62, impressions: "5000" } }] }));
+    const out = await g().fetchRangeMetrics!(auth(), acct, { from: "2026-10-01", to: "2026-10-31" });
+    expect(out).toEqual({ searchImpressionShare: 0.62, contentImpressionShare: null, impressions: 5000 });
+  });
+});
+
 describe("Google actions", () => {
   const mutateOk = (path: string) => http.post(`${ADS}/customers/:cid/${path}`, () => HttpResponse.json({ results: [{ resourceName: "customers/1112223333/x/1" }] }));
 

@@ -73,11 +73,31 @@ describe("overview Google counters", () => {
     const ov = `/api/workspaces/${made.workspace.id}/overview?from=2026-10-19&to=2026-10-21&platform=GOOGLE&compare=previous`;
     const r = await api.get(ov);
     expect(r.status).toBe(200);
-    expect(r.body.extras.totals).toEqual({ interactions: 200, allConversions: 20, phoneCalls: 3, impCovered: 2000, convCovered: 20 });
+    expect(r.body.extras.totals).toMatchObject({ interactions: 200, allConversions: 20, phoneCalls: 3, impCovered: 2000, convCovered: 20 });
     expect(r.body.timeseries.find((p: { date: string }) => p.date === "2026-10-19").extra.interactions).toBeNull();
     // Without a Google account in the filter there is nothing extra to send.
     const meta = await api.get(`/api/workspaces/${made.workspace.id}/overview?from=2026-10-19&to=2026-10-21&platform=META&compare=previous`);
     expect(meta.body.extras).toBeNull();
     void base;
+
+    // Per conversion action and category, asked for by key; and the picker's list.
+    const day = (d: string) => new Date(`${d}T00:00:00Z`);
+    await prisma.conversionActionDaily.createMany({
+      data: [
+        { adAccountId: acct.id, date: day("2026-10-20"), actionId: "555", actionName: "Phone Call Click", category: "PHONE_CALL_LEAD", conversions: 4, conversionValue: 40 },
+        { adAccountId: acct.id, date: day("2026-10-21"), actionId: "555", actionName: "Phone Call Click", category: "PHONE_CALL_LEAD", conversions: 2, conversionValue: 20 },
+        { adAccountId: acct.id, date: day("2026-10-21"), actionId: "777", actionName: "Form", category: "SUBMIT_LEAD_FORM", conversions: 5, conversionValue: 0 },
+      ],
+    });
+    const dyn = await api.get(`${ov}&cards=conv:action:555,convValue:category:PHONE_CALL_LEAD,conv:category:SUBMIT_LEAD_FORM`);
+    expect(dyn.body.extras.totals.dyn).toEqual({ "conv:action:555": 6, "convValue:category:PHONE_CALL_LEAD": 60, "conv:category:SUBMIT_LEAD_FORM": 5 });
+    expect(dyn.body.timeseries.find((p: { date: string }) => p.date === "2026-10-21").extra.dyn["conv:action:555"]).toBe(2);
+    const cat = await api.get(`/api/workspaces/${made.workspace.id}/overview/catalog?scope=GOOGLE`);
+    expect(cat.body.actions.map((a: { id: string }) => a.id).sort()).toEqual(["555", "777"]);
+    expect(cat.body.categories.map((c: { label: string }) => c.label)).toEqual(["Phone call leads", "Submit lead forms"]);
+    // Saved cards may hold these keys on Google only.
+    expect((await api.put(`${base}?scope=GOOGLE`).send({ cards: ["conv:action:555"], graph: [] })).body.cards).toEqual(["conv:action:555"]);
+    expect((await api.put(`${base}?scope=META`).send({ cards: ["spend", "conv:action:555"], graph: [] })).body.cards).toEqual(["spend"]);
+    expect((await api.get(`/api/workspaces/${made.workspace.id}/overview/catalog?scope=META`)).body).toEqual({ actions: [], categories: [] });
   });
 });

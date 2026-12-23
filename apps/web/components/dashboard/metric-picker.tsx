@@ -1,6 +1,6 @@
 "use client";
 
-import { MAX_CARDS, MAX_GRAPH, metricInfo, platformCatalog, type LayoutScope, type OverviewLayout, type OverviewMetricKey } from "@ashniva/shared";
+import { cardLabel, dynamicKey, MAX_CARDS, MAX_GRAPH, metricInfo, platformCatalog, type LayoutScope, type OverviewCatalogExtras, type OverviewLayout, type OverviewMetricKey } from "@ashniva/shared";
 import { ChevronDown, GripVertical, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { Reorder } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
@@ -19,19 +19,22 @@ export function MetricPicker({
   scope,
   platformName,
   layout,
+  catalog: extras,
   saving,
   onSave,
 }: {
   scope: LayoutScope;
   platformName: string | null;
   layout: OverviewLayout;
+  /** Conversion actions and categories (Google). */
+  catalog?: OverviewCatalogExtras | null;
   saving: boolean;
   /** `null` goes back to the default set. */
-  onSave: (next: { cards: OverviewMetricKey[]; graph: OverviewMetricKey[] } | null) => Promise<unknown>;
+  onSave: (next: { cards: string[]; graph: string[] } | null) => Promise<unknown>;
 }) {
   const catalog = platformCatalog(scope);
   const [open, setOpen] = useState(false);
-  const [cards, setCards] = useState<OverviewMetricKey[]>(layout.cards);
+  const [cards, setCards] = useState<string[]>(layout.cards);
   const [query, setQuery] = useState("");
   const [closed, setClosed] = useState<Set<string>>(new Set());
 
@@ -44,14 +47,37 @@ export function MetricPicker({
   }, [open, layout.cards]);
 
   const q = query.trim().toLowerCase();
+  type Item = { key: string; label: string; hint?: string; note?: string };
+  type Sub = { id: string; title: string; items: Item[] };
   const groups = useMemo(() => {
-    const recommended = { id: "recommended", title: "Recommended columns", metrics: catalog.recommended.map((k) => metricInfo(scope, k)) };
-    return [recommended, ...catalog.groups]
-      .map((g) => ({ ...g, metrics: q ? g.metrics.filter((m) => m.label.toLowerCase().includes(q) || m.hint.toLowerCase().includes(q)) : g.metrics }))
-      .filter((g) => g.metrics.length > 0);
-  }, [catalog, scope, q]);
+    const fixed = (m: { key: string; label: string; hint: string; note?: string }): Item => ({ key: m.key, label: m.label, hint: m.hint, note: m.note });
+    const subsFor = (kind: "conv" | "convValue"): Sub[] =>
+      extras && (extras.actions.length || extras.categories.length)
+        ? [
+            { id: `${kind}-actions`, title: "Conversion actions", items: extras.actions.map((a) => ({ key: dynamicKey(kind, "action", a.id), label: kind === "conv" ? a.name : `${a.name} (value)` })) },
+            { id: `${kind}-categories`, title: "Conversion categories", items: extras.categories.map((c) => ({ key: dynamicKey(kind, "category", c.category), label: kind === "conv" ? c.label : `${c.label} (value)` })) },
+          ].filter((x) => x.items.length > 0)
+        : [];
+    const recommended = { id: "recommended", title: "Recommended columns", items: catalog.recommended.map((k) => fixed(metricInfo(scope, k))), subs: [] as Sub[] };
+    const real = catalog.groups.map((g) => ({
+      id: g.id,
+      title: g.title,
+      items: g.metrics.map(fixed),
+      subs: g.id === "conversions" ? subsFor("conv") : g.id === "value" ? subsFor("convValue") : [],
+    }));
+    const match = (i: Item) => !q || i.label.toLowerCase().includes(q) || (i.hint ?? "").toLowerCase().includes(q);
+    return [recommended, ...real]
+      .map((g) => ({ ...g, items: g.items.filter(match), subs: g.subs.map((s) => ({ ...s, items: s.items.filter(match) })).filter((s) => s.items.length > 0) }))
+      .filter((g) => g.items.length > 0 || g.subs.length > 0);
+  }, [catalog, scope, q, extras]);
 
-  const toggle = (k: OverviewMetricKey) =>
+  const setMany = (keys: string[], on: boolean) =>
+    setCards((cur) => {
+      const rest = cur.filter((k) => !keys.includes(k));
+      return on ? [...cur, ...keys.filter((k) => !cur.includes(k))].slice(0, MAX_CARDS) : rest;
+    });
+
+  const toggle = (k: string) =>
     setCards((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : cur.length >= MAX_CARDS ? cur : [...cur, k]));
 
   const apply = async () => {
@@ -124,23 +150,32 @@ export function MetricPicker({
                       <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", shut && "-rotate-90")} />
                     </button>
                     {!shut && (
-                      <ul className="pb-1">
-                        {g.metrics.map((m) => {
-                          const on = cards.includes(m.key);
-                          const id = `mp-${g.id}-${m.key}`;
+                      <>
+                        <ul className="pb-1">
+                          {g.items.map((m) => (
+                            <PickRow key={m.key} id={`mp-${g.id}-${m.key}`} item={m} on={cards.includes(m.key)} onToggle={() => toggle(m.key)} />
+                          ))}
+                        </ul>
+                        {g.subs.map((sub) => {
+                          const keys = sub.items.map((i) => i.key);
                           return (
-                            <li key={m.key}>
-                              <label htmlFor={id} className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-muted/50">
-                                <Checkbox id={id} checked={on} onCheckedChange={() => toggle(m.key)} className="mt-0.5" />
-                                <span className="min-w-0 text-sm">
-                                  <span className="font-medium text-foreground">{m.label}</span>
-                                  {m.note && <span className="mt-0.5 block text-xs text-muted-foreground">{m.note}</span>}
+                            <div key={sub.id} className="mb-1 ml-2 border-l pl-2">
+                              <div className="flex items-center justify-between px-2 pt-1.5 text-xs font-semibold text-muted-foreground">
+                                {sub.title}
+                                <span className="flex gap-2">
+                                  <button type="button" className="hover:text-foreground hover:underline" onClick={() => setMany(keys, true)}>Select all</button>
+                                  <button type="button" className="hover:text-foreground hover:underline" onClick={() => setMany(keys, false)}>Clear all</button>
                                 </span>
-                              </label>
-                            </li>
+                              </div>
+                              <ul>
+                                {sub.items.map((m) => (
+                                  <PickRow key={m.key} id={`mp-${sub.id}-${m.key}`} item={m} on={cards.includes(m.key)} onToggle={() => toggle(m.key)} />
+                                ))}
+                              </ul>
+                            </div>
                           );
                         })}
-                      </ul>
+                      </>
                     )}
                   </section>
                 );
@@ -157,10 +192,10 @@ export function MetricPicker({
               {cards.map((k) => (
                 <Reorder.Item key={k} value={k} className="flex cursor-grab items-center gap-2 rounded-lg border bg-card px-2 py-2 text-sm shadow-soft-1 active:cursor-grabbing">
                   <GripVertical className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="min-w-0 flex-1 truncate font-medium">{metricInfo(scope, k).label}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium">{cardLabel(scope, k, extras)}</span>
                   <button
                     type="button"
-                    aria-label={`Remove ${metricInfo(scope, k).label}`}
+                    aria-label={`Remove ${cardLabel(scope, k, extras)}`}
                     onClick={() => toggle(k)}
                     className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/45 focus-visible:outline-none"
                   >
@@ -189,5 +224,19 @@ export function MetricPicker({
         </SheetFooter>
       </SheetContent>
     </Sheet>
+  );
+}
+
+function PickRow({ id, item, on, onToggle }: { id: string; item: { key: string; label: string; note?: string }; on: boolean; onToggle: () => void }) {
+  return (
+    <li>
+      <label htmlFor={id} className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-muted/50">
+        <Checkbox id={id} checked={on} onCheckedChange={onToggle} className="mt-0.5" />
+        <span className="min-w-0 text-sm">
+          <span className="font-medium text-foreground">{item.label}</span>
+          {item.note && <span className="mt-0.5 block text-xs text-muted-foreground">{item.note}</span>}
+        </span>
+      </label>
+    </li>
   );
 }

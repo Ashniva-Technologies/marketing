@@ -1,6 +1,6 @@
 "use client";
 
-import { PLATFORM_INFO, defaultLayout, isPlatformShown, metricInfo, withExtras, type LayoutScope, type Platform } from "@ashniva/shared";
+import { PLATFORM_INFO, defaultLayout, isPlatformShown, cardLabel, metricInfo, isDynamicKey, withExtras, type LayoutScope, type Platform } from "@ashniva/shared";
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -24,7 +24,7 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { timeAgo } from "@/lib/format";
 import { useCompare, useDateRange } from "@/lib/date-range";
-import { useOverview, useOverviewLayout, useSaveOverviewLayout } from "@/lib/queries";
+import { useOverview, useOverviewCatalog, useOverviewLayout, useSaveOverviewLayout } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 /** The API sends its top six by spend; hidden platforms are dropped here too, in case any slip through. */
@@ -33,11 +33,12 @@ const TOP_CAMPAIGNS = 6;
 export default function OverviewPage() {
   const { workspace } = useWorkspace();
   const [platform, setPlatform] = useState<Platform | undefined>();
-  const overview = useOverview(workspace.id, platform);
   const scope: LayoutScope = platform ?? "ALL";
   const savedLayout = useOverviewLayout(workspace.id, scope);
   const saveLayout = useSaveOverviewLayout(workspace.id, scope);
   const layout = savedLayout.data ?? defaultLayout(scope);
+  const catalogExtras = useOverviewCatalog(workspace.id, scope).data ?? null;
+  const overview = useOverview(workspace.id, platform, undefined, layout.cards);
   const cmp = useCompare();
   const current = useDateRange();
   const compareLabel = cmp.choice === "none" ? null : cmp.choice === "year" ? "same dates last year" : "previous period";
@@ -52,7 +53,7 @@ export default function OverviewPage() {
         actions={
           !empty && (
             <>
-              <MetricPicker scope={scope} platformName={platform ? PLATFORM_INFO[platform].name : null} layout={layout} saving={saveLayout.isPending} onSave={(next) => saveLayout.mutateAsync(next)} />
+              <MetricPicker scope={scope} platformName={platform ? PLATFORM_INFO[platform].name : null} layout={layout} catalog={catalogExtras} saving={saveLayout.isPending} onSave={(next) => saveLayout.mutateAsync(next)} />
               {data && <SyncStatus failing={data.accounts.failing} lastSyncedAt={data.lastSyncedAt} workspaceId={workspace.id} />}
               <DateRangePicker />
             </>
@@ -77,7 +78,8 @@ export default function OverviewPage() {
           <CompareBar platforms={data.availablePlatforms.filter(isPlatformShown)} platform={platform} onPlatformChange={setPlatform} />
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-3.5">
             {layout.cards.map((metric, i) => {
-              const info = metricInfo(scope, metric);
+              const dyn = isDynamicKey(metric);
+              const info = dyn ? { label: cardLabel(scope, metric, catalogExtras), hint: "Conversions of this conversion action or category, as Google counts them." } : metricInfo(scope, metric as never);
               return (
                 <KpiCard
                   key={metric}
@@ -104,7 +106,7 @@ export default function OverviewPage() {
 
           <ProfitCard totals={data.totals} previous={data.previous} currency={data.currency} showPrevious={cmp.choice !== "none"} />
 
-          <PerformanceChart scope={scope} options={layout.cards} initial={layout.graph} series={data.timeseries} currency={data.currency} range={{ from: current.from, to: current.to }} compare={compareLabel ? { series: data.previousTimeseries, label: compareLabel, range: data.compareRange } : null} />
+          <PerformanceChart scope={scope} catalog={catalogExtras} options={layout.cards} initial={layout.graph} series={data.timeseries} currency={data.currency} range={{ from: current.from, to: current.to }} compare={compareLabel ? { series: data.previousTimeseries, label: compareLabel, range: data.compareRange } : null} />
 
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
             <PlatformBreakdown rows={data.byPlatform.filter((row) => isPlatformShown(row.platform))} currency={data.currency} />

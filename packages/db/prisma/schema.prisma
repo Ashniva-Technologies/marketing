@@ -347,7 +347,7 @@ model Workspace {
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 
-  org                    Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  org                    Organization              @relation(fields: [orgId], references: [id], onDelete: Cascade)
   members                MembershipWorkspace[]
   overviewLayouts        OverviewLayout[]
   adAccounts             AdAccount[]
@@ -496,15 +496,16 @@ model AdAccount {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  org          Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  connection   PlatformConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
-  workspace    Workspace?         @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
-  spendBudget  SpendBudget?
-  campaigns    Campaign[]
-  adGroups     AdGroup[]
-  ads          Ad[]
-  metrics      MetricDaily[]
-  shopifyStore ShopifyStore?
+  org                  Organization            @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  connection           PlatformConnection      @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  workspace            Workspace?              @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  spendBudget          SpendBudget?
+  campaigns            Campaign[]
+  conversionActionDays ConversionActionDaily[]
+  adGroups             AdGroup[]
+  ads                  Ad[]
+  metrics              MetricDaily[]
+  shopifyStore         ShopifyStore?
 
   @@unique([orgId, platform, externalId])
   @@index([workspaceId])
@@ -585,9 +586,9 @@ model Ad {
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
-  adAccount AdAccount  @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
-  campaign  Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  adGroup   AdGroup    @relation(fields: [adGroupId], references: [id], onDelete: Cascade)
+  adAccount AdAccount        @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
+  campaign  Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  adGroup   AdGroup          @relation(fields: [adGroupId], references: [id], onDelete: Cascade)
   fatigue   AdFatigue?
   tagging   CreativeTagging? // Creative analytics
 
@@ -1224,6 +1225,24 @@ model NotificationPreference {
   @@map("notification_preferences")
 }
 
+/// Daily conversions of one named conversion action in one ad account (Google Ads), for the Overview's per-action and per-category cards.
+model ConversionActionDaily {
+  adAccountId     String
+  date            DateTime @db.Date
+  actionId        String
+  actionName      String
+  /// The platform's category, e.g. PURCHASE or SUBMIT_LEAD_FORM
+  category        String
+  conversions     Decimal  @default(0) @db.Decimal(14, 2)
+  conversionValue Decimal  @default(0) @db.Decimal(14, 2)
+
+  adAccount AdAccount @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
+
+  @@id([adAccountId, date, actionId])
+  @@index([adAccountId, date])
+  @@map("conversion_action_daily")
+}
+
 /// Which metric cards and graph lines one user sees on a workspace's Overview, per platform ("ALL" = no platform filter).
 /// No row means the default set.
 model OverviewLayout {
@@ -1813,8 +1832,8 @@ model DataConnection {
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 
-  org     Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  exports DataExport[]
+  org         Organization          @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  exports     DataExport[]
   searchLinks SearchAnalyticsLink[] // GA4 + Search Console import
 
   @@unique([orgId, kind, externalUserId])
@@ -4022,12 +4041,12 @@ model CreativeInsightsSettings {
 
 /// Tags of one ad's creative, or of one competitor ad, in the fixed taxonomy (CreativeTags in @ashniva/shared).
 model CreativeTagging {
-  id              String        @id @default(cuid())
+  id              String    @id @default(cuid())
   orgId           String
   workspaceId     String
   /// Exactly one of adId / competitorAdId is set
-  adId            String?       @unique
-  competitorAdId  String?       @unique
+  adId            String?   @unique
+  competitorAdId  String?   @unique
   /// SHA-256 of the thumbnail URL and copy: unchanged means nothing to re-read
   sourceKey       String
   /// SHA-256 of what the AI saw (image bytes + copy): the same creative is tagged once per organization
@@ -4035,18 +4054,18 @@ model CreativeTagging {
   taxonomyVersion Int
   tags            Json?
   /// PENDING | DONE | FAILED | SKIPPED
-  status          String        @default("PENDING")
+  status          String    @default("PENDING")
   /// AI | CACHE | MANUAL (a person's edit, kept until the creative changes)
   source          String?
   editedById      String?
   editedAt        DateTime?
   model           String?
-  tokensUsed      Int           @default(0)
-  attempts        Int           @default(0)
+  tokensUsed      Int       @default(0)
+  attempts        Int       @default(0)
   error           String?
   taggedAt        DateTime?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   ad           Ad?           @relation(fields: [adId], references: [id], onDelete: Cascade)
   competitorAd CompetitorAd? @relation(fields: [competitorAdId], references: [id], onDelete: Cascade)
@@ -4058,25 +4077,25 @@ model CreativeTagging {
 
 /// A competitor whose Meta ads are tracked through the Ad Library API (EU countries) or linked to the public Ad Library.
 model Competitor {
-  id            String         @id @default(cuid())
+  id            String    @id @default(cuid())
   orgId         String
   workspaceId   String
   name          String
   website       String?
   /// Facebook Page IDs searched in the Ad Library (up to 10)
-  pageIds       String[]       @default([])
+  pageIds       String[]  @default([])
   /// Keywords searched when no Page ID is known (the name when empty)
   searchTerms   String?
   /// ISO country codes; only EU countries are searched through the API
-  countries     String[]       @default([])
+  countries     String[]  @default([])
   /// ONBOARDING | MANUAL
-  source        String         @default("MANUAL")
-  active        Boolean        @default(true)
+  source        String    @default("MANUAL")
+  active        Boolean   @default(true)
   lastCheckedAt DateTime?
   lastError     String?
   createdById   String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   ads       CompetitorAd[]
@@ -4087,28 +4106,28 @@ model Competitor {
 
 /// One ad a competitor ran, as the Ad Library API returned it (text only: the API gives no image or video files).
 model CompetitorAd {
-  id           String           @id @default(cuid())
+  id           String    @id @default(cuid())
   competitorId String
   workspaceId  String
   /// Ad Library ID
   libraryId    String
   pageId       String?
   pageName     String?
-  bodies       String[]         @default([])
-  titles       String[]         @default([])
-  descriptions String[]         @default([])
-  captions     String[]         @default([])
-  languages    String[]         @default([])
-  platforms    String[]         @default([])
+  bodies       String[]  @default([])
+  titles       String[]  @default([])
+  descriptions String[]  @default([])
+  captions     String[]  @default([])
+  languages    String[]  @default([])
+  platforms    String[]  @default([])
   startedAt    DateTime?
   stoppedAt    DateTime?
   adCreatedAt  DateTime?
-  active       Boolean          @default(true)
+  active       Boolean   @default(true)
   /// Countries searched when it was found
-  countries    String[]         @default([])
+  countries    String[]  @default([])
   euReach      Int?
-  firstSeenAt  DateTime         @default(now())
-  lastSeenAt   DateTime         @default(now())
+  firstSeenAt  DateTime  @default(now())
+  lastSeenAt   DateTime  @default(now())
   /// Set once a weekly digest included it (ads from a competitor's first check count as already seen)
   digestedAt   DateTime?
 
@@ -4546,30 +4565,30 @@ model AgentSettings {
 /// A dashboard built from the workspace's own data. `draft` is the working copy (DashboardDoc in @ashniva/shared);
 /// each publish stores a numbered snapshot in DashboardVersion, and viewers only ever see the published one.
 model Dashboard {
-  id               String    @id @default(cuid())
-  orgId            String
-  workspaceId      String
-  name             String
-  description      String?
-  draft            Json
+  id                String    @id @default(cuid())
+  orgId             String
+  workspaceId       String
+  name              String
+  description       String?
+  draft             Json
   /// Bumped on every autosave; a save carrying an older number is refused so two tabs can't overwrite each other silently
-  draftRevision    Int       @default(1)
+  draftRevision     Int       @default(1)
   /// Latest published version number; null until first published
-  publishedVersion Int?
+  publishedVersion  Int?
   /// The draftRevision that was published, so "unpublished changes" is a number comparison
   publishedRevision Int?
   /// Shown to clients in their portal (published dashboards only)
-  portalVisible    Boolean   @default(false)
-  templateKey      String?
+  portalVisible     Boolean   @default(false)
+  templateKey       String?
   /// Groups dashboards on the list page
-  folder           String?
+  folder            String?
   /// Members who may open it besides owners, admins and whoever made it; empty means everyone in the workspace
-  restrictedTo     String[]  @default([])
-  createdById      String?
-  updatedById      String?
-  archivedAt       DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  restrictedTo      String[]  @default([])
+  createdById       String?
+  updatedById       String?
+  archivedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   org       Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
   workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -4659,14 +4678,14 @@ model DashboardSchedule {
 
 /// One email send of a dashboard schedule (scheduled or "Send now"), kept for the history in the schedule dialog.
 model DashboardRun {
-  id          String    @id @default(cuid())
+  id          String   @id @default(cuid())
   dashboardId String
   /// "SUCCESS", "FAILED" or "SKIPPED"
   status      String
-  trigger     String    @default("schedule")
+  trigger     String   @default("schedule")
   recipients  String[]
   error       String?
-  createdAt   DateTime  @default(now())
+  createdAt   DateTime @default(now())
 
   dashboard Dashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
 
@@ -4693,13 +4712,13 @@ model DashboardTemplate {
 
 /// A table the workspace brought in for its dashboards: an uploaded CSV or a published Google Sheet.
 model StudioDataset {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   workspaceId String
   name        String
   /// Set for a Google Sheet, so it can be read again
   sheetUrl    String?
   /// csv, sheet, url, postgres, mysql, bigquery or youtube
-  kind        String   @default("csv")
+  kind        String    @default("csv")
   /// A connector's address, query and key: AES-256-GCM encrypted
   config      String?
   /// Why the last automatic read failed
@@ -4708,9 +4727,9 @@ model StudioDataset {
   checkedAt   DateTime?
   /// Which of the file's headers became category, subcategory and the three numbers
   columns     Json
-  rowCount    Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  rowCount    Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   rows      StudioDatasetRow[]
@@ -4776,19 +4795,19 @@ model DashboardAlert {
 /// A support ticket a user raised from inside the app. The ticket itself lives in Ashniva Desk; this row
 /// remembers whose it is, so "My tickets" lists only the person's own and reads the live status from Desk.
 model SupportTicket {
-  id          String   @id @default(cuid())
-  orgId       String
-  userId      String
+  id           String   @id @default(cuid())
+  orgId        String
+  userId       String
   /// Desk's ticket id, used to read the status back.
-  deskTicketId String  @unique
+  deskTicketId String   @unique
   /// Desk's reference to quote, e.g. T-123.
-  deskKey     String
-  title       String
+  deskKey      String
+  title        String
   /// The screen the person was on when they raised it.
-  context     String?
+  context      String?
   /// Last status seen from Desk, shown when Desk cannot be reached.
-  lastStatus  String
-  createdAt   DateTime @default(now())
+  lastStatus   String
+  createdAt    DateTime @default(now())
 
   org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
   user User         @relation(fields: [userId], references: [id], onDelete: Cascade)

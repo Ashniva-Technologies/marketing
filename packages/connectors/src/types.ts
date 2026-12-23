@@ -76,6 +76,17 @@ export interface AccountStructure {
 
 export type MetricLevel = "CAMPAIGN" | "AD_GROUP" | "AD";
 
+/** One day's conversions of one named conversion action (Google Ads), summed over the whole account. */
+export interface ExternalConversionDay {
+  date: string;
+  actionId: string;
+  name: string;
+  /** The platform's category for the action, e.g. PURCHASE, SUBMIT_LEAD_FORM */
+  category: string;
+  conversions: number;
+  conversionValue: number;
+}
+
 export interface ExternalMetricRow {
   /** YYYY-MM-DD in the ad account's timezone */
   date: string;
@@ -338,6 +349,11 @@ export interface AdPlatformConnector {
     account: AccountRef,
     range: { from: string; to: string },
   ): Promise<ExternalMetricRow[]>;
+
+  /** Optional: daily conversions per named conversion action, for the Overview's per-action and per-category cards. */
+  fetchConversionActions?(auth: ConnectorAuth, account: AccountRef, range: { from: string; to: string }): Promise<ExternalConversionDay[]>;
+  /** Optional: ratios the platform only gives for a whole date range (impression share), keyed by metric name. */
+  fetchRangeMetrics?(auth: ConnectorAuth, account: AccountRef, range: { from: string; to: string }): Promise<Record<string, number | null>>;
 
   setCampaignStatus(
     auth: ConnectorAuth,

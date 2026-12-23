@@ -1,6 +1,6 @@
 "use client";
 
-import { defaultLayout, deriveMetrics, withExtras, LOWER_IS_BETTER, metricInfo, percentChange, type LayoutScope, type MetricKey, type OverviewMetricKey, type TimeseriesPoint } from "@ashniva/shared";
+import { cardLabel, defaultLayout, deriveMetrics, hasDailyLine, LOWER_IS_BETTER, metricFormatKey, parseDynamicKey, percentChange, withExtras, type LayoutScope, type MetricKey, type OverviewCatalogExtras, type TimeseriesPoint } from "@ashniva/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis } from "recharts";
 import { METRICS } from "@/components/metrics";
@@ -12,11 +12,12 @@ import { cn } from "@/lib/utils";
 const MAX_LINES = 4;
 
 /** Metrics that share an axis when they are drawn together. */
-const UNIT: Record<OverviewMetricKey, "money" | "count" | "percent" | "ratio"> = {
+const UNIT: Partial<Record<string, "money" | "count" | "percent" | "ratio">> = {
   spend: "money", cpc: "money", cpm: "money", cpa: "money", conversionValue: "money",
   impressions: "count", clicks: "count", conversions: "count", videoViews: "count",
   ctr: "percent", conversionRate: "percent", interactionRate: "percent", roas: "ratio",
   interactions: "count", allConversions: "count", phoneCalls: "count",
+  searchImpressionShare: "percent", contentImpressionShare: "percent",
 };
 
 export interface ChartCompare {
@@ -37,6 +38,7 @@ export function PerformanceChart({
   compare,
   range,
   scope = "ALL",
+  catalog = null,
   options = defaultLayout("ALL").cards,
   initial = defaultLayout("ALL").graph,
 }: {
@@ -45,18 +47,20 @@ export function PerformanceChart({
   compare?: ChartCompare | null;
   range?: { from: string; to: string };
   scope?: LayoutScope;
+  catalog?: OverviewCatalogExtras | null;
   /** The metrics that can be drawn: the cards on the page. */
-  options?: OverviewMetricKey[];
+  options?: string[];
   /** The lines drawn to start with. */
-  initial?: OverviewMetricKey[];
+  initial?: string[];
 }) {
-  const [picked, setPicked] = useState<OverviewMetricKey[]>(initial);
+  const [picked, setPicked] = useState<string[]>(initial);
   const initialKey = initial.join(",");
   useEffect(() => setPicked(initial), [initialKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const keys = (picked.filter((k) => options.includes(k)).length ? picked.filter((k) => options.includes(k)) : options.slice(0, 1)).slice(0, MAX_LINES);
-  const toggleLine = (k: OverviewMetricKey) =>
+  const drawable = options.filter(hasDailyLine);
+  const keys = (picked.filter((k) => drawable.includes(k)).length ? picked.filter((k) => drawable.includes(k)) : drawable.slice(0, 1)).slice(0, MAX_LINES);
+  const toggleLine = (k: string) =>
     setPicked((cur) => (cur.includes(k) ? (cur.length > 1 ? cur.filter((x) => x !== k) : cur) : cur.length >= MAX_LINES ? [...cur.slice(1), k] : [...cur, k]));
-  const label = (k: string) => metricInfo(scope, k as OverviewMetricKey).label;
+  const label = (k: string) => cardLabel(scope, k, catalog);
   const config = useMemo(
     () => Object.fromEntries(keys.map((k, i) => [k, { label: label(k), color: `var(--chart-${(i % 5) + 1})` }])) as ChartConfig,
     [keys.join(","), scope], // eslint-disable-line react-hooks/exhaustive-deps
@@ -77,9 +81,10 @@ export function PerformanceChart({
     [series, compare, scope, keys.join(",")], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Lines in the same unit share the left axis; the first other unit gets the right one.
-  const sideOf = (k: OverviewMetricKey) => (UNIT[k] === UNIT[keys[0]!] ? "left" : "right");
+  const unitOf = (k: string) => UNIT[k] ?? (parseDynamicKey(k)?.kind === "convValue" ? "money" : "count");
+  const sideOf = (k: string) => (unitOf(k) === unitOf(keys[0]!) ? "left" : "right");
   const rightKey = keys.find((k) => sideOf(k) === "right");
-  const yFormat = (v: number) => METRICS[keys[0]!]!.short(v, currency);
+  const yFormat = (v: number) => METRICS[metricFormatKey(keys[0]!)]!.short(v, currency);
   const tickInterval = Math.max(0, Math.ceil(data.length / 8) - 1);
   const showPrev = !!compare && compare.series.length > 0;
 
@@ -92,7 +97,7 @@ export function PerformanceChart({
       bodyClassName="px-2 sm:px-4"
       action={
         <div className="flex flex-wrap justify-end gap-1.5" role="group" aria-label="Metrics on the graph">
-          {options.map((k) => {
+          {drawable.map((k) => {
             const on = keys.includes(k);
             return (
               <button
@@ -125,7 +130,7 @@ export function PerformanceChart({
           <CartesianGrid vertical={false} stroke="var(--border)" />
           <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={10} tickFormatter={shortDate} interval={tickInterval} />
           <YAxis yAxisId="left" tickLine={false} axisLine={false} width={56} tickFormatter={yFormat} />
-          {rightKey && <YAxis yAxisId="right" orientation="right" tickLine={false} axisLine={false} width={56} tickFormatter={(v: number) => METRICS[rightKey]!.short(v, currency)} />}
+          {rightKey && <YAxis yAxisId="right" orientation="right" tickLine={false} axisLine={false} width={56} tickFormatter={(v: number) => METRICS[metricFormatKey(rightKey)]!.short(v, currency)} />}
           <Tooltip cursor={{ stroke: "var(--border)" }} content={<ChartTip keys={keys} currency={currency} compare={showPrev ? compare! : null} nameOf={label} />} />
           {keys.map((k, i) => {
             const axis = sideOf(k);
@@ -198,7 +203,7 @@ function ChartTip({
           const up = known && change > 0;
           // More spend isn't good or bad by itself, so it stays neutral; every other metric is judged.
           const good = flat || !known || k === "spend" ? null : LOWER_IS_BETTER.has(k as MetricKey) ? !up : up;
-          const m = METRICS[k]!;
+          const m = METRICS[metricFormatKey(k)]!;
           return (
             <div key={k} className="space-y-1">
               <div className="flex items-center gap-1.5 font-semibold text-foreground">

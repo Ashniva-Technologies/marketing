@@ -21,6 +21,8 @@ import { getConnectorAuth } from "./tokens";
 
 /** Platforms restate recent days as attribution settles, so re-fetch this many days every sync. */
 const RESTATEMENT_DAYS = 7;
+/** Google counts a conversion on the day of the click and keeps adding to old days for up to 90 days, so it re-reads a month. */
+const RESTATEMENT_DAYS_BY_PLATFORM: Partial<Record<string, number>> = { GOOGLE: 30 };
 const BATCH = 2000;
 
 export interface SyncStats {
@@ -205,10 +207,11 @@ async function syncAdAccount(connection: PlatformConnection, account: AdAccount,
   const initialDays = Number(process.env.INITIAL_SYNC_DAYS ?? 90);
   const initialFrom = addDays(today, -initialDays + 1);
   // Counted from the last sync, not from today, so a long outage or unassignment leaves no hole.
-  const resumeFrom = account.lastSyncedAt ? addDays(toISODate(account.lastSyncedAt), -RESTATEMENT_DAYS) : initialFrom;
+  const resumeFrom = account.lastSyncedAt ? addDays(toISODate(account.lastSyncedAt), -(RESTATEMENT_DAYS_BY_PLATFORM[account.platform] ?? RESTATEMENT_DAYS)) : initialFrom;
   const from = resumeFrom > initialFrom ? resumeFrom : initialFrom;
   const rows = await connector.fetchMetrics(auth, ref, { from, to: today });
   const metricRows = await upsertMetrics(account, rows, ids);
+  await syncConversionActions(connector, auth, ref, account, { from, to: today });
 
   await prisma.adAccount.update({ where: { id: account.id }, data: { lastSyncedAt: new Date() } });
   return {
@@ -218,6 +221,30 @@ async function syncAdAccount(connection: PlatformConnection, account: AdAccount,
     metricRows,
     warning,
   };
+}
+
+/** Per-action conversions where the platform has them. Never fails the sync: the other numbers are already saved. */
+async function syncConversionActions(
+  connector: ReturnType<ReturnType<typeof connectors>["get"]>,
+  auth: ConnectorAuth,
+  ref: Parameters<ReturnType<ReturnType<typeof connectors>["get"]>["fetchMetrics"]>[1],
+  account: AdAccount,
+  range: { from: string; to: string },
+) {
+  if (!connector.fetchConversionActions) return;
+  try {
+    const days = await connector.fetchConversionActions(auth, ref, range);
+    // The range is re-read in full, so what the platform no longer reports for it is dropped.
+    await prisma.conversionActionDaily.deleteMany({ where: { adAccountId: account.id, date: { gte: date(range.from)!, lte: date(range.to)! } } });
+    for (const chunk of chunks(days, 500)) {
+      await prisma.conversionActionDaily.createMany({
+        data: chunk.map((d) => ({ adAccountId: account.id, date: date(d.date)!, actionId: d.actionId, actionName: d.name, category: d.category, conversions: d.conversions, conversionValue: d.conversionValue })),
+        skipDuplicates: true,
+      });
+    }
+  } catch (err) {
+    console.warn(`[sync] conversion actions skipped for ${account.id}:`, err instanceof Error ? err.message : err);
+  }
 }
 
 /**

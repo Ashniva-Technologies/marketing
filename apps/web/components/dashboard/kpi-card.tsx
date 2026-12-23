@@ -1,6 +1,6 @@
 "use client";
 
-import { deriveMetrics, LOWER_IS_BETTER, percentChange, withExtras, type LayoutScope, type MetricKey, type OverviewMetricKey, type OverviewValues, type TimeseriesPoint } from "@ashniva/shared";
+import { deriveMetrics, LOWER_IS_BETTER, metricFormatKey, percentChange, withExtras, type LayoutScope, type MetricKey, type OverviewValues, type TimeseriesPoint } from "@ashniva/shared";
 import { useMemo } from "react";
 import { AnimatedNumber } from "@/components/animated-number";
 import { METRICS, TrendBadge } from "@/components/metrics";
@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 
 /** The sparkline takes the colour of the change: green when it moved the right way, red when not. */
-function sparkTone(metric: OverviewMetricKey, current: number | null, previous: number | null) {
+function sparkTone(metric: string, current: number | null, previous: number | null) {
   const change = percentChange(current, previous);
   if (change == null || !Number.isFinite(change) || Math.abs(change) < 0.0005) return "default" as const;
   const good = LOWER_IS_BETTER.has(metric as MetricKey) ? change < 0 : change > 0;
@@ -30,7 +30,7 @@ export function KpiCard({
   className,
   style,
 }: {
-  metric: OverviewMetricKey;
+  metric: string;
   totals: OverviewValues;
   previous: OverviewValues;
   scope?: LayoutScope;
@@ -44,7 +44,7 @@ export function KpiCard({
   className?: string;
   style?: React.CSSProperties;
 }) {
-  const def = METRICS[metric]!;
+  const def = METRICS[metricFormatKey(metric)]!;
   const name = label ?? def.label;
   const value = totals[metric] as number | null;
   const before = previous[metric] as number | null;
