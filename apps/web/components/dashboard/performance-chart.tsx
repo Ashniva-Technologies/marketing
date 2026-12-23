@@ -18,6 +18,9 @@ const UNIT: Partial<Record<string, "money" | "count" | "percent" | "ratio">> = {
   ctr: "percent", conversionRate: "percent", interactionRate: "percent", roas: "ratio",
   interactions: "count", allConversions: "count", phoneCalls: "count",
   searchImpressionShare: "percent", contentImpressionShare: "percent",
+  linkClicks: "count", linkCtr: "percent", linkCpc: "money", landingPageViews: "count", costPerLandingPageView: "money",
+  purchases: "count", costPerPurchase: "money", leads: "count", costPerLead: "money", postEngagement: "count",
+  reach: "count", frequency: "ratio", costPerReach: "money",
 };
 
 export interface ChartCompare {

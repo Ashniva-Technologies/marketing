@@ -601,29 +601,38 @@ model Ad {
 /// Daily performance per entity. Values are in the ad account's currency.
 /// Planned: monthly range partitioning on `date` once volume requires it.
 model MetricDaily {
-  id              BigInt      @id @default(autoincrement())
-  date            DateTime    @db.Date
-  level           MetricLevel
+  id               BigInt      @id @default(autoincrement())
+  date             DateTime    @db.Date
+  level            MetricLevel
   /// Our id of the campaign / ad group / ad this row belongs to
-  entityId        String
-  adAccountId     String
-  campaignId      String
-  platform        Platform
-  impressions     Int         @default(0)
-  clicks          Int         @default(0)
-  spend           Decimal     @default(0) @db.Decimal(14, 2)
-  conversions     Decimal     @default(0) @db.Decimal(14, 2)
-  conversionValue Decimal     @default(0) @db.Decimal(14, 2)
-  videoViews      Int         @default(0)
+  entityId         String
+  adAccountId      String
+  campaignId       String
+  platform         Platform
+  impressions      Int         @default(0)
+  clicks           Int         @default(0)
+  spend            Decimal     @default(0) @db.Decimal(14, 2)
+  conversions      Decimal     @default(0) @db.Decimal(14, 2)
+  conversionValue  Decimal     @default(0) @db.Decimal(14, 2)
+  videoViews       Int         @default(0)
   /// People reached that day, where the platform reports it (Meta); frequency = impressions / reach. Null elsewhere.
-  reach           Int?
+  reach            Int?
   /// Google Ads: clicks plus other ad interactions (video views, calls, ...). Null where the platform doesn't report it or the day was synced before we stored it.
-  interactions    Int?
+  interactions     Int?
   /// Google Ads "All conv." (every conversion action, not only the primary ones). Null like `interactions`.
-  allConversions  Decimal?    @db.Decimal(14, 2)
+  allConversions   Decimal?    @db.Decimal(14, 2)
   /// Google Ads phone calls from call assets and call-only ads. Null like `interactions`.
-  phoneCalls      Int?
-  updatedAt       DateTime    @updatedAt
+  phoneCalls       Int?
+  /// Meta: clicks on links in the ad (not all clicks). Null where not reported or synced before we stored it.
+  linkClicks       Int?
+  /// Meta: landing page views
+  landingPageViews Int?
+  /// Meta: purchases and leads on their own (`conversions` adds them together)
+  purchases        Decimal?    @db.Decimal(14, 2)
+  leads            Decimal?    @db.Decimal(14, 2)
+  /// Meta: post engagements
+  postEngagement   Int?
+  updatedAt        DateTime    @updatedAt
 
   adAccount AdAccount @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
 

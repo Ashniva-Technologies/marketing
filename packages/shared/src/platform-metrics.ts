@@ -37,6 +37,21 @@ export const OVERVIEW_METRIC_KEYS = [
   // Google Ads, asked of Google for the whole date range (cannot be added up from days).
   "searchImpressionShare",
   "contentImpressionShare",
+  // Meta: stored per day.
+  "linkClicks",
+  "linkCtr",
+  "linkCpc",
+  "landingPageViews",
+  "costPerLandingPageView",
+  "purchases",
+  "costPerPurchase",
+  "leads",
+  "costPerLead",
+  "postEngagement",
+  // Meta: reach is people, so it is asked of Meta for the whole date range.
+  "reach",
+  "frequency",
+  "costPerReach",
 ] as const;
 export type OverviewMetricKey = (typeof OVERVIEW_METRIC_KEYS)[number];
 
@@ -90,12 +105,25 @@ const BASE: Record<OverviewMetricKey, { label: string; hint: string }> = {
   interactionRate: { label: "Interaction rate", hint: "Interactions divided by impressions." },
   allConversions: { label: "All conv.", hint: "Every conversion action, including the ones not counted in Conversions." },
   phoneCalls: { label: "Phone calls", hint: "Calls from call assets and call-only ads." },
+  linkClicks: { label: "Link clicks", hint: "Clicks on links in the ad that lead to a destination." },
+  linkCtr: { label: "CTR (link click-through rate)", hint: "Link clicks divided by impressions." },
+  linkCpc: { label: "CPC (cost per link click)", hint: "Amount spent divided by link clicks." },
+  landingPageViews: { label: "Landing page views", hint: "People who clicked a link and then fully loaded the landing page." },
+  costPerLandingPageView: { label: "Cost per landing page view", hint: "Amount spent divided by landing page views." },
+  purchases: { label: "Purchases", hint: "Purchases Meta attributes to the ads." },
+  costPerPurchase: { label: "Cost per purchase", hint: "Amount spent divided by purchases." },
+  leads: { label: "Leads", hint: "Leads Meta attributes to the ads." },
+  costPerLead: { label: "Cost per lead", hint: "Amount spent divided by leads." },
+  postEngagement: { label: "Post engagement", hint: "All actions people take on the ad: reactions, comments, shares, clicks." },
+  reach: { label: "Reach", hint: "People who saw the ads at least once. Meta estimates it for the date range, so it can't be added up from days." },
+  frequency: { label: "Frequency", hint: "Average number of times each person saw the ads: impressions divided by reach." },
+  costPerReach: { label: "Cost per 1,000 accounts reached", hint: "Amount spent divided by reach, per 1,000 people." },
   searchImpressionShare: { label: "Search impr. share", hint: "Impressions on the Search Network divided by the impressions you were eligible for." },
   contentImpressionShare: { label: "Impression share", hint: "Impressions on the Display Network divided by the impressions you were eligible for." },
 };
 
 /** Numbers Google only gives for a whole date range. They have no daily line and are fetched when the page opens. */
-export const LIVE_METRIC_KEYS = ["searchImpressionShare", "contentImpressionShare"] as const;
+export const LIVE_METRIC_KEYS = ["searchImpressionShare", "contentImpressionShare", "reach", "frequency", "costPerReach"] as const;
 export const isLiveMetric = (k: string): k is (typeof LIVE_METRIC_KEYS)[number] => (LIVE_METRIC_KEYS as readonly string[]).includes(k);
 
 /**
@@ -149,14 +177,24 @@ export interface OverviewCatalogExtras {
 }
 
 /** Metrics that exist only on some platforms. A catalog lists them only where the connector fills them. */
-const EXTRA_ONLY: OverviewMetricKey[] = ["interactions", "interactionRate", "allConversions", "phoneCalls", "searchImpressionShare", "contentImpressionShare"];
-export const EXTRA_COUNTERS = ["interactions", "allConversions", "phoneCalls"] as const;
+const EXTRA_ONLY: OverviewMetricKey[] = ["interactions", "interactionRate", "allConversions", "phoneCalls", "searchImpressionShare", "contentImpressionShare", "linkClicks", "linkCtr", "linkCpc", "landingPageViews", "costPerLandingPageView", "purchases", "costPerPurchase", "leads", "costPerLead", "postEngagement", "reach", "frequency", "costPerReach"];
+export const EXTRA_COUNTERS = ["interactions", "allConversions", "phoneCalls", "linkClicks", "landingPageViews", "purchases", "leads", "postEngagement"] as const;
 
 /** The additive counters some connectors store beyond the common ones, for one day or a whole range. */
 export interface ExtraTotals {
   interactions: number | null;
   allConversions: number | null;
   phoneCalls: number | null;
+  /** Meta's own counters; null until a day is synced with them. */
+  linkClicks?: number | null;
+  landingPageViews?: number | null;
+  purchases?: number | null;
+  leads?: number | null;
+  postEngagement?: number | null;
+  /** Meta rows that have the counters: their impressions, and their spend against all Meta spend, so cost per X ignores days without them. */
+  metaImpCovered?: number;
+  metaSpendCovered?: number;
+  metaSpendAll?: number;
   /** Impressions and conversions on only the days that have interactions, so rates ignore days synced before we stored them. */
   impCovered: number;
   convCovered: number;
@@ -185,7 +223,25 @@ export function withExtras(set: MetricSet, ex: ExtraTotals | null | undefined, s
   };
   if (scope === "GOOGLE" && interactions != null && ex) out.conversionRate = ratioOf(ex.convCovered, interactions);
   for (const [k, v] of Object.entries(ex?.dyn ?? {})) out[k] = v;
+  // Meta: counters per day, ratios against the days that have them. Costs use the spend of those days in the workspace currency.
+  const lc = ex?.linkClicks ?? null;
+  const share = ex?.metaSpendAll ? (ex.metaSpendCovered ?? 0) / ex.metaSpendAll : 0;
+  const coveredSpend = set.spend * share;
+  out.linkClicks = lc;
+  out.linkCtr = lc != null && ex ? ratioOf(lc, ex.metaImpCovered ?? 0) : null;
+  out.linkCpc = lc != null ? ratioOf(coveredSpend, lc) : null;
+  out.landingPageViews = ex?.landingPageViews ?? null;
+  out.costPerLandingPageView = ex?.landingPageViews != null ? ratioOf(coveredSpend, ex.landingPageViews) : null;
+  out.purchases = ex?.purchases ?? null;
+  out.costPerPurchase = ex?.purchases != null ? ratioOf(coveredSpend, ex.purchases) : null;
+  out.leads = ex?.leads ?? null;
+  out.costPerLead = ex?.leads != null ? ratioOf(coveredSpend, ex.leads) : null;
+  out.postEngagement = ex?.postEngagement ?? null;
   for (const k of LIVE_METRIC_KEYS) out[k] = ex?.live?.[k] ?? null;
+  // Reach is for the range; frequency and its cost follow from it and the range's impressions and spend.
+  const reach = ex?.live?.reach ?? null;
+  out.frequency = reach ? ratioOf(set.impressions, reach) : null;
+  out.costPerReach = reach ? (set.spend / reach) * 1000 : null;
   return out;
 }
 
@@ -252,8 +308,10 @@ const SPECS: Partial<Record<Platform, PlatformSpec>> = {
       videoViews: { label: "Video plays", hint: "Video plays." },
     },
     groups: [
-      { id: "performance", title: "Performance", keys: ["spend", "impressions", "cpm", "clicks", "ctr", "cpc"] },
-      { id: "conversions", title: "Conversions", keys: ["conversions", "cpa", "conversionRate", "conversionValue", "roas"] },
+      { id: "performance", title: "Performance", keys: ["spend", "impressions", "reach", "frequency", "cpm", "costPerReach"] },
+      { id: "clicks", title: "Clicks", keys: ["clicks", "ctr", "cpc", "linkClicks", "linkCtr", "linkCpc", "landingPageViews", "costPerLandingPageView"] },
+      { id: "engagement", title: "Engagement", keys: ["postEngagement"] },
+      { id: "conversions", title: "Conversions", keys: ["conversions", "cpa", "conversionRate", "purchases", "costPerPurchase", "leads", "costPerLead", "conversionValue", "roas"] },
     ],
     hasVideo: true,
   },

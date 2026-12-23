@@ -106,6 +106,12 @@ export interface ExternalMetricRow {
   /** Google Ads "All conv." */
   allConversions?: number | null;
   phoneCalls?: number | null;
+  /** Meta: clicks on links, landing page views, purchases and leads on their own, post engagements */
+  linkClicks?: number | null;
+  landingPageViews?: number | null;
+  purchases?: number | null;
+  leads?: number | null;
+  postEngagement?: number | null;
 }
 
 /** A customer's own API keys for a platform without a sign-in (field keys from CONNECT_CREDENTIALS). */

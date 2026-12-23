@@ -8,7 +8,7 @@ describe("platform metric catalogs", () => {
     for (const scope of ["ALL", ...PLATFORMS] as const) {
       const keys = catalogKeys(scope);
       expect(new Set(keys).size, scope).toBe(keys.length);
-      for (const k of OVERVIEW_METRIC_KEYS.filter((k) => !["videoViews", "interactions", "interactionRate", "allConversions", "phoneCalls", "searchImpressionShare", "contentImpressionShare"].includes(k))) expect(keys, `${scope} ${k}`).toContain(k);
+      for (const k of OVERVIEW_METRIC_KEYS.filter((k) => !["videoViews", "interactions", "interactionRate", "allConversions", "phoneCalls", "searchImpressionShare", "contentImpressionShare", "linkClicks", "linkCtr", "linkCpc", "landingPageViews", "costPerLandingPageView", "purchases", "costPerPurchase", "leads", "costPerLead", "postEngagement", "reach", "frequency", "costPerReach"].includes(k))) expect(keys, `${scope} ${k}`).toContain(k);
     }
   });
 
@@ -95,5 +95,31 @@ describe("per-action and per-category cards", () => {
     expect(v["conv:action:1"]).toBe(4);
     expect(v.searchImpressionShare).toBe(0.62);
     expect(v.contentImpressionShare).toBeNull();
+  });
+});
+
+describe("Meta's own metrics", () => {
+  it("offers them on Meta only, in Meta's groups", () => {
+    const keys = catalogKeys("META");
+    expect(keys).toEqual(expect.arrayContaining(["linkClicks", "linkCpc", "landingPageViews", "purchases", "costPerLead", "postEngagement", "reach", "frequency"]));
+    expect(catalogKeys("GOOGLE")).not.toContain("linkClicks");
+    expect(platformCatalog("META").groups.map((g) => g.title)).toEqual(["Performance", "Clicks", "Engagement", "Conversions", "Video"]);
+  });
+
+  it("works costs from the spend of days that have the counters, and frequency from reach", () => {
+    // 1,000 spent in all, 600 of it on days that have link clicks.
+    const set = deriveMetrics({ ...emptyTotals(), spend: 1000, impressions: 20000 });
+    const ex = { interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0, linkClicks: 300, purchases: 6, metaImpCovered: 10000, metaSpendCovered: 600, metaSpendAll: 1000, live: { reach: 8000 } };
+    const v = withExtras(set, ex, "META");
+    expect(v.linkCtr).toBeCloseTo(0.03);
+    expect(v.linkCpc).toBeCloseTo(2);
+    expect(v.costPerPurchase).toBeCloseTo(100);
+    expect(v.frequency).toBeCloseTo(2.5);
+    expect(v.costPerReach).toBeCloseTo(125);
+    // Not synced yet: unknown.
+    const none = withExtras(set, { interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0 }, "META");
+    expect(none.linkClicks).toBeNull();
+    expect(none.linkCpc).toBeNull();
+    expect(none.frequency).toBeNull();
   });
 });

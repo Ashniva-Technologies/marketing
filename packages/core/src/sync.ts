@@ -21,8 +21,8 @@ import { getConnectorAuth } from "./tokens";
 
 /** Platforms restate recent days as attribution settles, so re-fetch this many days every sync. */
 const RESTATEMENT_DAYS = 7;
-/** Google counts a conversion on the day of the click and keeps adding to old days for up to 90 days, so it re-reads a month. */
-const RESTATEMENT_DAYS_BY_PLATFORM: Partial<Record<string, number>> = { GOOGLE: 30 };
+/** Google counts a conversion on the day of the click and keeps adding to old days for up to 90 days, so it re-reads a month (Meta settles after 28 days). */
+const RESTATEMENT_DAYS_BY_PLATFORM: Partial<Record<string, number>> = { GOOGLE: 30, META: 28 };
 const BATCH = 2000;
 
 export interface SyncStats {
@@ -377,9 +377,9 @@ async function upsertMetrics(account: AdAccount, rows: ExternalMetricRow[], ids:
     await prisma.$executeRaw`
       INSERT INTO metrics_daily
         (date, level, "entityId", "adAccountId", "campaignId", platform,
-         impressions, clicks, spend, conversions, "conversionValue", "videoViews", reach, interactions, "allConversions", "phoneCalls", "updatedAt")
+         impressions, clicks, spend, conversions, "conversionValue", "videoViews", reach, interactions, "allConversions", "phoneCalls", "linkClicks", "landingPageViews", purchases, leads, "postEngagement", "updatedAt")
       SELECT d, l::"MetricLevel", e, ${account.id}, c, ${account.platform}::"Platform",
-             i, cl, s, cv, val, vv, rc, ia, ac, pc, NOW()
+             i, cl, s, cv, val, vv, rc, ia, ac, pc, lc, lp, pu, ld, pe, NOW()
       FROM unnest(
         ${chunk.map((r) => r.date)}::date[],
         ${chunk.map((r) => r.level)}::text[],
@@ -394,8 +394,13 @@ async function upsertMetrics(account: AdAccount, rows: ExternalMetricRow[], ids:
         ${chunk.map((r) => (r.reach == null ? null : Math.round(r.reach)))}::int[],
         ${chunk.map((r) => (r.interactions == null ? null : Math.round(r.interactions)))}::int[],
         ${chunk.map((r) => r.allConversions ?? null)}::numeric[],
-        ${chunk.map((r) => (r.phoneCalls == null ? null : Math.round(r.phoneCalls)))}::int[]
-      ) AS t(d, l, e, c, i, cl, s, cv, val, vv, rc, ia, ac, pc)
+        ${chunk.map((r) => (r.phoneCalls == null ? null : Math.round(r.phoneCalls)))}::int[],
+        ${chunk.map((r) => (r.linkClicks == null ? null : Math.round(r.linkClicks)))}::int[],
+        ${chunk.map((r) => (r.landingPageViews == null ? null : Math.round(r.landingPageViews)))}::int[],
+        ${chunk.map((r) => r.purchases ?? null)}::numeric[],
+        ${chunk.map((r) => r.leads ?? null)}::numeric[],
+        ${chunk.map((r) => (r.postEngagement == null ? null : Math.round(r.postEngagement)))}::int[]
+      ) AS t(d, l, e, c, i, cl, s, cv, val, vv, rc, ia, ac, pc, lc, lp, pu, ld, pe)
       ON CONFLICT (level, "entityId", date) DO UPDATE SET
         impressions = EXCLUDED.impressions,
         clicks = EXCLUDED.clicks,
@@ -407,6 +412,11 @@ async function upsertMetrics(account: AdAccount, rows: ExternalMetricRow[], ids:
         interactions = EXCLUDED.interactions,
         "allConversions" = EXCLUDED."allConversions",
         "phoneCalls" = EXCLUDED."phoneCalls",
+        "linkClicks" = EXCLUDED."linkClicks",
+        "landingPageViews" = EXCLUDED."landingPageViews",
+        purchases = EXCLUDED.purchases,
+        leads = EXCLUDED.leads,
+        "postEngagement" = EXCLUDED."postEngagement",
         "campaignId" = EXCLUDED."campaignId",
         "updatedAt" = NOW()`;
   }

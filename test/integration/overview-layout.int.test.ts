@@ -101,3 +101,24 @@ describe("overview Google counters", () => {
     expect((await api.get(`/api/workspaces/${made.workspace.id}/overview/catalog?scope=META`)).body).toEqual({ actions: [], categories: [] });
   });
 });
+
+describe("overview Meta counters", () => {
+  it("sums link clicks, purchases and leads, and takes cost shares only from days that have them", async () => {
+    const { api, made } = await setup();
+    const { createConnection } = await import("../helpers/factories");
+    const { prisma } = await import("../helpers/db");
+    const { adAccount: acct } = await createConnection(made.org.id, { platform: "META", workspaceId: made.workspace.id });
+    const campaign = await prisma.campaign.create({ data: { adAccountId: acct.id, platform: "META", externalId: "m1", name: "Reach", status: "ACTIVE" } });
+    const row = (date: string, extra: object) =>
+      prisma.metricDaily.create({
+        data: { date: new Date(`${date}T00:00:00Z`), level: "CAMPAIGN", entityId: campaign.id, campaignId: campaign.id, adAccountId: acct.id, platform: "META", impressions: 1000, clicks: 100, spend: 50, ...extra },
+      });
+    await row("2026-10-19", {}); // before the counters existed
+    await row("2026-10-20", { linkClicks: 40, landingPageViews: 30, purchases: 3, leads: 1, postEngagement: 200 });
+    await row("2026-10-21", { linkClicks: 60, landingPageViews: 50, purchases: 2, leads: 4, postEngagement: 100 });
+    const r = await api.get(`/api/workspaces/${made.workspace.id}/overview?from=2026-10-19&to=2026-10-21&platform=META&compare=previous`);
+    expect(r.status).toBe(200);
+    expect(r.body.extras.totals).toMatchObject({ linkClicks: 100, landingPageViews: 80, purchases: 5, leads: 5, postEngagement: 300, metaImpCovered: 2000, metaSpendCovered: 100, metaSpendAll: 150 });
+    expect(r.body.timeseries.find((p: { date: string }) => p.date === "2026-10-19").extra.linkClicks).toBeNull();
+  });
+});

@@ -139,23 +139,40 @@ async function extraDaily(accountIds: string[], r: { from: string; to: string })
            SUM("allConversions")::float8 AS "allConversions",
            SUM("phoneCalls")::float8 AS "phoneCalls",
            COALESCE(SUM(impressions) FILTER (WHERE interactions IS NOT NULL), 0)::float8 AS "impCovered",
-           COALESCE(SUM(conversions) FILTER (WHERE interactions IS NOT NULL), 0)::float8 AS "convCovered"
+           COALESCE(SUM(conversions) FILTER (WHERE interactions IS NOT NULL), 0)::float8 AS "convCovered",
+           SUM("linkClicks")::float8 AS "linkClicks",
+           SUM("landingPageViews")::float8 AS "landingPageViews",
+           SUM(purchases)::float8 AS purchases,
+           SUM(leads)::float8 AS leads,
+           SUM("postEngagement")::float8 AS "postEngagement",
+           COALESCE(SUM(impressions) FILTER (WHERE "linkClicks" IS NOT NULL), 0)::float8 AS "metaImpCovered",
+           COALESCE(SUM(spend) FILTER (WHERE "linkClicks" IS NOT NULL), 0)::float8 AS "metaSpendCovered",
+           COALESCE(SUM(spend) FILTER (WHERE platform = 'META'), 0)::float8 AS "metaSpendAll"
     FROM metrics_daily
     WHERE level = 'CAMPAIGN' AND "adAccountId" = ANY(${accountIds}) AND date >= ${r.from}::date AND date <= ${r.to}::date
     GROUP BY date`;
-  return new Map(rows.map((x) => [x.date.toISOString().slice(0, 10), { interactions: x.interactions, allConversions: x.allConversions, phoneCalls: x.phoneCalls, impCovered: x.impCovered, convCovered: x.convCovered }]));
+  return new Map(rows.map((x) => [x.date.toISOString().slice(0, 10), { interactions: x.interactions, allConversions: x.allConversions, phoneCalls: x.phoneCalls, impCovered: x.impCovered, convCovered: x.convCovered, linkClicks: x.linkClicks, landingPageViews: x.landingPageViews, purchases: x.purchases, leads: x.leads, postEngagement: x.postEngagement, metaImpCovered: x.metaImpCovered, metaSpendCovered: x.metaSpendCovered, metaSpendAll: x.metaSpendAll }]));
 }
 
+const NO_EXTRA: ExtraTotals = { interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0 };
+const NULLABLE_COUNTERS = ["interactions", "allConversions", "phoneCalls", "linkClicks", "landingPageViews", "purchases", "leads", "postEngagement"] as const;
+const PLAIN_SUMS = ["impCovered", "convCovered", "metaImpCovered", "metaSpendCovered", "metaSpendAll"] as const;
+
 function sumExtras(days: Map<string, ExtraTotals>): ExtraTotals {
-  const add = (a: number | null, b: number | null) => (a == null && b == null ? null : (a ?? 0) + (b ?? 0));
-  let t: ExtraTotals = { interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0 };
-  for (const d of days.values()) t = { interactions: add(t.interactions, d.interactions), allConversions: add(t.allConversions, d.allConversions), phoneCalls: add(t.phoneCalls, d.phoneCalls), impCovered: t.impCovered + d.impCovered, convCovered: t.convCovered + d.convCovered };
+  const t: ExtraTotals = { ...NO_EXTRA };
+  for (const d of days.values()) {
+    for (const k of NULLABLE_COUNTERS) {
+      const v = d[k] ?? null;
+      if (v != null) t[k] = (t[k] ?? 0) + v;
+    }
+    for (const k of PLAIN_SUMS) t[k] = (t[k] ?? 0) + (d[k] ?? 0);
+  }
   return t;
 }
 
 function withExtraSeries(points: TimeseriesPoint[], days: Map<string, ExtraTotals> | null, dyn: Map<string, Record<string, number>> | null): TimeseriesPoint[] {
   if (!days) return points;
-  return points.map((p) => ({ ...p, extra: { ...(days.get(p.date) ?? { interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0 }), dyn: dyn?.get(p.date) ?? {} } }));
+  return points.map((p) => ({ ...p, extra: { ...(days.get(p.date) ?? NO_EXTRA), dyn: dyn?.get(p.date) ?? {} } }));
 }
 
 /** Per day, the conversions (or value) of each asked-for conversion action or category. */
@@ -217,7 +234,7 @@ workspacesRouter.get("/overview", async (req, res) => {
   ]);
 
   // Google's own counters (interactions, all conversions, phone calls). Counts, so no currency to convert.
-  const googleIds = accounts.filter((a) => a.platform === "GOOGLE").map((a) => a.id);
+  const googleIds = accounts.filter((a) => a.platform === "GOOGLE" || a.platform === "META").map((a) => a.id);
   const dynKeys = wanted.filter(isDynamicKey).slice(0, 16);
   const liveWanted = wanted.some(isLiveMetric);
   const [extraNow, extraBefore, dynNow, dynBefore, liveNow, liveBefore] = googleIds.length

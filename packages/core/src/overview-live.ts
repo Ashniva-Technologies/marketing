@@ -5,15 +5,13 @@ import { getConnectorAuth } from "./tokens";
 
 const TTL_SECONDS = 3 * 3600;
 
-export interface RangeShares {
-  searchImpressionShare: number | null;
-  contentImpressionShare: number | null;
-}
+/** Whole-range numbers keyed by metric: Google's impression shares, Meta's reach. */
+export type RangeShares = Record<"searchImpressionShare" | "contentImpressionShare" | "reach", number | null>;
 
-const EMPTY: RangeShares = { searchImpressionShare: null, contentImpressionShare: null };
+const EMPTY: RangeShares = { searchImpressionShare: null, contentImpressionShare: null, reach: null };
 
 /**
- * Impression share for a date range, across ad accounts. Google gives it per range and it can't be rebuilt from daily
+ * Impression share (Google) and reach (Meta) for a date range, across ad accounts. Google gives it per range and it can't be rebuilt from daily
  * numbers, so each account is asked (and the answer kept a few hours); accounts are averaged by their impressions.
  * Sample accounts and any account that fails count as unknown, so one bad account never breaks the page.
  */
@@ -40,7 +38,9 @@ export async function rangeShares(accountIds: string[], range: { from: string; t
       }
     }),
   );
-  const mean = (key: keyof RangeShares) => {
+  // People reached are distinct within an account, so accounts add up; shares are averaged by impressions.
+  const reachParts = parts.map((p) => p?.reach).filter((v): v is number => v != null);
+  const mean = (key: "searchImpressionShare" | "contentImpressionShare") => {
     let weight = 0;
     let sum = 0;
     for (const p of parts) {
@@ -52,5 +52,5 @@ export async function rangeShares(accountIds: string[], range: { from: string; t
     }
     return weight > 0 ? sum / weight : null;
   };
-  return { searchImpressionShare: mean("searchImpressionShare"), contentImpressionShare: mean("contentImpressionShare") };
+  return { searchImpressionShare: mean("searchImpressionShare"), contentImpressionShare: mean("contentImpressionShare"), reach: reachParts.length ? reachParts.reduce((a, b) => a + b, 0) : null };
 }
