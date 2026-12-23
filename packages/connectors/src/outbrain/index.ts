@@ -152,11 +152,10 @@ export class OutbrainConnector implements AdPlatformConnector {
           impressions: Number(r.metrics?.impressions ?? 0),
           clicks: Number(r.metrics?.clicks ?? 0),
           spend: Number(r.metrics?.spend ?? 0),
-          conversions: Number(r.metrics?.conversions ?? 0),
-          conversionValue: Number(r.metrics?.sumValue ?? 0),
+          // The totals (click- and view-through), which is what Outbrain's own screens show; the click-through-only figures if it sent no totals.
+          conversions: Number(r.metrics?.totalConversions ?? r.metrics?.conversions ?? 0),
+          conversionValue: Number(r.metrics?.totalSumValue ?? r.metrics?.sumValue ?? 0),
           videoViews: 0,
-          // `conversions` is click-through only; the total also holds view-through ones, as Outbrain's own screens show.
-          extra: r.metrics?.totalConversions == null ? undefined : { totalConversions: Number(r.metrics.totalConversions) },
         });
       }
     }

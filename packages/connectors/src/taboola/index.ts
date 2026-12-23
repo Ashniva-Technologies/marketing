@@ -136,14 +136,13 @@ export class TaboolaConnector implements AdPlatformConnector {
       date: String(r.date).slice(0, 10),
       level: "CAMPAIGN" as const,
       externalId: String(r.campaign),
-      impressions: Number(r.impressions ?? r.visible_impressions ?? 0),
+      // Visible impressions are what Taboola's own screens call Impressions; `impressions` counts every ad served.
+      impressions: Number(r.visible_impressions ?? r.impressions ?? 0),
       clicks: Number(r.clicks ?? 0),
       spend: Number(r.spent ?? 0),
       conversions: Number(r.cpa_actions_num ?? 0),
       conversionValue: Number(r.conversions_value ?? 0),
       videoViews: 0,
-      // What Taboola's own screens call Impressions: ads that were actually in view (`impressions` counts every ad served).
-      extra: r.visible_impressions == null ? undefined : { visibleImpressions: Number(r.visible_impressions) },
     }));
   }
 

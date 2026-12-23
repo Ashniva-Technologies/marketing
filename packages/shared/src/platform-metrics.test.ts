@@ -170,16 +170,11 @@ describe("Phase 4 platforms' counters", () => {
   it("lists Apple, X, Taboola and Outbrain's own", () => {
     expect(catalogKeys("APPLE")).toEqual(expect.arrayContaining(["plat:newDownloads", "plat:redownloads", "plat:costPerNewDownload"]));
     expect(catalogKeys("X")).toEqual(expect.arrayContaining(["plat:engagements", "plat:reposts", "plat:costPerLinkClick"]));
-    expect(catalogKeys("TABOOLA")).toContain("plat:visibleCtr");
-    expect(catalogKeys("OUTBRAIN")).toContain("plat:totalConversionRate");
     expect(metricInfo("APPLE", "clicks").label).toBe("Taps");
   });
 
-  it("works Taboola's visible CPM per 1,000 and Apple's install rate from taps", () => {
+  it("works Apple's install rate from taps", () => {
     const set = deriveMetrics({ ...emptyTotals(), spend: 500, impressions: 100000, clicks: 400 });
-    const t = withExtras(set, { interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0, counters: { visibleImpressions: 50000 }, cov: { imp: 100000, clicks: 400, conv: 0, videoViews: 0, spendCov: 500, spendAll: 500 } }, "TABOOLA");
-    expect(t["plat:visibleCtr"]).toBeCloseTo(0.008);
-    expect(t["plat:visibleCpm"]).toBeCloseTo(10);
     const a = withExtras(set, { interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0, counters: { tapInstalls: 40, newDownloads: 25 }, cov: { imp: 100000, clicks: 400, conv: 0, videoViews: 0, spendCov: 500, spendAll: 500 } }, "APPLE");
     expect(a["plat:installRate"]).toBeCloseTo(0.1);
     expect(a["plat:costPerNewDownload"]).toBeCloseTo(20);

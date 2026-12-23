@@ -99,20 +99,6 @@ export const PLATFORM_COUNTERS: Partial<Record<Platform, PlatformCounterSpec>> =
       { name: "costPerLinkClick", label: "Cost per link click", hint: "Amount spent divided by link clicks.", group: "Performance", kind: "money", a: "spend", b: "linkClicks" },
     ],
   },
-  TABOOLA: {
-    counters: [{ name: "visibleImpressions", label: "Visible impressions", hint: "Ads that were actually in view. Taboola's own screens call this Impressions.", group: "Performance" }],
-    ratios: [
-      { name: "visibleCtr", label: "Visible CTR", hint: "Clicks divided by visible impressions.", group: "Performance", kind: "percent", a: "clicks", b: "visibleImpressions" },
-      { name: "visibleCpm", label: "Visible CPM", hint: "Amount spent per 1,000 visible impressions.", group: "Performance", kind: "money", a: "spend", b: "visibleImpressions", scale: 1000 },
-    ],
-  },
-  OUTBRAIN: {
-    counters: [{ name: "totalConversions", label: "Total conversions", hint: "Click-through and view-through conversions, as Outbrain's own screens total them.", group: "Conversions" }],
-    ratios: [
-      { name: "costPerTotalConversion", label: "Cost per total conversion", hint: "Amount spent divided by total conversions.", group: "Conversions", kind: "money", a: "spend", b: "totalConversions" },
-      { name: "totalConversionRate", label: "Total conversion rate", hint: "Total conversions divided by clicks.", group: "Conversions", kind: "percent", a: "totalConversions", b: "clicks" },
-    ],
-  },
   PINTEREST: {
     counters: [
       { name: "outboundClicks", label: "Outbound clicks", hint: "Clicks that take people to your website.", group: "Performance" },

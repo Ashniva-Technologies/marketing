@@ -186,7 +186,7 @@ describe("Pinterest metrics", () => {
       const [param, col] = u.pathname.includes("/campaigns/") ? ["campaign_ids", "CAMPAIGN_ID"] : u.pathname.includes("/ad_groups/") ? ["ad_group_ids", "AD_GROUP_ID"] : ["ad_ids", "AD_ID"];
       const id = u.searchParams.get(param)!.split(",")[0];
       return HttpResponse.json([
-        { DATE: u.searchParams.get("start_date"), [col]: id, SPEND_IN_MICRO_DOLLAR: 4_560_000, IMPRESSION_1: 1200, CLICKTHROUGH_1: 33, TOTAL_CONVERSIONS: 2, TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR: 99_990_000, VIDEO_3SEC_VIEWS_2: 10 },
+        { DATE: u.searchParams.get("start_date"), [col]: id, SPEND_IN_MICRO_DOLLAR: 4_560_000, IMPRESSION_1: 1200, CLICKTHROUGH_1: 33, TOTAL_CONVERSIONS: 2, TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR: 99_990_000, VIDEO_3SEC_VIEWS_1: 10 },
         { DATE: u.searchParams.get("end_date"), [col]: id, SPEND_IN_MICRO_DOLLAR: "1000000", IMPRESSION_1: "5" },
       ]);
     });

@@ -122,6 +122,16 @@ describe("Outbrain metrics", () => {
     expect(Object.fromEntries(q)).toEqual({ from: "2026-10-01", to: "2026-10-02", breakdown: "daily", limit: "500" });
   });
 
+  it("counts the totals (click- and view-through) as Outbrain's screens do, when it sends them", async () => {
+    server.use(
+      http.get(`${OB}/reports/marketers/m1/campaigns/periodic`, () =>
+        HttpResponse.json({ campaignResults: [{ campaignId: "c1", results: [{ metadata: { id: "2026-10-01" }, metrics: { impressions: 10, clicks: 2, spend: 1, conversions: 1, sumValue: 10, totalConversions: 4, totalSumValue: 40 } }] }] }),
+      ),
+    );
+    const [row] = await operator().fetchMetrics(customer, acct, { from: "2026-10-01", to: "2026-10-01" });
+    expect(row).toMatchObject({ conversions: 4, conversionValue: 40 });
+  });
+
   it("a report the account cannot run (4xx) gives no rows", async () => {
     server.use(http.get(`${OB}/reports/marketers/m1/campaigns/periodic`, () => fail(400)));
     expect(await operator().fetchMetrics(customer, acct, { from: "2026-10-01", to: "2026-10-01" })).toEqual([]);
