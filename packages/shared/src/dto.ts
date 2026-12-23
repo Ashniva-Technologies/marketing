@@ -8,6 +8,7 @@ import type { AccountOptionKind, BuilderIssue, TargetingValue } from "./builder/
 import type { DraftResult } from "./builder";
 import type { FxInfo } from "./format";
 import type { MetricSet, MetricTotals } from "./metrics";
+import type { ExtraTotals } from "./platform-metrics";
 import type { PlanId } from "./plans";
 import type { ReportConfig } from "./reports";
 import type { RuleAction, RuleCondition, RuleScope, SuggestionAction } from "./rules";
@@ -145,6 +146,8 @@ export interface CampaignRowDTO {
 
 export interface TimeseriesPoint extends MetricTotals {
   date: string;
+  /** Counters only some platforms report (Google Ads); present when the filter includes such an account. */
+  extra?: ExtraTotals;
 }
 
 export interface PlatformBreakdown {
@@ -166,6 +169,8 @@ export interface OverviewResponse {
   timeseries: TimeseriesPoint[];
   /** Daily points of `compareRange`, same length order as `timeseries` (day 1 against day 1) */
   previousTimeseries: TimeseriesPoint[];
+  /** Sums of the extra counters for the range and the compared range; null when no account reports them. */
+  extras: { totals: ExtraTotals; previous: ExtraTotals } | null;
   byPlatform: PlatformBreakdown[];
   /** Platforms this workspace has accounts on, whatever the filter, so the filter can list them. */
   availablePlatforms: Platform[];

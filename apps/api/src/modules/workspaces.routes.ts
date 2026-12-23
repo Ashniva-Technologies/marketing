@@ -20,7 +20,9 @@ import {
   type AdRowDTO,
   type CampaignDetailResponse,
   type CampaignListResponse,
+  type ExtraTotals,
   type MetricTotals,
+  type TimeseriesPoint,
   type OverviewLayout,
   type OverviewResponse,
   type PlatformBreakdown,
@@ -122,6 +124,35 @@ const campaignInclude = { adAccount: { select: { id: true, name: true, currency:
 
 // ───────── Overview dashboard ─────────
 
+type ExtraDay = ExtraTotals & { date: string };
+
+/** Per-day sums of the counters only Google reports, over campaign rows of the given accounts. */
+async function extraDaily(accountIds: string[], r: { from: string; to: string }): Promise<Map<string, ExtraTotals>> {
+  const rows = await prisma.$queryRaw<(ExtraDay & { date: Date })[]>`
+    SELECT date,
+           SUM(interactions)::float8 AS interactions,
+           SUM("allConversions")::float8 AS "allConversions",
+           SUM("phoneCalls")::float8 AS "phoneCalls",
+           COALESCE(SUM(impressions) FILTER (WHERE interactions IS NOT NULL), 0)::float8 AS "impCovered",
+           COALESCE(SUM(conversions) FILTER (WHERE interactions IS NOT NULL), 0)::float8 AS "convCovered"
+    FROM metrics_daily
+    WHERE level = 'CAMPAIGN' AND "adAccountId" = ANY(${accountIds}) AND date >= ${r.from}::date AND date <= ${r.to}::date
+    GROUP BY date`;
+  return new Map(rows.map((x) => [x.date.toISOString().slice(0, 10), { interactions: x.interactions, allConversions: x.allConversions, phoneCalls: x.phoneCalls, impCovered: x.impCovered, convCovered: x.convCovered }]));
+}
+
+function sumExtras(days: Map<string, ExtraTotals>): ExtraTotals {
+  const add = (a: number | null, b: number | null) => (a == null && b == null ? null : (a ?? 0) + (b ?? 0));
+  let t: ExtraTotals = { interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0 };
+  for (const d of days.values()) t = { interactions: add(t.interactions, d.interactions), allConversions: add(t.allConversions, d.allConversions), phoneCalls: add(t.phoneCalls, d.phoneCalls), impCovered: t.impCovered + d.impCovered, convCovered: t.convCovered + d.convCovered };
+  return t;
+}
+
+function withExtraSeries(points: TimeseriesPoint[], days: Map<string, ExtraTotals> | null): TimeseriesPoint[] {
+  if (!days) return points;
+  return points.map((p) => ({ ...p, extra: days.get(p.date) ?? { interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0 } }));
+}
+
 workspacesRouter.get("/overview", async (req, res) => {
   const range = parse(dateRangeQuery, req.query);
   const { compare, platform } = parse(z.object({ compare: z.enum(COMPARE_MODES as [string, ...string[]]).default("previous"), platform: platformParam.optional() }), req.query);
@@ -146,6 +177,12 @@ workspacesRouter.get("/overview", async (req, res) => {
       select: { status: true, syncStatus: true, lastSyncedAt: true },
     }),
   ]);
+
+  // Google's own counters (interactions, all conversions, phone calls). Counts, so no currency to convert.
+  const googleIds = accounts.filter((a) => a.platform === "GOOGLE").map((a) => a.id);
+  const [extraNow, extraBefore] = googleIds.length
+    ? await Promise.all([extraDaily(googleIds, range), extraDaily(googleIds, compareRange)])
+    : [null, null];
 
   const platformTotals = new Map<string, { totals: MetricTotals }[]>();
   for (const r of currentRows) {
@@ -183,8 +220,9 @@ workspacesRouter.get("/overview", async (req, res) => {
     currency: req.workspace!.currency,
     totals: deriveMetrics(sumRows(currentRows)),
     previous: deriveMetrics(sumRows(previousRows)),
-    timeseries: seriesOf(currentRows, range),
-    previousTimeseries: seriesOf(previousRows, compareRange),
+    timeseries: withExtraSeries(seriesOf(currentRows, range), extraNow),
+    previousTimeseries: withExtraSeries(seriesOf(previousRows, compareRange), extraBefore),
+    extras: extraNow && extraBefore ? { totals: sumExtras(extraNow), previous: sumExtras(extraBefore) } : null,
     byPlatform,
     availablePlatforms: [...new Set(allAccounts.map((a) => a.platform))].sort(),
     topCampaigns,

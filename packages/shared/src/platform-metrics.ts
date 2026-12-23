@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { MetricSet } from "./metrics";
 import { PLATFORMS, type Platform } from "./platforms";
 
 /**
@@ -28,6 +29,11 @@ export const OVERVIEW_METRIC_KEYS = [
   "conversionValue",
   "roas",
   "videoViews",
+  // Google Ads only, from the extra counters below.
+  "interactions",
+  "interactionRate",
+  "allConversions",
+  "phoneCalls",
 ] as const;
 export type OverviewMetricKey = (typeof OVERVIEW_METRIC_KEYS)[number];
 
@@ -77,7 +83,46 @@ const BASE: Record<OverviewMetricKey, { label: string; hint: string }> = {
   conversionValue: { label: "Conv. value", hint: "Value of the conversions, as the platform tracks it." },
   roas: { label: "ROAS", hint: "Return on ad spend: conversion value divided by spend." },
   videoViews: { label: "Video views", hint: "Video views as the platform counts them." },
+  interactions: { label: "Interactions", hint: "Clicks plus other ad interactions, such as video views and calls." },
+  interactionRate: { label: "Interaction rate", hint: "Interactions divided by impressions." },
+  allConversions: { label: "All conv.", hint: "Every conversion action, including the ones not counted in Conversions." },
+  phoneCalls: { label: "Phone calls", hint: "Calls from call assets and call-only ads." },
 };
+
+/** Metrics that exist only on some platforms. A catalog lists them only where the connector fills them. */
+const EXTRA_ONLY: OverviewMetricKey[] = ["interactions", "interactionRate", "allConversions", "phoneCalls"];
+export const EXTRA_COUNTERS = ["interactions", "allConversions", "phoneCalls"] as const;
+
+/** The additive counters some connectors store beyond the common ones, for one day or a whole range. */
+export interface ExtraTotals {
+  interactions: number | null;
+  allConversions: number | null;
+  phoneCalls: number | null;
+  /** Impressions and conversions on only the days that have interactions, so rates ignore days synced before we stored them. */
+  impCovered: number;
+  convCovered: number;
+}
+
+export type OverviewValues = MetricSet & Record<(typeof EXTRA_COUNTERS)[number] | "interactionRate", number | null>;
+
+const ratioOf = (n: number, d: number) => (d > 0 ? n / d : null);
+
+/**
+ * The common metrics plus a platform's extra ones. Google divides conversions by interactions
+ * (not clicks), so for Google its own rate replaces ours.
+ */
+export function withExtras(set: MetricSet, ex: ExtraTotals | null | undefined, scope: LayoutScope): OverviewValues {
+  const interactions = ex?.interactions ?? null;
+  const out: OverviewValues = {
+    ...set,
+    interactions,
+    interactionRate: interactions != null && ex ? ratioOf(interactions, ex.impCovered) : null,
+    allConversions: ex?.allConversions ?? null,
+    phoneCalls: ex?.phoneCalls ?? null,
+  };
+  if (scope === "GOOGLE" && interactions != null && ex) out.conversionRate = ratioOf(ex.convCovered, interactions);
+  return out;
+}
 
 type Names = Partial<Record<OverviewMetricKey, string | { label: string; hint?: string; note?: string }>>;
 
@@ -99,7 +144,6 @@ const STANDARD_GROUPS: { id: string; title: string; keys: OverviewMetricKey[] }[
 const DEFAULT_CARDS: OverviewMetricKey[] = ["spend", "conversionValue", "roas", "conversions", "cpa", "ctr", "cpc", "impressions"];
 const DEFAULT_GRAPH: OverviewMetricKey[] = ["spend", "conversionValue"];
 
-const GOOGLE_NOTE_RATE = "Google divides conversions by interactions. Until interactions are synced, this uses clicks.";
 
 const SPECS: Partial<Record<Platform, PlatformSpec>> = {
   GOOGLE: {
@@ -109,15 +153,20 @@ const SPECS: Partial<Record<Platform, PlatformSpec>> = {
       spend: { label: "Cost", hint: "The total amount you were charged for clicks or impressions." },
       cpc: { label: "Avg. CPC", hint: "Average cost per click." },
       cpa: { label: "Cost / conv.", hint: "Cost divided by conversions." },
-      conversionRate: { label: "Conv. rate", hint: "Conversions divided by interactions.", note: GOOGLE_NOTE_RATE },
+      conversionRate: { label: "Conv. rate", hint: "Conversions divided by interactions." },
+      interactions: { label: "Interactions", hint: "The main action people take on your ad: clicks for text and shopping ads, views for video ads." },
+      interactionRate: { label: "Interaction rate", hint: "How often people interact with your ad after it is shown: interactions divided by impressions." },
+      allConversions: { label: "All conv.", hint: "Conversions from all actions, including the ones not counted in Conversions." },
+      phoneCalls: { label: "Phone calls", hint: "Calls from call assets and call-only ads." },
       conversionValue: { label: "Conv. value", hint: "The total value of your conversions." },
       roas: { label: "Conv. value / cost", hint: "Conversion value divided by cost." },
       videoViews: { label: "Video views", hint: "Views of your video ads." },
     },
     groups: [
-      { id: "performance", title: "Performance", keys: ["clicks", "impressions", "ctr", "cpc", "spend", "cpm"] },
-      { id: "conversions", title: "Conversions", keys: ["conversions", "cpa", "conversionRate"] },
+      { id: "performance", title: "Performance", keys: ["clicks", "impressions", "ctr", "cpc", "spend", "interactions", "interactionRate", "cpm"] },
+      { id: "conversions", title: "Conversions", keys: ["conversions", "cpa", "conversionRate", "allConversions"] },
       { id: "value", title: "Conversion value", keys: ["conversionValue", "roas"] },
+      { id: "calls", title: "Call details", keys: ["phoneCalls"] },
     ],
     hasVideo: true,
   },
@@ -175,7 +224,7 @@ function build(scope: LayoutScope): PlatformCatalog {
   if (spec?.hasVideo || scope === "ALL") groups.push({ id: "video", title: "Video", keys: ["videoViews"] });
   const have = new Set(groups.flatMap((g) => g.keys));
   // A spec's own grouping might skip a metric; it still has to be reachable.
-  const missing = OVERVIEW_METRIC_KEYS.filter((k) => !have.has(k) && (k !== "videoViews" || spec?.hasVideo || scope === "ALL"));
+  const missing = OVERVIEW_METRIC_KEYS.filter((k) => !have.has(k) && !EXTRA_ONLY.includes(k) && (k !== "videoViews" || spec?.hasVideo || scope === "ALL"));
   if (missing.length) groups.push({ id: "more", title: "More", keys: missing });
   return {
     scope,

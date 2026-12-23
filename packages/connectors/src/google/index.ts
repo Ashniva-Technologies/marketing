@@ -431,7 +431,7 @@ export class GoogleAdsConnector implements AdPlatformConnector {
       const base = `SELECT ${idFields}, segments.date, metrics.impressions, metrics.clicks, metrics.cost_micros,
                            metrics.conversions, metrics.conversions_value`;
       const where = `FROM ${resource} WHERE segments.date BETWEEN '${range.from}' AND '${range.to}'`;
-      const rows = await this.searchWithVideoViews(auth, account, base, where);
+      const { rows, extras } = await this.searchWithExtras(auth, account, base, where);
       for (const r of rows) {
         const m = r.metrics ?? {};
         out.push({
@@ -444,10 +444,33 @@ export class GoogleAdsConnector implements AdPlatformConnector {
           conversions: Number(m.conversions ?? 0),
           conversionValue: Number(m.conversionsValue ?? 0),
           videoViews: Number(m.videoTrueviewViews ?? m.videoViews ?? 0),
+          interactions: extras.interactions ? Number(m.interactions ?? 0) : null,
+          allConversions: extras.interactions ? Number(m.allConversions ?? 0) : null,
+          phoneCalls: extras.phoneCalls ? Number(m.phoneCalls ?? 0) : null,
         });
       }
     }
     return out;
+  }
+
+  /**
+   * Interactions, all conversions and phone calls are asked for on top of the basics. A level that refuses one of
+   * them (phone calls aren't offered everywhere) falls back to fewer, and the rows then carry null for what is missing.
+   */
+  private async searchWithExtras(auth: ConnectorAuth, account: AccountRef, base: string, where: string) {
+    const tries = [
+      { fields: ", metrics.interactions, metrics.all_conversions, metrics.phone_calls", interactions: true, phoneCalls: true },
+      { fields: ", metrics.interactions, metrics.all_conversions", interactions: true, phoneCalls: false },
+      { fields: "", interactions: false, phoneCalls: false },
+    ];
+    for (const t of tries) {
+      try {
+        return { rows: await this.searchWithVideoViews(auth, account, `${base}${t.fields}`, where), extras: t };
+      } catch (err) {
+        if (!(err instanceof ConnectorError) || err.code !== "INVALID_REQUEST" || !t.fields) throw err;
+      }
+    }
+    return { rows: [], extras: tries[2]! };
   }
 
   /**

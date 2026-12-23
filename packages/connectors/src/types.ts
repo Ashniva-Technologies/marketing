@@ -90,6 +90,11 @@ export interface ExternalMetricRow {
   videoViews: number;
   /** People reached that day, where the platform reports it (Meta); used for frequency */
   reach?: number | null;
+  /** Google Ads: clicks plus other interactions; null/absent where not reported */
+  interactions?: number | null;
+  /** Google Ads "All conv." */
+  allConversions?: number | null;
+  phoneCalls?: number | null;
 }
 
 /** A customer's own API keys for a platform without a sign-in (field keys from CONNECT_CREDENTIALS). */

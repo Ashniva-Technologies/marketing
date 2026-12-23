@@ -93,6 +93,10 @@ export const METRIC_FORMATS: Record<string, MetricFormat> = {
   roas: { label: "ROAS", format: (v) => multiple(v), short: (v) => multiple(v) },
   conversionRate: { label: "Conv. rate", format: (v) => percent(v), short: (v) => percent(v) },
   videoViews: { label: "Video views", format: (v, c) => number(v, { currency: c }), short: (v, c) => compact(v, c) },
+  interactions: { label: "Interactions", format: (v, c) => number(v, { currency: c }), short: (v, c) => compact(v, c) },
+  interactionRate: { label: "Interaction rate", format: (v) => percent(v), short: (v) => percent(v) },
+  allConversions: { label: "All conv.", format: (v, c) => number(v, { decimals: 1, currency: c }), short: (v, c) => compact(v, c) },
+  phoneCalls: { label: "Phone calls", format: (v, c) => number(v, { currency: c }), short: (v, c) => compact(v, c) },
 };
 
 /** How workspace-level money was converted from each ad account's own currency. */

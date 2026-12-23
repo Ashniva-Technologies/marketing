@@ -55,3 +55,29 @@ describe("overview layout", () => {
     expect((await api.get(`${base}?scope=GOOGLE`)).body.custom).toBe(false);
   });
 });
+
+describe("overview Google counters", () => {
+  it("sums interactions, all conversions and calls, and ignores days synced before they were stored", async () => {
+    const { api, made, base } = await setup();
+    const { createConnection } = await import("../helpers/factories");
+    const { prisma } = await import("../helpers/db");
+    const { adAccount: acct } = await createConnection(made.org.id, { platform: "GOOGLE", workspaceId: made.workspace.id });
+    const campaign = await prisma.campaign.create({ data: { adAccountId: acct.id, platform: "GOOGLE", externalId: "c1", name: "Search", status: "ACTIVE" } });
+    const row = (date: string, extra: { interactions?: number; allConversions?: number; phoneCalls?: number }) =>
+      prisma.metricDaily.create({
+        data: { date: new Date(`${date}T00:00:00Z`), level: "CAMPAIGN", entityId: campaign.id, campaignId: campaign.id, adAccountId: acct.id, platform: "GOOGLE", impressions: 1000, clicks: 100, spend: 50, conversions: 10, ...extra },
+      });
+    await row("2026-10-20", { interactions: 120, allConversions: 14, phoneCalls: 2 });
+    await row("2026-10-21", { interactions: 80, allConversions: 6, phoneCalls: 1 });
+    await row("2026-10-19", {}); // synced before the counters existed
+    const ov = `/api/workspaces/${made.workspace.id}/overview?from=2026-10-19&to=2026-10-21&platform=GOOGLE&compare=previous`;
+    const r = await api.get(ov);
+    expect(r.status).toBe(200);
+    expect(r.body.extras.totals).toEqual({ interactions: 200, allConversions: 20, phoneCalls: 3, impCovered: 2000, convCovered: 20 });
+    expect(r.body.timeseries.find((p: { date: string }) => p.date === "2026-10-19").extra.interactions).toBeNull();
+    // Without a Google account in the filter there is nothing extra to send.
+    const meta = await api.get(`/api/workspaces/${made.workspace.id}/overview?from=2026-10-19&to=2026-10-21&platform=META&compare=previous`);
+    expect(meta.body.extras).toBeNull();
+    void base;
+  });
+});

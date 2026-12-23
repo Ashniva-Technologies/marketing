@@ -1,6 +1,6 @@
 "use client";
 
-import { defaultLayout, deriveMetrics, LOWER_IS_BETTER, metricInfo, percentChange, type LayoutScope, type MetricKey, type OverviewMetricKey, type TimeseriesPoint } from "@ashniva/shared";
+import { defaultLayout, deriveMetrics, withExtras, LOWER_IS_BETTER, metricInfo, percentChange, type LayoutScope, type MetricKey, type OverviewMetricKey, type TimeseriesPoint } from "@ashniva/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis } from "recharts";
 import { METRICS } from "@/components/metrics";
@@ -15,7 +15,8 @@ const MAX_LINES = 4;
 const UNIT: Record<OverviewMetricKey, "money" | "count" | "percent" | "ratio"> = {
   spend: "money", cpc: "money", cpm: "money", cpa: "money", conversionValue: "money",
   impressions: "count", clicks: "count", conversions: "count", videoViews: "count",
-  ctr: "percent", conversionRate: "percent", roas: "ratio",
+  ctr: "percent", conversionRate: "percent", interactionRate: "percent", roas: "ratio",
+  interactions: "count", allConversions: "count", phoneCalls: "count",
 };
 
 export interface ChartCompare {
@@ -64,16 +65,16 @@ export function PerformanceChart({
     () =>
       series.map((p, i) => {
         const before = compare?.series[i];
-        const now = deriveMetrics(p);
+        const now = withExtras(deriveMetrics(p), p.extra, scope);
         const row = { ...p, prevDate: before?.date ?? null } as Row;
         for (const k of keys) row[k] = now[k] as number;
         if (before) {
-          const m = deriveMetrics(before);
+          const m = withExtras(deriveMetrics(before), before.extra, scope);
           for (const k of keys) row[`prev_${k}`] = m[k] as number | null;
         }
         return row;
       }),
-    [series, compare, keys.join(",")], // eslint-disable-line react-hooks/exhaustive-deps
+    [series, compare, scope, keys.join(",")], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Lines in the same unit share the left axis; the first other unit gets the right one.
   const sideOf = (k: OverviewMetricKey) => (UNIT[k] === UNIT[keys[0]!] ? "left" : "right");

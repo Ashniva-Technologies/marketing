@@ -1,6 +1,6 @@
 "use client";
 
-import { PLATFORM_INFO, defaultLayout, isPlatformShown, metricInfo, type LayoutScope, type Platform } from "@ashniva/shared";
+import { PLATFORM_INFO, defaultLayout, isPlatformShown, metricInfo, withExtras, type LayoutScope, type Platform } from "@ashniva/shared";
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -82,11 +82,12 @@ export default function OverviewPage() {
                 <KpiCard
                   key={metric}
                   metric={metric}
+                  scope={scope}
                   label={info.label}
                   hint={info.hint}
                   compareLabel={compareLabel}
-                  totals={data.totals}
-                  previous={data.previous}
+                  totals={withExtras(data.totals, data.extras?.totals, scope)}
+                  previous={withExtras(data.previous, data.extras?.previous, scope)}
                   series={data.timeseries}
                   currency={data.currency}
                   style={{ "--i": i } as React.CSSProperties}

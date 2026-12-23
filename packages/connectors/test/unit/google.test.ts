@@ -347,10 +347,10 @@ describe("Google fetchMetrics", () => {
     );
     const rows = await g().fetchMetrics(auth(), acct, { from: "2026-10-01", to: "2026-10-02" });
     expect(rows).toEqual([
-      { date: "2026-10-01", level: "CAMPAIGN", externalId: "11", impressions: 1200, clicks: 34, spend: 56.78, conversions: 2.5, conversionValue: 1999.5, videoViews: 7 },
-      { date: "2026-10-02", level: "CAMPAIGN", externalId: "11", impressions: 0, clicks: 0, spend: 0, conversions: 0, conversionValue: 0, videoViews: 0 },
-      { date: "2026-10-01", level: "AD_GROUP", externalId: "21", impressions: 1200, clicks: 34, spend: 56.78, conversions: 2.5, conversionValue: 1999.5, videoViews: 7 },
-      { date: "2026-10-01", level: "AD", externalId: "21~31", impressions: 1200, clicks: 34, spend: 56.78, conversions: 2.5, conversionValue: 1999.5, videoViews: 4 },
+      { date: "2026-10-01", level: "CAMPAIGN", externalId: "11", impressions: 1200, clicks: 34, spend: 56.78, conversions: 2.5, conversionValue: 1999.5, videoViews: 7, interactions: 0, allConversions: 0, phoneCalls: 0 },
+      { date: "2026-10-02", level: "CAMPAIGN", externalId: "11", impressions: 0, clicks: 0, spend: 0, conversions: 0, conversionValue: 0, videoViews: 0, interactions: 0, allConversions: 0, phoneCalls: 0 },
+      { date: "2026-10-01", level: "AD_GROUP", externalId: "21", impressions: 1200, clicks: 34, spend: 56.78, conversions: 2.5, conversionValue: 1999.5, videoViews: 7, interactions: 0, allConversions: 0, phoneCalls: 0 },
+      { date: "2026-10-01", level: "AD", externalId: "21~31", impressions: 1200, clicks: 34, spend: 56.78, conversions: 2.5, conversionValue: 1999.5, videoViews: 4, interactions: 0, allConversions: 0, phoneCalls: 0 },
     ]);
     const queries = (await hits({ path: "googleAds:search" })).map((h) => h.json.query as string);
     expect(queries).toHaveLength(3);
@@ -359,7 +359,27 @@ describe("Google fetchMetrics", () => {
       expect(q).toContain("segments.date");
       expect(q).toContain("metrics.cost_micros");
       expect(q).toContain("metrics.video_trueview_views");
+      expect(q).toContain("metrics.interactions");
     }
+  });
+
+  it("keeps interactions and all conversions when a level refuses phone calls, and stores nulls when it refuses both", async () => {
+    server.use(
+      googleSearch({
+        campaign: ({ query }) =>
+          query.includes("phone_calls")
+            ? googleAdsError(400, "INVALID_ARGUMENT", "bad", "Unrecognized field in the query: 'metrics.phone_calls'.", { queryError: "UNRECOGNIZED_FIELD" })
+            : { results: [metric({ campaign: { id: "11" } }, { interactions: "40", allConversions: 3.5 })] },
+        ad_group: ({ query }) =>
+          query.includes("interactions")
+            ? googleAdsError(400, "INVALID_ARGUMENT", "bad", "Unrecognized field in the query: 'metrics.interactions'.", { queryError: "UNRECOGNIZED_FIELD" })
+            : { results: [metric({ adGroup: { id: "21" } })] },
+        ad_group_ad: [],
+      }),
+    );
+    const rows = await g().fetchMetrics(auth(), acct, { from: "2026-10-01", to: "2026-10-01" });
+    expect(rows.find((r) => r.level === "CAMPAIGN")).toMatchObject({ interactions: 40, allConversions: 3.5, phoneCalls: null });
+    expect(rows.find((r) => r.level === "AD_GROUP")).toMatchObject({ interactions: null, allConversions: null, phoneCalls: null });
   });
 
   it("missing metric fields count as zero", async () => {

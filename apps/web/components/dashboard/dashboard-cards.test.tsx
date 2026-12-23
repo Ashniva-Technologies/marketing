@@ -1,4 +1,4 @@
-import { deriveMetrics, emptyTotals, type PlatformBreakdown as Row, type Platform, type TimeseriesPoint } from "@ashniva/shared";
+import { deriveMetrics, emptyTotals, withExtras, type PlatformBreakdown as Row, type Platform, type TimeseriesPoint } from "@ashniva/shared";
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { renderWithProviders } from "@/test-utils";
@@ -6,7 +6,7 @@ import { KpiCard } from "./kpi-card";
 import { PlatformBreakdown, SPEND_COLORS, sortBySpend } from "./platform-breakdown";
 
 const point = (date: string, spend: number): TimeseriesPoint => ({ ...emptyTotals(), date, spend }) as TimeseriesPoint;
-const totals = deriveMetrics({ ...emptyTotals(), spend: 100 });
+const totals = withExtras(deriveMetrics({ ...emptyTotals(), spend: 100 }), null, "ALL");
 
 function renderKpi(series: TimeseriesPoint[]) {
   return renderWithProviders(<KpiCard metric="spend" totals={totals} previous={totals} series={series} currency="INR" />, { noWorkspace: true });

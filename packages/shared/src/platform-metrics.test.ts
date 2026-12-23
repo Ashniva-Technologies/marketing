@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { deriveMetrics, emptyTotals } from "./metrics";
 import { PLATFORMS } from "./platforms";
-import { catalogKeys, cleanLayout, defaultLayout, isLayoutScope, metricInfo, platformCatalog, OVERVIEW_METRIC_KEYS } from "./platform-metrics";
+import { withExtras, catalogKeys, cleanLayout, defaultLayout, isLayoutScope, metricInfo, platformCatalog, OVERVIEW_METRIC_KEYS } from "./platform-metrics";
 
 describe("platform metric catalogs", () => {
   it("gives every platform every stored metric exactly once (video only where it exists)", () => {
     for (const scope of ["ALL", ...PLATFORMS] as const) {
       const keys = catalogKeys(scope);
       expect(new Set(keys).size, scope).toBe(keys.length);
-      for (const k of OVERVIEW_METRIC_KEYS.filter((k) => k !== "videoViews")) expect(keys, `${scope} ${k}`).toContain(k);
+      for (const k of OVERVIEW_METRIC_KEYS.filter((k) => !["videoViews", "interactions", "interactionRate", "allConversions", "phoneCalls"].includes(k))) expect(keys, `${scope} ${k}`).toContain(k);
     }
   });
 
@@ -28,8 +29,25 @@ describe("platform metric catalogs", () => {
     expect(g.recommended).toEqual(["clicks", "impressions", "cpc", "spend"]);
   });
 
-  it("says where our number differs from the platform's", () => {
-    expect(metricInfo("GOOGLE", "conversionRate").note).toMatch(/interactions/);
+  it("offers Google's extra metrics on Google only", () => {
+    expect(catalogKeys("GOOGLE")).toEqual(expect.arrayContaining(["interactions", "interactionRate", "allConversions", "phoneCalls"]));
+    expect(catalogKeys("META")).not.toContain("interactions");
+    expect(catalogKeys("ALL")).not.toContain("phoneCalls");
+  });
+
+  it("works Google's rates from interactions, ignoring days without them", () => {
+    const set = deriveMetrics({ ...emptyTotals(), impressions: 2000, clicks: 100, conversions: 10 });
+    const ex = { interactions: 120, allConversions: 14, phoneCalls: 3, impCovered: 1000, convCovered: 6 };
+    const v = withExtras(set, ex, "GOOGLE");
+    expect(v.interactionRate).toBeCloseTo(0.12);
+    expect(v.conversionRate).toBeCloseTo(6 / 120);
+    // Any other scope keeps conversions / clicks.
+    expect(withExtras(set, ex, "ALL").conversionRate).toBeCloseTo(0.1);
+    // Nothing synced yet: unknown, not zero.
+    const none = withExtras(set, { interactions: null, allConversions: null, phoneCalls: null, impCovered: 0, convCovered: 0 }, "GOOGLE");
+    expect(none.interactions).toBeNull();
+    expect(none.interactionRate).toBeNull();
+    expect(none.conversionRate).toBeCloseTo(0.1);
   });
 
   it("starts everyone on today's eight cards", () => {

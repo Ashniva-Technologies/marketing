@@ -616,6 +616,12 @@ model MetricDaily {
   videoViews      Int         @default(0)
   /// People reached that day, where the platform reports it (Meta); frequency = impressions / reach. Null elsewhere.
   reach           Int?
+  /// Google Ads: clicks plus other ad interactions (video views, calls, ...). Null where the platform doesn't report it or the day was synced before we stored it.
+  interactions    Int?
+  /// Google Ads "All conv." (every conversion action, not only the primary ones). Null like `interactions`.
+  allConversions  Decimal?    @db.Decimal(14, 2)
+  /// Google Ads phone calls from call assets and call-only ads. Null like `interactions`.
+  phoneCalls      Int?
   updatedAt       DateTime    @updatedAt
 
   adAccount AdAccount @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
