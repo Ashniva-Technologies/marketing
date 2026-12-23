@@ -34,6 +34,7 @@ import {
   type FactCampaign,
   type FactValue,
   type PlanId,
+  QUALIFIED_STAGES,
 } from "@ashniva/shared";
 import { z } from "zod";
 import type { AiCallResult } from "./ai-client";
@@ -303,8 +304,8 @@ export async function buildClientUpdateFacts(ws: Ws, org: Pick<Organization, "na
     periodTotals(ws, { current: period, previous }),
     countLeads(ws, period.from, period.to),
     countLeads(ws, previous.from, previous.to),
-    countLeads(ws, period.from, period.to, { status: { in: ["QUALIFIED", "WON"] } }),
-    countLeads(ws, previous.from, previous.to, { status: { in: ["QUALIFIED", "WON"] } }),
+    countLeads(ws, period.from, period.to, { status: { in: [...QUALIFIED_STAGES] } }),
+    countLeads(ws, previous.from, previous.to, { status: { in: [...QUALIFIED_STAGES] } }),
     prisma.lead.aggregate({ where: { ...leadWhere(period), status: "WON" }, _sum: { value: true } }),
     prisma.lead.aggregate({ where: { ...leadWhere(previous), status: "WON" }, _sum: { value: true } }),
     prisma.lead.groupBy({ by: ["campaignId"], where: { ...leadWhere(period), campaignId: { not: null } }, _count: { _all: true } }),

@@ -29,6 +29,7 @@ import {
   type ExportDataset,
   type PlanId,
   type SiteGoal,
+  isQualifiedStage,
 } from "@ashniva/shared";
 import { isOrgLocked } from "./entitlements";
 import { fxContext } from "./fx";
@@ -425,7 +426,7 @@ async function leadRoiDaily(s: Scope): Promise<Row[]> {
   for (const l of leads) {
     const a = acc(localDay(l.createdTime, s.timezone), l.campaignId, l.campaignName, l.platform ?? CRM_LEADS);
     a.leads++;
-    if (l.status === "QUALIFIED" || l.status === "WON") a.qualified++;
+    if (isQualifiedStage(l.status)) a.qualified++;
     if (l.status === "WON") {
       a.won++;
       a.revenue += l.value == null ? 0 : num(l.value);

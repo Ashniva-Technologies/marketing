@@ -28,6 +28,7 @@ import {
   type PlanCampaignInput,
   type PlanId,
   type RuleAction,
+  isQualifiedStage,
 } from "@ashniva/shared";
 import { audit } from "./audit";
 import { campaignWithConnection } from "./campaign-actions";
@@ -60,7 +61,7 @@ export function nextOptimizerRun(from = new Date()): Date {
 }
 
 const isResult = (goal: BudgetGoal, l: { status: string; value: Prisma.Decimal | null }) =>
-  goal === "qualified" ? (l.status === "QUALIFIED" || l.status === "WON" ? 1 : 0) : goal === "won" ? (l.status === "WON" ? 1 : 0) : l.status === "WON" && l.value != null ? num(l.value) : 0;
+  goal === "qualified" ? (isQualifiedStage(l.status) ? 1 : 0) : goal === "won" ? (l.status === "WON" ? 1 : 0) : l.status === "WON" && l.value != null ? num(l.value) : 0;
 
 interface CampaignDays {
   /** Per day (YYYY-MM-DD): spend in workspace currency and results. */

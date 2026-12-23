@@ -3,11 +3,12 @@
  * measure by its key, and values always travel as placeholders, so nothing a user types becomes SQL.
  */
 import { Prisma } from "@ashniva/db";
-import { GROUPING_PREFIX, parseTextFormula, textFormulaFields, type TextNode, type StudioGrain, type StudioGrouping, type StudioSourceKey } from "@ashniva/shared";
+import { GROUPING_PREFIX, parseTextFormula, textFormulaFields, type TextNode, type StudioGrain, type StudioGrouping, type StudioSourceKey, QUALIFIED_STAGES_SQL, CONTACTED_OR_LATER_STAGES } from "@ashniva/shared";
 
 type Sql = Prisma.Sql;
 const sql = Prisma.sql;
 const raw = Prisma.raw;
+const CONTACTED_OR_LATER_SQL = CONTACTED_OR_LATER_STAGES.map((s) => `'${s}'`).join(", ");
 
 export interface StudioCtx {
   orgId: string;
@@ -110,7 +111,7 @@ export const adsSource: SourceDef = {
 
 // ───────── Leads ─────────
 
-const CONTACTED = sql`(l."firstContactedAt" IS NOT NULL OR l.status IN ('CONTACTED', 'QUALIFIED', 'WON'))`;
+const CONTACTED = sql`(l."firstContactedAt" IS NOT NULL OR l.status IN (${raw(CONTACTED_OR_LATER_SQL)}))`;
 
 export const leadsSource: SourceDef = {
   key: "leads",
@@ -128,7 +129,7 @@ export const leadsSource: SourceDef = {
   measures: {
     leads: sql`count(*)::float8`,
     contacted: sql`(count(*) FILTER (WHERE ${CONTACTED}))::float8`,
-    qualified: sql`(count(*) FILTER (WHERE l.status IN ('QUALIFIED', 'WON')))::float8`,
+    qualified: sql`(count(*) FILTER (WHERE l.status IN (${raw(QUALIFIED_STAGES_SQL)})))::float8`,
     won: sql`(count(*) FILTER (WHERE l.status = 'WON'))::float8`,
     lost: sql`(count(*) FILTER (WHERE l.status = 'LOST'))::float8`,
     wonValue: sql`coalesce(sum(l.value) FILTER (WHERE l.status = 'WON'), 0)::float8`,
@@ -193,7 +194,7 @@ export const leadRoiSource: SourceDef = {
     const lead = sql`lead AS (
       SELECT ${day} AS d, coalesce(l."campaignId", 'name:' || l."campaignName") AS cid, coalesce(l.platform::text, 'CRM') AS platform,
         count(*) AS leads,
-        count(*) FILTER (WHERE l.status IN ('QUALIFIED', 'WON')) AS qualified,
+        count(*) FILTER (WHERE l.status IN (${raw(QUALIFIED_STAGES_SQL)})) AS qualified,
         count(*) FILTER (WHERE l.status = 'WON') AS won,
         coalesce(sum(l.value) FILTER (WHERE l.status = 'WON'), 0) AS revenue
       FROM leads l

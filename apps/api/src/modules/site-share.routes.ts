@@ -7,7 +7,7 @@
  */
 import { audit, isOrgLocked, leadStatusEventData, notify, queueLeadConversions } from "@ashniva/core";
 import { prisma, type Membership, type SiteProperty, type SiteShare } from "@ashniva/db";
-import { maskContact, maskName, siteLeadFeedbackSchema, type SiteShareInfoDTO, type SiteSharedLeadDTO } from "@ashniva/shared";
+import { maskContact, maskName, siteLeadFeedbackSchema, type SiteShareInfoDTO, type SiteSharedLeadDTO, isQualifiedStage } from "@ashniva/shared";
 import type express from "express";
 import type { Request, RequestHandler, Response } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
@@ -65,7 +65,7 @@ export function mountSiteShare(app: express.Express) {
         contact: maskContact(l.email, l.phone),
         source: SOURCE[l.platform ?? "CRM"] ?? l.platform ?? "Other",
         campaign: l.campaignName,
-        rating: l.status === "QUALIFIED" || l.status === "WON" ? "good" : l.status === "LOST" ? "bad" : null,
+        rating: isQualifiedStage(l.status) ? "good" : l.status === "LOST" ? "bad" : null,
         locked: (l.status === "WON" || l.status === "LOST" || l.status === "QUALIFIED") && !!l.statusUpdatedById,
         comment: l.clientComment,
       }));

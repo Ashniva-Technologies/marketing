@@ -38,6 +38,7 @@ import {
   type HookEvent,
   type Platform,
   type PlanId,
+  isQualifiedStage,
 } from "@ashniva/shared";
 import { Router, type NextFunction, type Request, type Response } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
@@ -254,7 +255,7 @@ integrationsApiRouter.get("/workspaces/:workspaceId/looker/lead_roi", ...authed,
   for (const l of leadRows) {
     const r = rowFor(l.campaignId, l.campaignName, l.platform);
     r.leads += l._count._all;
-    if (l.status === "QUALIFIED" || l.status === "WON") r.qualified += l._count._all;
+    if (isQualifiedStage(l.status)) r.qualified += l._count._all;
     if (l.status === "WON") {
       r.won += l._count._all;
       r.revenue += l._sum.value == null ? 0 : num(l._sum.value);

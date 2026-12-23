@@ -13,7 +13,7 @@
  */
 import { DATA_MANAGER_MEMBER_BATCH, isConnectorError, type AudienceMember } from "@ashniva/connectors";
 import { prisma, type AdAudience, type LeadStatus } from "@ashniva/db";
-import { AUDIENCE_PRESET_INFO, AUDIENCE_SYNC_HOURS, normalizeEmail, phoneKey, planHasFeature, type AudienceDefinition, type AudiencePreset, type PlanId } from "@ashniva/shared";
+import { AUDIENCE_PRESET_INFO, AUDIENCE_SYNC_HOURS, normalizeEmail, phoneKey, planHasFeature, type AudienceDefinition, type AudiencePreset, type PlanId, QUALIFIED_STAGES } from "@ashniva/shared";
 import { connectors } from "./connectors";
 import { sha256 } from "./crypto";
 import { isOrgLocked } from "./entitlements";
@@ -36,7 +36,7 @@ const SITE_DEFAULTS = { path: "/pricing", days: 30 };
 
 const LEAD_STAGES: Record<Exclude<AudiencePreset, "site_pricing">, LeadStatus[]> = {
   won: ["WON"],
-  qualified: ["QUALIFIED", "WON"],
+  qualified: [...QUALIFIED_STAGES],
   bad: ["LOST"],
 };
 

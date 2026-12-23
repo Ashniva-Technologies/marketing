@@ -3,6 +3,7 @@
  * measures (what to add up). This is only the names and labels, so the web can build its pickers without a round trip;
  * the SQL for each lives in packages/core/src/studio/sources, and a test keeps the two in step.
  */
+import { LEAD_STATUSES } from "../dto";
 export const STUDIO_SOURCE_KEYS = ["ads", "leads", "lead_roi", "website", "calls", "offline_sales", "analytics", "search", "shopify", "imports"] as const;
 export type StudioSourceKey = (typeof STUDIO_SOURCE_KEYS)[number];
 
@@ -33,7 +34,7 @@ export interface StudioSourceMeta {
   measures: Record<string, StudioMeasureMeta>;
 }
 
-const STATUS_VALUES = ["NEW", "CONTACTED", "QUALIFIED", "WON", "LOST"];
+const STATUS_VALUES: string[] = [...LEAD_STATUSES];
 
 export const STUDIO_SOURCES: Record<StudioSourceKey, StudioSourceMeta> = {
   ads: {

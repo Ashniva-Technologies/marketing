@@ -13,6 +13,7 @@ import {
   type LeadFacet,
   type LeadSort,
   type LeadsResponse,
+  isQualifiedStage,
 } from "@ashniva/shared";
 import { Router } from "express";
 import { z } from "zod";
@@ -247,7 +248,6 @@ export async function updaters(leads: Lead[]) {
 }
 
 /** A lead the team has judged worth following up: Qualified, or already Won. */
-const isQualified = (status: string) => status === "QUALIFIED" || status === "WON";
 
 leadsRouter.get("/leads", async (req, res) => {
   const { q, tz, createdTime, currency, fx, leads, costs } = await load(req);
@@ -266,7 +266,7 @@ leadsRouter.get("/leads", async (req, res) => {
     const key = l.campaignId ?? l.campaignName ?? "unknown";
     const row = byCampaign.get(key) ?? { campaignId: l.campaignId, name: l.campaignName ?? "Unknown campaign", count: 0, cost: 0, qualified: 0 };
     row.count++;
-    if (isQualified(l.status)) row.qualified++;
+    if (isQualifiedStage(l.status)) row.qualified++;
     row.cost += costs[i] ?? 0;
     byCampaign.set(key, row);
   });
@@ -277,7 +277,7 @@ leadsRouter.get("/leads", async (req, res) => {
   const hiddenSpam = q.quality ? 0 : await prisma.lead.count({ where: leadWhere({ ...q, quality: "SPAM" }, req.workspace!.id, createdTime) });
 
   const priced = costs.filter((c): c is number => c != null);
-  const qualifiedTotal = leads.filter((l) => isQualified(l.status)).length;
+  const qualifiedTotal = leads.filter((l) => isQualifiedStage(l.status)).length;
   const totalCost = priced.length ? priced.reduce((a, b) => a + b, 0) : null;
 
   // Surface "reconnect to read leads" without failing the page.

@@ -4,7 +4,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { prisma } from "@ashniva/db";
-import { addDays } from "@ashniva/shared";
+import { addDays, QUALIFIED_STAGES } from "@ashniva/shared";
 import { DIGEST_HOUR, dayIn, parts } from "./digest";
 import { isOrgLocked } from "./entitlements";
 import { esc, sendMail } from "./mailer";
@@ -41,7 +41,7 @@ export async function sendWeeklySiteEmails(now = new Date()): Promise<{ checked:
       visitors(before),
       leads(week),
       leads(before),
-      prisma.lead.count({ where: { workspaceId: workspace.id, createdAt: week, status: { in: ["QUALIFIED", "WON"] } } }),
+      prisma.lead.count({ where: { workspaceId: workspace.id, createdAt: week, status: { in: [...QUALIFIED_STAGES] } } }),
     ]);
     const problems = await prisma.siteEvent.groupBy({ by: ["name"], where: { propertyId: site.id, createdAt: week, name: { in: ["rage_click", "js_error", "dead_click"] } }, _count: { _all: true } });
     const count = (n: string) => problems.find((p) => p.name === n)?._count._all ?? 0;

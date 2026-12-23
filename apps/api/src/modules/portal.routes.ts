@@ -26,6 +26,7 @@ import {
   type PortalSummaryDTO,
   type PortalWidget,
   type SiteSharedLeadDTO,
+  isQualifiedStage,
 } from "@ashniva/shared";
 import { portalBillingRouter } from "./portal-billing.routes"; // Client billing
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from "express";
@@ -438,7 +439,7 @@ ws.get("/leads", async (req, res) => {
     contact: maskContact(l.email, l.phone),
     source: SOURCE[l.platform ?? "CRM"] ?? l.platform ?? "Other",
     campaign: l.campaignName,
-    rating: l.status === "QUALIFIED" || l.status === "WON" ? "good" : l.status === "LOST" ? "bad" : null,
+    rating: isQualifiedStage(l.status) ? "good" : l.status === "LOST" ? "bad" : null,
     locked: (l.status === "WON" || l.status === "LOST" || l.status === "QUALIFIED") && !!l.statusUpdatedById,
     comment: l.clientComment,
   }));

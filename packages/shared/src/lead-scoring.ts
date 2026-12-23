@@ -10,7 +10,7 @@
  * Pure code: no database, no I/O. Trained and stored by @ashniva/core (lead-scoring.ts).
  */
 import { z } from "zod";
-import type { LeadStatus } from "./dto";
+import { isQualifiedStage } from "./lead-status-model";import type { LeadStatus } from "./dto";
 
 /** Fewer labeled leads than this (or fewer than MIN_PER_CLASS good or bad ones) and the rules are used. */
 export const MIN_LABELED_LEADS = 30;
@@ -190,7 +190,7 @@ export function predictedValueOf(score: number, avgWonValue: number | null): num
 
 /** Qualified and Won are good outcomes, Lost is bad; New and Contacted are not decided yet. */
 export function labelOf(status: LeadStatus): 1 | 0 | null {
-  if (status === "QUALIFIED" || status === "WON") return 1;
+  if (isQualifiedStage(status)) return 1;
   if (status === "LOST") return 0;
   return null;
 }

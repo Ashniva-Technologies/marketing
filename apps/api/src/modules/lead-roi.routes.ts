@@ -1,7 +1,7 @@
 /** Lead ROI: what each campaign's spend turned into, down to won leads and the money they brought. Mounted under the workspace router. */
 import { fxContext } from "@ashniva/core";
 import { prisma, num } from "@ashniva/db";
-import { CRM_LEADS, PLATFORMS, breakEvenRoas, leadBilling, profitAfterAds, type LeadRoiResponse, type LeadRoiRow, type Platform } from "@ashniva/shared";
+import { CRM_LEADS, PLATFORMS, breakEvenRoas, leadBilling, profitAfterAds, type LeadRoiResponse, type LeadRoiRow, type Platform, isQualifiedStage } from "@ashniva/shared";
 import { Router } from "express";
 import { z } from "zod";
 import { parse } from "../lib/errors";
@@ -110,7 +110,7 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
     const a = rowFor(l.campaignId, l.campaignName, l.platform);
     const n = l._count._all;
     a.leads += n;
-    if (l.status === "QUALIFIED" || l.status === "WON") a.qualified += n;
+    if (isQualifiedStage(l.status)) a.qualified += n;
     if (l.status === "WON") {
       a.won += n;
       const v = l._sum.value == null ? 0 : num(l._sum.value);
