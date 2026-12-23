@@ -1,6 +1,6 @@
 "use client";
 
-import { deriveMetrics, LOWER_IS_BETTER, percentChange, type MetricKey, type MetricSet, type TimeseriesPoint } from "@ashniva/shared";
+import { deriveMetrics, LOWER_IS_BETTER, metricFormatKey, percentChange, withExtras, type LayoutScope, type MetricKey, type OverviewValues, type TimeseriesPoint } from "@ashniva/shared";
 import { useMemo } from "react";
 import { AnimatedNumber } from "@/components/animated-number";
 import { METRICS, TrendBadge } from "@/components/metrics";
@@ -10,39 +10,45 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 
 /** The sparkline takes the colour of the change: green when it moved the right way, red when not. */
-function sparkTone(metric: MetricKey, current: number | null, previous: number | null) {
+function sparkTone(metric: string, current: number | null, previous: number | null) {
   const change = percentChange(current, previous);
   if (change == null || !Number.isFinite(change) || Math.abs(change) < 0.0005) return "default" as const;
-  const good = LOWER_IS_BETTER.has(metric) ? change < 0 : change > 0;
+  const good = LOWER_IS_BETTER.has(metric as MetricKey) ? change < 0 : change > 0;
   return good ? ("good" as const) : ("bad" as const);
 }
 
 export function KpiCard({
   metric,
+  scope = "ALL",
   totals,
   previous,
   series,
   currency,
   hint,
+  label,
   compareLabel = "previous period",
   className,
   style,
 }: {
-  metric: MetricKey;
-  totals: MetricSet;
-  previous: MetricSet;
+  metric: string;
+  totals: OverviewValues;
+  previous: OverviewValues;
+  scope?: LayoutScope;
   series: TimeseriesPoint[];
   currency: string;
   hint?: string;
+  /** The platform's own name for the metric; the shared one when left out. */
+  label?: string;
   /** What the number is compared with ("previous period"); null hides the comparison. */
   compareLabel?: string | null;
   className?: string;
   style?: React.CSSProperties;
 }) {
-  const def = METRICS[metric]!;
+  const def = METRICS[metricFormatKey(metric, scope)]!;
+  const name = label ?? def.label;
   const value = totals[metric] as number | null;
   const before = previous[metric] as number | null;
-  const spark = useMemo(() => series.map((p) => (deriveMetrics(p)[metric] as number | null) ?? 0), [series, metric]);
+  const spark = useMemo(() => series.map((p) => (withExtras(deriveMetrics(p), p.extra, scope)[metric] as number | null) ?? 0), [series, metric, scope]);
   // One point draws a lone dot and all-zero data a flat line; neither says anything.
   const showSpark = spark.length >= 2 && spark.some((v) => v !== 0);
 
@@ -57,15 +63,15 @@ export function KpiCard({
           <Tooltip>
             <TooltipTrigger asChild>
               <span className="min-w-0 cursor-help truncate underline decoration-muted-foreground/40 decoration-dotted underline-offset-4">
-                {def.label}
+                {name}
               </span>
             </TooltipTrigger>
             <TooltipContent className="max-w-56">{hint}</TooltipContent>
           </Tooltip>
         ) : (
-          <span className="min-w-0 truncate">{def.label}</span>
+          <span className="min-w-0 truncate">{name}</span>
         )}
-        {compareLabel && <TrendBadge metric={metric} current={value} previous={before} />}
+        {compareLabel && <TrendBadge metric={metric as MetricKey} current={value} previous={before} />}
       </div>
       <div className="type-kpi truncate">
         {value == null ? "—" : <AnimatedNumber value={value} format={(v) => def.short(v, currency)} />}

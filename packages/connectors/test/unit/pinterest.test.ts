@@ -186,7 +186,7 @@ describe("Pinterest metrics", () => {
       const [param, col] = u.pathname.includes("/campaigns/") ? ["campaign_ids", "CAMPAIGN_ID"] : u.pathname.includes("/ad_groups/") ? ["ad_group_ids", "AD_GROUP_ID"] : ["ad_ids", "AD_ID"];
       const id = u.searchParams.get(param)!.split(",")[0];
       return HttpResponse.json([
-        { DATE: u.searchParams.get("start_date"), [col]: id, SPEND_IN_MICRO_DOLLAR: 4_560_000, IMPRESSION_1: 1200, CLICKTHROUGH_1: 33, TOTAL_CONVERSIONS: 2, TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR: 99_990_000, VIDEO_3SEC_VIEWS_2: 10 },
+        { DATE: u.searchParams.get("start_date"), [col]: id, SPEND_IN_MICRO_DOLLAR: 4_560_000, IMPRESSION_1: 1200, CLICKTHROUGH_1: 33, TOTAL_CONVERSIONS: 2, TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR: 99_990_000, VIDEO_3SEC_VIEWS_1: 10 },
         { DATE: u.searchParams.get("end_date"), [col]: id, SPEND_IN_MICRO_DOLLAR: "1000000", IMPRESSION_1: "5" },
       ]);
     });
@@ -195,8 +195,8 @@ describe("Pinterest metrics", () => {
     server.use(...structure(1), analytics());
     const rows = await pin().fetchMetrics(auth(), acct, { from: "2026-10-01", to: "2026-10-07" });
     expect(rows).toHaveLength(6);
-    expect(rows[0]).toEqual({ date: "2026-10-01", level: "CAMPAIGN", externalId: "c-0", impressions: 1200, clicks: 33, spend: 4.56, conversions: 2, conversionValue: 99.99, videoViews: 10 });
-    expect(rows[1]).toEqual({ date: "2026-10-07", level: "CAMPAIGN", externalId: "c-0", impressions: 5, clicks: 0, spend: 1, conversions: 0, conversionValue: 0, videoViews: 0 });
+    expect(rows[0]).toEqual({ date: "2026-10-01", level: "CAMPAIGN", externalId: "c-0", impressions: 1200, clicks: 33, spend: 4.56, conversions: 2, conversionValue: 99.99, videoViews: 10, extra: { outboundClicks: 0, engagements: 0, videoCompletions: 0 } });
+    expect(rows[1]).toEqual({ date: "2026-10-07", level: "CAMPAIGN", externalId: "c-0", impressions: 5, clicks: 0, spend: 1, conversions: 0, conversionValue: 0, videoViews: 0, extra: { outboundClicks: 0, engagements: 0, videoCompletions: 0 } });
     expect(rows.map((r) => r.level)).toEqual(["CAMPAIGN", "CAMPAIGN", "AD_GROUP", "AD_GROUP", "AD", "AD"]);
     const calls = await hits({ path: "/analytics" });
     expect(calls.map((c) => [c.url.searchParams.get("start_date"), c.url.searchParams.get("end_date"), c.url.searchParams.get("granularity")])).toEqual([

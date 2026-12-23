@@ -197,6 +197,9 @@ describe("X accounts and structure", () => {
 
 describe("X stats (fetchMetrics)", () => {
   const id = "18ce54d4x5t";
+  // Conversions are asked for in their own call; these are the calls for everything else.
+  const mainStatsHits = async () => (await hits({ path: "/stats/" })).filter((h) => h.url.searchParams.get("metric_groups") !== "WEB_CONVERSION");
+
 
   it("asks for DAY stats from account-timezone midnight to an exclusive end, and parses micros", async () => {
     server.use(
@@ -219,7 +222,7 @@ describe("X stats (fetchMetrics)", () => {
       { date: "2026-10-02", level: "CAMPAIGN", externalId: "c1", impressions: 200, clicks: 2, spend: 2.25, conversions: 0, conversionValue: 0, videoViews: 0 },
       { date: "2026-10-03", level: "CAMPAIGN", externalId: "c1", impressions: 0, clicks: 0, spend: 0, conversions: 0, conversionValue: 0, videoViews: 0 },
     ]);
-    const q = Object.fromEntries((await onlyHit({ path: "/stats/" })).url.searchParams);
+    const q = Object.fromEntries((await mainStatsHits())[0]!.url.searchParams);
     expect(q).toMatchObject({
       entity: "CAMPAIGN",
       entity_ids: "c1,c2",
@@ -231,13 +234,45 @@ describe("X stats (fetchMetrics)", () => {
     });
   });
 
+  it("adds X's own total conversions from a separate WEB_CONVERSION call, and keeps the rest if that call fails", async () => {
+    const conv = (metric: number[] | null) => ({ metric, post_view: metric, post_engagement: metric, sale_amount: metric });
+    server.use(
+      xList(`/accounts/${id}/campaigns`, [[{ id: "c1" }]]),
+      xGet(`/stats/accounts/${id}`, ({ request }) =>
+        HttpResponse.json({
+          data: [
+            request.url.includes("WEB_CONVERSION")
+              ? statsRow("c1", { conversion_purchases: conv([2, 0]), conversion_sign_ups: conv([1, 0]), conversion_content_views: conv([50, 0]), conversion_custom: null })
+              : statsRow("c1", { impressions: [100, 50], clicks: [1, 2], billed_charge_local_micro: [1_000_000, 0], video_total_views: null }),
+          ],
+        }),
+      ),
+    );
+    const rows = await x().fetchMetrics(userAuth(), acct(), { from: "2026-10-01", to: "2026-10-02" });
+    // purchases + sign-ups only: content views are not part of X's total.
+    expect(rows.map((r) => [r.conversions, r.conversionValue])).toEqual([[3, 0], [0, 0]]);
+
+    server.resetHandlers();
+    server.use(
+      xList(`/accounts/${id}/campaigns`, [[{ id: "c1" }]]),
+      xGet(`/stats/accounts/${id}`, ({ request }) =>
+        request.url.includes("WEB_CONVERSION")
+          ? HttpResponse.json({ errors: [{ message: "nope" }] }, { status: 400 })
+          : HttpResponse.json({ data: [statsRow("c1", { impressions: [10], clicks: [1], billed_charge_local_micro: [0], video_total_views: null })] }),
+      ),
+    );
+    const kept = await x().fetchMetrics(userAuth(), acct(), { from: "2026-10-01", to: "2026-10-01" });
+    expect(kept).toHaveLength(1);
+    expect(kept[0]).toMatchObject({ impressions: 10, conversions: 0 });
+  });
+
   it("splits by 20 entity ids and 7-day windows", async () => {
     server.use(
       xList(`/accounts/${id}/campaigns`, [Array.from({ length: 25 }, (_, i) => ({ id: `c${i}` }))]),
       xGet(`/stats/accounts/${id}`, () => HttpResponse.json({ data: [] })),
     );
     await x().fetchMetrics(userAuth(), acct({ timezone: "UTC" }), { from: "2026-10-01", to: "2026-10-10" });
-    const calls = (await hits({ path: "/stats/" })).map((h) => [h.url.searchParams.get("entity_ids")!.split(",").length, h.url.searchParams.get("start_time"), h.url.searchParams.get("end_time")]);
+    const calls = (await mainStatsHits()).map((h) => [h.url.searchParams.get("entity_ids")!.split(",").length, h.url.searchParams.get("start_time"), h.url.searchParams.get("end_time")]);
     expect(calls).toEqual([
       [20, "2026-10-01T00:00:00Z", "2026-10-08T00:00:00Z"],
       [20, "2026-10-08T00:00:00Z", "2026-10-11T00:00:00Z"],
@@ -258,7 +293,7 @@ describe("X stats (fetchMetrics)", () => {
   it("uses the timezone stored in meta when the account ref has none", async () => {
     server.use(xList(`/accounts/${id}/campaigns`, [[{ id: "c1" }]]), xGet(`/stats/accounts/${id}`, () => HttpResponse.json({ data: [] })));
     await x().fetchMetrics(userAuth(), acct({ timezone: null, meta: { timezone: "Asia/Tokyo" } }), { from: "2026-10-01", to: "2026-10-01" });
-    expect((await onlyHit({ path: "/stats/" })).url.searchParams.get("start_time")).toBe("2026-09-30T15:00:00Z");
+    expect((await mainStatsHits())[0]!.url.searchParams.get("start_time")).toBe("2026-09-30T15:00:00Z");
   });
 
   it("a 400 on the report gives no rows, but auth/rate-limit/outage errors propagate", async () => {

@@ -175,7 +175,10 @@ export class PinterestConnector implements AdPlatformConnector {
       ["AD_GROUP", "ad_groups", "ad_group_ids", "AD_GROUP_ID", structure.adGroups.map((g) => g.externalId)],
       ["AD", "ads", "ad_ids", "AD_ID", structure.ads.map((a) => a.externalId)],
     ];
-    const columns = "SPEND_IN_MICRO_DOLLAR,IMPRESSION_1,CLICKTHROUGH_1,TOTAL_CONVERSIONS,TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR,VIDEO_3SEC_VIEWS_2";
+    // _1 counts paid views; _2 counts earned (unpaid) ones.
+    const baseColumns = "SPEND_IN_MICRO_DOLLAR,IMPRESSION_1,CLICKTHROUGH_1,TOTAL_CONVERSIONS,TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR,VIDEO_3SEC_VIEWS_1";
+    // Outbound clicks, engagements and completed video views on top; a column Pinterest refuses falls back to the basics for the rest of the run.
+    let columns = `${baseColumns},OUTBOUND_CLICK_1,TOTAL_ENGAGEMENT,TOTAL_VIDEO_P100_COMPLETE`;
     const out: ExternalMetricRow[] = [];
 
     for (const [level, resource, idParam, idCol, ids] of levels) {
@@ -183,8 +186,11 @@ export class PinterestConnector implements AdPlatformConnector {
         // Pinterest limits analytics windows to 90 days.
         for (let start = range.from; start <= range.to; start = addDays(start, 90)) {
           const end = addDays(start, 89) < range.to ? addDays(start, 89) : range.to;
-          const rows = await this.call<Row[]>(`/ad_accounts/${account.externalId}/${resource}/analytics`, auth, {
-            query: { start_date: start, end_date: end, [idParam]: idChunk.join(","), columns, granularity: "DAY" },
+          const ask = () => this.call<Row[]>(`/ad_accounts/${account.externalId}/${resource}/analytics`, auth, { query: { start_date: start, end_date: end, [idParam]: idChunk.join(","), columns, granularity: "DAY" } });
+          const rows = await ask().catch((err: unknown) => {
+            if (columns === baseColumns || !(err instanceof ConnectorError) || err.code !== "INVALID_REQUEST") throw err;
+            columns = baseColumns;
+            return ask();
           });
           for (const r of rows ?? []) {
             out.push({
@@ -196,7 +202,8 @@ export class PinterestConnector implements AdPlatformConnector {
               spend: Number(r.SPEND_IN_MICRO_DOLLAR ?? 0) / MICRO,
               conversions: Number(r.TOTAL_CONVERSIONS ?? 0),
               conversionValue: Number(r.TOTAL_CHECKOUT_VALUE_IN_MICRO_DOLLAR ?? 0) / MICRO,
-              videoViews: Number(r.VIDEO_3SEC_VIEWS_2 ?? 0),
+              videoViews: Number(r.VIDEO_3SEC_VIEWS_1 ?? 0),
+              extra: columns === baseColumns ? null : { outboundClicks: Number(r.OUTBOUND_CLICK_1 ?? 0), engagements: Number(r.TOTAL_ENGAGEMENT ?? 0), videoCompletions: Number(r.TOTAL_VIDEO_P100_COMPLETE ?? 0) },
             });
           }
         }

@@ -1,0 +1,1 @@
+ALTER TABLE "metrics_daily" ADD COLUMN "linkClicks" INTEGER, ADD COLUMN "landingPageViews" INTEGER, ADD COLUMN "purchases" DECIMAL(14,2), ADD COLUMN "leads" DECIMAL(14,2), ADD COLUMN "postEngagement" INTEGER;

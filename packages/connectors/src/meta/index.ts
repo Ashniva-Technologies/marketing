@@ -314,7 +314,7 @@ export class MetaConnector implements AdPlatformConnector {
         level: metaLevel,
         time_increment: 1,
         time_range: JSON.stringify({ since: range.from, until: range.to }),
-        fields: `${idField},date_start,impressions,reach,clicks,spend,actions,action_values`,
+        fields: `${idField},date_start,impressions,reach,clicks,inline_link_clicks,spend,actions,action_values`,
         limit: 500,
       });
       for (const r of rows) {
@@ -331,10 +331,28 @@ export class MetaConnector implements AdPlatformConnector {
           conversionValue: pickAction(values, PURCHASE_TYPES),
           videoViews: pickAction(actions, ["video_view"]),
           reach: r.reach == null ? null : Number(r.reach),
+          linkClicks: Number(r.inline_link_clicks ?? 0),
+          landingPageViews: pickAction(actions, ["landing_page_view"]),
+          purchases: pickAction(actions, PURCHASE_TYPES),
+          leads: pickAction(actions, LEAD_TYPES),
+          postEngagement: pickAction(actions, ["post_engagement"]),
         });
       }
     }
     return out;
+  }
+
+  /** Reach and frequency only make sense for the whole range: people reached on two days count once. */
+  async fetchRangeMetrics(auth: ConnectorAuth, account: { externalId: string }, range: { from: string; to: string }): Promise<Record<string, number | null>> {
+    const rows = await this.all<Record<string, unknown>>(`/act_${account.externalId}/insights`, auth, {
+      level: "account",
+      time_range: JSON.stringify({ since: range.from, until: range.to }),
+      fields: "impressions,reach",
+      limit: 1,
+    });
+    const r = rows[0] ?? {};
+    const num = (v: unknown) => (v == null || Number.isNaN(Number(v)) ? null : Number(v));
+    return { reach: num(r.reach), impressions: num(r.impressions) };
   }
 
   async sendConversions(auth: ConnectorAuth, datasetId: string, events: ConversionPayload[], testEventCode?: string | null): Promise<ConversionResult> {

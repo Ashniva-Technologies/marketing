@@ -238,15 +238,29 @@ export class LinkedInConnector implements AdPlatformConnector {
 
   async fetchMetrics(auth: ConnectorAuth, account: AccountRef, range: { from: string; to: string }) {
     const accountUrn = encodeURIComponent(`urn:li:sponsoredAccount:${account.externalId}`);
-    const fields = "impressions,clicks,costInLocalCurrency,externalWebsiteConversions,conversionValueInLocalCurrency,videoViews,pivotValues,dateRange";
-    const query = (pivot: string) =>
+    const base = "impressions,clicks,costInLocalCurrency,externalWebsiteConversions,conversionValueInLocalCurrency,videoViews,pivotValues,dateRange";
+    // Lead forms, engagements and video completions on top; a version that refuses one of them falls back to the basics.
+    const withExtras = `${base},oneClickLeads,oneClickLeadFormOpens,totalEngagements,videoCompletions`;
+    const query = (pivot: string, fields: string) =>
       `/adAnalytics?q=analytics&pivot=${pivot}&timeGranularity=DAILY&dateRange=(start:${ymd(range.from)},end:${ymd(range.to)})&accounts=List(${accountUrn})&fields=${fields}`;
+    const ask = async (pivot: string) => {
+      try {
+        return await this.rest<{ elements?: Row[] }>(query(pivot, withExtras), auth);
+      } catch (err) {
+        if (!(err instanceof ConnectorError) || err.code !== "INVALID_REQUEST") throw err;
+        return this.rest<{ elements?: Row[] }>(query(pivot, base), auth);
+      }
+    };
 
     const [byCampaign, byCreative, campaigns] = await Promise.all([
-      this.rest<{ elements?: Row[] }>(query("CAMPAIGN"), auth),
-      this.rest<{ elements?: Row[] }>(query("CREATIVE"), auth).catch((err) => ({ elements: noRowsUnlessFatal<Row>(err) })),
+      ask("CAMPAIGN"),
+      ask("CREATIVE").catch((err) => ({ elements: noRowsUnlessFatal<Row>(err) })),
       this.campaignsOf(auth, account.externalId),
     ]);
+    const extraOf = (el: Row): Record<string, number> | null =>
+      el.oneClickLeads === undefined && el.totalEngagements === undefined && el.videoCompletions === undefined
+        ? null
+        : { leads: Number(el.oneClickLeads ?? 0), leadFormOpens: Number(el.oneClickLeadFormOpens ?? 0), engagements: Number(el.totalEngagements ?? 0), videoCompletions: Number(el.videoCompletions ?? 0) };
     const groupOf = new Map(campaigns.map((c) => [String(c.id), idFromUrn(c.campaignGroup)]));
 
     const toRow = (el: Row, level: ExternalMetricRow["level"], externalId: string): ExternalMetricRow => {
@@ -261,6 +275,7 @@ export class LinkedInConnector implements AdPlatformConnector {
         conversions: Number(el.externalWebsiteConversions ?? 0),
         conversionValue: Number(el.conversionValueInLocalCurrency ?? 0),
         videoViews: Number(el.videoViews ?? 0),
+        extra: extraOf(el),
       };
     };
 
@@ -274,13 +289,18 @@ export class LinkedInConnector implements AdPlatformConnector {
       const group = groupOf.get(campaignId);
       if (!group) continue;
       const key = `${group}|${row.date}`;
-      const acc = groupTotals.get(key) ?? { ...row, level: "CAMPAIGN", externalId: group, impressions: 0, clicks: 0, spend: 0, conversions: 0, conversionValue: 0, videoViews: 0 };
+      const acc = groupTotals.get(key) ?? { ...row, level: "CAMPAIGN", externalId: group, impressions: 0, clicks: 0, spend: 0, conversions: 0, conversionValue: 0, videoViews: 0, extra: null };
       acc.impressions += row.impressions;
       acc.clicks += row.clicks;
       acc.spend += row.spend;
       acc.conversions += row.conversions;
       acc.conversionValue += row.conversionValue;
       acc.videoViews += row.videoViews;
+      if (row.extra) {
+        const sum: Record<string, number> = { ...(acc.extra ?? {}) };
+        for (const [k, v] of Object.entries(row.extra)) sum[k] = (sum[k] ?? 0) + v;
+        acc.extra = sum;
+      }
       groupTotals.set(key, acc);
     }
     out.push(...groupTotals.values());

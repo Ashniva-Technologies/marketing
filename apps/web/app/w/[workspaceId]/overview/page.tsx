@@ -1,6 +1,6 @@
 "use client";
 
-import { PLATFORM_INFO, isPlatformShown, type Platform } from "@ashniva/shared";
+import { PLATFORM_INFO, defaultLayout, isPlatformShown, cardLabel, metricInfo, isDynamicKey, withExtras, type LayoutScope, type Platform } from "@ashniva/shared";
 import { AlertTriangle } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -13,6 +13,7 @@ import { CompareBar } from "@/components/dashboard/compare-bar";
 import { AiInsights } from "@/components/dashboard/ai-insights";
 import { GetStarted } from "@/components/dashboard/get-started";
 import { KpiCard, KpiCardSkeleton } from "@/components/dashboard/kpi-card";
+import { MetricPicker } from "@/components/dashboard/metric-picker";
 import { PerformanceChart } from "@/components/dashboard/performance-chart";
 import { PlatformBreakdown } from "@/components/dashboard/platform-breakdown";
 import { ProfitCard } from "@/components/dashboard/profit-card";
@@ -23,19 +24,8 @@ import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { timeAgo } from "@/lib/format";
 import { useCompare, useDateRange } from "@/lib/date-range";
-import { useOverview } from "@/lib/queries";
+import { useOverview, useOverviewCatalog, useOverviewLayout, useSaveOverviewLayout } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-
-const KPIS = [
-  { metric: "spend", hint: "Total amount spent across all connected ad accounts." },
-  { metric: "conversionValue", hint: "Purchase value attributed by each platform's own conversion tracking." },
-  { metric: "roas", hint: "Return on ad spend: revenue divided by spend." },
-  { metric: "conversions", hint: "Purchases and leads reported by the ad platforms." },
-  { metric: "cpa", hint: "Average cost per conversion." },
-  { metric: "ctr", hint: "Click-through rate: clicks divided by impressions." },
-  { metric: "cpc", hint: "Average cost per click." },
-  { metric: "impressions", hint: "Number of times your ads were shown." },
-] as const;
 
 /** The API sends its top six by spend; hidden platforms are dropped here too, in case any slip through. */
 const TOP_CAMPAIGNS = 6;
@@ -43,7 +33,12 @@ const TOP_CAMPAIGNS = 6;
 export default function OverviewPage() {
   const { workspace } = useWorkspace();
   const [platform, setPlatform] = useState<Platform | undefined>();
-  const overview = useOverview(workspace.id, platform);
+  const scope: LayoutScope = platform ?? "ALL";
+  const savedLayout = useOverviewLayout(workspace.id, scope);
+  const saveLayout = useSaveOverviewLayout(workspace.id, scope);
+  const layout = savedLayout.data ?? defaultLayout(scope);
+  const catalogExtras = useOverviewCatalog(workspace.id, scope).data ?? null;
+  const overview = useOverview(workspace.id, platform, undefined, layout.cards);
   const cmp = useCompare();
   const current = useDateRange();
   const compareLabel = cmp.choice === "none" ? null : cmp.choice === "year" ? "same dates last year" : "previous period";
@@ -58,6 +53,7 @@ export default function OverviewPage() {
         actions={
           !empty && (
             <>
+              <MetricPicker scope={scope} platformName={platform ? PLATFORM_INFO[platform].name : null} layout={layout} catalog={catalogExtras} saving={saveLayout.isPending} onSave={(next) => saveLayout.mutateAsync(next)} />
               {data && <SyncStatus failing={data.accounts.failing} lastSyncedAt={data.lastSyncedAt} workspaceId={workspace.id} />}
               <DateRangePicker />
             </>
@@ -81,19 +77,25 @@ export default function OverviewPage() {
           </div>
           <CompareBar platforms={data.availablePlatforms.filter(isPlatformShown)} platform={platform} onPlatformChange={setPlatform} />
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-3.5">
-            {KPIS.map((k, i) => (
-              <KpiCard
-                key={k.metric}
-                metric={k.metric}
-                hint={k.hint}
-                compareLabel={compareLabel}
-                totals={data.totals}
-                previous={data.previous}
-                series={data.timeseries}
-                currency={data.currency}
-                style={{ "--i": i } as React.CSSProperties}
-              />
-            ))}
+            {layout.cards.map((metric, i) => {
+              const dyn = isDynamicKey(metric);
+              const info = dyn ? { label: cardLabel(scope, metric, catalogExtras), hint: "Conversions of this conversion action or category, as Google counts them." } : metricInfo(scope, metric as never);
+              return (
+                <KpiCard
+                  key={metric}
+                  metric={metric}
+                  scope={scope}
+                  label={info.label}
+                  hint={info.hint}
+                  compareLabel={compareLabel}
+                  totals={withExtras(data.totals, data.extras?.totals, scope)}
+                  previous={withExtras(data.previous, data.extras?.previous, scope)}
+                  series={data.timeseries}
+                  currency={data.currency}
+                  style={{ "--i": i } as React.CSSProperties}
+                />
+              );
+            })}
           </div>
           {platform && (
             <p className="-mt-2 text-sm text-muted-foreground">
@@ -104,7 +106,7 @@ export default function OverviewPage() {
 
           <ProfitCard totals={data.totals} previous={data.previous} currency={data.currency} showPrevious={cmp.choice !== "none"} />
 
-          <PerformanceChart series={data.timeseries} currency={data.currency} range={{ from: current.from, to: current.to }} compare={compareLabel ? { series: data.previousTimeseries, label: compareLabel, range: data.compareRange } : null} />
+          <PerformanceChart scope={scope} catalog={catalogExtras} options={layout.cards} initial={layout.graph} series={data.timeseries} currency={data.currency} range={{ from: current.from, to: current.to }} compare={compareLabel ? { series: data.previousTimeseries, label: compareLabel, range: data.compareRange } : null} />
 
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
             <PlatformBreakdown rows={data.byPlatform.filter((row) => isPlatformShown(row.platform))} currency={data.currency} />

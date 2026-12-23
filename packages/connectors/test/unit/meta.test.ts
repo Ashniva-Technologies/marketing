@@ -302,10 +302,25 @@ describe("Meta fetchMetrics", () => {
     });
     const rows = await meta().fetchMetrics(auth(), account("42"), range);
     expect(rows).toHaveLength(4);
-    expect(rows[0]).toEqual({ date: "2026-10-01", level: "CAMPAIGN", externalId: "c1", impressions: 1200, clicks: 30, spend: 10.5, conversions: 0, conversionValue: 0, videoViews: 0, reach: null });
+    expect(rows[0]).toEqual({ date: "2026-10-01", level: "CAMPAIGN", externalId: "c1", impressions: 1200, clicks: 30, spend: 10.5, conversions: 0, conversionValue: 0, videoViews: 0, reach: null, linkClicks: 0, landingPageViews: 0, purchases: 0, leads: 0, postEngagement: 0 });
     expect(rows[1]).toMatchObject({ date: "2026-10-02", level: "CAMPAIGN", spend: 0 });
     expect(rows[2]).toMatchObject({ level: "AD_GROUP", externalId: "s1", spend: 12.34 });
     expect(rows[3]).toMatchObject({ level: "AD", externalId: "a1", impressions: 0, clicks: 0, spend: 0 });
+  });
+
+  it("asks for reach over the whole range at account level", async () => {
+    serveInsights({ account: [[{ reach: "8000", impressions: "20000" }]] });
+    expect(await meta().fetchRangeMetrics!(auth(), account("42"), range)).toEqual({ reach: 8000, impressions: 20000 });
+  });
+
+  it("keeps link clicks, landing page views, purchases, leads and engagement apart", async () => {
+    serveInsights({
+      campaign: [[insightRow("campaign_id", "c1", "2026-10-01", { inline_link_clicks: "25", actions: [{ action_type: "landing_page_view", value: "12" }, { action_type: "purchase", value: "3" }, { action_type: "lead", value: "2" }, { action_type: "post_engagement", value: "90" }] })]],
+      adset: [],
+      ad: [],
+    });
+    const [row] = await meta().fetchMetrics(auth(), account("42"), range);
+    expect(row).toMatchObject({ linkClicks: 25, landingPageViews: 12, purchases: 3, leads: 2, postEngagement: 90, conversions: 5 });
   });
 
   it("counts a purchase once across its duplicate action types, adds leads, and reads value and video views", async () => {

@@ -189,6 +189,10 @@ export class AppleAdsConnector implements AdPlatformConnector {
           conversions: Number(g.totalInstalls ?? Number(g.tapInstalls ?? 0) + Number(g.viewInstalls ?? 0)),
           conversionValue: 0,
           videoViews: 0,
+          // Installs by how they happened, and first-time downloads against re-downloads. Only when Apple sent them.
+          extra: g.tapInstalls === undefined && g.viewInstalls === undefined && g.newDownloads === undefined
+            ? null
+            : { tapInstalls: Number(g.tapInstalls ?? 0), viewInstalls: Number(g.viewInstalls ?? 0), newDownloads: Number(g.newDownloads ?? 0), redownloads: Number(g.redownloads ?? 0) },
         });
       }
     }

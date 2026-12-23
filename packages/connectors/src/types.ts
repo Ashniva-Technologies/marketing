@@ -76,6 +76,17 @@ export interface AccountStructure {
 
 export type MetricLevel = "CAMPAIGN" | "AD_GROUP" | "AD";
 
+/** One day's conversions of one named conversion action (Google Ads), summed over the whole account. */
+export interface ExternalConversionDay {
+  date: string;
+  actionId: string;
+  name: string;
+  /** The platform's category for the action, e.g. PURCHASE, SUBMIT_LEAD_FORM */
+  category: string;
+  conversions: number;
+  conversionValue: number;
+}
+
 export interface ExternalMetricRow {
   /** YYYY-MM-DD in the ad account's timezone */
   date: string;
@@ -90,6 +101,19 @@ export interface ExternalMetricRow {
   videoViews: number;
   /** People reached that day, where the platform reports it (Meta); used for frequency */
   reach?: number | null;
+  /** Google Ads: clicks plus other interactions; null/absent where not reported */
+  interactions?: number | null;
+  /** Google Ads "All conv." */
+  allConversions?: number | null;
+  phoneCalls?: number | null;
+  /** Meta: clicks on links, landing page views, purchases and leads on their own, post engagements */
+  linkClicks?: number | null;
+  landingPageViews?: number | null;
+  purchases?: number | null;
+  leads?: number | null;
+  postEngagement?: number | null;
+  /** Counters of platforms that keep them in a map (see PLATFORM_COUNTERS in shared) */
+  extra?: Record<string, number> | null;
 }
 
 /** A customer's own API keys for a platform without a sign-in (field keys from CONNECT_CREDENTIALS). */
@@ -333,6 +357,11 @@ export interface AdPlatformConnector {
     account: AccountRef,
     range: { from: string; to: string },
   ): Promise<ExternalMetricRow[]>;
+
+  /** Optional: daily conversions per named conversion action, for the Overview's per-action and per-category cards. */
+  fetchConversionActions?(auth: ConnectorAuth, account: AccountRef, range: { from: string; to: string }): Promise<ExternalConversionDay[]>;
+  /** Optional: ratios the platform only gives for a whole date range (impression share), keyed by metric name. */
+  fetchRangeMetrics?(auth: ConnectorAuth, account: AccountRef, range: { from: string; to: string }): Promise<Record<string, number | null>>;
 
   setCampaignStatus(
     auth: ConnectorAuth,

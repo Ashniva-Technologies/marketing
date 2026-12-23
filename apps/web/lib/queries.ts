@@ -1,7 +1,12 @@
 "use client";
 
+import { isDynamicKey, isLiveMetric } from "@ashniva/shared";
 import type {
   AdAccountDTO,
+  OverviewCatalogExtras,
+  LayoutScope,
+  OverviewLayout,
+  OverviewLayoutInput,
   AdMediaDTO,
   ArchivedWorkspaceDTO,
   AuditLogDTO,
@@ -51,7 +56,7 @@ import { useCompare, useDateRange } from "./date-range";
 
 export const qk = {
   me: ["me"] as const,
-  overview: (ws: string, from: string, to: string, compare = "previous", platform?: string) => ["overview", ws, from, to, compare, platform ?? "all"] as const,
+  overview: (ws: string, from: string, to: string, compare = "previous", platform?: string, cards = "") => ["overview", ws, from, to, compare, platform ?? "all", cards] as const,
   campaigns: (ws: string, params: object) => ["campaigns", ws, params] as const,
   campaign: (ws: string, id: string, from: string, to: string) => ["campaign", ws, id, from, to] as const,
   workspaceAdAccounts: (ws: string) => ["workspace-ad-accounts", ws] as const,
@@ -68,15 +73,47 @@ export const qk = {
 export const useMe = () =>
   useQuery({ queryKey: qk.me, queryFn: () => api<MeResponse>("/auth/me"), staleTime: 60_000 });
 
-export function useOverview(workspaceId: string, platform?: Platform, refetchInterval?: number) {
+export function useOverview(workspaceId: string, platform?: Platform, refetchInterval?: number, cards?: string[]) {
   const { from, to, ready } = useDateRange();
   const { mode } = useCompare();
+  // Only cards the server has to work out (per action, impression share) go along; the rest are in every answer.
+  const cardsParam = (cards ?? []).filter((k) => isDynamicKey(k) || isLiveMetric(k)).join(",");
   return useQuery({
-    queryKey: qk.overview(workspaceId, from, to, mode, platform),
-    queryFn: () => api<OverviewResponse>(`/workspaces/${workspaceId}/overview`, { query: { from, to, compare: mode, platform } }),
+    queryKey: qk.overview(workspaceId, from, to, mode, platform, cardsParam),
+    queryFn: () => api<OverviewResponse>(`/workspaces/${workspaceId}/overview`, { query: { from, to, compare: mode, platform, cards: cardsParam || undefined } }),
     enabled: ready,
     placeholderData: keepPreviousData,
     refetchInterval,
+  });
+}
+
+const layoutKey = (ws: string, scope: LayoutScope) => ["overview-layout", ws, scope] as const;
+
+/** The signed-in user's metric cards for the Overview, for one platform (or "ALL"). */
+export const useOverviewLayout = (workspaceId: string, scope: LayoutScope) =>
+  useQuery({
+    queryKey: layoutKey(workspaceId, scope),
+    queryFn: () => api<OverviewLayout>(`/workspaces/${workspaceId}/overview/layout`, { query: { scope } }),
+    staleTime: 5 * 60_000,
+  });
+
+/** Conversion actions and categories on the workspace's Google accounts. */
+export const useOverviewCatalog = (workspaceId: string, scope: LayoutScope) =>
+  useQuery({
+    queryKey: ["overview-catalog", workspaceId, scope] as const,
+    queryFn: () => api<OverviewCatalogExtras>(`/workspaces/${workspaceId}/overview/catalog`, { query: { scope } }),
+    enabled: scope === "GOOGLE",
+    staleTime: 10 * 60_000,
+  });
+
+export function useSaveOverviewLayout(workspaceId: string, scope: LayoutScope) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: OverviewLayoutInput | null) =>
+      input
+        ? api<OverviewLayout>(`/workspaces/${workspaceId}/overview/layout`, { method: "PUT", query: { scope }, body: input })
+        : api<OverviewLayout>(`/workspaces/${workspaceId}/overview/layout`, { method: "DELETE", query: { scope } }),
+    onSuccess: (layout) => queryClient.setQueryData(layoutKey(workspaceId, scope), layout),
   });
 }
 

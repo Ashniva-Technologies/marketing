@@ -21,6 +21,8 @@ import { getConnectorAuth } from "./tokens";
 
 /** Platforms restate recent days as attribution settles, so re-fetch this many days every sync. */
 const RESTATEMENT_DAYS = 7;
+/** Google counts a conversion on the day of the click and keeps adding to old days for up to 90 days, so it re-reads a month (Meta settles after 28 days). */
+const RESTATEMENT_DAYS_BY_PLATFORM: Partial<Record<string, number>> = { GOOGLE: 30, META: 28, LINKEDIN: 14, MICROSOFT: 14, SNAPCHAT: 14, PINTEREST: 14 };
 const BATCH = 2000;
 
 export interface SyncStats {
@@ -205,10 +207,11 @@ async function syncAdAccount(connection: PlatformConnection, account: AdAccount,
   const initialDays = Number(process.env.INITIAL_SYNC_DAYS ?? 90);
   const initialFrom = addDays(today, -initialDays + 1);
   // Counted from the last sync, not from today, so a long outage or unassignment leaves no hole.
-  const resumeFrom = account.lastSyncedAt ? addDays(toISODate(account.lastSyncedAt), -RESTATEMENT_DAYS) : initialFrom;
+  const resumeFrom = account.lastSyncedAt ? addDays(toISODate(account.lastSyncedAt), -(RESTATEMENT_DAYS_BY_PLATFORM[account.platform] ?? RESTATEMENT_DAYS)) : initialFrom;
   const from = resumeFrom > initialFrom ? resumeFrom : initialFrom;
   const rows = await connector.fetchMetrics(auth, ref, { from, to: today });
   const metricRows = await upsertMetrics(account, rows, ids);
+  await syncConversionActions(connector, auth, ref, account, { from, to: today });
 
   await prisma.adAccount.update({ where: { id: account.id }, data: { lastSyncedAt: new Date() } });
   return {
@@ -218,6 +221,30 @@ async function syncAdAccount(connection: PlatformConnection, account: AdAccount,
     metricRows,
     warning,
   };
+}
+
+/** Per-action conversions where the platform has them. Never fails the sync: the other numbers are already saved. */
+async function syncConversionActions(
+  connector: ReturnType<ReturnType<typeof connectors>["get"]>,
+  auth: ConnectorAuth,
+  ref: Parameters<ReturnType<ReturnType<typeof connectors>["get"]>["fetchMetrics"]>[1],
+  account: AdAccount,
+  range: { from: string; to: string },
+) {
+  if (!connector.fetchConversionActions) return;
+  try {
+    const days = await connector.fetchConversionActions(auth, ref, range);
+    // The range is re-read in full, so what the platform no longer reports for it is dropped.
+    await prisma.conversionActionDaily.deleteMany({ where: { adAccountId: account.id, date: { gte: date(range.from)!, lte: date(range.to)! } } });
+    for (const chunk of chunks(days, 500)) {
+      await prisma.conversionActionDaily.createMany({
+        data: chunk.map((d) => ({ adAccountId: account.id, date: date(d.date)!, actionId: d.actionId, actionName: d.name, category: d.category, conversions: d.conversions, conversionValue: d.conversionValue })),
+        skipDuplicates: true,
+      });
+    }
+  } catch (err) {
+    console.warn(`[sync] conversion actions skipped for ${account.id}:`, err instanceof Error ? err.message : err);
+  }
 }
 
 /**
@@ -350,9 +377,9 @@ async function upsertMetrics(account: AdAccount, rows: ExternalMetricRow[], ids:
     await prisma.$executeRaw`
       INSERT INTO metrics_daily
         (date, level, "entityId", "adAccountId", "campaignId", platform,
-         impressions, clicks, spend, conversions, "conversionValue", "videoViews", reach, "updatedAt")
+         impressions, clicks, spend, conversions, "conversionValue", "videoViews", reach, interactions, "allConversions", "phoneCalls", "linkClicks", "landingPageViews", purchases, leads, "postEngagement", extra, "updatedAt")
       SELECT d, l::"MetricLevel", e, ${account.id}, c, ${account.platform}::"Platform",
-             i, cl, s, cv, val, vv, rc, NOW()
+             i, cl, s, cv, val, vv, rc, ia, ac, pc, lc, lp, pu, ld, pe, ex::jsonb, NOW()
       FROM unnest(
         ${chunk.map((r) => r.date)}::date[],
         ${chunk.map((r) => r.level)}::text[],
@@ -364,8 +391,17 @@ async function upsertMetrics(account: AdAccount, rows: ExternalMetricRow[], ids:
         ${chunk.map((r) => r.conversions)}::numeric[],
         ${chunk.map((r) => r.conversionValue)}::numeric[],
         ${chunk.map((r) => Math.round(r.videoViews))}::int[],
-        ${chunk.map((r) => (r.reach == null ? null : Math.round(r.reach)))}::int[]
-      ) AS t(d, l, e, c, i, cl, s, cv, val, vv, rc)
+        ${chunk.map((r) => (r.reach == null ? null : Math.round(r.reach)))}::int[],
+        ${chunk.map((r) => (r.interactions == null ? null : Math.round(r.interactions)))}::int[],
+        ${chunk.map((r) => r.allConversions ?? null)}::numeric[],
+        ${chunk.map((r) => (r.phoneCalls == null ? null : Math.round(r.phoneCalls)))}::int[],
+        ${chunk.map((r) => (r.linkClicks == null ? null : Math.round(r.linkClicks)))}::int[],
+        ${chunk.map((r) => (r.landingPageViews == null ? null : Math.round(r.landingPageViews)))}::int[],
+        ${chunk.map((r) => r.purchases ?? null)}::numeric[],
+        ${chunk.map((r) => r.leads ?? null)}::numeric[],
+        ${chunk.map((r) => (r.postEngagement == null ? null : Math.round(r.postEngagement)))}::int[],
+        ${chunk.map((r) => (r.extra ? JSON.stringify(r.extra) : null))}::text[]
+      ) AS t(d, l, e, c, i, cl, s, cv, val, vv, rc, ia, ac, pc, lc, lp, pu, ld, pe, ex)
       ON CONFLICT (level, "entityId", date) DO UPDATE SET
         impressions = EXCLUDED.impressions,
         clicks = EXCLUDED.clicks,
@@ -374,6 +410,15 @@ async function upsertMetrics(account: AdAccount, rows: ExternalMetricRow[], ids:
         "conversionValue" = EXCLUDED."conversionValue",
         "videoViews" = EXCLUDED."videoViews",
         reach = EXCLUDED.reach,
+        interactions = EXCLUDED.interactions,
+        "allConversions" = EXCLUDED."allConversions",
+        "phoneCalls" = EXCLUDED."phoneCalls",
+        "linkClicks" = EXCLUDED."linkClicks",
+        "landingPageViews" = EXCLUDED."landingPageViews",
+        purchases = EXCLUDED.purchases,
+        leads = EXCLUDED.leads,
+        "postEngagement" = EXCLUDED."postEngagement",
+        extra = EXCLUDED.extra,
         "campaignId" = EXCLUDED."campaignId",
         "updatedAt" = NOW()`;
   }
