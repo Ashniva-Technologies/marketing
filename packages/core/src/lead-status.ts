@@ -66,6 +66,8 @@ export interface StatusPatch {
   duplicateOfLeadId?: string | null;
   bookingValue?: number | null;
   paidAmount?: number | null;
+  /** The sender's own dates for milestones (a CRM knows when the booking was confirmed); used only for a milestone not set yet */
+  milestones?: Partial<Record<"qualifiedAt" | "forwardedAt" | "bookingConfirmedAt" | "deployedAt" | "paidAt" | "cancelledAfterBookingAt" | "lostAt", Date | null>>;
 }
 
 /** A change that is not allowed. `code` is stable for clients. */
@@ -189,6 +191,9 @@ export function planStatusChange(lead: LeadStatusFields, patch: StatusPatch, opt
   const bookedAt = lead.bookingConfirmedAt ?? m.bookingConfirmedAt;
   const deployedAt = lead.deployedAt ?? m.deployedAt;
   if (service === "CANCELLED" && bookedAt && !deployedAt && !lead.cancelledAfterBookingAt) m.cancelledAfterBookingAt = at;
+  for (const [k, v] of Object.entries(patch.milestones ?? {}) as [keyof NonNullable<StatusPatch["milestones"]>, Date | null | undefined][]) {
+    if (v && k in m) m[k] = v;
+  }
 
   // ── Spam is a person's decision about quality; leaving it undoes that ──
   const quality: { quality?: "SPAM" | "VALID"; qualityOverride?: boolean } = {};

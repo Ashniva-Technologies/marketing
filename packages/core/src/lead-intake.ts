@@ -3,12 +3,27 @@
  * lead the platform sync already brought in is updated rather than added again.
  */
 import { prisma, Prisma, type Lead, type LeadSource, type LeadStatus } from "@ashniva/db";
-import { LEAD_NOTE_MAX, LEAD_STATUSES, parseLeadValue, type LeadFieldMap, type LeadIntakeResult, type LeadMapPreviewDTO, type LeadMapTarget } from "@ashniva/shared";
+import {
+  LEAD_NOTE_MAX,
+  parseLeadValue,
+  parseLostReason,
+  parseOpsStatus,
+  parsePaymentStatus,
+  parseSalesStatus,
+  parseServiceStatus,
+  parseStatusInput,
+  parseStatusTarget,
+  type LeadFieldMap,
+  type LeadIntakeResult,
+  type LeadMapPreviewDTO,
+  type LeadMapTarget,
+  type ParsedStatus,
+} from "@ashniva/shared";
 import { CONVERSION_MAX_AGE_MS, queueLeadConversions } from "./conversions";
 import { sha256 } from "./crypto";
 import { markFirstContact, onLeadsArrived } from "./lead-routing";
-import { leadStatusEventData } from "./lead-workflow";
-import { NEW_LEAD_FIELDS, stageColumns } from "./lead-status";
+import { leadFieldEventData } from "./lead-workflow";
+import { NEW_LEAD_FIELDS, planStatusChange, type StatusPatch } from "./lead-status";
 import { pushNewLeads } from "./push-notifications";
 
 /** Request history kept per source. */
@@ -34,7 +49,30 @@ const ALIASES = {
   metaLeadId: ["metaleadid", "facebookleadid", "leadgenid"],
   gclid: ["gclid"],
   value: ["value", "leadvalue", "dealvalue", "revenue", "dealamount"],
+  // Sales / operation status model
+  salesStatus: ["salesstatus"],
+  opsStatus: ["opsstatus", "operationstatus", "operationsstatus"],
+  serviceStatus: ["servicestatus"],
+  paymentStatus: ["paymentstatus"],
+  lostReason: ["lostreason"],
+  lostRemarks: ["lostremarks"],
+  bookingValue: ["bookingvalue"],
+  paidAmount: ["paidamount"],
 } as const;
+
+/** Milestone dates a CRM can send (ISO text). They are the sender's own times, kept instead of the time we heard of them. */
+const MILESTONE_ALIASES = {
+  qualifiedAt: "qualifiedat",
+  forwardedAt: "forwardedat",
+  bookingConfirmedAt: "bookingconfirmedat",
+  deployedAt: "deployedat",
+  paidAt: "paidat",
+  cancelledAfterBookingAt: "cancelledafterbookingat",
+  lostAt: "lostat",
+} as const;
+
+/** Keys of the Carelix feed that restate something already read (labels, derived values) or only matter to the CRM: not kept as form answers. */
+const DERIVED_KEYS = ["stage", "marketingclass", "opsoutcome", "salesstatuslabel", "opsstatuslabel", "lostreasonlabel", "lostarea", "lostreasonmissing", "leadid", "kind", "updatedat", "nextfollowupat", "followupat"];
 
 const plain = (k: string) => k.toLowerCase().replace(/[\s_-]/g, "");
 
@@ -52,6 +90,13 @@ interface IncomingLead {
   email: string | null;
   phone: string | null;
   status: LeadStatus | null;
+  /** The finer sales / operation / service / payment status and the lost reason the sender gave, as registry keys */
+  fine: Pick<StatusPatch, "salesStatus" | "opsStatus" | "serviceStatus" | "paymentStatus">;
+  lostReason: string | null;
+  lostRemarks: string | null;
+  bookingValue: number | null;
+  paidAmount: number | null;
+  milestones: NonNullable<StatusPatch["milestones"]>;
   /** The sender's own status word, as received (kept even when it maps to no stage) */
   externalStatus: string | null;
   note: string | null;
@@ -111,18 +156,55 @@ export function readLead(raw: unknown, map?: LeadFieldMap | null): IncomingLead 
 
   const rawStatus = take("status", 40);
   let status: LeadStatus | null = null;
+  const fine: IncomingLead["fine"] = {};
+  const apply = (p: ParsedStatus) => {
+    if (p.kind === "stage") status = p.stage;
+    else if (p.kind === "sales") fine.salesStatus = p.key;
+    else if (p.kind === "ops") fine.opsStatus = p.key;
+    else if (p.kind === "service") fine.serviceStatus = p.key;
+    else fine.paymentStatus = p.key;
+  };
   if (rawStatus) {
-    const theirs = map?.statusMap?.[rawStatus.trim().toLowerCase()] ?? Object.entries(map?.statusMap ?? {}).find(([k]) => k.toLowerCase() === rawStatus.trim().toLowerCase())?.[1];
-    const upper = (theirs ?? rawStatus.toUpperCase()) as LeadStatus;
+    const word = rawStatus.trim().toLowerCase();
+    const theirs = map?.statusMap?.[word] ?? Object.entries(map?.statusMap ?? {}).find(([k]) => k.toLowerCase() === word)?.[1];
+    // Their word goes where the mapping says (a stage, or a finer status like "ops:PROFILE_SHARED"); else it is one of our own words.
+    const parsed = theirs ? parseStatusTarget(theirs) : parseStatusInput(rawStatus);
     // With a mapping set up, a stage nobody mapped must not cost the lead: it comes in as new and the stage is left out.
-    if (!(LEAD_STATUSES as readonly string[]).includes(upper) && map) {
-      status = null;
-    } else if (!(LEAD_STATUSES as readonly string[]).includes(upper)) {
-      throw new Rejected(`Unknown status "${rawStatus.slice(0, 20)}". Send one of: ${LEAD_STATUSES.join(", ").toLowerCase()}.`);
-    } else {
-      status = upper;
-    }
+    if (parsed) apply(parsed);
+    else if (!map) throw new Rejected(`Unknown status "${rawStatus.slice(0, 20)}". Send one of: new, contacted, qualified, won, lost, or a sales or operation status such as not_reachable or profile_shared.`);
   }
+  // Finer fields sent on their own win over the word above.
+  const finer = <K extends keyof typeof fine>(name: "salesStatus" | "opsStatus" | "serviceStatus" | "paymentStatus", key: K, parse: (v: string | null) => (typeof fine)[K] | null) => {
+    const raw = take(name, 60);
+    if (!raw) return;
+    const parsed = parse(raw);
+    if (parsed) fine[key] = parsed;
+    else if (!map) throw new Rejected(`Unknown ${name.replace("Status", " status")} "${raw.slice(0, 30)}". Use a key or name from the status list.`);
+  };
+  finer("salesStatus", "salesStatus", (v) => parseSalesStatus(v));
+  finer("opsStatus", "opsStatus", (v) => parseOpsStatus(v));
+  finer("serviceStatus", "serviceStatus", (v) => parseServiceStatus(v));
+  finer("paymentStatus", "paymentStatus", (v) => parsePaymentStatus(v));
+  const rawReason = take("lostReason", 80);
+  const lostReason = rawReason ? (parseLostReason(rawReason) ?? null) : null;
+  const lostRemarks = take("lostRemarks", 500);
+  const moneyOf = (name: "bookingValue" | "paidAmount") => {
+    const raw = take(name, 40);
+    const v = raw ? parseLeadValue(raw) : null;
+    if (raw && v === null) throw new Rejected(`${name} must be a number of zero or more, like 12500.`);
+    return v;
+  };
+  const bookingValue = moneyOf("bookingValue");
+  const paidAmount = moneyOf("paidAmount");
+  const milestones: IncomingLead["milestones"] = {};
+  for (const [key, alias] of Object.entries(MILESTONE_ALIASES) as [keyof typeof MILESTONE_ALIASES, string][]) {
+    const e = entries.get(alias);
+    if (!e) continue;
+    used.add(alias);
+    const when = typeof e.value === "string" ? new Date(e.value) : null;
+    if (when && !Number.isNaN(when.getTime()) && when.getTime() <= Date.now() + 60_000) milestones[key] = when;
+  }
+  for (const k of DERIVED_KEYS) if (entries.has(k)) used.add(k);
 
   const rawDate = take("createdAt", 40);
   let createdTime: Date | null = null;
@@ -161,7 +243,10 @@ export function readLead(raw: unknown, map?: LeadFieldMap | null): IncomingLead 
   // A lead first sent with only a phone number must still be found once its email arrives too.
   const phoneDigits = phone?.replace(/\D/g, "");
   const phoneCrmId = !reference && email && phoneDigits ? `auto:${sha256(phoneDigits).slice(0, 32)}` : null;
-  return { crmId, phoneCrmId, reference, name, email, phone, status, externalStatus: rawStatus, note, source, campaignName, createdTime, metaLeadId, gclid, value, fields };
+  // A CRM that sends its own display words ("Not Reachable") has those kept as the status it used; else the word it sent.
+  const labels = [entries.get("salesstatuslabel")?.value, entries.get("opsstatuslabel")?.value].map((v) => text(v, 40)).filter((v): v is string => !!v);
+  const externalStatus = labels.length ? labels.join(" / ").slice(0, 80) : rawStatus;
+  return { crmId, phoneCrmId, reference, name, email, phone, status, fine, lostReason, lostRemarks, bookingValue, paidAmount, milestones, externalStatus, note, source, campaignName, createdTime, metaLeadId, gclid, value, fields };
 }
 
 /** The lead this one is a newer copy of: sent before by this source, or already synced from Meta. */
@@ -175,15 +260,34 @@ async function existingLead(source: LeadSource, lead: IncomingLead): Promise<Lea
   return synced;
 }
 
+/** The status-model part of what a sender sent, as the plan wants it. Empty when it sent no status information at all. */
+function statusPatchOf(input: IncomingLead): StatusPatch | null {
+  const patch: StatusPatch = {
+    ...(input.status ? { status: input.status } : {}),
+    ...input.fine,
+    ...(input.lostReason ? { lostReason: input.lostReason } : {}),
+    ...(input.lostRemarks ? { lostRemarks: input.lostRemarks } : {}),
+    ...(input.bookingValue != null ? { bookingValue: input.bookingValue } : {}),
+    ...(input.paidAmount != null ? { paidAmount: input.paidAmount } : {}),
+    ...(Object.keys(input.milestones).length ? { milestones: input.milestones } : {}),
+  };
+  const sentStatus = patch.status !== undefined || Object.keys(input.fine).length > 0 || patch.lostReason !== undefined || patch.lostRemarks !== undefined || patch.bookingValue !== undefined || patch.paidAmount !== undefined;
+  return sentStatus ? patch : null;
+}
+
 async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead; outcome: "CREATED" | "UPDATED"; stageChanged: boolean; reference: string | null }> {
   const input = readLead(raw, (source.fieldMap as LeadFieldMap | null) ?? null);
   const current = await existingLead(source, input);
+  const patch = statusPatchOf(input);
 
   if (current) {
-    const stageChanged = input.status !== null && input.status !== current.status;
+    const when = new Date();
+    // Anything the sender said about status goes through the same plan the app uses: stage, finer statuses, lost reason, milestones.
+    const plan = patch ? planStatusChange(current, patch, { at: when, lostReason: "flag" }) : null;
+    const stageChanged = !!plan?.stageChanged;
+    const fineChanged = !!plan && (plan.fineChanged || plan.events.length > 0);
     const noteChanged = input.note !== null && input.note !== current.note;
     const valueChanged = input.value !== null && input.value !== (current.value == null ? null : Number(current.value));
-    const when = new Date();
     const lead = await prisma.$transaction(async (tx) => {
       const row = await tx.lead.update({
       where: { id: current.id },
@@ -198,20 +302,22 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
         ...(input.gclid ? { gclid: input.gclid } : {}),
         ...(input.campaignName && !current.connectionId ? { campaignName: input.campaignName } : {}),
         ...(Object.keys(input.fields).length ? { fields: { ...(current.fields as Record<string, string[]>), ...input.fields } } : {}),
-        ...(stageChanged ? { ...stageColumns(current, input.status!, when), status: input.status! } : {}),
+        ...(plan?.data ?? {}),
         // The sender's own word for the stage, whenever it sends one
         ...(input.externalStatus ? { externalStatus: input.externalStatus, externalStatusAt: when } : {}),
         ...(noteChanged ? { note: input.note } : {}),
         // A new value counts too (as it does when the team edits a lead), so exports and late conversion values pick it up.
-        ...(stageChanged || noteChanged || valueChanged ? { statusUpdatedAt: when, statusUpdatedById: null } : {}),
+        ...(stageChanged || fineChanged || noteChanged || valueChanged ? { statusUpdatedAt: when, statusUpdatedById: null } : {}),
       },
       });
-      if (stageChanged) await tx.leadStatusEvent.create({ data: leadStatusEventData(current, current.status, input.status!, { via: source.name, kind: "SOURCE", crmConnectionId: undefined, userId: null, at: when, externalStatus: input.externalStatus }) });
+      for (const ev of plan?.events ?? []) await tx.leadStatusEvent.create({ data: leadFieldEventData(current, ev, current.status, plan!.stage, { via: source.name, kind: "SOURCE", crmConnectionId: undefined, userId: null, at: when, externalStatus: input.externalStatus }) });
       return row;
     });
     return { lead, outcome: "UPDATED", stageChanged, reference: input.reference };
   }
 
+  const plan = patch ? planStatusChange({ ...NEW_LEAD_FIELDS, status: "NEW" }, patch, { at: new Date(), lostReason: "flag" }) : null;
+  const stage = plan?.stage ?? "NEW";
   const lead = await prisma.lead.create({
     data: {
       ...(input.externalStatus ? { externalStatus: input.externalStatus, externalStatusAt: new Date() } : {}),
@@ -231,11 +337,18 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
       value: input.value,
       fields: input.fields,
       createdTime: input.createdTime ?? new Date(),
-      ...(stageColumns(NEW_LEAD_FIELDS, input.status ?? "NEW") as Record<string, unknown>),
-      status: input.status ?? "NEW",
+      ...((plan?.data ?? {}) as Record<string, unknown>),
+      status: stage,
       note: input.note,
-      // The first stage on the lead's timeline
-      statusEvents: { create: { workspaceId: source.workspaceId, actorKind: "SOURCE", via: source.name, field: "stage", fromValue: null, toValue: input.status ?? "NEW", stageFrom: null, stageTo: input.status ?? "NEW", externalStatus: input.externalStatus } },
+      // The first stage on the lead's timeline, then each finer status the sender gave
+      statusEvents: {
+        create: [
+          { workspaceId: source.workspaceId, actorKind: "SOURCE", via: source.name, field: "stage", fromValue: null, toValue: stage, stageFrom: null, stageTo: stage, externalStatus: input.externalStatus },
+          ...(plan?.events ?? [])
+            .filter((e) => e.field !== "stage")
+            .map((e) => ({ workspaceId: source.workspaceId, actorKind: "SOURCE", via: source.name, field: e.field, fromValue: e.from, toValue: e.to, stageFrom: null, stageTo: stage, lostReason: e.lostReason ?? null, remarks: e.remarks ?? null, externalStatus: input.externalStatus })),
+        ],
+      },
     },
   });
   return { lead, outcome: "CREATED", stageChanged: true, reference: input.reference };
@@ -296,7 +409,7 @@ export function previewLead(sample: unknown, map: LeadFieldMap | null): LeadMapP
     return {
       ok: true,
       message: null,
-      read: { name: l.name, email: l.email, phone: l.phone, status: l.status, value: l.value, note: l.note, source: l.source, campaignName: l.campaignName, reference: l.reference },
+      read: { name: l.name, email: l.email, phone: l.phone, status: l.status, salesStatus: l.fine.salesStatus ?? null, opsStatus: l.fine.opsStatus ?? null, lostReason: l.lostReason, value: l.value, note: l.note, source: l.source, campaignName: l.campaignName, reference: l.reference },
       extra: Object.keys(l.fields),
     };
   } catch (err) {

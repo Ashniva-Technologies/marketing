@@ -3,7 +3,7 @@
 import {
   LEAD_MAP_LABELS,
   LEAD_MAP_TARGETS,
-  LEAD_STATUSES,
+  statusTargetGroups,
   type LeadFieldMap,
   type LeadMapPreviewDTO,
   type LeadMapTarget,
@@ -31,7 +31,7 @@ const STATUS_LABEL: Record<string, string> = { NEW: "New", CONTACTED: "Contacted
 /** Their stage words are kept as rows while editing; an empty word is a row not filled in yet. */
 interface Draft {
   fields: Partial<Record<LeadMapTarget, string>>;
-  stages: { theirs: string; ours: (typeof LEAD_STATUSES)[number] }[];
+  stages: { theirs: string; ours: string }[];
 }
 
 const toDraft = (m: LeadFieldMap | null | undefined): Draft => ({
@@ -152,10 +152,14 @@ export function MappingEditor({
               <select
                 aria-label="Our stage"
                 value={s.ours}
-                onChange={(e) => onDraft({ ...draft, stages: draft.stages.map((x, j) => (j === i ? { ...x, ours: e.target.value as Draft["stages"][number]["ours"] } : x)) })}
+                onChange={(e) => onDraft({ ...draft, stages: draft.stages.map((x, j) => (j === i ? { ...x, ours: e.target.value } : x)) })}
                 className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm"
               >
-                {LEAD_STATUSES.map((st) => <option key={st} value={st}>{STATUS_LABEL[st]}</option>)}
+                {statusTargetGroups().map((g) => (
+                  <optgroup key={g.group} label={g.group}>
+                    {g.options.map((o) => <option key={o.value} value={o.value}>{STATUS_LABEL[o.value] ?? o.label}</option>)}
+                  </optgroup>
+                ))}
               </select>
               <Button type="button" size="icon-sm" variant="ghost" aria-label="Remove this stage" onClick={() => onDraft({ ...draft, stages: draft.stages.filter((_, j) => j !== i) })}>
                 <Trash2 />

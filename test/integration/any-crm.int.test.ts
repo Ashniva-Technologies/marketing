@@ -151,29 +151,82 @@ describe("an unfinished first read", () => {
   }, 60_000);
 });
 
-describe("the Carelix lead feed", () => {
-  it("shows lead number, source and status without any phone, and follows a later status change", async () => {
+describe("the Carelix lead feed (v2)", () => {
+  const item = (over: Record<string, unknown> = {}) => ({
+    id: 7,
+    name: "Asha Verma",
+    source: "web",
+    campaignName: null,
+    status: "contacted",
+    value: 1500.5,
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:00.000Z",
+    leadId: "CH00000007",
+    kind: "Lead",
+    stage: "CONTACTED",
+    salesStatus: "NOT_REACHABLE",
+    salesStatusLabel: "Not Reachable",
+    opsStatus: null,
+    opsStatusLabel: null,
+    marketingClass: "Genuine",
+    lostReason: null,
+    lostReasonMissing: false,
+    fields: { "Lead no.": "CH00000007", Query: "Nurse at home", "Sales status": "Not Reachable", "Operation status": "", City: "Delhi", Owner: "Neha S" },
+    ...over,
+  });
+  let rows = [item()];
+  const feed = { url: "https://crm.example.com/api/v1/marketing-feed/v2/leads", authValue: "k", authHeader: "X-Api-Key", listPath: "data", sinceParam: "updatedSince", cursorParam: "cursor", nextCursorPath: "meta.nextCursor", pageSizeParam: "perPage", pageSize: 100 };
+
+  async function connectFeed() {
     const s = await connect();
-    let status = "contacted";
-    customCrmDeps.request = async () => ({
-      status: 200,
-      body: JSON.stringify({
-        data: [{ id: 7, leadNo: "CH00000007", kind: "Lead", name: "Asha Verma", service: "Nurse at home", city: "Delhi", source: "web", campaignName: null, status, crmStatus: "follow-up", crmStage: "active", owner: "Neha S", value: 1500.5, createdAt: "2026-12-01T10:00:00.000Z", updatedAt: "2026-12-01T10:00:00.000Z" }],
-        meta: { perPage: 100, nextCursor: null },
-      }),
-    });
-    const made = await s.api.post(`${s.base}/pull`).send({ name: "Carelix Leads", pull: { url: "https://crm.example.com/api/v1/marketing-feed/leads", listPath: "data", authHeader: "X-Api-Key", authValue: "k", sinceParam: "updatedSince", cursorParam: "cursor", nextCursorPath: "meta.nextCursor", pageSizeParam: "perPage", pageSize: 100 } });
+    customCrmDeps.request = async () => ({ status: 200, body: JSON.stringify({ data: rows, meta: { perPage: 100, nextCursor: null } }) });
+    const made = await s.api.post(`${s.base}/pull`).send({ name: "Carelix Leads", pull: feed });
     expect(made.status).toBe(201);
     const where = { leadSourceId: made.body.id as string };
     for (let i = 0; i < 50 && !(await prisma.lead.count({ where })); i++) await new Promise((r) => setTimeout(r, 100));
-    const lead = await prisma.lead.findFirstOrThrow({ where });
-    expect(lead).toMatchObject({ name: "Asha Verma", source: "web", status: "CONTACTED", phone: null, email: null });
-    expect(lead.fields).toMatchObject({ leadNo: ["CH00000007"], kind: ["Lead"], crmStatus: ["follow-up"], owner: ["Neha S"] });
+    return { ...s, where, sourceId: made.body.id as string };
+  }
 
-    status = "won";
-    await s.api.post(`${s.base}/${where.leadSourceId}/pull/run`);
-    expect((await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } })).status).toBe("WON");
-    expect(await prisma.lead.count({ where })).toBe(1);
+  it("reads the stage, the sales and operation status and the CRM's own form fields, switches the model on, and follows later changes", async () => {
+    rows = [item()];
+    const s = await connectFeed();
+    const lead = await prisma.lead.findFirstOrThrow({ where: s.where });
+    // Not reachable is a sales status that stays in the Contacted stage.
+    expect(lead).toMatchObject({ name: "Asha Verma", source: "web", status: "CONTACTED", salesStatus: "NOT_REACHABLE", phone: null, email: null, externalStatus: "Not Reachable" });
+    expect(lead.fields).toMatchObject({ "Lead no.": ["CH00000007"], Query: ["Nurse at home"], Owner: ["Neha S"] });
+    expect((await prisma.leadSettings.findUniqueOrThrow({ where: { workspaceId: s.workspace.id } })).statusModel).toBe("SALES_OPS");
+
+    // Forwarded to operations, then the booking is confirmed (the CRM's own dates are kept).
+    rows = [item({ stage: "QUALIFIED", salesStatus: "FORWARDED_TO_OPS", opsStatus: "PROFILE_SHARED", forwardedAt: "2026-12-02T09:00:00.000Z", updatedAt: "2026-12-02T09:00:00.000Z" })];
+    await s.api.post(`${s.base}/${s.sourceId}/pull/run`);
+    let now = await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } });
+    expect(now).toMatchObject({ status: "QUALIFIED", salesStatus: "FORWARDED_TO_OPS", opsStatus: "PROFILE_SHARED" });
+    expect(now.forwardedAt?.toISOString()).toBe("2026-12-02T09:00:00.000Z");
+
+    rows = [item({ stage: "WON", salesStatus: "FORWARDED_TO_OPS", opsStatus: "BOOKING_CONFIRMED", bookingConfirmedAt: "2026-12-03T09:00:00.000Z", updatedAt: "2026-12-03T09:00:00.000Z" })];
+    await s.api.post(`${s.base}/${s.sourceId}/pull/run`);
+    now = await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } });
+    expect(now).toMatchObject({ status: "WON", opsStatus: "BOOKING_CONFIRMED" });
+    expect(now.bookingConfirmedAt?.toISOString()).toBe("2026-12-03T09:00:00.000Z");
+    expect(await prisma.lead.count({ where: s.where })).toBe(1);
+  });
+
+  it("accepts a lost lead with no reason, flags it, and takes the reason when the CRM sends it later", async () => {
+    rows = [item({ id: 8, leadId: "CH00000008", stage: "LOST", salesStatus: "CLOSED_LOST", lostReasonMissing: true })];
+    const s = await connectFeed();
+    const lead = await prisma.lead.findFirstOrThrow({ where: s.where });
+    expect(lead).toMatchObject({ status: "LOST", salesStatus: "CLOSED_LOST", lostReasonMissing: true });
+
+    rows = [item({ id: 8, leadId: "CH00000008", stage: "LOST", salesStatus: "CLOSED_LOST", lostReason: "PRICE_TOO_HIGH", updatedAt: "2026-12-05T09:00:00.000Z" })];
+    await s.api.post(`${s.base}/${s.sourceId}/pull/run`);
+    const now = await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } });
+    expect(now.lostReasonMissing).toBe(false);
+    expect(now.lostReason).toBe("PRICE_TOO_HIGH");
+  });
+
+  it("is not switched on for another CRM address", async () => {
+    const s = await connect();
+    expect((await prisma.leadSettings.findUnique({ where: { workspaceId: s.workspace.id } }))?.statusModel ?? "SIMPLE").toBe("SIMPLE");
   });
 });
 

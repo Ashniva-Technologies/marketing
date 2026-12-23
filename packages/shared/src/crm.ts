@@ -1,6 +1,7 @@
 /** Two-way CRM sync (HubSpot, Zoho CRM, Salesforce, LeadSquared): shared types, inputs and stage mapping. */
 import { z } from "zod";
-import { LEAD_STATUSES, type LeadStatus } from "./dto";
+import type { LeadStatus } from "./dto";
+import { opsStatusDef, parseStatusTarget, salesStatusDef, type ParsedStatus } from "./lead-status-model";
 
 export const CRM_PROVIDERS = ["HUBSPOT", "ZOHO", "SALESFORCE", "LEADSQUARED"] as const;
 export type CrmProvider = (typeof CRM_PROVIDERS)[number];
@@ -79,7 +80,10 @@ export interface CrmStageOption {
 
 export const stageKey = (object: "lead" | "deal", field: string, value: string) => `${object}:${field}:${value}`;
 
-export type CrmStageMap = Record<string, LeadStatus>;
+/** What a CRM stage means here: one of the five stages, or a finer status such as "sales:NOT_REACHABLE" or "ops:PROFILE_SHARED". */
+export type CrmStageTarget = LeadStatus | `${"sales" | "ops" | "service" | "payment"}:${string}`;
+export type CrmStageMap = Record<string, CrmStageTarget>;
+export const crmStageTargetSchema = z.string().refine((v) => parseStatusTarget(v) !== null, { message: "Choose one of our statuses." }) as unknown as z.ZodType<CrmStageTarget>;
 
 export const crmSettingsSchema = z
   .object({
@@ -87,7 +91,7 @@ export const crmSettingsSchema = z
     pullEnabled: z.boolean().optional(),
     writeBackEnabled: z.boolean().optional(),
     importEnabled: z.boolean().optional(),
-    stageMap: z.record(z.string().min(1).max(200), z.enum(LEAD_STATUSES)).optional(),
+    stageMap: z.record(z.string().min(1).max(200), crmStageTargetSchema).optional(),
     valueField: z.string().trim().max(100).regex(/^[A-Za-z0-9_.]*$/, "Use the field's API name.").nullable().optional(),
   })
   .strict();
@@ -116,17 +120,28 @@ export const crmBackfillSchema = z
  * object count, and only of the fields in `preferFields` when it is given (in that order of preference). When several
  * map to the status, the one the record is in now wins.
  */
-export function stageForStatus(status: LeadStatus, map: CrmStageMap, opts: { object: "lead" | "deal"; preferFields?: string[]; current?: string | null }): string | null {
-  const keys = Object.entries(map)
-    .filter(([key, s]) => s === status && key.startsWith(`${opts.object}:`))
-    .map(([key]) => key);
-  if (!keys.length) return null;
-  if (opts.current && keys.includes(opts.current) && (!opts.preferFields?.length || opts.preferFields.includes(parseStageKey(opts.current).field))) return opts.current;
-  for (const field of opts.preferFields ?? []) {
-    const hit = keys.find((k) => k.split(":")[1] === field);
+export function stageForStatus(
+  status: LeadStatus,
+  map: CrmStageMap,
+  opts: { object: "lead" | "deal"; preferFields?: string[]; current?: string | null; /** The lead's finer statuses: a CRM stage mapped to exactly one of them is preferred */ fine?: { salesStatus?: string | null; opsStatus?: string | null } },
+): string | null {
+  const ofObject = Object.entries(map).filter(([key]) => key.startsWith(`${opts.object}:`));
+  const pick = (keys: string[]): string | null => {
+    if (!keys.length) return null;
+    if (opts.current && keys.includes(opts.current) && (!opts.preferFields?.length || opts.preferFields.includes(parseStageKey(opts.current).field))) return opts.current;
+    for (const field of opts.preferFields ?? []) {
+      const hit = keys.find((k) => k.split(":")[1] === field);
+      if (hit) return hit;
+    }
+    return opts.preferFields?.length ? null : keys[0]!;
+  };
+  // The most specific word first: the operation status, then the sales status, then the five-stage one.
+  for (const exact of [opts.fine?.opsStatus && `ops:${opts.fine.opsStatus}`, opts.fine?.salesStatus && `sales:${opts.fine.salesStatus}`]) {
+    if (!exact) continue;
+    const hit = pick(ofObject.filter(([, t]) => t === exact).map(([key]) => key));
     if (hit) return hit;
   }
-  return opts.preferFields?.length ? null : keys[0]!;
+  return pick(ofObject.filter(([, t]) => t === status).map(([key]) => key));
 }
 
 /** "<object>:<field>:<value>" back into its parts. */
@@ -150,12 +165,42 @@ export function suggestStatus(label: string): LeadStatus | null {
   return null;
 }
 
-/** First guesses for every stage that isn't mapped yet. */
-export function suggestStageMap(options: CrmStageOption[], current: CrmStageMap = {}): CrmStageMap {
+/**
+ * A finer guess for a workspace on the sales / operation statuses: "Not reachable" is sales:NOT_REACHABLE, "Profile shared" is
+ * ops:PROFILE_SHARED. Null when the name only suggests one of the five stages.
+ */
+const FINE_PATTERNS: [RegExp, CrmStageTarget][] = [
+  [/booking confirmed|booked|confirmed booking/i, "ops:BOOKING_CONFIRMED"],
+  [/profile unavailable|unable to share|no profile/i, "ops:PROFILE_UNAVAILABLE"],
+  [/profile shared/i, "ops:PROFILE_SHARED"],
+  [/profile pending/i, "ops:PROFILE_PENDING"],
+  [/profile (searching|search)/i, "ops:PROFILE_SEARCHING"],
+  [/interview/i, "ops:INTERVIEW_SCHEDULED"],
+  [/negotiat/i, "ops:NEGOTIATION"],
+  [/awaiting booking/i, "ops:AWAITING_BOOKING_CONFIRMATION"],
+  [/spam/i, "sales:SPAM"],
+  [/duplicate/i, "sales:DUPLICATE"],
+  [/invalid|wrong number|fake/i, "sales:INVALID"],
+  [/not reachable|unreachable|no answer|not answering|ringing/i, "sales:NOT_REACHABLE"],
+  [/contact attempted|attempted/i, "sales:CONTACT_ATTEMPTED"],
+  [/requirement pending|details pending/i, "sales:REQUIREMENT_PENDING"],
+  [/forwarded to ops|forwarded to operation|handed over/i, "sales:FORWARDED_TO_OPS"],
+  [/future prospect|follow up later|call later|nurtur/i, "sales:FUTURE_PROSPECT"],
+  [/closed lost|\blost\b/i, "sales:CLOSED_LOST"],
+  [/qualified lead/i, "sales:QUALIFIED_LEAD"],
+];
+
+export function suggestTarget(label: string, opts: { fine?: boolean } = {}): CrmStageTarget | null {
+  if (opts.fine) for (const [re, target] of FINE_PATTERNS) if (re.test(label)) return target;
+  return suggestStatus(label);
+}
+
+/** First guesses for every stage that isn't mapped yet. `fine`: also suggest the sales / operation statuses. */
+export function suggestStageMap(options: CrmStageOption[], current: CrmStageMap = {}, opts: { fine?: boolean } = {}): CrmStageMap {
   const out: CrmStageMap = { ...current };
   for (const o of options) {
     if (out[o.key]) continue;
-    const s = suggestStatus(o.label) ?? suggestStatus(o.key.split(":").slice(2).join(":"));
+    const s = suggestTarget(o.label, opts) ?? suggestTarget(o.key.split(":").slice(2).join(":"), opts);
     if (s) out[o.key] = s;
   }
   return out;
@@ -163,12 +208,16 @@ export function suggestStageMap(options: CrmStageOption[], current: CrmStageMap 
 
 /**
  * Our status for a record, given its stage keys (deal / opportunity first, then the lead record's own fields).
- * The first mapped key wins; null when none is mapped.
+ * The first mapped key wins; null when none is mapped. `status` is the stage the target implies (null for a service or
+ * payment status, which never moves the stage); `target` says what to set.
  */
-export function statusFromStages(stageKeys: string[], map: CrmStageMap): { status: LeadStatus; key: string } | null {
+export function statusFromStages(stageKeys: string[], map: CrmStageMap): { status: LeadStatus | null; key: string; target: ParsedStatus } | null {
   for (const key of stageKeys) {
-    const status = map[key];
-    if (status) return { status, key };
+    const raw = map[key];
+    const target = raw ? parseStatusTarget(raw) : null;
+    if (!target) continue;
+    const status = target.kind === "stage" ? target.stage : target.kind === "sales" ? salesStatusDef(target.key)?.stage : target.kind === "ops" ? opsStatusDef(target.key)?.stage : null;
+    return { status: status ?? null, key, target };
   }
   return null;
 }

@@ -188,7 +188,7 @@ async function saveConnection(input: { orgId: string; workspaceId: string; userI
   }
   try {
     const stages = await listCrmStages(conn);
-    const map = suggestStageMap(stages, (conn.stageMap ?? {}) as CrmStageMap);
+    const map = suggestStageMap(stages, (conn.stageMap ?? {}) as CrmStageMap, { fine: await usesStatusModel(conn.workspaceId) });
     conn = await prisma.crmConnection.update({ where: { id: conn.id }, data: { stageMap: map } });
   } catch (err) {
     notes.push(`Couldn't read the CRM's stages yet: ${err instanceof Error ? err.message : String(err)}`);
@@ -261,12 +261,14 @@ crmRouter.post("/crm/leadsquared", ...guard, async (req, res) => {
   res.status(201).json({ connection: connectionDTO(conn), webhookSecret: conn.webhookSecretEnc ? decryptSecret(conn.webhookSecretEnc) : null });
 });
 
+const usesStatusModel = async (workspaceId: string) => (await prisma.leadSettings.findUnique({ where: { workspaceId }, select: { statusModel: true } }))?.statusModel === "SALES_OPS";
+
 /** The CRM's stages, for the mapping screen. */
 crmRouter.get("/crm/:id/stages", ...guard, async (req, res) => {
   const conn = await findConn(req.workspace!.id, String(req.params.id));
   try {
     const options = await listCrmStages(conn);
-    res.json({ options, suggested: suggestStageMap(options, {}) });
+    res.json({ options, suggested: suggestStageMap(options, {}, { fine: await usesStatusModel(conn.workspaceId) }) });
   } catch (err) {
     throw crmProblem(err);
   }

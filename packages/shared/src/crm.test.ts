@@ -34,8 +34,8 @@ describe("suggestStageMap / statusFromStages", () => {
 
   it("uses the first mapped key, deal stages first", () => {
     const map = { "deal:dealstage:closedwon": "WON", "lead:lifecyclestage:customer": "QUALIFIED" } as const;
-    expect(statusFromStages(["deal:dealstage:closedwon", "lead:lifecyclestage:customer"], map)).toEqual({ status: "WON", key: "deal:dealstage:closedwon" });
-    expect(statusFromStages(["deal:dealstage:unknown", "lead:lifecyclestage:customer"], map)).toEqual({ status: "QUALIFIED", key: "lead:lifecyclestage:customer" });
+    expect(statusFromStages(["deal:dealstage:closedwon", "lead:lifecyclestage:customer"], map)).toMatchObject({ status: "WON", key: "deal:dealstage:closedwon" });
+    expect(statusFromStages(["deal:dealstage:unknown", "lead:lifecyclestage:customer"], map)).toMatchObject({ status: "QUALIFIED", key: "lead:lifecyclestage:customer" });
     expect(statusFromStages(["x"], map)).toBeNull();
   });
 });
@@ -78,5 +78,33 @@ describe("crmBackfillSchema", () => {
     expect(crmBackfillSchema.safeParse({ from: "2026-12-11", to: "2026-12-10" }).success).toBe(false);
     expect(crmBackfillSchema.safeParse({ from: "2020-01-01", to: "2026-12-10" }).success).toBe(false);
     expect(crmBackfillSchema.safeParse({ from: "yesterday", to: "2026-12-10" }).success).toBe(false);
+  });
+});
+
+describe("finer statuses in a CRM stage map", () => {
+  it("accepts a stage, a finer status, and refuses an unknown one", () => {
+    expect(crmSettingsSchema.safeParse({ stageMap: { "lead:s:a": "WON", "lead:s:b": "sales:NOT_REACHABLE", "lead:s:c": "ops:PROFILE_SHARED" } }).success).toBe(true);
+    expect(crmSettingsSchema.safeParse({ stageMap: { "lead:s:a": "sales:NOPE" } }).success).toBe(false);
+  });
+
+  it("reads a mapped finer status back with the stage it implies", () => {
+    const map = { "lead:s:a": "sales:NOT_REACHABLE", "lead:s:b": "ops:BOOKING_CONFIRMED", "lead:s:c": "service:ONGOING" } as const;
+    expect(statusFromStages(["lead:s:a"], map)).toMatchObject({ status: "CONTACTED", target: { kind: "sales", key: "NOT_REACHABLE" } });
+    expect(statusFromStages(["lead:s:b"], map)).toMatchObject({ status: "WON", target: { kind: "ops", key: "BOOKING_CONFIRMED" } });
+    expect(statusFromStages(["lead:s:c"], map)).toMatchObject({ status: null, target: { kind: "service" } });
+  });
+
+  it("writes back the most specific mapped word, then the stage", () => {
+    const map = { "lead:s:x": "QUALIFIED", "lead:s:y": "sales:FORWARDED_TO_OPS", "lead:s:z": "ops:PROFILE_SHARED" } as const;
+    const base = { object: "lead" as const };
+    expect(stageForStatus("QUALIFIED", map, { ...base, fine: { salesStatus: "FORWARDED_TO_OPS", opsStatus: "PROFILE_SHARED" } })).toBe("lead:s:z");
+    expect(stageForStatus("QUALIFIED", map, { ...base, fine: { salesStatus: "FORWARDED_TO_OPS" } })).toBe("lead:s:y");
+    expect(stageForStatus("QUALIFIED", map, base)).toBe("lead:s:x");
+  });
+
+  it("suggests finer statuses only when asked", () => {
+    const opts = [{ key: "lead:s:a", label: "Not Reachable", group: "g" }, { key: "lead:s:b", label: "Profile Shared", group: "g" }] as CrmStageOption[];
+    expect(suggestStageMap(opts, {}, { fine: true })).toEqual({ "lead:s:a": "sales:NOT_REACHABLE", "lead:s:b": "ops:PROFILE_SHARED" });
+    expect(suggestStageMap(opts, {})["lead:s:b"]).toBeUndefined();
   });
 });
