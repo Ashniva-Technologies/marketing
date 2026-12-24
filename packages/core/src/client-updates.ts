@@ -17,6 +17,7 @@ import {
   MILESTONE_GAP_MS,
   addDays,
   callingCodeOfZone,
+  clientUpdateLanguage,
   clientUpdateSettingsSchema,
   money,
   multiple,
@@ -259,29 +260,28 @@ const CHANGE_ACTIONS = ["campaign.paused", "campaign.activated", "campaign.budge
 /** One activity-log entry in the client's language. */
 function changeText(a: { action: string; entityName: string | null; changes: unknown }, lang: ClientUpdateLanguage, currency: string): string | null {
   const name = (a.entityName ?? "").replace(/\s*\([^)]*\)\s*$/, "").slice(0, 80) || "a campaign";
-  const pick = (en: string, hinglish: string, hi: string) => (lang === "hi" ? hi : lang === "hinglish" ? hinglish : en);
+  const pick = (en: string, hi: string) => (lang === "hi" ? hi : en);
   switch (a.action) {
     case "campaign.paused":
-      return pick(`paused ${name}`, `${name} ko pause kiya`, `${name} को रोका`);
+      return pick(`paused ${name}`, `${name} को रोका`);
     case "campaign.activated":
-      return pick(`turned ${name} back on`, `${name} ko dobara chalu kiya`, `${name} को फिर से चालू किया`);
+      return pick(`turned ${name} back on`, `${name} को फिर से चालू किया`);
     case "campaign.created":
-      return pick(`launched ${name}`, `${name} launch kiya`, `${name} शुरू किया`);
+      return pick(`launched ${name}`, `${name} शुरू किया`);
     case "ad.paused":
     case "ad_group.paused":
-      return pick(`paused a weak ad in ${name}`, `${name} mein ek kamzor ad pause kiya`, `${name} में एक कमज़ोर विज्ञापन रोका`);
+      return pick(`paused a weak ad in ${name}`, `${name} में एक कमज़ोर विज्ञापन रोका`);
     case "ad.activated":
     case "ad_group.activated":
-      return pick(`turned an ad back on in ${name}`, `${name} mein ek ad dobara chalu kiya`, `${name} में एक विज्ञापन फिर से चालू किया`);
+      return pick(`turned an ad back on in ${name}`, `${name} में एक विज्ञापन फिर से चालू किया`);
     case "campaign.budget_changed": {
       const c = (a.changes ?? {}) as { dailyBudget?: { from?: number | null; to?: number | null }; currency?: { to?: string } };
       const cur = c.currency?.to ?? currency;
       const from = c.dailyBudget?.from;
       const to = c.dailyBudget?.to;
-      if (from == null || to == null) return pick(`changed the daily budget of ${name}`, `${name} ka daily budget badla`, `${name} का दैनिक बजट बदला`);
+      if (from == null || to == null) return pick(`changed the daily budget of ${name}`, `${name} का दैनिक बजट बदला`);
       return pick(
         `${to > from ? "raised" : "lowered"} the daily budget of ${name} from ${money(from, cur)} to ${money(to, cur)}`,
-        `${name} ka daily budget ${money(from, cur)} se ${money(to, cur)} kiya`,
         `${name} का दैनिक बजट ${money(from, cur)} से ${money(to, cur)} किया`,
       );
     }
@@ -436,7 +436,6 @@ const narrativeSchema = z.object({
 const LANGUAGE_RULE: Record<ClientUpdateLanguage, string> = {
   en: "Write in plain English.",
   hi: "Write in Hindi in Devanagari script, with Western digits (0-9) for numbers. Common English ad words (ads, leads, ROAS, campaign names) may stay as they are.",
-  hinglish: "Write in Hinglish: Hindi in Roman (Latin) script the way people text in India, mixing in common English words like ads, leads, budget, campaign.",
 };
 
 const SYSTEM = [
@@ -575,7 +574,7 @@ export async function deliverClientUpdate(updateId: string, opts: { userId?: str
   ]);
   const settings = settingsInput(row);
   const recipients: Recipient[] = opts.to ?? settings.contacts;
-  const lang = (["en", "hi", "hinglish"].includes(update.language) ? update.language : "en") as ClientUpdateLanguage;
+  const lang = clientUpdateLanguage(update.language);
   const facts = update.kind === "milestone" ? null : (update.facts as unknown as ClientUpdateFacts);
   const agency = org.brandName || org.name;
   await prisma.clientUpdate.update({ where: { id: update.id }, data: { status: "sending" } });
@@ -594,7 +593,7 @@ export async function deliverClientUpdate(updateId: string, opts: { userId?: str
           subject: update.subject,
           heading: update.subject.replace(/[<>&]/g, ""),
           body: updateEmailBody({ text: update.text, facts, lang, color: org.brandColor }),
-          cta: update.link ? { label: lang === "hi" ? "पूरी रिपोर्ट देखें" : lang === "hinglish" ? "Poori report dekhein" : "See the full report", url: update.link } : undefined,
+          cta: update.link ? { label: lang === "hi" ? "पूरी रिपोर्ट देखें" : "See the full report", url: update.link } : undefined,
           attachments: pdf ? [pdf] : undefined,
           brand: { name: portal?.appName || agency, color: org.brandColor, logoUrl: org.brandLogoUrl },
           fromName: portal?.emailSenderName || agency,
@@ -682,7 +681,7 @@ export async function clientUpdatesDTO(workspaceId: string, opts: { take?: numbe
       milestone: r.kind === "milestone" ? ((r.dedupeKey?.split(":")[0] ?? null) as ClientMilestone | null) : null,
       periodStart: r.periodStart,
       periodEnd: r.periodEnd,
-      language: r.language as ClientUpdateLanguage,
+      language: clientUpdateLanguage(r.language),
       source: r.source as ClientUpdateDTO["source"],
       subject: r.subject,
       text: r.text,

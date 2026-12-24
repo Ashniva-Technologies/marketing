@@ -1,11 +1,11 @@
-# Dashboards testing guide (Data Studio jaise features)
+# Dashboards testing guide (features like Data Studio)
 
-Har line mein: feature, kaise test karein, aur kya dikhna chahiye. Test ho jaaye to ☐ ko ✅ kar do.
+Each line has: the feature, how to test it, and what you should see. After testing, change ☐ to ✅.
 
-## 0. Pehle setup
+## 0. Setup first
 
-1. Apne purane `pnpm dev` / API process band karo. Port 4100 par purana code chal raha ho to naye features nahi dikhenge.
-2. Project folder mein:
+1. Stop your old `pnpm dev` / API processes. If old code is running on port 4100, the new features will not show.
+2. In the project folder:
 
 ```bash
 pnpm db:deploy
@@ -15,13 +15,13 @@ pnpm db:deploy
 pnpm dev
 ```
 
-3. Browser mein `http://localhost:3100` kholo (Chrome best hai). Login ke liye demo account `packages/core/scripts/seed.ts` mein likha hai.
-4. Worker bhi chalna chahiye (`pnpm dev` chalata hai). Schedule, alerts aur daily refresh usi se hote hain.
-5. SMTP set nahi hai to email bheje nahi jaate, unka text API/worker ke terminal mein print hota hai.
+3. Open `http://localhost:3100` in the browser (Chrome is best). The demo account for login is written in `packages/core/scripts/seed.ts`.
+4. The worker should also be running (`pnpm dev` runs it). Schedules, alerts and the daily refresh happen through it.
+5. If SMTP is not set, emails are not sent; their text is printed in the API/worker terminal.
 
 ### Test data
 
-Neeche wala text `test.csv` naam se save karo. Date aaj ke aas-paas ki kar lena.
+Save the text below as `test.csv`. Change the dates to be around today.
 
 ```csv
 Date,Country,Product,Sales,Orders,Returns
@@ -33,125 +33,125 @@ Date,Country,Product,Sales,Orders,Returns
 2026-12-06,Jaipur,Bags,50,1,0
 ```
 
-Dashboards page → **Your own data** → naam `Test sales` → **Upload CSV**.
-Chart mein source **Uploaded data** chuno: Category = Country, Sub-category = Product, Value 1/2/3 = Sales/Orders/Returns.
+Dashboards page → **Your own data** → name `Test sales` → **Upload CSV**.
+In the chart choose the source **Uploaded data**: Category = Country, Sub-category = Product, Value 1/2/3 = Sales/Orders/Returns.
 
 ## 1. Data sources
 
-| ☐ | Feature | Kaise test karein | Kya dikhna chahiye |
+| ☐ | Feature | How to test | What you should see |
 |---|---|---|---|
-| ☐ | App ka apna data | Chart mein source: Ad performance, Leads, Calls, Website… | Numbers aayein. Jis source ka data nahi, wo khali |
-| ☐ | CSV upload | Upar wala `test.csv` | "6 rows added" |
-| ☐ | Google Sheet | Sheet ko "Anyone with the link → Viewer" karo, link paste, **Add sheet** | Rows aayein; refresh button se badlav aaye |
-| ☐ | Web link (CSV/JSON) | **Or connect → Web address** mein koi public https CSV/JSON | Rows aayein. `http://` ya private address par error |
-| ☐ | PostgreSQL / MySQL | Internet par chalne wale database ka address + SELECT query | Rows aayein. `localhost` par "That address is private" |
-| ☐ | BigQuery | Settings → Exports mein Google BigQuery sign-in, phir project id + query | Rows aayein |
-| ☐ | YouTube | Channel `@handle` + apni YouTube Data API key | Videos ke views, likes, comments |
+| ☐ | The app's own data | Chart source: Ad performance, Leads, Calls, Website… | Numbers show. A source with no data stays empty |
+| ☐ | CSV upload | The `test.csv` above | "6 rows added" |
+| ☐ | Google Sheet | Set the sheet to "Anyone with the link → Viewer", paste the link, **Add sheet** | Rows show; changes arrive with the refresh button |
+| ☐ | Web link (CSV/JSON) | Any public https CSV/JSON in **Or connect → Web address** | Rows show. An error for `http://` or a private address |
+| ☐ | PostgreSQL / MySQL | Address of a database that runs on the internet + SELECT query | Rows show. "That address is private" for `localhost` |
+| ☐ | BigQuery | Google BigQuery sign-in in Settings → Exports, then project id + query | Rows show |
+| ☐ | YouTube | Channel `@handle` + your YouTube Data API key | Views, likes, comments of the videos |
 
-Connections sirf Owner/Admin ko dikhte hain.
+Only Owner/Admin can see connections.
 
 ## 2. Charts
 
-Dashboards → **Blank** → editor ke **Add** tab se widget chuno → right side mein set karo.
+Dashboards → **Blank** → choose a widget from the editor's **Add** tab → set it up on the right side.
 
-| ☐ | Widget | Test setting | Kya dikhna chahiye |
+| ☐ | Widget | Test setting | What you should see |
 |---|---|---|---|
-| ☐ | Scorecard | Value 1 | Total 2030 (test data se) |
-| ☐ | Time series | Group by date: Day | Har din ka point |
-| ☐ | Bar chart | Group by Category | Har country ka bar |
-| ☐ | Stacked bars | Category, Break down by Sub-category | Ek bar mein do rang |
+| ☐ | Scorecard | Value 1 | Total 2030 (from the test data) |
+| ☐ | Time series | Group by date: Day | A point for every day |
+| ☐ | Bar chart | Group by Category | A bar for every country |
+| ☐ | Stacked bars | Category, Break down by Sub-category | Two colours in one bar |
 | ☐ | Pie / donut | Group by Sub-category | Shoes vs Bags |
-| ☐ | Table | Category + 3 numbers | Rows, page size badlo |
-| ☐ | Pivot table | Category × Sub-category | Heatmap rang |
-| ☐ | Combo chart | Value 1 aur Value 2 | Bar + line |
+| ☐ | Table | Category + 3 numbers | Rows, change the page size |
+| ☐ | Pivot table | Category × Sub-category | Heatmap colours |
+| ☐ | Combo chart | Value 1 and Value 2 | Bar + line |
 | ☐ | Scatter / bubble | 2 numbers, group by Category | Points |
 | ☐ | Gauge | Maximum 3000 | Meter |
-| ☐ | Bullet | Target 2500 | Patti aur target |
-| ☐ | Funnel | Source Leads | Stage-wise girawat |
-| ☐ | Treemap | Category | Bade-chhote dabbe |
+| ☐ | Bullet | Target 2500 | Bar and target |
+| ☐ | Funnel | Source Leads | Drop at each stage |
+| ☐ | Treemap | Category | Big and small boxes |
 | ☐ | Sankey | From Category, To Sub-category | Flow lines |
-| ☐ | Waterfall | Category | Hisse milkar total |
-| ☐ | Box plot | Category + date | Har group ka failaav |
-| ☐ | Candlestick | 4 numbers wala source (Ad performance) + date | Candles |
-| ☐ | Timeline | Category + Date | Kaun kab active tha |
-| ☐ | World map | Group by Category | India, US, UK, UAE, Australia shade; "Not on the map: Jaipur" |
-| ☐ | Custom visual | Default `/visuals/example.html` | Simple bars (Chrome mein test karo) |
-| ☐ | Text, Image, Shape, Divider, Button, Embed | Add karke set karo | Jaisa set kiya waisa |
+| ☐ | Waterfall | Category | Parts adding up to a total |
+| ☐ | Box plot | Category + date | Spread of each group |
+| ☐ | Candlestick | A source with 4 numbers (Ad performance) + date | Candles |
+| ☐ | Timeline | Category + Date | Who was active when |
+| ☐ | World map | Group by Category | India, US, UK, UAE, Australia shaded; "Not on the map: Jaipur" |
+| ☐ | Custom visual | Default `/visuals/example.html` | Simple bars (test in Chrome) |
+| ☐ | Text, Image, Shape, Divider, Button, Embed | Add it and set it up | Shows the way you set it |
 
 ### Chart options
 
-| ☐ | Option | Test | Kya dikhna chahiye |
+| ☐ | Option | Test | What you should see |
 |---|---|---|---|
-| ☐ | Conditional colour | Table mein rule: above 400 → green | Wo cell green |
-| ☐ | Target line | Bar chart mein line 400 | Line dikhe |
-| ☐ | Running total / Zoom / Show values | Time series par switch on | Turant badlav |
-| ☐ | Viewers can pick metrics | On karke viewer kholo | Number chunne ka option |
-| ☐ | Compare with previous period | Scorecard par on | % badlav |
-| ☐ | Sort, Show at most | Bar chart | Order aur ginti badle |
+| ☐ | Conditional colour | Rule in a table: above 400 → green | That cell is green |
+| ☐ | Target line | Line at 400 in a bar chart | The line shows |
+| ☐ | Running total / Zoom / Show values | Turn the switch on for a time series | Changes right away |
+| ☐ | Viewers can pick metrics | Turn it on and open the viewer | An option to choose the number |
+| ☐ | Compare with previous period | Turn it on for a scorecard | % change |
+| ☐ | Sort, Show at most | Bar chart | The order and count change |
 
-## 3. Filters aur interaction
+## 3. Filters and interaction
 
-| ☐ | Feature | Test | Kya dikhna chahiye |
+| ☐ | Feature | Test | What you should see |
 |---|---|---|---|
-| ☐ | Date range | Viewer mein upar date badlo | Sab charts badlein |
-| ☐ | List of values | Editor: More controls → Add → field Category | Dropdown se filter |
-| ☐ | Search box | Control add karo, "Ind" likho, Enter | Sirf India |
-| ☐ | Slider | Value 1 par | Chhoti rows gayab |
-| ☐ | Change the grouping | Control add karo | Country ↔ Product badle |
-| ☐ | Parameters | Parameter `goal`, formula mein `{p_goal}` | Viewer value badle to number badle |
-| ☐ | Cross-filtering | Viewer mein bar par click | Baaki charts filter |
-| ☐ | Drill down | Widget mein "Click to drill into" = Sub-category | Click par andar, Back se wapas |
+| ☐ | Date range | Change the date at the top in the viewer | All charts change |
+| ☐ | List of values | Editor: More controls → Add → field Category | Filter from a dropdown |
+| ☐ | Search box | Add the control, type "Ind", Enter | India only |
+| ☐ | Slider | On Value 1 | Small rows disappear |
+| ☐ | Change the grouping | Add the control | Switches Country ↔ Product |
+| ☐ | Parameters | Parameter `goal`, `{p_goal}` in a formula | The number changes when the viewer changes the value |
+| ☐ | Cross-filtering | Click a bar in the viewer | The other charts are filtered |
+| ☐ | Drill down | On the widget set "Click to drill into" = Sub-category | Click to go in, Back to return |
 
-Cross-filter aur drill sirf logged-in team ke liye hain, public link par nahi.
+Cross-filter and drill are only for the logged-in team, not on a public link.
 
-## 4. Formulas aur blending
+## 4. Formulas and blending
 
-| ☐ | Feature | Test | Kya dikhna chahiye |
+| ☐ | Feature | Test | What you should see |
 |---|---|---|---|
 | ☐ | Calculated field | Data tab: `{value1} / {value2}` | Average order value |
-| ☐ | IF formula | `if({value1} > 400, 1, 0)` | 1 ya 0 |
-| ☐ | Custom grouping | Groupings → Buckets: "India" → "Home", baaki "Abroad" | Do groups |
+| ☐ | IF formula | `if({value1} > 400, 1, 0)` | 1 or 0 |
+| ☐ | Custom grouping | Groupings → Buckets: "India" → "Home", the rest "Abroad" | Two groups |
 | ☐ | Text formula | Groupings → A text or date formula: `concat(upper({category}), " - ", {subcategory})` | `INDIA - Shoes` |
-| ☐ | Date formula | `monthname({date})` ya `dayname({date})` | Month/din ke group |
-| ☐ | Blend | Source Leads, group by platform → Add numbers from another source → Calls | Dono ke numbers ek chart mein |
+| ☐ | Date formula | `monthname({date})` or `dayname({date})` | Groups by month/day |
+| ☐ | Blend | Source Leads, group by platform → Add numbers from another source → Calls | Numbers of both in one chart |
 
-## 5. Design aur editor
+## 5. Design and editor
 
 | ☐ | Feature | Test |
 |---|---|---|
-| ☐ | Drag aur resize | Widget kheecho; arrow keys, Shift+arrows |
+| ☐ | Drag and resize | Drag a widget; arrow keys, Shift+arrows |
 | ☐ | Undo, copy, delete | Cmd+Z, Cmd+C/V/D, Delete |
 | ☐ | Multiple pages | Add, rename, reorder, duplicate |
 | ☐ | Theme | Dashboard settings → Chart colours |
-| ☐ | Templates | Template se banao; **Save as template** |
-| ☐ | Version history | Publish do baar, **History** se purana restore |
+| ☐ | Templates | Create from a template; **Save as template** |
+| ☐ | Version history | Publish twice, restore the old one from **History** |
 
-## 6. Share aur team
+## 6. Share and team
 
-| ☐ | Feature | Test | Kya dikhna chahiye |
+| ☐ | Feature | Test | What you should see |
 |---|---|---|---|
-| ☐ | Publish | Bina publish viewer dekho, phir **Publish** | Viewer ko sirf published |
-| ☐ | Public link | **Share** → password + expiry | Incognito mein password maange; Turn off ke baad band |
-| ☐ | Invite by email | Share → Invite by email mein apna doosra email | Incognito mein email → 6-digit code → khule. Doosre email ko code nahi |
-| ☐ | Embed | Agency plan, allowed site likho | Sirf us site par chale |
-| ☐ | Client portal | "Show in the client portal" on, client login se dekho | Dashboard dikhe |
-| ☐ | Schedule email | **Schedule** → **Send now** | PDF email mein (CSV bhi on karke) |
-| ☐ | PDF / CSV / PNG | Viewer ka PDF button, widget ka `...` menu | File download |
-| ☐ | Live editing | Ek dashboard do browsers mein, do alag users, edit karo | "Also editing: naam", badlav kuch seconds mein aaye |
-| ☐ | Comments | **Comments** mein likho | Doosre member ko dikhe |
-| ☐ | Alerts | **Alerts** → chart, above 100 | Ek ghante ke andar notification (worker chahiye) |
-| ☐ | Access | **Access** mein sirf khud ko chuno | Analyst/Manager ko dashboard na dikhe |
-| ☐ | Folder | **Folder** button | List mein folder ke andar |
-| ☐ | Archive | Delete karo, phir Archived se restore | Wapas aaye, purane links band rahein |
-| ☐ | Build with AI / Ask | Box mein likho ya **Ask** | Draft dashboard / jawab (AI tokens aur AI setup chahiye) |
+| ☐ | Publish | Check the viewer without publishing, then **Publish** | The viewer sees only what is published |
+| ☐ | Public link | **Share** → password + expiry | Incognito asks for the password; stops after Turn off |
+| ☐ | Invite by email | Share → Invite by email with your second email | In incognito: email → 6-digit code → opens. Another email gets no code |
+| ☐ | Embed | Agency plan, enter the allowed site | Works only on that site |
+| ☐ | Client portal | Turn on "Show in the client portal", check with the client login | The dashboard shows |
+| ☐ | Schedule email | **Schedule** → **Send now** | PDF in the email (also with CSV turned on) |
+| ☐ | PDF / CSV / PNG | The viewer's PDF button, the widget's `...` menu | The file downloads |
+| ☐ | Live editing | One dashboard in two browsers, two different users, edit it | "Also editing: name", changes arrive in a few seconds |
+| ☐ | Comments | Write in **Comments** | The other member sees it |
+| ☐ | Alerts | **Alerts** → chart, above 100 | A notification within one hour (needs the worker) |
+| ☐ | Access | In **Access** select only yourself | Analyst/Manager do not see the dashboard |
+| ☐ | Folder | **Folder** button | Appears inside the folder in the list |
+| ☐ | Archive | Delete it, then restore from Archived | It comes back, old links stay off |
+| ☐ | Build with AI / Ask | Type in the box or use **Ask** | A draft dashboard / an answer (needs AI tokens and AI setup) |
 
-## 7. Jo abhi nahi hai (test mat karo)
+## 7. Not available yet (do not test)
 
 - Google Maps
-- Map par city/state level
-- Live editing mein doosre ka cursor
-- OAuth ya custom header wale connectors
+- The other person's cursor in live editing
+- City/state level on the map
+- Connectors with OAuth or custom headers
 
-## Bug mile to
+## If you find a bug
 
-Likho: kaunsa feature, kya kiya, kya dikha, aur screenshot. Terminal mein error ho to wo bhi.
+Write: which feature, what you did, what you saw, and a screenshot. If there is an error in the terminal, include that too.

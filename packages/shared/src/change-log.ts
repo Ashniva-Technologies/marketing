@@ -1,5 +1,5 @@
 /**
- * Client-facing change log ("What we changed" / "Humne kya badla"): the changes the agency made for a client — budget
+ * Client-facing change log ("What we changed"): the changes the agency made for a client — budget
  * changes, pauses, new campaigns, creative swaps, approved automation actions — each with a short reason. Entries are
  * pulled from the activity log and client approvals; the agency edits, hides or adds them; clients see the visible ones
  * in the portal and in client updates.
@@ -71,38 +71,37 @@ const nameOf = (n: string | null | undefined) => (n ?? "").replace(/\s*\([^)]*\)
 
 /** The automatic title of an entry, in the client's language (an edited title is shown as written). */
 export function changeTitle(d: ChangeLogData, lang: ClientUpdateLanguage = "en"): string {
-  const pick = (en: string, hinglish: string, hi: string) => (lang === "hi" ? hi : lang === "hinglish" ? hinglish : en);
+  const pick = (en: string, hi: string) => (lang === "hi" ? hi : en);
   const name = nameOf(d.entityName);
   const cur = d.currency ?? "INR";
   switch (d.action) {
     case "campaign.paused":
     case "ad_group.paused":
-      return pick(`Paused ${name}`, `${name} ko pause kiya`, `${name} को रोका`);
+      return pick(`Paused ${name}`, `${name} को रोका`);
     case "campaign.activated":
     case "ad_group.activated":
-      return pick(`Turned ${name} back on`, `${name} ko dobara chalu kiya`, `${name} को फिर से चालू किया`);
+      return pick(`Turned ${name} back on`, `${name} को फिर से चालू किया`);
     case "campaign.created":
-      return pick(`Launched ${name}`, `${name} launch kiya`, `${name} शुरू किया`);
+      return pick(`Launched ${name}`, `${name} शुरू किया`);
     case "ad.paused":
-      return pick(`Paused a weak ad in ${name}`, `${name} mein ek kamzor ad pause kiya`, `${name} में एक कमज़ोर विज्ञापन रोका`);
+      return pick(`Paused a weak ad in ${name}`, `${name} में एक कमज़ोर विज्ञापन रोका`);
     case "ad.activated":
-      return pick(`Turned an ad back on in ${name}`, `${name} mein ek ad dobara chalu kiya`, `${name} में एक विज्ञापन फिर से चालू किया`);
+      return pick(`Turned an ad back on in ${name}`, `${name} में एक विज्ञापन फिर से चालू किया`);
     case "campaign.locations_excluded":
-      return pick(`Stopped showing ${name} in some locations`, `${name} ko kuch locations mein band kiya`, `${name} को कुछ जगहों पर बंद किया`);
+      return pick(`Stopped showing ${name} in some locations`, `${name} को कुछ जगहों पर बंद किया`);
     case "campaign.locations_restored":
-      return pick(`Showed ${name} in locations again`, `${name} ko locations mein dobara chalu kiya`, `${name} को जगहों पर फिर से चालू किया`);
+      return pick(`Showed ${name} in locations again`, `${name} को जगहों पर फिर से चालू किया`);
     case "campaign.budget_changed": {
       const from = typeof d.from === "number" ? d.from : null;
       const to = typeof d.to === "number" ? d.to : null;
-      if (from == null || to == null) return pick(`Changed the daily budget of ${name}`, `${name} ka daily budget badla`, `${name} का दैनिक बजट बदला`);
+      if (from == null || to == null) return pick(`Changed the daily budget of ${name}`, `${name} का दैनिक बजट बदला`);
       return pick(
         `${to > from ? "Raised" : "Lowered"} the daily budget of ${name} from ${money(from, cur)} to ${money(to, cur)}`,
-        `${name} ka daily budget ${money(from, cur)} se ${money(to, cur)} kiya`,
         `${name} का दैनिक बजट ${money(from, cur)} से ${money(to, cur)} किया`,
       );
     }
     case "approval.approved":
-      return pick(`Went ahead with "${name}" after your approval`, `Aapke approval ke baad "${name}" lagaya`, `आपकी मंज़ूरी के बाद "${name}" लागू किया`);
+      return pick(`Went ahead with "${name}" after your approval`, `आपकी मंज़ूरी के बाद "${name}" लागू किया`);
   }
   return name;
 }

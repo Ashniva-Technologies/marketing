@@ -27,12 +27,15 @@ const base = (s: ReportScope): Prisma.LeadWhereInput => ({
 /** Genuine = every lead except Invalid, Duplicate and Spam (sales classes; leads with no class yet count). */
 export const genuineWhere = (): Prisma.LeadWhereInput => ({ OR: [{ marketingClass: null }, { marketingClass: { notIn: NOT_GENUINE_CLASSES } }] });
 
+/** Paid = any payment received, as in the CRM's own conversion report; a part payment counts. */
+export const paidWhere = (): Prisma.LeadWhereInput => ({ OR: [{ paidAt: { not: null } }, { paidAmount: { gt: 0 } }] });
+
 export async function leadStatusReport(scope: ReportScope): Promise<LeadStatusReport> {
   const where = base(scope);
   const count = (extra: Prisma.LeadWhereInput) => prisma.lead.count({ where: { AND: [where, extra] } });
   const platformSql = scope.platform === undefined ? Prisma.empty : scope.platform === null ? Prisma.sql`AND l.platform IS NULL` : Prisma.sql`AND l.platform = ${scope.platform}::"Platform"`;
 
-  const [leads, genuine, qualified, forwarded, booked, cancelled, deployed, paid, lost, lostNoReason, opsAlerts, byReason, times, bookingValue, paidAmount] = await Promise.all([
+  const [leads, genuine, qualified, forwarded, booked, cancelled, deployed, paid, lost, lostNoReason, opsAlerts, byReason, times, bookingValue, bookedAsValue, paidAmount] = await Promise.all([
     count({}),
     count(genuineWhere()),
     count({ OR: [{ qualifiedAt: { not: null } }, { status: { in: [...QUALIFIED_STAGES] } }] }),
@@ -40,7 +43,7 @@ export async function leadStatusReport(scope: ReportScope): Promise<LeadStatusRe
     count({ bookingConfirmedAt: { not: null } }),
     count({ cancelledAfterBookingAt: { not: null } }),
     count({ deployedAt: { not: null } }),
-    count({ paidAt: { not: null } }),
+    count(paidWhere()),
     count({ status: "LOST" }),
     count({ status: "LOST", lostReasonMissing: true }),
     count({ opsStatus: "PROFILE_UNAVAILABLE" }),
@@ -55,7 +58,9 @@ export async function leadStatusReport(scope: ReportScope): Promise<LeadStatusRe
       WHERE l."workspaceId" = ${scope.workspaceId} AND l."createdTime" >= ${scope.createdTime.gte} AND l."createdTime" < ${scope.createdTime.lt}
         AND l.quality <> 'SPAM' AND NOT l."isPartial" ${platformSql}`,
     prisma.lead.aggregate({ where: { AND: [where, { bookingConfirmedAt: { not: null }, cancelledAfterBookingAt: null }] }, _sum: { bookingValue: true } }),
-    prisma.lead.aggregate({ where: { AND: [where, { paidAt: { not: null } }] }, _sum: { paidAmount: true } }),
+    // A CRM feed sends the booking amount as the lead's value.
+    prisma.lead.aggregate({ where: { AND: [where, { bookingConfirmedAt: { not: null }, cancelledAfterBookingAt: null, bookingValue: null }] }, _sum: { value: true } }),
+    prisma.lead.aggregate({ where: { AND: [where, paidWhere()] }, _sum: { paidAmount: true } }),
   ]);
 
   const reasonLabel = new Map<string, string>(LOST_REASONS.map((r) => [r.key, r.label]));
@@ -79,7 +84,7 @@ export async function leadStatusReport(scope: ReportScope): Promise<LeadStatusRe
     lostByReason,
     timeInStage: { hoursToQualify: n(t?.q), hoursToForward: n(t?.f), daysToBooking: n(t?.b), daysToDeploy: n(t?.d), daysToPaid: n(t?.p) },
     opsAlerts,
-    bookingValue: num(bookingValue._sum.bookingValue),
+    bookingValue: Math.round((num(bookingValue._sum.bookingValue) + num(bookedAsValue._sum.value)) * 100) / 100,
     paidAmount: num(paidAmount._sum.paidAmount),
   };
 }

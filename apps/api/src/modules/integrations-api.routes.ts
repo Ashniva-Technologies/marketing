@@ -15,6 +15,7 @@
  *   PATCH /leads/:leadId/status                update a lead's status, value, note
  */
 import {
+  BOOKED_VALUE_ONLY,
   createHookSubscription,
   createLeadViaApi,
   deleteHookSubscription,
@@ -229,17 +230,19 @@ integrationsApiRouter.get("/workspaces/:workspaceId/looker/lead_roi", ...authed,
   const accounts = await workspaceAccounts(ws.id);
   const fx = await fxContext(ws.currency, accounts, { from: q.from, to: q.to });
   const createdTime = { gte: new Date(`${q.from}T00:00:00Z`), lt: new Date(Date.parse(`${q.to}T00:00:00Z`) + 86_400_000) };
-  const [spendRows, leadRows] = await Promise.all([
+  const leadWhere = { workspaceId: ws.id, createdTime, quality: { not: "SPAM" as const }, isPartial: false };
+  const [spendRows, leadRows, bookedRows] = await Promise.all([
     prisma.metricDaily.findMany({
       where: { level: "CAMPAIGN", adAccountId: { in: accounts.map((a) => a.id) }, date: { gte: new Date(`${q.from}T00:00:00Z`), lte: new Date(`${q.to}T00:00:00Z`) } },
       select: { campaignId: true, adAccountId: true, platform: true, date: true, spend: true },
     }),
     prisma.lead.groupBy({
       by: ["campaignId", "campaignName", "platform", "status"],
-      where: { workspaceId: ws.id, createdTime, quality: { not: "SPAM" }, isPartial: false },
+      where: leadWhere,
       _count: { _all: true },
-      _sum: { value: true },
+      _sum: { netCollections: true },
     }),
+    prisma.lead.groupBy({ by: ["campaignId", "campaignName", "platform"], where: { ...leadWhere, ...BOOKED_VALUE_ONLY }, _sum: { value: true } }),
   ]);
   type Row = { campaign_id: string | null; campaign_name: string; platform: Platform | "CRM"; spend: number; leads: number; qualified: number; won: number; revenue: number };
   const rows = new Map<string, Row>();
@@ -256,11 +259,10 @@ integrationsApiRouter.get("/workspaces/:workspaceId/looker/lead_roi", ...authed,
     const r = rowFor(l.campaignId, l.campaignName, l.platform);
     r.leads += l._count._all;
     if (isQualifiedStage(l.status)) r.qualified += l._count._all;
-    if (l.status === "WON") {
-      r.won += l._count._all;
-      r.revenue += l._sum.value == null ? 0 : num(l._sum.value);
-    }
+    if (l.status === "WON") r.won += l._count._all;
+    r.revenue += num(l._sum.netCollections);
   }
+  for (const l of bookedRows) rowFor(l.campaignId, l.campaignName, l.platform).revenue += num(l._sum.value);
   const all = [...rows.values()]
     .filter((r) => r.spend > 0 || r.leads > 0)
     .map((r) => ({

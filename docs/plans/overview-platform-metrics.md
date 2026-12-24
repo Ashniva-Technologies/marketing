@@ -1,117 +1,117 @@
-# Overview: har platform ke apne metrics (Google Ads "Modify metrics" jaisa) — plan
+# Overview: each platform's own metrics (like Google Ads "Modify metrics") — plan
 
-> Status: **plan, approval ka intezaar**. Code abhi shuru nahi hua.
-> Research (official docs aur code se): [overview-metrics-research/](overview-metrics-research/) mein teen files hain: `research-code.md`, `research-google-meta.md`, `research-other-platforms.md`.
+> Status: **plan, waiting for approval**. Code has not started yet.
+> Research (from official docs and code): [overview-metrics-research/](overview-metrics-research/) has three files: `research-code.md`, `research-google-meta.md`, `research-other-platforms.md`.
 
-## 1. Kya banana hai
+## 1. What to build
 
-Overview par Platform = **Google Ads** chunne par:
-- Upar ke metric cards aur graph, **Google Ads ke apne metrics** se bane hon (Clicks, Impressions, Avg. CPC, Cost, CTR, Interactions, Interaction rate, Conversions, Cost / conv., Conv. rate, Conv. value, Conv. value / cost, Search impr. share, Phone calls…), naam aur formula wahi jo Google Ads mein hain.
-- Ek **"Modify metrics"** button: side panel khule, jisme search box, collapsible groups (Recommended, Performance, Conversions, Conversion Value, Competitive Metrics, Call details), har metric ka checkbox, aur right side **"Your columns"** list (drag karke order badlo, ❌ se hatao), neeche **Apply / Cancel**.
-- Jo cards user ne chune, sirf wahi dikhein. Baaki hat jaayein. Wapas jodna bhi wahi se.
-- **Conversion actions** (account ke apne naam, jaise "Phone Call Click", "WhatsApp Click") aur **Conversion categories** (Purchases/Sales, Leads, Sign-ups…) ki lists bhi, jaise Google mein.
-- Meta chunne par **Meta ke apne** metrics (Results, Cost per result, Reach, Frequency, CPM, Link clicks, ROAS…), aur isi tarah har platform ke apne naam aur formula.
-- "All platforms" par abhi jaisa common set, wo bhi customize ho sake.
-- Pura look **hamari theme** ka (surface-card, `type-kpi`, `--primary`/`--chart-*` colours), Google ka copy nahi.
+When Platform = **Google Ads** is chosen on Overview:
+- The metric cards and graph at the top are built from **Google Ads' own metrics** (Clicks, Impressions, Avg. CPC, Cost, CTR, Interactions, Interaction rate, Conversions, Cost / conv., Conv. rate, Conv. value, Conv. value / cost, Search impr. share, Phone calls…), with the same names and formulas as in Google Ads.
+- A **"Modify metrics"** button: it opens a side panel with a search box, collapsible groups (Recommended, Performance, Conversions, Conversion Value, Competitive Metrics, Call details), a checkbox for every metric, and on the right a **"Your columns"** list (drag to change the order, remove with ❌), with **Apply / Cancel** at the bottom.
+- Only the cards the user chose are shown. The rest are removed. They are added back from the same place.
+- Lists of **Conversion actions** (the account's own names, such as "Phone Call Click", "WhatsApp Click") and **Conversion categories** (Purchases/Sales, Leads, Sign-ups…) too, as in Google.
+- When Meta is chosen, **Meta's own** metrics (Results, Cost per result, Reach, Frequency, CPM, Link clicks, ROAS…), and in the same way every platform's own names and formulas.
+- On "All platforms" the common set as it is now, and that can be customized too.
+- The whole look in **our theme** (surface-card, `type-kpi`, `--primary`/`--chart-*` colours), not a copy of Google.
 
-## 2. Research se mili asli baatein (jo plan ko decide karti hain)
+## 2. Real findings from the research (they decide the plan)
 
-**Data abhi kya hai.** `metrics_daily` mein sirf: impressions, clicks, spend, conversions, conversionValue, videoViews, reach (sirf Meta). Overview ke 8 cards hard-coded hain aur sab platforms ke liye same. Koi per-platform metric registry nahi hai.
+**What data there is now.** `metrics_daily` has only: impressions, clicks, spend, conversions, conversionValue, videoViews, reach (Meta only). The 8 cards on Overview are hard-coded and the same for all platforms. There is no per-platform metric registry.
 
-**Isliye sabse bada kaam naya data laana hai:**
-- **Google** ab interactions, interaction rate, impression share, phone calls, all conversions, aur per-conversion-action/category nahi laata.
-- **Meta** `actions` ka sirf pehla purchase aur pehla lead leta hai, dono jodkar "conversions" banata hai (ye Meta ke "Results" se alag hai). Frequency, link clicks, video, ROAS nahi rakhta.
-- **Amazon, Spotify, Criteo, The Trade Desk, Yahoo DSP, Shopify** ke connectors abhi koi metrics nahi laate (stub). **X, Apple, Taboola, Outbrain** sirf campaign level.
-- Naye fields purane din nahi bharte. Pehle sync mein 90 din, baad mein sirf pichhle 7 din. History ke liye backfill chahiye, aur UI missing din ko "0" nahi dikha sakti.
+**So the biggest job is bringing in new data:**
+- **Google** does not yet bring in interactions, interaction rate, impression share, phone calls, all conversions, or per-conversion-action/category.
+- **Meta** takes only the first purchase and the first lead from `actions`, and adds the two to make "conversions" (this is different from Meta's "Results"). It does not store frequency, link clicks, video or ROAS.
+- The **Amazon, Spotify, Criteo, The Trade Desk, Yahoo DSP, Shopify** connectors do not bring in any metrics yet (stub). **X, Apple, Taboola, Outbrain** are campaign level only.
+- New fields do not fill old days. The first sync covers 90 days, later ones only the last 7 days. History needs a backfill, and the UI cannot show a missing day as "0".
 
-**Formula milan (important):**
-| Metric | Google ka formula | Hamare paas abhi |
+**Formula matching (important):**
+| Metric | Google's formula | What we have now |
 |---|---|---|
 | Conv. rate | conversions / **interactions** | conversions / clicks |
-| Avg. CPC | **click ka cost** / clicks | spend / clicks |
-| Cost / conv. aur Conv. rate | un clicks ko chhodta hai jinka conversion track nahi ho sakta | seedha total |
-| Search impr. share | alag se Google deta hai, jod nahi sakte, denominator pata nahi | nahi hai |
-| "Actual ROAS" | Google ka koi column definition nahi; conv. value / cost, percent mein | roas = value/spend (x) |
-| Meta "Results" | har ad set ke goal par depend, alag types jod nahi sakte | purchase + lead jod diya |
+| Avg. CPC | **cost of clicks** / clicks | spend / clicks |
+| Cost / conv. and Conv. rate | leaves out clicks whose conversion cannot be tracked | plain total |
+| Search impr. share | Google gives it separately, cannot be added up, denominator unknown | not there |
+| "Actual ROAS" | No Google column definition; conv. value / cost, in percent | roas = value/spend (x) |
+| Meta "Results" | depends on each ad set's goal, different types cannot be added | purchase + lead added together |
 
-**Do tarah ke metrics:**
-1. **Additive** (jodne wale): clicks, impressions, cost, conversions, interactions… Din-din store karo, ratios (CTR, CPC, CPA, ROAS) dikhate waqt sum se nikalo. Platform ke number se match hota hai.
-2. **Non-additive** (jod nahi sakte): Google impression share, Meta reach/frequency, uniques. Inhe **chune hue date range ke liye platform se live** mangna padega, range ke hisaab se cache karke.
+**Two kinds of metrics:**
+1. **Additive** (can be added up): clicks, impressions, cost, conversions, interactions… Store them day by day, and work out ratios (CTR, CPC, CPA, ROAS) from the sums when showing them. This matches the platform's number.
+2. **Non-additive** (cannot be added up): Google impression share, Meta reach/frequency, uniques. These have to be asked from the platform **live for the chosen date range**, cached by range.
 
-**Jo research mein mile existing bugs/risks (is feature se alag, par dhyan dene wale):**
-- **Apple Ads:** abhi wali API (Campaign Management v5) **26 Jan 2027** ko band ho rahi hai. Platform API par jaana hoga, warna Apple sync ruk jaayega. Ye is plan se alag urgent kaam hai.
-- Pinterest 3-sec video views galat field se (unpaid views gin raha). Taboola "impressions" UI ke "Impressions" se alag. Outbrain conversions sirf click-through. X ke conversions hamesha 0. Google video views ka field naam badal gaya (`video_trueview_views`). Google Ads API v25 → v26 aur Meta v26 → v27 upgrade baaki.
-- Meta: alag-alag attribution settings wale ad sets mil jaayein to account/campaign level par conversions aate hi nahi; ad set level se jodna hoga.
+**Existing bugs/risks found in the research (separate from this feature, but worth attention):**
+- **Apple Ads:** the API used now (Campaign Management v5) is being shut down on **26 Jan 2027**. We have to move to the Platform API, or Apple sync will stop. This is urgent work separate from this plan.
+- Pinterest 3-sec video views come from the wrong field (it counts unpaid views). Taboola "impressions" differ from "Impressions" in its UI. Outbrain conversions are click-through only. X conversions are always 0. The field name for Google video views has changed (`video_trueview_views`). Upgrades of Google Ads API v25 → v26 and Meta v26 → v27 are pending.
+- Meta: when ad sets with different attribution settings are mixed, conversions do not come at all at account/campaign level; they have to be added up from ad set level.
 
 ## 3. Design
 
-### 3.1 Metric registry (ek jagah, sab use karein)
+### 3.1 Metric registry (one place, used by everyone)
 `packages/shared/src/platform-metrics.ts`:
-- Har platform ke liye **groups** aur **metrics**: `key`, platform ka apna `label`, `format` (number/money/percent/ratio), `kind` (`counter` | `ratio` | `live`), ratio ka `numerator`/`denominator` formula, `levels` (campaign/ad group/ad), `hint`.
-- Common keys (impressions, clicks, spend, conversions, conversionValue…) sab platforms mein same key, par naam platform ka: Snapchat "Swipe Ups", Apple "Taps / TTR / Avg CPT", Pinterest "Pin clicks", Criteo "Displays / Sales / CPO", Amazon "Orders / ACOS".
-- Purane keys (`spend`, `roas`, `cpa`…) chalte rahenge, taaki purane Reports aur Data Studio documents na tootein. Abhi `deriveMetrics` (`packages/shared/src/metrics.ts`) aur labels ke 5 duplicate jagah hain: sab isi registry se aayenge.
-- Dynamic lists (conversion actions/categories) registry mein "dynamic group" hongi, jinki items DB se aayengi.
+- **groups** and **metrics** for every platform: `key`, the platform's own `label`, `format` (number/money/percent/ratio), `kind` (`counter` | `ratio` | `live`), the ratio's `numerator`/`denominator` formula, `levels` (campaign/ad group/ad), `hint`.
+- Common keys (impressions, clicks, spend, conversions, conversionValue…) are the same key on all platforms, but the name is the platform's: Snapchat "Swipe Ups", Apple "Taps / TTR / Avg CPT", Pinterest "Pin clicks", Criteo "Displays / Sales / CPO", Amazon "Orders / ACOS".
+- Old keys (`spend`, `roas`, `cpa`…) keep working, so that old Reports and Data Studio documents do not break. Right now `deriveMetrics` (`packages/shared/src/metrics.ts`) and the labels are duplicated in 5 places: they will all come from this registry.
+- Dynamic lists (conversion actions/categories) will be "dynamic groups" in the registry, whose items come from the DB.
 
 ### 3.2 Storage
-1. `metrics_daily` mein **`extra Json?`**: additive counters ka map (jaise `interactions`, `allConversions`, `phoneCalls`, `linkClicks`, `videoP25`, `results`…). `null` = "abhi pata nahi/sync nahi hua", `0` = asli zero. Isse har naye metric par migration nahi lagegi. SQL sum `sum((extra->>'key')::numeric)`.
-2. **`metric_daily_actions`**: din × conversion action (Google) / action type (Meta): `actionKey`, `name`, `category`, `conversions`, `conversionValue`, `allConversions`. Google ke picker mein per-action sirf conversions aur value hain, isliye itna kaafi hai.
-3. **`conversion_action_defs`**: account ki conversion actions ki list (naam, category, status, primary-for-goal), roz sync. Campaign builder (`packages/connectors/src/google/builder.ts`) mein query pehle se hai, wahi reuse.
-4. **`metric_range_cache`**: live metrics ke liye (adAccount, platform, level, from, to, key, value, fetchedAt), TTL kuch ghante, kal-aaj ke range ka kam.
-5. **`overview_layouts`**: (userId, workspaceId, platform) → `cards[]`, `graph[]`, `updatedAt`. Pehle per-user (abhi koi user preference store hi nahi hai; `NotificationPreference` jaisa pattern).
+1. **`extra Json?`** in `metrics_daily`: a map of additive counters (such as `interactions`, `allConversions`, `phoneCalls`, `linkClicks`, `videoP25`, `results`…). `null` = "not known yet/not synced", `0` = a real zero. This way no migration is needed for every new metric. SQL sum `sum((extra->>'key')::numeric)`.
+2. **`metric_daily_actions`**: day × conversion action (Google) / action type (Meta): `actionKey`, `name`, `category`, `conversions`, `conversionValue`, `allConversions`. Google's picker has only conversions and value per action, so this is enough.
+3. **`conversion_action_defs`**: the list of the account's conversion actions (name, category, status, primary-for-goal), synced daily. The query already exists in the campaign builder (`packages/connectors/src/google/builder.ts`), reuse it.
+4. **`metric_range_cache`**: for live metrics (adAccount, platform, level, from, to, key, value, fetchedAt), TTL of a few hours, shorter for yesterday-today ranges.
+5. **`overview_layouts`**: (userId, workspaceId, platform) → `cards[]`, `graph[]`, `updatedAt`. Per user first (right now there is no user preference store at all; same pattern as `NotificationPreference`).
 
 ### 3.3 Sync (connectors)
-- Har connector ke `ExternalMetricRow` mein `extra` aur `actions[]` aayenge; sync ke raw upsert SQL mein `extra` ko **merge** karna hoga (purane keys na mitein).
-- Rolling re-sync: Google pichhle 30 din (conversion click date par badalte rehte hain), Meta pichhle 28 din.
-- **Backfill job** per account (90 din tak, quota dekhkar, dheere-dheere). Jab tak backfill pura nahi, card par "Data <date> se" note, graph mein missing din gap, 0 nahi.
-- Quota: Google ke liye ~4–6 queries per account per din (Basic access kaafi). Meta mein async report jobs ki limit (10 per account per din) ke andar.
+- Every connector's `ExternalMetricRow` will get `extra` and `actions[]`; the raw upsert SQL in sync must **merge** `extra` (old keys must not be wiped).
+- Rolling re-sync: Google last 30 days (conversions keep changing on the click date), Meta last 28 days.
+- A **backfill job** per account (up to 90 days, watching the quota, slowly). Until the backfill is complete, a "Data from <date>" note on the card, and a gap, not 0, for missing days in the graph.
+- Quota: about 4–6 queries per account per day for Google (Basic access is enough). For Meta, within the limit for async report jobs (10 per account per day).
 
 ### 3.4 API
-- `GET /workspaces/:id/overview?platform=&metrics=a,b,c&graph=x,y` : sirf chune metrics ka total, compare, series, platform breakdown (registry se compute; live metrics cache se).
-- `GET /workspaces/:id/overview/catalog?platform=` : us platform ka catalog + dynamic lists (conversion actions/categories) + har metric ki "data available from" tarikh.
+- `GET /workspaces/:id/overview?platform=&metrics=a,b,c&graph=x,y` : total, compare, series and platform breakdown of the chosen metrics only (computed from the registry; live metrics from cache).
+- `GET /workspaces/:id/overview/catalog?platform=` : that platform's catalog + dynamic lists (conversion actions/categories) + the "data available from" date of every metric.
 - `GET/PUT /workspaces/:id/overview/layout?platform=`.
-- Platform filter ab URL mein (`?platform=google`), reload par bhi rahe. `/overview` endpoint rahega, Data Studio engine par nahi jaayenge (research: plan gating, revoked connections ka farq, aur breakdown/top campaigns nahi milte).
+- The platform filter is now in the URL (`?platform=google`), and stays after reload. The `/overview` endpoint stays, we will not move to the Data Studio engine (research: plan gating, difference with revoked connections, and no breakdown/top campaigns).
 
 ### 3.5 UI
-- **`MetricPicker`** (Sheet): search (command), collapsible groups (Radix collapsible), checkbox, "Select all / Clear all" per dynamic list, right side **Your columns** (`motion` ka `Reorder`, keyboard se bhi move: Space + arrows), Apply / Cancel, "Reset to recommended". Naya dependency nahi.
-- **KpiCard** pehle se kisi bhi metric key par chalta hai: bas list data-driven.
-- **PerformanceChart** data-driven rewrite: max 4 series, alag units hon to left/right axis (Google jaisa), compare line, hover.
-- Empty/loading states: "Sync ho raha hai", "Is platform ke liye ye metric nahi hai", live metric fail hone par card par "abhi nahi aa saka, dobara try".
-- Client portal / CLIENT role: layout badalne ka option nahi, default set dikhe.
+- **`MetricPicker`** (Sheet): search (command), collapsible groups (Radix collapsible), checkboxes, "Select all / Clear all" per dynamic list, **Your columns** on the right (`motion`'s `Reorder`, can also be moved with the keyboard: Space + arrows), Apply / Cancel, "Reset to recommended". No new dependency.
+- **KpiCard** already works with any metric key: only the list becomes data-driven.
+- **PerformanceChart** data-driven rewrite: max 4 series, left/right axis if the units differ (like Google), compare line, hover.
+- Empty/loading states: "Syncing", "This metric is not available for this platform", and when a live metric fails, "could not load right now, try again" on the card.
+- Client portal / CLIENT role: no option to change the layout, the default set is shown.
 
-### 3.6 Fidelity ka tareeka
-Har metric ke liye registry mein platform doc ka link aur formula. Unit tests mein fixtures (platform ke asli report numbers) se compare. Jo metric exactly reproduce nahi ho sakta (Google cost/conv. aur conv. rate ka untrackable-click wala hissa, impression share), registry mein `exact: false` ya `live` mark, aur tooltip mein sach likha ho.
+### 3.6 How to keep fidelity
+For every metric, the registry has the platform doc link and the formula. Unit tests compare with fixtures (the platform's real report numbers). A metric that cannot be reproduced exactly (the untrackable-click part of Google cost/conv. and conv. rate, impression share) is marked `exact: false` or `live` in the registry, and the tooltip says so honestly.
 
-## 4. Phases (is order mein)
+## 4. Phases (in this order)
 
-| Phase | Kya | Size |
+| Phase | What | Size |
 |---|---|---|
-| **0. Foundation** | Registry, `extra` column, layout table + API, `MetricPicker`, data-driven cards aur chart, URL mein platform. Abhi ke 7 counters se **sab platforms** par kaam, har platform ke naam ke saath. Customize ka poora flow isi se milega | L |
+| **0. Foundation** | Registry, `extra` column, layout table + API, `MetricPicker`, data-driven cards and chart, platform in the URL. Works on **all platforms** from the 7 counters we have now, with each platform's names. This already gives the whole customize flow | L |
 | **1. Google Ads full** | Interactions, interaction rate, avg CPC (click cost), all conv., phone calls, per-action/category lists, conv. value / cost, actual ROAS, impression share (live) | L |
-| **2. Meta full** | Results/Cost per result, link clicks, landing page views, video quartiles, ROAS, custom conversions, frequency/reach (live), conversions ka purchase+lead jodna theek karna | L |
-| **3. Full-fidelity baaki** | LinkedIn, Microsoft, Snapchat, Pinterest, Reddit (TikTok jab unhide ho) | L |
-| **4. Chhota catalog + extras** | Apple (API migration pehle), X, Taboola, Outbrain, Quora; upar likhe connector bugs | M |
-| **5. Stub connectors** | Criteo, Spotify, Amazon, Yahoo DSP, The Trade Desk: pehle connector asli banega, phir common catalog. Shopify ad platform nahi, isliye alag | L |
+| **2. Meta full** | Results/Cost per result, link clicks, landing page views, video quartiles, ROAS, custom conversions, frequency/reach (live), fix the adding of purchase+lead in conversions | L |
+| **3. Full fidelity for the rest** | LinkedIn, Microsoft, Snapchat, Pinterest, Reddit (TikTok when it is unhidden) | L |
+| **4. Small catalog + extras** | Apple (API migration first), X, Taboola, Outbrain, Quora; the connector bugs listed above | M |
+| **5. Stub connectors** | Criteo, Spotify, Amazon, Yahoo DSP, The Trade Desk: first the connector becomes real, then the common catalog. Shopify is not an ad platform, so it is separate | L |
 
-Har phase ke baad usi phase ka testing guide aur live release alag ho sakta hai. Phase 0 ke baad hi user ko picker dikh jaata hai.
+After every phase, that phase's testing guide and live release can be separate. The user sees the picker after Phase 0 itself.
 
 ## 5. Tests
-- Registry: har formula fixture se, purane keys ka backward compat, labels ka duplicate na rehna.
-- Connectors: har platform ke naye fields ka parsing, micros/cents unit conversion (Snapchat, Reddit, Pinterest), Spotify ke `-5` ko missing maanna.
-- Integration: `/overview` metrics/platform param, layout save/permissions, live cache, backfill ke baad missing-vs-zero, FX totals.
-- Web: picker (search, select, reorder with keyboard, Apply/Cancel, reset), cards aur chart, platform URL.
-- Browser check Phase 0 aur har phase ke baad; purani `dashboard-cards`, `format`, `campaigns` tests update.
+- Registry: every formula against a fixture, backward compat of old keys, no duplicate labels left.
+- Connectors: parsing of every platform's new fields, micros/cents unit conversion (Snapchat, Reddit, Pinterest), treating Spotify's `-5` as missing.
+- Integration: `/overview` metrics/platform param, layout save/permissions, live cache, missing-vs-zero after backfill, FX totals.
+- Web: picker (search, select, reorder with keyboard, Apply/Cancel, reset), cards and chart, platform URL.
+- Browser check after Phase 0 and every phase; update the old `dashboard-cards`, `format`, `campaigns` tests.
 
 ## 6. Risks
-1. Naye fields har platform ke API par; kuch docs fetch nahi ho paye (Snapchat, Microsoft, Pinterest, TikTok, X, Reddit, Quora): unke field naam live account par pehle verify honge, "UNVERIFIED" research file mein marked.
-2. Backfill ka quota aur samay.
-3. Meta "Results" aur mixed attribution; Google fractional conversions jo 90 din tak badalte hain: ye platform ke apne UI se bhi thoda alag dikh sakta hai jab tak sync na ho.
-4. Mixed units ka chart.
-5. Purane saved Reports/Studio documents ke metric keys.
-6. Live metrics API calls se Overview dheema na ho: cache aur loading state.
+1. New fields on every platform's API; some docs could not be fetched (Snapchat, Microsoft, Pinterest, TikTok, X, Reddit, Quora): their field names will first be verified on a live account, and are marked "UNVERIFIED" in the research file.
+2. Backfill quota and time.
+3. Meta "Results" and mixed attribution; Google fractional conversions that keep changing for up to 90 days: this can look slightly different even from the platform's own UI until a sync happens.
+4. Chart with mixed units.
+5. Metric keys of old saved Reports/Studio documents.
+6. Live metrics API calls must not make Overview slow: cache and loading state.
 
-## 7. Aapse chahiye (faisle)
-1. **Layout kiska?** Hamari sifarish: pehle **har user ka apna**, baad mein "workspace ka default" (Owner/Admin).
-2. **Order theek hai?** Phase 0 (sab platforms par picker) → Google → Meta → baaki.
-3. **Impression share jaise live metrics** ke liye extra API calls chalenge (cache ke saath). Theek?
-4. Kya yehi picker **Campaigns table ke columns** mein bhi chahiye (Google Ads mein wahi panel table ke liye bhi hai)? Hamari sifarish: pehle Overview, baad mein wahi registry table mein.
-5. **Apple Ads API migration** (26 Jan 2027 deadline) alag urgent kaam ki tarah chalayein?
+## 7. Needed from you (decisions)
+1. **Whose layout?** Our recommendation: first **each user their own**, later a "workspace default" (Owner/Admin).
+2. **Is the order right?** Phase 0 (picker on all platforms) → Google → Meta → the rest.
+3. **For live metrics like impression share** extra API calls will run (with a cache). OK?
+4. Do you want this same picker for the **Campaigns table columns** too (in Google Ads the same panel is there for the table as well)? Our recommendation: Overview first, later the same registry in the table.
+5. Should the **Apple Ads API migration** (26 Jan 2027 deadline) run as separate urgent work?

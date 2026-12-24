@@ -197,3 +197,50 @@ describe("GET /lead-roi", () => {
     expect((await api.get(`${other.base}/lead-roi?from=${DAY}&to=${DAY}`)).status).toBeGreaterThanOrEqual(403);
   });
 });
+
+describe("net collections (the CRM's billing)", () => {
+  it("a refund lowers revenue on the original campaign; the lead stays won and its booked value stays", async () => {
+    const s = await setup();
+    const api = await as(s.owner);
+    const key = (await api.post(`${s.base}/lead-sources`).send({ name: "CRM" })).body.key as string;
+    const send = async (body: object) => (await anon()).post("/api/inbound/leads").set("Authorization", `Bearer ${key}`).send(body);
+    const nurse = await s.campaign("Nurse Pune", 2000);
+    const roi = async () => (await api.get(`${s.base}/lead-roi?from=${DAY}&to=${DAY}`)).body;
+
+    await send({ id: "C1", email: "a@example.com", status: "won", value: 15400 });
+    await prisma.lead.updateMany({ where: { crmId: "C1" }, data: { campaignId: nurse.id, platform: "META", createdTime: at } });
+    expect(await roi()).toMatchObject({ revenueBasis: "value", totals: { revenue: 15400, roas: 7.7 } });
+
+    // Billing starts to arrive: 15,400 billed, 7,700 paid, a refund asked for but not paid out.
+    expect((await send({ id: "C1", value: 15400, paidAmount: 7700, refundedAmount: 0, refundPending: 2200, netCollections: 7700, grossInvoiced: 15400, creditNotes: 0, netInvoiced: 15400, outstandingAmount: 7700 })).status).toBe(200);
+    expect(await roi()).toMatchObject({ revenueBasis: "net", totals: { revenue: 7700, grossCollections: 7700, refunded: 0, refundRatePct: 0, roas: 3.85 } });
+
+    // The refund is paid.
+    await send({ id: "C1", paidAmount: 7700, refundedAmount: 2200, refundPending: 0, netCollections: 5500 });
+    const r = await roi();
+    expect(r.totals).toMatchObject({ won: 1, revenue: 5500, grossCollections: 7700, refunded: 2200, refundRatePct: 28.57, roas: 2.75 });
+    expect(r.byCampaign[0]).toMatchObject({ campaignId: nurse.id, revenue: 5500, roas: 2.75 });
+    const lead = await prisma.lead.findFirstOrThrow({ where: { crmId: "C1" } });
+    expect([lead.status, Number(lead.value), Number(lead.netCollections)]).toEqual(["WON", 15400, 5500]);
+    // Totals the app does not use are not kept as form answers.
+    expect(Object.keys(lead.fields as object).join(" ")).not.toMatch(/invoiced|creditNotes|outstanding/i);
+
+    // Nothing sent, nothing changed; and zero is a real answer, not "no value".
+    await send({ id: "C1", note: "hello" });
+    expect((await roi()).totals.revenue).toBe(5500);
+    await send({ id: "C1", refundedAmount: 7700, netCollections: 0 });
+    expect(await roi()).toMatchObject({ wonWithoutValue: 0, totals: { revenue: 0, roas: 0 } });
+    expect((await send({ id: "C1", netCollections: "-5" })).status).toBe(422);
+  });
+
+  it("money of a lead that is not won counts too, next to booked values of leads without billing", async () => {
+    const s = await setup();
+    const c = await s.campaign("Mixed", 1000);
+    await s.lead({ campaignId: c.id, status: "LOST", value: 9000, netCollections: 400, paidAmount: 1000, refundedAmount: 600 });
+    await s.lead({ campaignId: c.id, status: "WON", value: 3000 });
+    await s.lead({ campaignId: c.id, status: "WON" });
+    await s.lead({ campaignId: c.id, status: "QUALIFIED", value: 5000 });
+    const r = (await (await as(s.owner)).get(`${s.base}/lead-roi?from=${DAY}&to=${DAY}`)).body;
+    expect(r.totals).toMatchObject({ leads: 4, won: 2, revenue: 3400, bookedRevenue: 3000, wonWithoutValue: 1, grossCollections: 1000, refunded: 600, refundRatePct: 60, roas: 3.4 });
+  });
+});

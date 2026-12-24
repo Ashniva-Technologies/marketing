@@ -1,135 +1,135 @@
-# Data Studio aur hamare Dashboards: kya hai aur kaise chalta hai
+# Data Studio and our Dashboards: what it is and how it works
 
-## 1. Poora flow 6 step mein
+## 1. The whole flow in 6 steps
 
-Data Studio mein: data source jodo → report banao → chart daalo → filter lagao → share karo.
-Hamare yahan bhi yahi hai:
+In Data Studio: connect a data source → create a report → add charts → add filters → share.
+It is the same here:
 
-1. **Data jodo.** Ads, leads, calls waghera app mein pehle se aate hain. Apni file ho to Dashboards page par **Your own data** se CSV ya Google Sheet daalo.
-2. **Dashboard banao.** Sidebar → **Dashboards**. Khali (Blank) se, template se, report convert karke, ya **Build with AI** se.
-3. **Chart daalo.** Editor mein left side ke **Add** tab se widget chuno. **Data** tab se field click ya drag bhi kar sakte ho.
-4. **Chart set karo.** Widget chuno, right side mein source, group by, numbers, filter aur style set karo.
-5. **Publish karo.** Editor apne aap draft save karta hai. **Publish** dabane par hi dekhne walon ko badlav dikhta hai.
-6. **Share karo.** Link, client portal, embed, email schedule, PDF.
+1. **Connect data.** Ads, leads, calls and so on are already in the app. If you have your own file, add a CSV or Google Sheet through **Your own data** on the Dashboards page.
+2. **Create a dashboard.** Sidebar → **Dashboards**. Start from Blank, from a template, by converting a report, or with **Build with AI**.
+3. **Add charts.** In the editor, choose a widget from the **Add** tab on the left side. You can also click or drag a field from the **Data** tab.
+4. **Set up the chart.** Select the widget and set the source, group by, numbers, filters and style on the right side.
+5. **Publish.** The editor saves the draft by itself. Viewers see the change only after you press **Publish**.
+6. **Share.** Link, client portal, embed, email schedule, PDF.
 
 ## 2. Data sources
 
-| Data Studio | Hamare yahan | Kaise kaam karta hai |
+| Data Studio | Here | How it works |
 |---|---|---|
-| Google Ads connector | **Ad performance** | Sabhi connected ad platforms (Meta, Google waghera) ka daily spend, clicks, conversions, ek hi source mein |
-| Google Analytics | **Google Analytics** | Integrations mein GA4 jodne par sessions, users, key events |
-| Search Console | **Search Console** | Clicks, impressions, CTR, position. Query ya page, ek baar mein ek |
-| Google Sheets | **Uploaded data** | Sheet ko "Anyone with the link → Viewer" karo, link paste karo. Refresh button se dobara padhta hai |
-| File upload (CSV) | **Uploaded data** | 900 KB, 20,000 rows, 20 sets tak |
-| Koi match nahi | **Leads, Lead ROI, Website, Calls, Offline sales, Shopify orders** | Hamare app ka apna data |
-| PostgreSQL, MySQL | **Uploaded data → connect** | Connection address aur SELECT query do. Read-only chalti hai, sirf internet par pahunchne wale server |
-| BigQuery | **Uploaded data → connect** | Settings → Exports mein BigQuery wala Google sign-in, phir project id aur SELECT query (ek read mein max 1 GB scan) |
-| YouTube | **Uploaded data → connect** | Channel ka @handle aur aapki YouTube Data API key. Latest 200 videos ke views, likes, comments |
-| Third-party connectors | **Uploaded data → connect → Web address** | Koi bhi https link jo CSV ya JSON list de. Header/token wale API abhi nahi |
+| Google Ads connector | **Ad performance** | Daily spend, clicks and conversions of all connected ad platforms (Meta, Google and so on), in one source |
+| Google Analytics | **Google Analytics** | Sessions, users and key events once you connect GA4 in Integrations |
+| Search Console | **Search Console** | Clicks, impressions, CTR, position. Query or page, one at a time |
+| Google Sheets | **Uploaded data** | Set the sheet to "Anyone with the link → Viewer" and paste the link. The Refresh button reads it again |
+| File upload (CSV) | **Uploaded data** | Up to 900 KB, 20,000 rows, 20 sets |
+| No match | **Leads, Lead ROI, Website, Calls, Offline sales, Shopify orders** | Our app's own data |
+| PostgreSQL, MySQL | **Uploaded data → connect** | Give the connection address and a SELECT query. It runs read-only, only for servers reachable over the internet |
+| BigQuery | **Uploaded data → connect** | The Google sign-in for BigQuery in Settings → Exports, then the project id and a SELECT query (max 1 GB scan in one read) |
+| YouTube | **Uploaded data → connect** | The channel's @handle and your YouTube Data API key. Views, likes and comments of the latest 200 videos |
+| Third-party connectors | **Uploaded data → connect → Web address** | Any https link that returns a CSV or JSON list. APIs that need a header/token are not supported yet |
 
-Uploaded data mein file ka pehla date column, do text columns (Category, Sub-category) aur teen number columns (Value 1, 2, 3) liye jaate hain. Database query mein columns ka order isi hisaab se rakho.
+Uploaded data takes the first date column of the file, two text columns (Category, Sub-category) and three number columns (Value 1, 2, 3). In a database query, keep the columns in this order.
 
-Connections sirf Owner/Admin bana sakte hain. Password aur key encrypted save hote hain. Data ek baar turant aur phir din mein ek baar padha jaata hai (worker chalu hona chahiye); Refresh button se abhi bhi.
+Only Owner/Admin can create connections. Passwords and keys are saved encrypted. Data is read once right away and then once a day (the worker must be running); the Refresh button reads it now.
 
 ## 3. Charts
 
-| Data Studio | Hamare yahan | Kab use karein |
+| Data Studio | Here | When to use |
 |---|---|---|
-| Scorecard | Scorecard | Ek bada number aur uska badlav |
-| Time series, Area | Time series (Line ya Area) | Samay ke saath trend |
-| Bar, Stacked bar | Bar chart, Stacked bars | Groups ki tulna |
-| Pie, Donut | Pie / donut | Total mein hissa |
-| Table | Table | Kai numbers ki rows |
-| Pivot table | Pivot table (heatmap ke saath) | Rows vs columns |
-| Combo | Combo chart | Bar + line, do axis |
-| Scatter, Bubble | Scatter / bubble | Do numbers ka rishta |
-| Gauge, Bullet | Gauge, Bullet | Target ke mukable progress |
-| Treemap | Treemap | Bade-chhote hisse |
-| Sankey | Sankey | Ek field se doosre mein flow |
-| Waterfall | Waterfall | Hisse milkar total |
-| Boxplot | Box plot | Daily values ka failaav |
-| Candlestick | Candlestick | Chaar numbers: open, high, low, close |
-| Timeline | Timeline | Kaun kab active tha |
-| Funnel | Funnel | Stage-wise drop |
-| Community visualizations | **Custom visual** widget | Aapka apna https page sandbox frame mein chalta hai aur sirf us chart ke numbers paata hai. `/visuals/example.html` namuna hai. Public link par nahi dikhta, PDF mein table banta hai |
-| Geo chart | **World map** | Kisi field mein country ka naam ya 2-letter code ho (jaise Uploaded data ka Country column), usi se group karo. Desh number ke hisaab se shade hote hain; jo naam match nahi hote wo neeche likhe aate hain. City/state level nahi. PDF mein table banta hai |
-| Google Maps | **Nahi hai** | Google Maps API key chahiye |
+| Scorecard | Scorecard | One big number and its change |
+| Time series, Area | Time series (Line or Area) | Trend over time |
+| Bar, Stacked bar | Bar chart, Stacked bars | Comparing groups |
+| Pie, Donut | Pie / donut | Share of the total |
+| Table | Table | Rows with several numbers |
+| Pivot table | Pivot table (with heatmap) | Rows vs columns |
+| Combo | Combo chart | Bar + line, two axes |
+| Scatter, Bubble | Scatter / bubble | Relationship between two numbers |
+| Gauge, Bullet | Gauge, Bullet | Progress against a target |
+| Treemap | Treemap | Big and small parts |
+| Sankey | Sankey | Flow from one field to another |
+| Waterfall | Waterfall | Parts adding up to a total |
+| Boxplot | Box plot | Spread of daily values |
+| Candlestick | Candlestick | Four numbers: open, high, low, close |
+| Timeline | Timeline | Who was active when |
+| Funnel | Funnel | Drop at each stage |
+| Community visualizations | **Custom visual** widget | Your own https page runs in a sandbox frame and gets only that chart's numbers. `/visuals/example.html` is a sample. It does not show on a public link, and becomes a table in the PDF |
+| Geo chart | **World map** | If a field has a country name or 2-letter code (such as the Country column of Uploaded data), group by that field. Countries are shaded by the number; names that do not match are listed below. No city/state level. Becomes a table in the PDF |
+| Google Maps | **Not available** | Needs a Google Maps API key |
 
-**Chart ke options:**
-- **Conditional formatting** (table, pivot, scorecard): "is above 100 → green" jaisa rule.
-- **Target lines:** chart par reference line.
-- **Running total, Zoom bar, Show values:** on/off switch.
-- **Viewers can pick metrics:** dekhne wala khud number chunta hai.
-- **Compare with previous period:** pichle samay se tulna.
-- **Break down by:** ek number ko kisi field ke hisaab se alag series mein todta hai.
+**Chart options:**
+- **Conditional formatting** (table, pivot, scorecard): a rule like "is above 100 → green".
+- **Target lines:** a reference line on the chart.
+- **Running total, Zoom bar, Show values:** on/off switches.
+- **Viewers can pick metrics:** the viewer chooses the number.
+- **Compare with previous period:** comparison with the earlier period.
+- **Break down by:** splits one number into separate series by a field.
 
-## 4. Filters aur interaction
+## 4. Filters and interaction
 
-| Data Studio | Hamare yahan kaise chalta hai |
+| Data Studio | How it works here |
 |---|---|
-| Date range control | Upar date picker. Default range dashboard settings mein |
-| Drop-down list | **List of values** control, ya Platform / Campaign / Lead source / Site switch |
-| Input box | **Search box**: likho aur Enter |
-| Slider | **Slider**: "itne se zyada wali rows dikhao" |
+| Date range control | Date picker at the top. The default range is in dashboard settings |
+| Drop-down list | **List of values** control, or the Platform / Campaign / Lead source / Site switch |
+| Input box | **Search box**: type and press Enter |
+| Slider | **Slider**: "show rows with more than this much" |
 | Data control / dimension switch | **Change the grouping** control |
-| Parameters | **Parameters**: ek number banao, formula mein `{p_naam}` likho, viewer badal sakta hai |
-| Cross-filtering | Chart ki value par click, baaki charts filter ho jaate hain |
-| Drill down | Widget mein **Click to drill into** field chuno, viewer click karke andar jaata hai, Back se wapas |
-| Chart filter | Widget ke right panel mein filter lagao |
+| Parameters | **Parameters**: create a number, write `{p_name}` in a formula, the viewer can change it |
+| Cross-filtering | Click a value in a chart and the other charts are filtered |
+| Drill down | Choose the **Click to drill into** field on the widget; the viewer clicks to go in and uses Back to return |
+| Chart filter | Add a filter in the widget's right panel |
 
-Cross-filter aur drill-down sirf team ke logged-in members ke liye hain. Client aur public link par nahi.
+Cross-filter and drill-down are only for logged-in team members. Not on the client and public links.
 
-## 5. Formulas aur blending
+## 5. Formulas and blending
 
-- **Calculated field:** Data panel mein naam aur formula likho, jaise `{spend} / {leads}`.
-- **Functions:** `if`, `and`, `or`, `not`, `min`, `max`, `abs`, `round`, `floor`, `ceil`, `sqrt`, `log`, `pow`, `coalesce`, aur `> >= < <= = !=`.
+- **Calculated field:** write a name and formula in the Data panel, such as `{spend} / {leads}`.
+- **Functions:** `if`, `and`, `or`, `not`, `min`, `max`, `abs`, `round`, `floor`, `ceil`, `sqrt`, `log`, `pow`, `coalesce`, and `> >= < <= = !=`.
 - **Example:** `if({spend} > 0, {conversionValue} / {spend}, 0)`
-- **Custom grouping (CASE WHEN jaisa):** "campaign mein 'diwali' ho to Festive". Match: contains, is exactly, starts with, ends with, is one of, matches pattern.
-- **Blend:** chart mein **Add numbers from another source**. Sirf date, platform ya campaign par judta hai, aur ek baar mein do sources.
-- **Text aur date formula:** Data panel → Groupings → **Made from: A text or date formula**. Isse naya field banta hai jis par group kar sakte ho.
+- **Custom grouping (like CASE WHEN):** "if the campaign has 'diwali', then Festive". Match: contains, is exactly, starts with, ends with, is one of, matches pattern.
+- **Blend:** **Add numbers from another source** in a chart. It joins only on date, platform or campaign, and two sources at a time.
+- **Text and date formulas:** Data panel → Groupings → **Made from: A text or date formula**. This creates a new field that you can group by.
   - Text: `concat`, `upper`, `lower`, `proper`, `trim`, `left`, `right`, `substr`, `replace`, `split`, `extract` (regex), `length`, `contains`
   - Date: `year`, `quarter`, `month`, `monthname`, `dayname`, `dayofmonth`, `week`, `dayssince`
   - Example: `concat({platform}, " / ", split({campaign}, "_", 1))`, `monthname({date})`
 
 ## 6. Design
 
-| Data Studio | Hamare yahan |
+| Data Studio | Here |
 |---|---|
-| Multiple pages | Pages panel: add, rename, reorder, duplicate, PDF se chhupao |
-| Drag and resize | 12-column grid. Arrow keys se move, Shift+arrows se resize |
+| Multiple pages | Pages panel: add, rename, reorder, duplicate, hide from the PDF |
+| Drag and resize | 12-column grid. Move with arrow keys, resize with Shift+arrows |
 | Theme | Chart colours: Brand, Distinct colours, One colour |
 | Text, image, shapes, line | Text, Image, Shape, Divider |
-| Button, page link | Button widget: page ya https link |
+| Button, page link | Button widget: a page or an https link |
 | URL embed | Embed widget |
-| Report templates | Built-in templates aur **Save as template** |
-| Version history | **History**: purana version restore |
+| Report templates | Built-in templates and **Save as template** |
+| Version history | **History**: restore an old version |
 
-## 7. Sharing aur team
+## 7. Sharing and team
 
-| Data Studio | Hamare yahan kaise |
+| Data Studio | How it works here |
 |---|---|
-| Share link | Dashboard → **Share**: password, expiry, band karne ka option |
-| Embed report | Embed link, sirf Agency plan, sirf likhi hui sites par |
+| Share link | Dashboard → **Share**: password, expiry, option to turn it off |
+| Embed report | Embed link, Agency plan only, only on the listed sites |
 | Email delivery | **Schedule**: daily/weekly/monthly PDF, CSV attach, date range, Slack message |
-| Download PDF / CSV | Viewer mein PDF button, har widget ke menu mein CSV aur PNG |
-| Invite people | **Access**: workspace members mein se chuno. Bahar wale ko **Share → Invite by email**: sirf wahi address link khol sakta hai, email par aaye 6-digit code se |
-| Real-time editing | Do log ek saath edit kar sakte hain: "Also editing" mein naam dikhta hai, save hue badlav kuch seconds mein aa jaate hain. Ek hi cheez dono badlein to baad wale save ka apna badlav rehta hai. Doosre ka cursor nahi dikhta, aur uske badlav aane par undo history reset hoti hai |
-| Comments | **Comments**: poore dashboard ya kisi chart par |
-| Data alerts | **Alerts**: number upar/neeche jaaye to app, email, Slack |
+| Download PDF / CSV | PDF button in the viewer, CSV and PNG in each widget's menu |
+| Invite people | **Access**: choose from workspace members. For outsiders use **Share → Invite by email**: only that address can open the link, using a 6-digit code sent by email |
+| Real-time editing | Two people can edit at once: the name shows in "Also editing", and saved changes arrive in a few seconds. If both change the same thing, the later save keeps its own change. You cannot see the other person's cursor, and your undo history resets when their changes arrive |
+| Comments | **Comments**: on the whole dashboard or on a chart |
+| Data alerts | **Alerts**: app, email, Slack when a number goes above/below |
 | Folders | **Folder** button |
-| Trash | Archive: 30 din tak restore, uske baad delete. Archive karte hi link aur schedule band |
-| Gemini / AI | **Build with AI** (dashboard banata hai) aur **Ask** (numbers par sawaal) |
+| Trash | Archive: restore for up to 30 days, then deleted. The link and schedule stop as soon as you archive |
+| Gemini / AI | **Build with AI** (creates a dashboard) and **Ask** (questions about the numbers) |
 
-Client ko sirf published dashboard dikhta hai jo portal ke liye on kiya gaya ho.
+A client sees only the published dashboard that has been turned on for the portal.
 
-## 8. Jo Data Studio mein hai aur yahan nahi
+## 8. What Data Studio has and we do not
 
-- Google Maps, aur map par city/state level
-- Live editing mein doosre ka cursor aur har keystroke turant dikhna
-- Aise connectors jinhe OAuth ya custom header chahiye (YouTube ki private analytics bhi)
+- Google Maps, and city/state level on the map
+- Seeing the other person's cursor and every keystroke instantly in live editing
+- Connectors that need OAuth or custom headers (including YouTube's private analytics)
 
-## 9. Plan aur setup
+## 9. Plan and setup
 
-- Dashboards Growth plan se upar: Growth mein 10 per workspace, Agency mein 50.
-- AI features AI tokens use karte hain.
-- Nayi features ke liye `pnpm db:deploy` chala kar API aur worker restart karna zaroori hai. Email ke liye SMTP, scheduled cheezon aur alerts ke liye worker chalu hona chahiye.
+- Dashboards need the Growth plan or higher: 10 per workspace on Growth, 50 on Agency.
+- AI features use AI tokens.
+- For the new features you must run `pnpm db:deploy` and restart the API and worker. Email needs SMTP, and scheduled things and alerts need the worker to be running.

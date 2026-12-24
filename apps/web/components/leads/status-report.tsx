@@ -36,7 +36,7 @@ export function StatusReportPanel({ report, currency }: { report: LeadStatusRepo
               <span className="tabular-nums font-semibold">{f.netBooked}</span>
             </li>
           </ol>
-          <p className="text-xs text-muted-foreground">Booked {money(report.bookingValue, currency)} net · paid {money(report.paidAmount, currency)}. Deployed and Paid are reported here; they are not sent to Meta or Google.</p>
+          <p className="text-xs text-muted-foreground">Booked {money(report.bookingValue, currency)} net · paid {money(report.paidAmount, currency)} before refunds. Deployed and Paid are reported here; they are not sent to Meta or Google.</p>
         </section>
         <section className="space-y-2">
           <h3 className="text-[0.8125rem] font-semibold text-muted-foreground">Lost leads by who can fix it</h3>

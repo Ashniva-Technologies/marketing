@@ -78,12 +78,12 @@ async function seedLeadSpeed(ctx: Ctx) {
       slaMinutes: [5, 15, 60],
       // Instant replies stay off: switching them on would send real WhatsApp messages / emails for new leads.
       whatsappAutoReply: false,
-      whatsappTemplate: "lead_welcome_hinglish",
+      whatsappTemplate: "lead_welcome",
       whatsappLanguage: "en",
       whatsappTemplateName: true,
       emailAutoReply: false,
       emailSubject: "Thanks for reaching out to Ashniva Retail",
-      emailBody: "Namaste {{name}},\n\nThank you for your enquiry! Our stylist will call you within 30 minutes (10am–7pm, Mon–Sat).\n\nTeam Ashniva Retail",
+      emailBody: "Hello {{name}},\n\nThank you for your enquiry! Our stylist will call you within 30 minutes (10am–7pm, Mon–Sat).\n\nTeam Ashniva Retail",
       duplicateWindowHours: 24,
       spamSignal: false,
     },
@@ -251,7 +251,7 @@ async function seedCalls(ctx: Ctx) {
       {
         id: "demo-call-1",
         transcript:
-          "Caller: Hello, mujhe bridal lehenga dekhna tha, aapka ad Instagram par dekha.\nAgent: Ji bilkul! Aapki shaadi kab hai?\nCaller: February mein. Budget around 60 hazaar hai.\nAgent: Perfect, hamare Andheri store mein 40 se 90 hazaar ki range hai. Saturday 4 baje appointment book kar doon?\nCaller: Haan, Saturday theek hai.\nAgent: Done, aapko WhatsApp par confirmation aa jayega.",
+          "Caller: Hello, I wanted to look at bridal lehengas. I saw your ad on Instagram.\nAgent: Of course! When is your wedding?\nCaller: In February. My budget is around 60 thousand.\nAgent: Perfect, our Andheri store has a range from 40 to 90 thousand. Shall I book an appointment for Saturday at 4?\nCaller: Yes, Saturday works.\nAgent: Done, you will get a confirmation on WhatsApp.",
         intent: "Bridal lehenga purchase for a February wedding",
         qualified: true,
         summary: "Bride-to-be with a ₹60k budget saw the Instagram ad; store appointment booked for Saturday 4 pm at Andheri.",
@@ -262,7 +262,7 @@ async function seedCalls(ctx: Ctx) {
       {
         id: "demo-call-3",
         transcript:
-          "Caller: Hi, kurta sets ka price kya hai?\nAgent: Cotton kurta sets 1,499 se start hote hain, festive collection 3,999 se.\nCaller: Online order ho sakta hai? COD hai?\nAgent: Haan, COD available hai, 3-5 din mein delivery.\nCaller: Okay, main website par dekh leti hoon.",
+          "Caller: Hi, what do your kurta sets cost?\nAgent: Cotton kurta sets start at 1,499 and the festive collection at 3,999.\nCaller: Can I order online? Do you have COD?\nAgent: Yes, COD is available, with delivery in 3-5 days.\nCaller: Okay, I will have a look on the website.",
         intent: "Price check on kurta sets",
         qualified: false,
         summary: "Asked for kurta set prices and COD; will browse the website. No purchase intent date.",
@@ -273,7 +273,7 @@ async function seedCalls(ctx: Ctx) {
       {
         id: "demo-call-5",
         transcript:
-          "Caller: Mera order 10 din se nahi aaya, tracking bhi update nahi ho raha.\nAgent: Sorry for the delay, order number bata dijiye.\nCaller: AR-20817.\nAgent: Courier mein stuck hai, main escalate kar raha hoon, kal tak update dunga.",
+          "Caller: My order has not arrived in 10 days, and the tracking is not updating either.\nAgent: Sorry for the delay, could you give me the order number?\nCaller: AR-20817.\nAgent: It is stuck with the courier. I am escalating it and will update you by tomorrow.",
         intent: "Delivery complaint for an existing order",
         qualified: false,
         summary: "Existing customer complaining about a 10-day delivery delay (order AR-20817); escalated to courier.",
@@ -284,7 +284,7 @@ async function seedCalls(ctx: Ctx) {
       {
         id: "demo-call-9",
         transcript:
-          "Caller: Corporate gifting ke liye 150 pieces chahiye Diwali ke liye.\nAgent: Zaroor, hamari bulk team aapko quote bhej degi. Email ID mil sakti hai?\nCaller: Haan, procurement@ email par bhej dijiye.\nAgent: Kal tak quote aa jayega.",
+          "Caller: I need 150 pieces for corporate gifting for Diwali.\nAgent: Sure, our bulk team will send you a quote. Could I have your email ID?\nCaller: Yes, please send it to the procurement@ email.\nAgent: You will have the quote by tomorrow.",
         intent: "Bulk corporate gifting order (150 pieces)",
         qualified: true,
         summary: "Corporate buyer needs 150 gift sets for Diwali; quote promised by tomorrow.",
@@ -327,9 +327,9 @@ async function seedWhatsApp(ctx: Ctx) {
   const { prisma, now, userId } = ctx;
   const { encryptSecret } = await import("../../src/crypto");
   const templates = [
-    { name: "lead_welcome_hinglish", language: "en", category: "MARKETING", components: [{ type: "BODY", text: "Namaste {{1}}! Ashniva Retail se baat karne ke liye shukriya. Hamara stylist aapko 30 minute mein call karega." }] },
+    { name: "lead_welcome", language: "en", category: "MARKETING", components: [{ type: "BODY", text: "Hello {{1}}! Thank you for contacting Ashniva Retail. Our stylist will call you within 30 minutes." }] },
     { name: "appointment_reminder", language: "en", category: "UTILITY", components: [{ type: "BODY", text: "Hi {{1}}, reminder: your styling appointment is on {{2}} at our {{3}} store." }] },
-    { name: "festive_offer", language: "hi", category: "MARKETING", components: [{ type: "BODY", text: "{{1}} ji, Diwali special: sabhi lehengas par 20% off, sirf is weekend!" }] },
+    { name: "festive_offer", language: "en", category: "MARKETING", components: [{ type: "BODY", text: "Hi {{1}}, Diwali special: 20% off all lehengas, this weekend only!" }] },
   ];
   const accounts = [
     { id: "demo-wa-sales", phoneNumberId: "demo-phone-number-id-1001", label: "Sales", isDefault: true, displayPhone: "+91 98200 41100" },
@@ -367,11 +367,11 @@ async function seedWhatsApp(ctx: Ctx) {
       account: "demo-wa-sales",
       unread: 2,
       msgs: [
-        { dir: "out", text: "Namaste Ananya! Ashniva Retail se baat karne ke liye shukriya. Hamara stylist aapko 30 minute mein call karega.", min: 180, type: "template", template: "lead_welcome_hinglish", auto: true, status: "read" },
-        { dir: "in", text: "Hi! Bridal lehenga ke designs bhej sakte ho? Budget 50-60k hai", min: 170 },
-        { dir: "out", text: "Bilkul! Ye rahe hamare top 5 bridal designs ₹45k–₹65k range mein. Store visit ke liye Saturday ya Sunday?", min: 160, status: "read" },
-        { dir: "in", text: "Saturday 4 baje Andheri store", min: 25 },
-        { dir: "in", text: "Mummy bhi aayengi, parking hai?", min: 24 },
+        { dir: "out", text: "Hello Ananya! Thank you for contacting Ashniva Retail. Our stylist will call you within 30 minutes.", min: 180, type: "template", template: "lead_welcome", auto: true, status: "read" },
+        { dir: "in", text: "Hi! Can you send me some bridal lehenga designs? My budget is 50-60k", min: 170 },
+        { dir: "out", text: "Of course! Here are our top 5 bridal designs in the ₹45k–₹65k range. Would Saturday or Sunday suit you for a store visit?", min: 160, status: "read" },
+        { dir: "in", text: "Saturday at 4, Andheri store", min: 25 },
+        { dir: "in", text: "My mum is coming too. Is there parking?", min: 24 },
       ],
     },
     {
@@ -392,11 +392,11 @@ async function seedWhatsApp(ctx: Ctx) {
       account: "demo-wa-sales",
       unread: 0,
       msgs: [
-        { dir: "out", text: "Namaste Priya! Ashniva Retail se baat karne ke liye shukriya. Hamara stylist aapko 30 minute mein call karega.", min: 3 * 1440, type: "template", template: "lead_welcome_hinglish", auto: true, status: "read" },
-        { dir: "in", text: "Thanks. Kurta sets for office wear chahiye, 5-6 pieces", min: 3 * 1440 - 30 },
-        { dir: "out", text: "Great choice! Office collection ₹1,499 se start hai. Catalogue bhej rahi hoon.", min: 3 * 1440 - 20, status: "read" },
-        { dir: "in", text: "Order place kar diya website par, thanks!", min: 2 * 1440 },
-        { dir: "out", text: "Thank you Priya! Order 3-5 din mein pahunch jayega 🙏", min: 2 * 1440 - 10, status: "read" },
+        { dir: "out", text: "Hello Priya! Thank you for contacting Ashniva Retail. Our stylist will call you within 30 minutes.", min: 3 * 1440, type: "template", template: "lead_welcome", auto: true, status: "read" },
+        { dir: "in", text: "Thanks. I need kurta sets for office wear, 5-6 pieces", min: 3 * 1440 - 30 },
+        { dir: "out", text: "Great choice! The office collection starts at ₹1,499. I'm sending you the catalogue.", min: 3 * 1440 - 20, status: "read" },
+        { dir: "in", text: "I've placed the order on the website, thanks!", min: 2 * 1440 },
+        { dir: "out", text: "Thank you Priya! Your order will arrive in 3-5 days 🙏", min: 2 * 1440 - 10, status: "read" },
       ],
     },
     {
@@ -416,9 +416,9 @@ async function seedWhatsApp(ctx: Ctx) {
       account: "demo-wa-support",
       unread: 1,
       msgs: [
-        { dir: "in", text: "Mera order AR-20817 abhi tak nahi aaya", min: 300 },
-        { dir: "out", text: "Sorry Meera ji, courier se baat kar rahe hain. Kal tak update denge.", min: 280, status: "read" },
-        { dir: "in", text: "Please jaldi karo, function 15 tareekh ko hai", min: 45 },
+        { dir: "in", text: "My order AR-20817 still hasn't arrived", min: 300 },
+        { dir: "out", text: "Sorry Meera, we're talking to the courier. We'll update you by tomorrow.", min: 280, status: "read" },
+        { dir: "in", text: "Please hurry, the function is on the 15th", min: 45 },
       ],
     },
     {
@@ -427,7 +427,7 @@ async function seedWhatsApp(ctx: Ctx) {
       account: "demo-wa-sales",
       unread: 0,
       msgs: [
-        { dir: "out", text: "Sneha ji, Diwali special: sabhi lehengas par 20% off, sirf is weekend!", min: 8 * 1440, type: "template", template: "festive_offer", status: "failed" },
+        { dir: "out", text: "Hi Sneha, Diwali special: 20% off all lehengas, this weekend only!", min: 8 * 1440, type: "template", template: "festive_offer", status: "failed" },
       ],
     },
   ];
@@ -599,7 +599,7 @@ async function seedCompetitors(ctx: Ctx) {
       website: "https://www.manyavar.com",
       pageIds: ["117458318277"],
       ads: [
-        { title: "Celebrate the festive season in style", body: "Har tyohaar ki shaan – new sherwani & kurta collection. Shop now, free alterations.", days: 34, active: true },
+        { title: "Celebrate the festive season in style", body: "Every festival in style – new sherwani & kurta collection. Shop now, free alterations.", days: 34, active: true },
         { title: "Groom collection 2026", body: "Your big day deserves the perfect sherwani. Book a free styling session today.", days: 21, active: true },
         { title: "Flat 30% off on kurta sets", body: "Limited time! Flat 30% off on festive kurta sets. Offer ends Sunday.", days: 9, active: false },
         { title: "Wedding season is here", body: "Matching outfits for the whole family. Explore the family collection.", days: 3, active: true },
@@ -650,7 +650,7 @@ async function seedCompetitors(ctx: Ctx) {
           titles: [a.title],
           descriptions: [`${c.name} — official store`],
           captions: [c.website.replace(/^https?:\/\/(www\.)?/, "")],
-          languages: [/[a-z]+ (ki|ka|ke|hai|har)\b/i.test(a.body) ? "hi" : "en"],
+          languages: ["en"],
           platforms: ["FACEBOOK", "INSTAGRAM"],
           startedAt: started,
           adCreatedAt: started,
@@ -690,7 +690,7 @@ async function seedCreativeTags(ctx: Ctx) {
       colors: [pick(k("c1"), ["red", "gold", "pink", "orange"]), pick(k("c2"), ["white", "black", "green", "blue"])],
       textAmount: pick(k("text"), ["low", "medium", "high"]),
       cta: pick(k("cta"), ["shop_now", "shop_now", "learn_more", "sign_up", "whatsapp", "get_offer"]),
-      language: pick(k("lang"), ["english", "hinglish", "hinglish", "hindi"]),
+      language: pick(k("lang"), ["english", "english", "english", "hindi"]),
       tone: pick(k("tone"), ["urgent", "aspirational", "friendly", "emotional", "premium"]),
       production: pick(k("prod"), ["ugc", "studio", "studio", "graphic"]),
     });
@@ -709,7 +709,7 @@ async function seedCreativeTags(ctx: Ctx) {
         hook: /off|sale|free/.test(text) ? "offer_first" : /\?/.test(text) ? "question" : "bold_claim",
         offer: /buy 2|get 1/.test(text) ? "bogo" : /% off|off on/.test(text) ? "discount" : /free shipping/.test(text) ? "free_shipping" : "none",
         cta: /book/.test(text) ? "book_now" : "shop_now",
-        language: /har |ki |hai /.test(text) ? "hinglish" : "english",
+        language: "english",
         tone: /limited|ends/.test(text) ? "urgent" : "aspirational",
       }),
     );
@@ -1392,7 +1392,7 @@ async function seedLandingPage(ctx: Ctx) {
         data: {
           heading: "Book your free session",
           submitLabel: "Book now",
-          successMessage: "Shukriya! Our stylist will call you within 30 minutes to fix a time.",
+          successMessage: "Thank you! Our stylist will call you within 30 minutes to fix a time.",
           redirect: "",
           fields: [
             { name: "name", type: "name", label: "Your name", placeholder: "Ananya Sharma", required: true, options: [], param: null },
@@ -1570,11 +1570,11 @@ async function seedCopilot(ctx: Ctx) {
       title: "Which campaign gives the cheapest leads?",
       hours: 26,
       msgs: [
-        { role: "user", content: "Last 30 days mein sabse sasta lead kaunsa campaign de raha hai?" },
+        { role: "user", content: "Which campaign gave the cheapest leads in the last 30 days?" },
         {
           role: "assistant",
           content:
-            "Last 30 days mein **Lead Gen – Free Style Consultation** (Meta) sabse saste leads de raha hai: ₹212 per lead, 1,180 leads. LinkedIn ka **Lead Gen Form – Bulk Corporate Gifting** ₹640 per lead par hai lekin uske leads 3x zyada qualify hote hain. Google Search – Generic ka cost per conversion ₹518 hai aur pichhle hafte 22% badha hai.",
+            "In the last 30 days, **Lead Gen – Free Style Consultation** (Meta) gave the cheapest leads: ₹212 per lead, 1,180 leads. LinkedIn's **Lead Gen Form – Bulk Corporate Gifting** costs ₹640 per lead, but its leads qualify 3x more often. Google Search – Generic costs ₹518 per conversion, up 22% on the week before.",
           payload: {
             highlights: [
               { label: "Cheapest cost per lead", value: "₹212 · Meta Lead Gen" },
@@ -1588,10 +1588,10 @@ async function seedCopilot(ctx: Ctx) {
             toolsUsed: ["campaign_performance", "lead_summary"],
           },
         },
-        { role: "user", content: "Retargeting campaign ka ROAS kaisa hai?" },
+        { role: "user", content: "How is the ROAS of the retargeting campaign?" },
         {
           role: "assistant",
-          content: "**Retargeting – Cart Abandoners (7d)** ka ROAS last 7 days mein 2.1x hai, jo 30-day average (3.4x) se kaafi neeche hai. Frequency 5.2 ho gayi hai, matlab wahi log baar baar ad dekh rahe hain. Creative refresh ya budget 20% kam karna sahi rahega.",
+          content: "**Retargeting – Cart Abandoners (7d)** had a ROAS of 2.1x over the last 7 days, well below its 30-day average (3.4x). Frequency has reached 5.2, so the same people keep seeing the ad. Refresh the creative or cut the budget by 20%.",
           payload: {
             highlights: [
               { label: "ROAS (7 days)", value: "2.1x" },
@@ -1641,7 +1641,7 @@ async function seedAgent(ctx: Ctx) {
   const { prisma, now, userId } = ctx;
   const core = await import("../../src/index");
   const shared = await import("@ashniva/shared");
-  await prisma.agentSettings.upsert({ where: { workspaceId: WS_ID }, create: { id: "demo-agent-settings", workspaceId: WS_ID, defaultPlatforms: ["META", "GOOGLE"], language: "hinglish" }, update: {} });
+  await prisma.agentSettings.upsert({ where: { workspaceId: WS_ID }, create: { id: "demo-agent-settings", workspaceId: WS_ID, defaultPlatforms: ["META", "GOOGLE"], language: "en" }, update: {} });
   const meta = await prisma.adAccount.findFirst({ where: { workspaceId: WS_ID, platform: "META" } });
   const google = await prisma.adAccount.findFirst({ where: { workspaceId: WS_ID, platform: "GOOGLE" } });
   if (!meta || !google) return ctx.log("K1 AI campaign agent", "skipped: Meta or Google ad account missing");
@@ -1688,8 +1688,8 @@ async function seedAgent(ctx: Ctx) {
     "Ashniva · Bridal styling leads – Meta",
     1800,
     [
-      { key: "g_demo_bridal_west", name: "Mumbai + Pune · women 22–34", cities: ["Mumbai", "Pune"], age: [22, 34], gender: "FEMALE", ad: { key: "a_demo_bridal_west", text: "Shaadi ka lehenga dhoondh rahe ho? 👰 Ashniva par free 1-on-1 bridal styling session book karo – 20+ designs try karo, free alterations ke saath. Diwali offer sirf is mahine!", headline: "Free bridal styling session", description: "₹25k–₹2L lehengas · free alterations", cta: "BOOK_NOW" } },
-      { key: "g_demo_bridal_north", name: "Delhi NCR + Jaipur · women 22–34", cities: ["Delhi", "Jaipur"], age: [22, 34], gender: "FEMALE", ad: { key: "a_demo_bridal_north", text: "Apne bade din ke liye perfect lehenga – Connaught Place store mein personal stylist ke saath. Abhi free session book karo, slots limited hain.", headline: "Book your bridal trial – free", description: "Personal stylist · 60 minutes", cta: "SIGN_UP" } },
+      { key: "g_demo_bridal_west", name: "Mumbai + Pune · women 22–34", cities: ["Mumbai", "Pune"], age: [22, 34], gender: "FEMALE", ad: { key: "a_demo_bridal_west", text: "Looking for your wedding lehenga? 👰 Book a free 1-on-1 bridal styling session at Ashniva – try 20+ designs, with free alterations. Diwali offer, this month only!", headline: "Free bridal styling session", description: "₹25k–₹2L lehengas · free alterations", cta: "BOOK_NOW" } },
+      { key: "g_demo_bridal_north", name: "Delhi NCR + Jaipur · women 22–34", cities: ["Delhi", "Jaipur"], age: [22, 34], gender: "FEMALE", ad: { key: "a_demo_bridal_north", text: "The perfect lehenga for your big day, with a personal stylist at our Connaught Place store. Book your free session now, slots are limited.", headline: "Book your bridal trial – free", description: "Personal stylist · 60 minutes", cta: "SIGN_UP" } },
     ],
     lp,
   );
@@ -1705,7 +1705,7 @@ async function seedAgent(ctx: Ctx) {
   const kurtaMeta = metaDraft(
     "Ashniva · Kurta sets – website leads",
     900,
-    [{ key: "g_demo_kurta", name: "Bengaluru + Hyderabad · women 25–44", cities: ["Bengaluru", "Hyderabad"], age: [25, 44], gender: "FEMALE", ad: { key: "a_demo_kurta", text: "Office-wear kurta sets ₹1,499 se. Breathable cotton, 5 colours, free delivery. Catalogue ke liye form bharo!", headline: "Kurta sets from ₹1,499", description: "Free delivery · easy returns", cta: "LEARN_MORE" } }],
+    [{ key: "g_demo_kurta", name: "Bengaluru + Hyderabad · women 25–44", cities: ["Bengaluru", "Hyderabad"], age: [25, 44], gender: "FEMALE", ad: { key: "a_demo_kurta", text: "Office-wear kurta sets from ₹1,499. Breathable cotton, 5 colours, free delivery. Fill in the form to get the catalogue!", headline: "Kurta sets from ₹1,499", description: "Free delivery · easy returns", cta: "LEARN_MORE" } }],
     `${site}/collections/kurta-sets`,
   );
   const kurtaGoogle = googleDraft(
@@ -1745,18 +1745,18 @@ async function seedAgent(ctx: Ctx) {
       status: "REVIEW",
       title: "Bridal styling leads – Mumbai, Pune, Delhi, Jaipur",
       hoursAgo: 2,
-      userText: "Shaadi season ke liye bridal lehenga styling session ke leads chahiye, Mumbai Pune Delhi Jaipur mein. ₹3000 per day budget, Meta aur Google dono par. Women 22-34. Website: " + lp,
-      brief: { goal: "LEADS", product: "Bridal lehenga styling session", offer: "Free styling session + free alterations (Diwali)", platforms: ["META", "GOOGLE"], locations: [{ name: "Mumbai", countryCode: "IN" }, { name: "Pune", countryCode: "IN" }, { name: "Delhi", countryCode: "IN" }, { name: "Jaipur", countryCode: "IN" }], budget: { amount: 3000, period: "DAILY" }, currency: "INR", ageMin: 22, ageMax: 34, gender: "FEMALE", languages: ["Hinglish"], destination: "WEBSITE", websiteUrl: lp, tone: "warm, premium" },
+      userText: "I need leads for our bridal lehenga styling session for the wedding season, in Mumbai, Pune, Delhi and Jaipur. ₹3000 per day budget, on both Meta and Google. Women 22-34. Website: " + lp,
+      brief: { goal: "LEADS", product: "Bridal lehenga styling session", offer: "Free styling session + free alterations (Diwali)", platforms: ["META", "GOOGLE"], locations: [{ name: "Mumbai", countryCode: "IN" }, { name: "Pune", countryCode: "IN" }, { name: "Delhi", countryCode: "IN" }, { name: "Jaipur", countryCode: "IN" }], budget: { amount: 3000, period: "DAILY" }, currency: "INR", ageMin: 22, ageMax: 34, gender: "FEMALE", languages: ["English"], destination: "WEBSITE", websiteUrl: lp, tone: "warm, premium" },
       plan: planOf(
         [
           { platform: "META", budget: 1800, share: 0.6, summary: "1 campaign · 2 ad sets (West, North) · 2 ads", reason: "Meta leads cost ₹212 here – cheapest source, so it gets 60%.", groups: [["Mumbai", "Pune"], ["Delhi", "Jaipur"]], campaigns: 1, adGroups: 2, ads: 2 },
           { platform: "GOOGLE", budget: 1200, share: 0.4, summary: "1 Search campaign · 2 ad groups · 2 responsive search ads", reason: "People searching 'bridal lehenga' are ready to visit; 40% catches that demand.", themes: ["Bridal lehenga", "Wedding shopping"], campaigns: 1, adGroups: 2, ads: 2 },
         ],
         3000,
-        "Plan ready: ₹1,800/day Meta par (Mumbai-Pune aur Delhi-Jaipur ke alag ad sets) aur ₹1,200/day Google Search par 'bridal lehenga' searches ke liye. Sab kuch paused banega, aap review karke launch karna.",
+        "Here's the plan: ₹1,800/day on Meta (separate ad sets for Mumbai-Pune and Delhi-Jaipur) and ₹1,200/day on Google Search for 'bridal lehenga' searches. Everything is created paused, so you can review it before launching.",
       ),
       drafts: [
-        { id: "demo-agent-draft-bridal-meta", name: "Ashniva · Bridal styling leads – Meta", draft: bridalMeta, why: { campaign: "Daily budget ₹1,800 (60%): Meta par is workspace ke leads sabse saste hain (₹212).", adGroups: { g_demo_bridal_west: "Mumbai aur Pune ek saath: same store (Andheri) aur similar cost per lead.", g_demo_bridal_north: "Delhi NCR aur Jaipur: Connaught Place store ke paas wale shehar." } } },
+        { id: "demo-agent-draft-bridal-meta", name: "Ashniva · Bridal styling leads – Meta", draft: bridalMeta, why: { campaign: "Daily budget ₹1,800 (60%): this workspace's cheapest leads come from Meta (₹212).", adGroups: { g_demo_bridal_west: "Mumbai and Pune together: same store (Andheri) and a similar cost per lead.", g_demo_bridal_north: "Delhi NCR and Jaipur: the cities closest to the Connaught Place store." } } },
         { id: "demo-agent-draft-bridal-google", name: "Ashniva · Bridal styling leads – Google Search", draft: bridalGoogle as never, why: { campaign: "Daily budget ₹1,200 (40%) for people actively searching for bridal outfits.", adGroups: { g_demo_bridal_kw: "High-intent 'bridal lehenga' searches, including budget searches.", g_demo_bridal_kw2: "Broader wedding-shopping searches in the four cities." } } },
       ],
       tokens: 21450,
@@ -1787,7 +1787,7 @@ async function seedAgent(ctx: Ctx) {
       status: "FAILED",
       title: "Sherwani sale – Lucknow & Kanpur",
       hoursAgo: 75,
-      userText: "Sherwani sale ke ads chalao Lucknow aur Kanpur mein, ₹50,000 total, 3 din ke liye, Meta par.",
+      userText: "Run ads for our sherwani sale in Lucknow and Kanpur, ₹50,000 total, for 3 days, on Meta.",
       brief: { goal: "SALES", product: "Sherwani sale", offer: "Flat 25% off", platforms: ["META"], locations: [{ name: "Lucknow", countryCode: "IN" }, { name: "Kanpur", countryCode: "IN" }], budget: { amount: 50000, period: "TOTAL" }, currency: "INR", destination: "WEBSITE" },
       plan: null,
       error: "Meta could not build the ads: the website link is missing and the sample page has no catalog for a Sales campaign. Add a website link and try again.",
@@ -1833,9 +1833,9 @@ async function seedAgent(ctx: Ctx) {
 
     await say("text", spec.userText, null, 0, "user");
     if (spec.status === "FAILED") {
-      const q = [{ id: "q_website", field: "websiteUrl", text: "Log ads se kahan jayenge? Website ka link do.", choices: [], allowText: true, multi: false }];
-      await say("questions", "Bas kuch sawaal:", q, 0.3);
-      await say("text", "Website abhi nahi hai, Instagram page par bhej do", null, 2, "user");
+      const q = [{ id: "q_website", field: "websiteUrl", text: "Where should the ads take people? Please share the website link.", choices: [], allowText: true, multi: false }];
+      await say("questions", "A few quick questions:", q, 0.3);
+      await say("text", "We don't have a website yet, send them to our Instagram page", null, 2, "user");
       await prisma.agentMessage.create({ data: { runId: spec.id, role: "tara", kind: "progress", text: spec.error!, data: j({ type: "error", message: spec.error, at: at(2.6).toISOString() }), createdAt: at(2.6) } });
       await say("error", spec.error!, null, 2.7);
       await status("FAILED", 2.8);
@@ -1843,7 +1843,7 @@ async function seedAgent(ctx: Ctx) {
     }
     await status("PLANNED", 0.5);
     await say("plan", (spec.plan as { summary: string }).summary, spec.plan, 0.6);
-    await say("text", spec.status === "DONE" ? "Looks good, build it" : "Theek hai, banao", null, 2, "user");
+    await say("text", "Looks good, build it", null, 2, "user");
     await status("BUILDING", 2.2);
     let m = 2.3;
     for (const d of spec.drafts) {
@@ -1858,7 +1858,7 @@ async function seedAgent(ctx: Ctx) {
     const review = await core.refreshReview(run);
     await prisma.agentRun.update({ where: { id: spec.id }, data: { review: j(review) } });
     await status("REVIEW", (m += 0.2));
-    await say("review", spec.status === "DONE" ? "Drafts are ready. Check them, then launch – everything goes out paused." : "Drafts ready hain. Ek baar dekh lo, phir launch karo – sab paused jayega.", { drafts: review.drafts }, (m += 0.1));
+    await say("review", spec.status === "DONE" ? "Drafts are ready. Check them, then launch – everything goes out paused." : "The drafts are ready. Take a look, then launch – everything goes out paused.", { drafts: review.drafts }, (m += 0.1));
     if (spec.status === "DONE") {
       await say("text", "Launch", null, (m += 3), "user");
       await status("LAUNCHING", (m += 0.1));
@@ -1871,7 +1871,7 @@ async function seedAgent(ctx: Ctx) {
       const fresh = await prisma.agentRun.findUniqueOrThrow({ where: { id: spec.id } });
       const review2 = await core.refreshReview(fresh);
       await prisma.agentRun.update({ where: { id: spec.id }, data: { status: "DONE", launch: j(launch), review: j(review2) } });
-      await say("launch", "Ho gaya! Dono campaigns paused bane hain. Platform ka ad review hone ke baad 'Live karo' dabaana.", launch, (m += 1));
+      await say("launch", "Done! Both campaigns were created paused. Once the platform has reviewed the ads, press 'Turn on'.", launch, (m += 1));
       await status("DONE", (m += 0.1));
     }
     await prisma.agentRun.update({ where: { id: spec.id }, data: { updatedAt: at(m) } });
@@ -1880,7 +1880,7 @@ async function seedAgent(ctx: Ctx) {
   const done = list.find((r) => r.status === "DONE");
   const rev = list.find((r) => r.status === "REVIEW");
   const issues = ((rev?.review as { drafts?: { issues: unknown[] }[] } | null)?.drafts ?? []).reduce((a, d) => a + d.issues.length, 0);
-  ctx.log("K1 AI campaign agent", `settings (Meta + Google, Hinglish); runs: ${list.map((r) => r.status).join(", ")}; review drafts issues=${issues}; launch=${JSON.stringify(done?.launch ?? null).slice(0, 220)}`);
+  ctx.log("K1 AI campaign agent", `settings (Meta + Google); runs: ${list.map((r) => r.status).join(", ")}; review drafts issues=${issues}; launch=${JSON.stringify(done?.launch ?? null).slice(0, 220)}`);
 }
 
 // ───────── Entry point ─────────

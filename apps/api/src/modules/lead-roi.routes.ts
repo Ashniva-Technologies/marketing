@@ -1,5 +1,5 @@
 /** Lead ROI: what each campaign's spend turned into, down to won leads and the money they brought. Mounted under the workspace router. */
-import { NOT_GENUINE_CLASSES, fxContext, leadStatusReport } from "@ashniva/core";
+import { BOOKED_VALUE_ONLY, NOT_GENUINE_CLASSES, fxContext, leadStatusReport } from "@ashniva/core";
 import { prisma, num } from "@ashniva/db";
 import { CRM_LEADS, PLATFORMS, breakEvenRoas, leadBilling, profitAfterAds, type LeadRoiResponse, type LeadRoiRow, type Platform, isQualifiedStage } from "@ashniva/shared";
 import { Router } from "express";
@@ -21,8 +21,8 @@ const query = z
     path: ["from"],
   });
 
-type Acc = { campaignId: string | null; name: string; platform: Platform | null; spend: number; leads: number; genuine: number; qualified: number; won: number; revenue: number; wonWithoutValue: number };
-const blankAcc = (campaignId: string | null, name: string, platform: Platform | null): Acc => ({ campaignId, name, platform, spend: 0, leads: 0, genuine: 0, qualified: 0, won: 0, revenue: 0, wonWithoutValue: 0 });
+type Acc = { campaignId: string | null; name: string; platform: Platform | null; spend: number; leads: number; genuine: number; qualified: number; won: number; revenue: number; gross: number; refunded: number; booked: number; wonWithoutValue: number };
+const blankAcc = (campaignId: string | null, name: string, platform: Platform | null): Acc => ({ campaignId, name, platform, spend: 0, leads: 0, genuine: 0, qualified: 0, won: 0, revenue: 0, gross: 0, refunded: 0, booked: 0, wonWithoutValue: 0 });
 
 const div = (a: number, b: number) => (b > 0 ? a / b : null);
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -42,6 +42,10 @@ export function roiRow(a: Acc, marginPct: number | null, basis: "all" | "genuine
     qualified: a.qualified,
     won: a.won,
     revenue,
+    grossCollections: cents(a.gross),
+    refunded: cents(a.refunded),
+    bookedRevenue: cents(a.booked),
+    refundRatePct: a.gross > 0 ? Math.round((a.refunded / a.gross) * 10_000) / 100 : null,
     wonWithoutValue: a.wonWithoutValue,
     // On the sales / operation statuses a lead costs what a genuine lead costs: Invalid, Duplicate and Spam are not leads worth buying.
     costPerLead: cost(basis === "genuine" ? a.genuine : a.leads),
@@ -77,14 +81,14 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
   const accountIds = accounts.map((a) => a.id);
   const fx = await fxContext(ws.currency, accounts, { from: q.from, to: q.to });
 
-  const [leadRows, spendRows] = await Promise.all([
-    prisma.lead.groupBy({
-      by: ["campaignId", "campaignName", "platform", "status", "marketingClass"],
-      // Spam (see lead-quality.ts) is no lead: it never counts toward cost per lead or revenue.
-      where: { workspaceId, createdTime, ...leadPlatform, quality: { not: "SPAM" }, isPartial: false /* abandoned-form leads are left out */ },
-      _count: { _all: true },
-      _sum: { value: true },
-    }),
+  // Spam (see lead-quality.ts) is no lead: it never counts toward cost per lead or revenue. Abandoned-form leads are left out.
+  const leadWhere = { workspaceId, createdTime, ...leadPlatform, quality: { not: "SPAM" as const }, isPartial: false };
+  const [leadRows, netRows, bookedRows, spendRows] = await Promise.all([
+    prisma.lead.groupBy({ by: ["campaignId", "campaignName", "platform", "status", "marketingClass"], where: leadWhere, _count: { _all: true } }),
+    // Revenue is what stayed after refunds, whatever became of the lead (a customer who paid and later stopped still paid).
+    prisma.lead.groupBy({ by: ["campaignId", "campaignName", "platform"], where: { ...leadWhere, netCollections: { not: null } }, _sum: { netCollections: true, paidAmount: true, refundedAmount: true } }),
+    // Where no CRM reports collections, the booked value of the won lead is the best there is.
+    prisma.lead.groupBy({ by: ["campaignId", "campaignName", "platform"], where: { ...leadWhere, ...BOOKED_VALUE_ONLY }, _sum: { value: true } }),
     accountIds.length
       ? prisma.metricDaily.findMany({
           where: { level: "CAMPAIGN", adAccountId: { in: accountIds }, date: { gte: new Date(`${q.from}T00:00:00Z`), lte: new Date(`${q.to}T00:00:00Z`) } },
@@ -116,15 +120,21 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
     a.leads += n;
     if (!l.marketingClass || !NOT_GENUINE_CLASSES.includes(l.marketingClass)) a.genuine += n;
     if (isQualifiedStage(l.status)) a.qualified += n;
-    if (l.status === "WON") {
-      a.won += n;
-      const v = l._sum.value == null ? 0 : num(l._sum.value);
-      a.revenue += v;
-      // The group's sum can't say which leads lack a value, so count them below.
-    }
+    if (l.status === "WON") a.won += n;
   }
-  // Won leads with no value yet, counted exactly (a lead valued at 0 has been valued).
-  const unvalued = await prisma.lead.groupBy({ by: ["campaignId", "campaignName", "platform"], where: { workspaceId, createdTime, ...leadPlatform, quality: { not: "SPAM" }, isPartial: false /* abandoned-form leads are left out */, status: "WON", value: null }, _count: { _all: true } });
+  for (const l of netRows) {
+    const a = rowFor(l.campaignId, l.campaignName, l.platform);
+    a.revenue += num(l._sum.netCollections);
+    a.gross += num(l._sum.paidAmount);
+    a.refunded += num(l._sum.refundedAmount);
+  }
+  for (const l of bookedRows) {
+    const a = rowFor(l.campaignId, l.campaignName, l.platform);
+    a.revenue += num(l._sum.value);
+    a.booked += num(l._sum.value);
+  }
+  // Won leads with neither net collections nor a value yet, counted exactly (a lead valued at 0 has been valued).
+  const unvalued = await prisma.lead.groupBy({ by: ["campaignId", "campaignName", "platform"], where: { ...leadWhere, ...BOOKED_VALUE_ONLY, value: null }, _count: { _all: true } });
   for (const u of unvalued) rowFor(u.campaignId, u.campaignName, u.platform).wonWithoutValue += u._count._all;
 
   // Payments arrive as ordinary CRM fields. A rupee amount in a workspace of another currency is not added up.
@@ -147,6 +157,9 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
       t.qualified += a.qualified;
       t.won += a.won;
       t.revenue += a.revenue;
+      t.gross += a.gross;
+      t.refunded += a.refunded;
+      t.booked += a.booked;
       t.wonWithoutValue += a.wonWithoutValue;
     }
     byPlatform.set(a.platform ?? "CRM", p);
@@ -164,6 +177,7 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
     byPlatform: worstFirst([...byPlatform.values()].map((a) => roiRow(a, margin, basis))),
     wonWithoutValue: total.wonWithoutValue,
     received: cents(received),
+    revenueBasis: netRows.length ? "net" : "value",
     leadsBasis: basis,
     ...(salesOps ? { statusReport: await leadStatusReport({ workspaceId, createdTime, ...(q.platform ? { platform: q.platform === CRM_LEADS ? null : q.platform } : {}) }) } : {}),
   };

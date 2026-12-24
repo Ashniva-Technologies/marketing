@@ -32,8 +32,8 @@ describe("PlanCard", () => {
     expect(screen.getByText(/Google · ₹20,000 \(40%\)/)).toBeInTheDocument();
     expect(screen.getByText(/1 Leads campaign → 2 ad sets/)).toBeInTheDocument();
     expect(screen.getByText("Not enough data to forecast yet")).toBeInTheDocument();
-    expect(screen.getByText("Budget kam hai, results dheere aayenge")).toBeInTheDocument();
-    expect(screen.getByText(/Phase 2 mein aayega/)).toBeInTheDocument();
+    expect(screen.getByText("The budget is low, so results will come slowly")).toBeInTheDocument();
+    expect(screen.getByText(/Coming in phase 2/)).toBeInTheDocument();
     expect(screen.getByText("~12K")).toBeInTheDocument();
   });
 
@@ -48,17 +48,17 @@ describe("PlanCard", () => {
     const onApprove = vi.fn();
     const onEditingChange = vi.fn();
     render(<PlanCard plan={makePlan()} editing={false} {...base} onApprove={onApprove} onEditingChange={onEditingChange} />);
-    await user.click(screen.getByRole("button", { name: "Theek hai, banao" }));
+    await user.click(screen.getByRole("button", { name: "Looks good, build it" }));
     expect(onApprove).toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: /Budget badlo/ }));
+    await user.click(screen.getByRole("button", { name: /Change budget/ }));
     expect(onEditingChange).toHaveBeenCalledWith(true);
   });
 
   it("hides the buttons without permission or after the plan step", () => {
     const { rerender } = render(<PlanCard plan={makePlan()} editing={false} {...base} canEdit={false} />);
-    expect(screen.queryByRole("button", { name: "Theek hai, banao" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Looks good, build it" })).not.toBeInTheDocument();
     rerender(<PlanCard plan={makePlan()} editing={false} {...base} active={false} />);
-    expect(screen.queryByRole("button", { name: "Theek hai, banao" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Looks good, build it" })).not.toBeInTheDocument();
   });
 
   it("budget editor: sliders stay at 100% and save sends shares + total", async () => {
@@ -70,7 +70,7 @@ describe("PlanCard", () => {
     fireEvent.change(meta, { target: { value: "80" } });
     expect(google).toHaveValue("20");
     expect(screen.getByText("Total: 100%")).toBeInTheDocument();
-    const total = screen.getByLabelText(/Kul budget/);
+    const total = screen.getByLabelText(/Total budget/);
     await user.clear(total);
     await user.type(total, "60000");
     expect(screen.getByText(/80% · ₹48,000/)).toBeInTheDocument();
@@ -82,7 +82,7 @@ describe("PlanCard", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<PlanCard plan={makePlan()} editing {...base} onChange={onChange} />);
-    await user.clear(screen.getByLabelText(/Kul budget/));
+    await user.clear(screen.getByLabelText(/Total budget/));
     expect(screen.getByText("Enter a valid budget")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Update plan/ })).toBeDisabled();
   });

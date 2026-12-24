@@ -90,7 +90,7 @@ const SAMPLE_HOOKS = [
   { body: "No-cost EMI from ₹999/month. Upgrade your home without the wait.", title: "No-cost EMI available", cta: "Learn more" },
   { body: "\"Best purchase this year\" — 12,000+ happy customers rated us 4.8★.", title: "Rated 4.8★ by 12,000 customers", cta: "Shop now" },
   { body: "Tired of slow delivery? Get it tomorrow, free, anywhere in the city.", title: "Free next-day delivery", cta: "Order now" },
-  { body: "Naya collection aa gaya hai! Dekho aur apna favourite chuno.", title: "New collection is here", cta: "See more" },
+  { body: "The new collection is here! Take a look and pick your favourite.", title: "New collection is here", cta: "See more" },
   { body: "Book a free consultation with our experts. Limited slots this week.", title: "Free expert consultation", cta: "Book now" },
 ];
 
@@ -123,7 +123,7 @@ function sampleAd(c: Pick<Competitor, "name">, id: string, h: (typeof SAMPLE_HOO
     titles: [h.title],
     descriptions: [`${c.name} — official store`],
     captions: [`${c.name.toLowerCase().replace(/[^a-z0-9]+/g, "")}.example`],
-    languages: [/[ā-ž]|hai|dekho/i.test(h.body) ? "hi" : "en"],
+    languages: ["en"],
     platforms: ["FACEBOOK", "INSTAGRAM"],
     createdAt: `${start}T08:00:00+0000`,
     startedAt: `${start}T08:00:00+0000`,

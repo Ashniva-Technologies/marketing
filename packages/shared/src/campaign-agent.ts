@@ -179,7 +179,8 @@ export interface AgentSettingsDto {
   /** Always true in phase 1: drafts launch paused, and a person turns them on. */
   startPaused: boolean;
   defaultPlatforms: AgentPlatform[];
-  language: "en" | "hi" | "hinglish";
+  /** Ashniva always answers in English. */
+  language: "en";
 }
 
 /* ───────── Request bodies ───────── */
@@ -198,7 +199,8 @@ export const agentPlanChangeSchema = z.object({
 });
 export const agentRegenerateSchema = z.object({ draftId: z.string().min(1).max(40), adGroupKey: z.string().max(60).optional(), adKey: z.string().max(60).optional(), instruction: z.string().trim().max(300).optional() });
 export const agentLaunchSchema = z.object({ draftIds: z.array(z.string().min(1).max(40)).min(1).max(10).optional() });
-export const agentSettingsSchema = z.object({ defaultPlatforms: z.array(z.enum(AGENT_PLATFORMS)).max(2).optional(), language: z.enum(["en", "hi", "hinglish"]).optional() });
+/** Older clients may still send "hi" or "hinglish" as the language; both mean English now. */
+export const agentSettingsSchema = z.object({ defaultPlatforms: z.array(z.enum(AGENT_PLATFORMS)).max(2).optional(), language: z.enum(["en", "hi", "hinglish"]).transform(() => "en" as const).optional() });
 
 /* ───────── Pure helpers (unit-tested) ───────── */
 

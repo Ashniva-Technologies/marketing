@@ -130,6 +130,14 @@ describe("quality score", () => {
     expect(abroad.quality).toBe("SUSPICIOUS");
   });
 
+  it("does not blame a lead read from the client's CRM for having no contact details", () => {
+    const lead = { name: "Arun Das", email: null, phone: null, fields: {} };
+    expect(scoreLeadQuality(lead, ctx)).toMatchObject({ quality: "SUSPICIOUS", reasons: ["No email or phone to follow up on"] });
+    expect(scoreLeadQuality(lead, { ...ctx, contactInCrm: true })).toEqual({ quality: "VALID", score: 0, reasons: [] });
+    // Its other signals still count.
+    expect(scoreLeadQuality({ ...lead, name: "test" }, { ...ctx, contactInCrm: true }).quality).toBe("SUSPICIOUS");
+  });
+
   it("trusts a phone verified with a one-time code", () => {
     const v = scoreLeadQuality({ name: "Asha", email: null, phone: "9999999999", fields: {}, verifiedPhoneAt: new Date() }, ctx);
     expect(v.quality).toBe("VALID");

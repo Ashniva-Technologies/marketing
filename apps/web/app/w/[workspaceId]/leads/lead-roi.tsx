@@ -31,6 +31,9 @@ export function LeadRoi({ workspaceId, platform }: { workspaceId: string; platfo
   const insights = roiInsights(data);
   const label = (r: LeadRoiRow) => (by === "platform" && r.platform ? PLATFORM_INFO[r.platform].name : r.name);
   const t = data.totals;
+  const net = data.revenueBasis === "net";
+  // Some won leads have only a booked value: the total is then not all collections, and says so.
+  const pure = net && !t.bookedRevenue;
 
   return (
     <SectionCard
@@ -38,7 +41,7 @@ export function LeadRoi({ workspaceId, platform }: { workspaceId: string; platfo
       flush
       data-testid="lead-roi"
       title="Lead ROI"
-      description={`What your ad spend turned into, worst first. Revenue is the value of won leads${showProfit ? `; profit uses your ${data.marginPct}% margin` : ""}.`}
+      description={`What your ad spend turned into, worst first. ${!net ? "Revenue is the value of won leads" : pure ? "Revenue is net collections: payments received less refunds" : "Revenue is net collections (payments received less refunds), and the booked value of won leads that have no billing data"}${showProfit ? `; profit uses your ${data.marginPct}% margin` : ""}.`}
       action={
         !platform && <div className="flex gap-1.5" role="group" aria-label="Group by">
           {(["campaign", "platform"] as const).map((k) => (
@@ -53,8 +56,10 @@ export function LeadRoi({ workspaceId, platform }: { workspaceId: string; platfo
         <Stat label="Ad spend" value={money(t.spend, cur)} />
         <Stat label="Cost per good lead" value={t.costPerQualified == null ? dash : money(t.costPerQualified, cur)} />
         {data.leadsBasis === "genuine" && <Stat label="Cost per genuine lead" value={t.costPerLead == null ? dash : money(t.costPerLead, cur)} />}
-        <Stat label="Revenue" value={money(t.revenue, cur)} />
-        <Stat label="True ROAS" value={t.roas == null ? dash : multiple(t.roas)} />
+        {net && <Stat label="Gross collections" value={money(t.grossCollections ?? 0, cur)} />}
+        {net && <Stat label="Refunds processed" value={money(t.refunded ?? 0, cur)} sub={t.refundRatePct == null ? undefined : `${t.refundRatePct}% refund rate`} />}
+        <Stat label={!net ? "Revenue" : t.bookedRevenue ? "Net collections and bookings" : "Net collections"} value={money(t.revenue, cur)} sub={net && t.bookedRevenue ? `${money(t.revenue - t.bookedRevenue, cur)} collected, ${money(t.bookedRevenue, cur)} booked by leads with no billing data` : undefined} />
+        <Stat label={pure ? "Net Collection ROAS" : "True ROAS"} value={t.roas == null ? dash : multiple(t.roas)} />
       </div>
       {insights.length > 0 && (
         <ul className="space-y-1.5 px-5 pb-4 text-sm" data-testid="lead-roi-insights">
@@ -72,8 +77,9 @@ export function LeadRoi({ workspaceId, platform }: { workspaceId: string; platfo
               <th className="text-right">Leads</th>
               <th className="text-right">Cost per good lead</th>
               <th className="text-right">Won</th>
-              <th className="text-right">Revenue</th>
-              <th className={cn("text-right", !showProfit && "pr-5!")}>ROAS</th>
+              {net && <th className="text-right">Refund rate</th>}
+              <th className="text-right">{pure ? "Net collections" : "Revenue"}</th>
+              <th className={cn("text-right", !showProfit && "pr-5!")}>{pure ? "Net Collection ROAS" : "ROAS"}</th>
               {showProfit && <th className="pr-5! text-right">Profit</th>}
             </tr>
           </thead>
@@ -85,6 +91,7 @@ export function LeadRoi({ workspaceId, platform }: { workspaceId: string; platfo
                 <td className="text-right tabular-nums">{r.leads}</td>
                 <td className="text-right tabular-nums">{r.costPerQualified == null ? dash : money(r.costPerQualified, cur)}</td>
                 <td className="text-right tabular-nums">{r.won}{r.wonWithoutValue > 0 && <span className="text-muted-foreground" title={`${r.wonWithoutValue} won without a value`}> ({r.wonWithoutValue} no value)</span>}</td>
+                {net && <td className="text-right tabular-nums">{r.refundRatePct == null ? dash : `${r.refundRatePct}%`}</td>}
                 <td className="text-right tabular-nums">{money(r.revenue, cur)}</td>
                 <td className={cn("text-right font-semibold tabular-nums", !showProfit && "pr-5!")}>{r.roas == null ? dash : multiple(r.roas)}</td>
                 {showProfit && <td className={cn("pr-5! text-right tabular-nums", r.profit != null && r.profit < 0 && "text-destructive")}>{r.profit == null ? dash : `${r.profit < 0 ? "−" : ""}${money(Math.abs(r.profit), cur)}`}</td>}
@@ -100,11 +107,12 @@ export function LeadRoi({ workspaceId, platform }: { workspaceId: string; platfo
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="surface-sunken px-3.5 py-3">
       <div className="text-xs font-semibold text-muted-foreground">{label}</div>
       <div className="text-lg font-bold tabular-nums">{value}</div>
+      {sub && <div className="text-xs text-muted-foreground tabular-nums">{sub}</div>}
     </div>
   );
 }

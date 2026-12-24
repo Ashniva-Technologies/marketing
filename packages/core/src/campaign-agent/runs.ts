@@ -35,7 +35,7 @@ import { inspectDraft } from "../builder";
 import { draftApprovalGate } from "../client-work";
 import { EntitlementError } from "../entitlements";
 import { dayInZone } from "../spend";
-import { detectLanguage, parseBrief } from "./brief";
+import { parseBrief } from "./brief";
 import { buildPlatformDraft, regenerateNodes, reviewOf, type WhyNotes } from "./build";
 import { AgentError, agentAi, enqueueAgentJob, publishAgentEvent } from "./infra";
 import { launchRunDrafts } from "./launch";
@@ -54,22 +54,20 @@ const caller = (run: Pick<AgentRun, "orgId" | "workspaceId" | "userId">): AiCall
 
 // ───────── Settings ─────────
 
-const LANGS = ["en", "hi", "hinglish"] as const;
-
 export async function getAgentSettings(workspaceId: string): Promise<AgentSettingsDto> {
   const s = await prisma.agentSettings.findUnique({ where: { workspaceId } });
   return {
     startPaused: true,
     defaultPlatforms: (s?.defaultPlatforms ?? []).filter((p): p is AgentPlatform => (AGENT_PLATFORMS as readonly string[]).includes(p)),
-    language: (LANGS as readonly string[]).includes(s?.language ?? "") ? (s!.language as AgentSettingsDto["language"]) : "hinglish",
+    language: "en", // Ashniva always answers in English; rows saved earlier may still say "hi" or "hinglish"
   };
 }
 
 export async function saveAgentSettings(workspaceId: string, input: z.infer<typeof agentSettingsSchema>): Promise<AgentSettingsDto> {
   await prisma.agentSettings.upsert({
     where: { workspaceId },
-    create: { workspaceId, defaultPlatforms: input.defaultPlatforms ?? [], language: input.language ?? "hinglish" },
-    update: { ...(input.defaultPlatforms ? { defaultPlatforms: input.defaultPlatforms } : {}), ...(input.language ? { language: input.language } : {}) },
+    create: { workspaceId, defaultPlatforms: input.defaultPlatforms ?? [], language: "en" },
+    update: { ...(input.defaultPlatforms ? { defaultPlatforms: input.defaultPlatforms } : {}), language: "en" },
   });
   return getAgentSettings(workspaceId);
 }
@@ -176,21 +174,13 @@ async function workspaceOf(workspaceId: string): Promise<Workspace> {
 
 const countryOf = (ws: Workspace) => (ws.currency === "INR" || /Kolkata|Calcutta/.test(ws.timezone) ? "IN" : (COUNTRIES.find((c) => ws.timezone.includes(c.name.replace(/\s+/g, "_")))?.code ?? "IN"));
 
-async function questionContext(ws: Workspace, language: QuestionContext["language"]): Promise<QuestionContext> {
+async function questionContext(ws: Workspace): Promise<QuestionContext> {
   const [accounts, settings] = await Promise.all([
     prisma.adAccount.findMany({ where: { workspaceId: ws.id, platform: { in: [...AGENT_PLATFORMS] }, connection: { status: { not: "REVOKED" } } }, select: { platform: true } }),
     getAgentSettings(ws.id),
   ]);
-  return { connected: [...new Set(accounts.map((a) => a.platform as AgentPlatform))], currency: ws.currency, countryCode: countryOf(ws), defaultPlatforms: settings.defaultPlatforms, language };
+  return { connected: [...new Set(accounts.map((a) => a.platform as AgentPlatform))], currency: ws.currency, countryCode: countryOf(ws), defaultPlatforms: settings.defaultPlatforms };
 }
-
-/** The person's language for Ashniva's replies: what they wrote in, else the workspace setting. */
-async function runLanguage(run: Pick<AgentRun, "id" | "workspaceId">): Promise<"en" | "hi" | "hinglish"> {
-  const first = await prisma.agentMessage.findFirst({ where: { runId: run.id, role: "user" }, orderBy: { createdAt: "asc" }, select: { text: true } });
-  return first ? detectLanguage(first.text) : (await getAgentSettings(run.workspaceId)).language;
-}
-
-const T = (lang: string, en: string, hinglish: string) => (lang === "en" ? en : hinglish);
 
 /** Out of tokens, AI off or a locked plan: a clear refusal before anything is spent. */
 async function assertAiReady(orgId: string) {
@@ -214,30 +204,30 @@ async function addTokens(runId: string, tokens: number) {
 
 // ───────── Brief → questions → plan ─────────
 
-async function nextStep(runId: string, ws: Workspace, lang: "en" | "hi" | "hinglish", reply: string) {
+async function nextStep(runId: string, ws: Workspace, reply: string) {
   const run = await prisma.agentRun.findUniqueOrThrow({ where: { id: runId } });
   const brief = run.brief as AgentBrief;
-  const qctx = await questionContext(ws, lang);
+  const qctx = await questionContext(ws);
   const questions = missingQuestions(brief, qctx);
   if (questions.length) {
     await prisma.agentRun.update({ where: { id: runId }, data: { questions: questions as unknown as Prisma.InputJsonValue } });
     if (run.status !== "ASKING") await setStatus(runId, "ASKING");
-    await say(runId, "questions", [reply, T(lang, "A few quick questions:", "Bas kuch sawaal:")].filter(Boolean).join(" "), questions);
+    await say(runId, "questions", [reply, "A few quick questions:"].filter(Boolean).join(" "), questions);
     return;
   }
-  await makePlan(run, ws, lang, reply);
+  await makePlan(run, ws, reply);
 }
 
-async function makePlan(run: AgentRun, ws: Workspace, lang: "en" | "hi" | "hinglish", reply: string, shares?: Partial<Record<AgentPlatform, number>>) {
+async function makePlan(run: AgentRun, ws: Workspace, reply: string, shares?: Partial<Record<AgentPlatform, number>>) {
   const settings = await getAgentSettings(ws.id);
   const rawText = (await prisma.agentMessage.findMany({ where: { runId: run.id, role: "user" }, select: { text: true } })).map((m) => m.text).join("\n");
-  const { plan, tokens } = await planCampaign(caller(run), agentAi(), { workspace: ws, brief: run.brief as AgentBrief, rawText, defaultPlatforms: settings.defaultPlatforms, language: lang, shares });
+  const { plan, tokens } = await planCampaign(caller(run), agentAi(), { workspace: ws, brief: run.brief as AgentBrief, rawText, defaultPlatforms: settings.defaultPlatforms, shares });
   await addTokens(run.id, tokens);
   await prisma.agentRun.update({ where: { id: run.id }, data: { plan: plan as unknown as Prisma.InputJsonValue, questions: [] } });
   if (run.status !== "PLANNED") await setStatus(run.id, "PLANNED");
   const text = plan.allocations.length
-    ? [reply, plan.summary ?? T(lang, "Here's the plan. Change anything, or say build.", "Ye raha plan. Kuch badalna ho to batao, warna 'banao' bolo.")].filter(Boolean).join(" ")
-    : (plan.warnings[0] ?? T(lang, "There's nothing I can build from this yet.", "Abhi isse kuch nahi ban sakta."));
+    ? [reply, plan.summary ?? "Here's the plan. Change anything you like, or press Looks good, build it."].filter(Boolean).join(" ")
+    : (plan.warnings[0] ?? "There's nothing I can build from this yet.");
   await say(run.id, "plan", text, plan);
 }
 
@@ -247,14 +237,13 @@ export async function startAgentRun(actor: AgentActor, text: string): Promise<Ag
   if (recent >= AGENT_RUNS_PER_DAY) throw new AgentError(429, "RATE_LIMITED", `You've started ${AGENT_RUNS_PER_DAY} campaign agent runs in the last 24 hours. Try again tomorrow, or open an earlier run.`);
   await assertAiReady(actor.orgId);
   const ws = await workspaceOf(actor.workspaceId);
-  const lang = detectLanguage(text);
   const run = await prisma.agentRun.create({ data: { orgId: actor.orgId, workspaceId: actor.workspaceId, userId: actor.userId, title: clip(text, 60), status: "ASKING", brief: { currency: ws.currency } } });
   await say(run.id, "text", text, null, "user");
   await audit({ orgId: actor.orgId, workspaceId: actor.workspaceId, userId: actor.userId, action: "agent.run.started", entityType: "agent_run", entityId: run.id, entityName: run.title });
   try {
     const parsed = await parseBrief(caller(run), agentAi(), text, { today: dayInZone(new Date(), ws.timezone), timezone: ws.timezone, currency: ws.currency });
     await prisma.agentRun.update({ where: { id: run.id }, data: { brief: parsed.brief as Prisma.InputJsonValue, title: parsed.title, tokensUsed: { increment: parsed.tokens } } });
-    await nextStep(run.id, ws, lang, parsed.reply);
+    await nextStep(run.id, ws, parsed.reply);
   } catch (err) {
     await failRun(run.id, err);
   }
@@ -274,7 +263,6 @@ export async function answerAgentRun(actor: AgentActor, runId: string, input: { 
   if (run.status !== "ASKING") throw new AgentError(409, "CONFLICT", "Ashniva isn't waiting for answers on this run.");
   if (!Object.keys(input.answers).length && !input.text) throw new AgentError(422, "VALIDATION_ERROR", "Answer a question or type a message.");
   const ws = await workspaceOf(actor.workspaceId);
-  const lang = await runLanguage(run);
   const questions = (run.questions as AgentQuestion[] | null) ?? [];
   const shown = Object.entries(input.answers)
     .map(([id, v]) => {
@@ -301,7 +289,7 @@ export async function answerAgentRun(actor: AgentActor, runId: string, input: { 
   }
   await prisma.agentRun.update({ where: { id: run.id }, data: { brief: brief as Prisma.InputJsonValue } });
   try {
-    await nextStep(run.id, ws, lang, reply);
+    await nextStep(run.id, ws, reply);
   } catch (err) {
     await failRun(run.id, err);
   }
@@ -318,7 +306,6 @@ export async function changeAgentPlan(actor: AgentActor, runId: string, input: {
   }
   await assertAiReady(actor.orgId);
   const ws = await workspaceOf(actor.workspaceId);
-  const lang = await runLanguage(run);
   let brief = run.brief as AgentBrief;
   const said: string[] = [];
   if (input.budget) {
@@ -337,9 +324,9 @@ export async function changeAgentPlan(actor: AgentActor, runId: string, input: {
       await addTokens(run.id, parsed.tokens);
     }
     await prisma.agentRun.update({ where: { id: run.id }, data: { brief: brief as Prisma.InputJsonValue } });
-    const qctx = await questionContext(ws, lang);
-    if (missingQuestions(brief, qctx).length) await nextStep(run.id, ws, lang, reply);
-    else await makePlan(await prisma.agentRun.findUniqueOrThrow({ where: { id: run.id } }), ws, lang, reply, input.shares);
+    const qctx = await questionContext(ws);
+    if (missingQuestions(brief, qctx).length) await nextStep(run.id, ws, reply);
+    else await makePlan(await prisma.agentRun.findUniqueOrThrow({ where: { id: run.id } }), ws, reply, input.shares);
   } catch (err) {
     await failRun(run.id, err);
   }
@@ -373,7 +360,6 @@ export async function runAgentBuild(runId: string, opts: { finalAttempt?: boolea
   const plan = run.plan as unknown as AgentPlan;
   const brief = run.brief as AgentBrief;
   const ws = await workspaceOf(run.workspaceId);
-  const lang = await runLanguage(run);
   const currency = plan.currency ?? brief.currency ?? ws.currency;
   const period = plan.period ?? brief.budget?.period ?? "DAILY";
   const rawText = (await prisma.agentMessage.findMany({ where: { runId, role: "user" }, select: { text: true } })).map((m) => m.text).join("\n");
@@ -392,7 +378,7 @@ export async function runAgentBuild(runId: string, opts: { finalAttempt?: boolea
     };
     try {
       await assertAiReady(run.orgId);
-      const built = await buildPlatformDraft({ caller: caller(run), ai: agentAi(), workspace: ws, brief, title: run.title, language: lang, allocation, period, currency, specialCategories: special, userId: run.userId, step });
+      const built = await buildPlatformDraft({ caller: caller(run), ai: agentAi(), workspace: ws, brief, title: run.title, allocation, period, currency, specialCategories: special, userId: run.userId, step });
       await prisma.agentRun.update({ where: { id: runId }, data: { draftIds: { push: built.draftId }, tokensUsed: { increment: built.tokens } } });
       whyStore[built.draftId] = built.why;
       const { issues } = await inspectDraft(run.workspaceId, built.draft);
@@ -426,8 +412,8 @@ export async function runAgentBuild(runId: string, opts: { finalAttempt?: boolea
     runId,
     "review",
     [
-      T(lang, `Drafts are ready on ${reviewDrafts.map((d) => PLATFORM_INFO[d.platform].name).join(" and ")}.`, `${reviewDrafts.map((d) => PLATFORM_INFO[d.platform].name).join(" aur ")} par drafts taiyaar hain.`),
-      blocked ? T(lang, `${blocked} thing${blocked > 1 ? "s" : ""} still need${blocked > 1 ? "" : "s"} you before launch.`, `Launch se pehle ${blocked} cheez${blocked > 1 ? "on" : ""} par aapko dekhna hoga.`) : T(lang, "Everything passed the checks.", "Saare checks paas."),
+      `Drafts are ready on ${reviewDrafts.map((d) => PLATFORM_INFO[d.platform].name).join(" and ")}.`,
+      blocked ? `${blocked} thing${blocked > 1 ? "s" : ""} still need${blocked > 1 ? "" : "s"} you before launch.` : "Everything passed the checks.",
       failures.length ? failures.join(" ") : null,
     ]
       .filter(Boolean)
@@ -514,7 +500,7 @@ export async function regenerateAgentDraft(actor: AgentActor, runId: string, inp
   const draft = row.payload as unknown as BuilderDraft;
   let result: Awaited<ReturnType<typeof regenerateNodes>>;
   try {
-    result = await regenerateNodes({ caller: { ...actor }, ai: agentAi(), draft, brief: run.brief as AgentBrief, language: await runLanguage(run), adGroupKey: input.adGroupKey, adKey: input.adKey, instruction: input.instruction, workspaceId: actor.workspaceId });
+    result = await regenerateNodes({ caller: { ...actor }, ai: agentAi(), draft, brief: run.brief as AgentBrief, adGroupKey: input.adGroupKey, adKey: input.adKey, instruction: input.instruction, workspaceId: actor.workspaceId });
   } catch (err) {
     if (err instanceof AiError || err instanceof EntitlementError) throw err;
     throw new AgentError(422, "UNSUPPORTED", err instanceof Error ? err.message : "Couldn't rewrite that.");
@@ -552,7 +538,6 @@ export async function requestAgentLaunch(actor: AgentActor, runId: string, draft
 export async function runAgentLaunch(runId: string, userId: string, draftIds: string[] | null): Promise<AgentRunStatus | "skipped"> {
   const run = await prisma.agentRun.findUnique({ where: { id: runId } });
   if (!run || run.status !== "LAUNCHING") return "skipped";
-  const lang = await runLanguage(run);
   const results = await launchRunDrafts({ run: { id: run.id, orgId: run.orgId, workspaceId: run.workspaceId, draftIds: run.draftIds, plan: run.plan as AgentPlan | null }, userId, draftIds });
   for (const r of results) await emitAgentEvent(runId, { type: "step", platform: r.platform, step: "checks", state: r.ok ? "done" : "warn", detail: clip(r.message, 300), at: new Date().toISOString() });
   // Earlier results for drafts not in this launch stay.
@@ -567,8 +552,8 @@ export async function runAgentLaunch(runId: string, userId: string, draftIds: st
     runId,
     "launch",
     okCount === results.length
-      ? T(lang, `Done! Created paused on ${results.map((r) => PLATFORM_INFO[r.platform].name).join(" and ")}. Turn them on when you're ready.`, `Ho gaya! ${results.map((r) => PLATFORM_INFO[r.platform].name).join(" aur ")} par paused bana diya. Jab ready ho, on kar dena.`)
-      : T(lang, `${okCount} of ${results.length} created. The rest need a fix (see below).`, `${results.length} mein se ${okCount} ban gaye. Baaki ko theek karna hoga (neeche dekho).`),
+      ? `Done! Created paused on ${results.map((r) => PLATFORM_INFO[r.platform].name).join(" and ")}. Turn them on when you're ready.`
+      : `${okCount} of ${results.length} created. The rest need a fix (see below).`,
     all,
   );
   await audit({
@@ -589,7 +574,7 @@ export async function runAgentLaunch(runId: string, userId: string, draftIds: st
 export async function cancelAgentRun(actor: AgentActor, runId: string): Promise<AgentRunDto> {
   const run = await findRun(actor.workspaceId, runId);
   if (!(await claim(run.id, ["ASKING", "PLANNED", "BUILDING", "REVIEW"], "CANCELLED"))) throw new AgentError(409, "CONFLICT", run.status === "LAUNCHING" ? "This run is launching right now." : "This run is already finished.");
-  await say(run.id, "text", T(await runLanguage(run), "Stopped. Drafts already built stay in Campaigns → Drafts.", "Ruk gayi. Jo drafts ban chuke hain wo Campaigns → Drafts mein hain."));
+  await say(run.id, "text", "Stopped. Drafts already built stay in Campaigns → Drafts.");
   await audit({ orgId: actor.orgId, workspaceId: actor.workspaceId, userId: actor.userId, action: "agent.run.cancelled", entityType: "agent_run", entityId: run.id, entityName: run.title });
   return runDto(actor.workspaceId, run.id);
 }

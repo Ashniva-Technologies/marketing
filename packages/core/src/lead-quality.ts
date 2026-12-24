@@ -63,7 +63,7 @@ export async function botSignalOf(lead: Pick<Lead, "workspaceId" | "email" | "ph
 
 /** Scores one lead and saves the verdict (a person's label is kept). Returns the verdict, or null when the lead is gone. */
 export async function assessLeadQuality(leadId: string): Promise<(QualityVerdict & { changed: boolean }) | null> {
-  const lead = await prisma.lead.findUnique({ where: { id: leadId }, include: { workspace: { select: { timezone: true, leadSettings: { select: { duplicateWindowHours: true } } } } } });
+  const lead = await prisma.lead.findUnique({ where: { id: leadId }, include: { leadSource: { select: { kind: true } }, workspace: { select: { timezone: true, leadSettings: { select: { duplicateWindowHours: true } } } } } });
   if (!lead) return null;
   const fields = (lead.fields ?? {}) as Record<string, string[]>;
   const ipHash = lead.ipHash ?? ipHashOf(fields);
@@ -71,7 +71,7 @@ export async function assessLeadQuality(leadId: string): Promise<(QualityVerdict
   const [repeats, botSignal] = await Promise.all([repeatsOf(lead, ipHash, windowHours), botSignalOf(lead)]);
   const verdict = scoreLeadQuality(
     { name: lead.name, email: lead.email, phone: lead.phone, fields, verifiedPhoneAt: lead.verifiedPhoneAt },
-    { defaultCode: callingCodeOfZone(lead.workspace.timezone), repeats, repeatWindowHours: windowHours, botSignal },
+    { defaultCode: callingCodeOfZone(lead.workspace.timezone), repeats, repeatWindowHours: windowHours, botSignal, contactInCrm: lead.leadSource?.kind === "PULL" },
   );
   if (lead.qualityOverride) {
     await prisma.lead.update({ where: { id: lead.id }, data: { qualityScore: verdict.score, qualityReasons: verdict.reasons, qualityCheckedAt: new Date(), ipHash } });

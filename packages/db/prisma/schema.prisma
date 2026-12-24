@@ -777,6 +777,11 @@ model Lead {
   /// What was booked and what was paid; `value` stays what conversions read
   bookingValue        Decimal?    @db.Decimal(14, 2)
   paidAmount          Decimal?    @db.Decimal(14, 2)
+  /// Refunds and chargebacks already paid back, and refunds asked for but not paid yet (these change nothing)
+  refundedAmount      Decimal?    @db.Decimal(14, 2)
+  refundPending       Decimal?    @db.Decimal(14, 2)
+  /// Verified payments less refunds, without GST and refundable deposits. Lead ROI uses it; null = the CRM does not report it
+  netCollections      Decimal?    @db.Decimal(14, 2)
   /// The soonest open follow-up, kept in step by the status service
   nextFollowUpAt      DateTime?
   /// For a Duplicate Lead: the lead it duplicates
@@ -1718,7 +1723,7 @@ model SiteProperty {
   excludedIps       String[]  @default([])
   /// SHA-256 of the secret the site's own proxy sends in X-Ashniva-Proxy; only then is its forwarded visitor IP believed (shown once)
   proxySecretHash   String?
-  /// Language of the AI weekly summary: "en" (English) or "hi" (Hindi in Roman script / Hinglish)
+  /// Language of the AI weekly summary: always "en"; rows with "hi" are from before the app was English only
   summaryLanguage   String    @default("en")
   /// Partial form capture: "off", "ours" (our landing page forms only) or "all" (also the site's own forms)
   partialCapture    String    @default("off")
@@ -3087,7 +3092,7 @@ model ClientUpdateSettings {
   dayOfMonth        Int       @default(1)
   hour              Int       @default(9)
   minute            Int       @default(0)
-  /// en, hi (Hindi, Devanagari) or hinglish (Hindi in Roman script)
+  /// en or hi (Hindi, Devanagari); older rows with "hinglish" are read as en
   language          String    @default("en")
   /// review: a summary waits in the approval queue; auto: it goes out as soon as it is written
   reviewMode        String    @default("review")
@@ -4678,7 +4683,7 @@ model AgentSettings {
   id               String   @id @default(cuid())
   workspaceId      String   @unique
   defaultPlatforms String[] @default([])
-  language         String   @default("hinglish")
+  language         String   @default("en")
   updatedAt        DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

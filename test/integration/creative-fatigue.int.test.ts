@@ -158,7 +158,8 @@ describe("AI variants", () => {
     expect(res.body.limits.map((l: { role: string; maxLength: number }) => [l.role, l.maxLength])).toEqual([["primaryText", 1024], ["headline", 255], ["description", 255]]);
     expect(prompts[0]).toContain("Diwali sale — old headline");
     expect(prompts[0]).toContain("Diwali Mega Sale – 40% off sofas");
-    expect(prompts[0]).toContain("Language: Hinglish");
+    // Hinglish is no longer offered: a page opened before that gets English.
+    expect(prompts[0]).toContain("Language: English");
     for (const secret of ["Ravi", "Hiddenname", "ravi.hidden"]) expect(prompts[0]).not.toContain(secret);
     expect(await prisma.aiTokenLedger.count({ where: { orgId: A.orgId, feature: "creatives.variants" } })).toBe(1);
   });

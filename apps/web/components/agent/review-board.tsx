@@ -58,7 +58,7 @@ export function ReviewBoard({
       <div>
         <h2 className="type-section-title">Review · everything is a draft, nothing is live</h2>
         <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">
-          {review.drafts.length} campaigns, {counts.groups} ad sets/groups aur {counts.ads} ads. Ad par click karke preview dekho.
+          {review.drafts.length} campaigns, {counts.groups} ad sets/groups and {counts.ads} ads. Click an ad to preview it.
         </p>
       </div>
       <div className="flex flex-wrap gap-4">
@@ -127,7 +127,7 @@ function DraftTree({
           </Badge>
         )}
         <Link href={builderHref(workspaceId, draft.draftId)} className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline">
-          Builder mein kholo <ExternalLink className="size-3" aria-hidden />
+          Open in builder <ExternalLink className="size-3" aria-hidden />
         </Link>
       </div>
       {draft.campaign.why && <Why text={draft.campaign.why} />}
@@ -138,7 +138,7 @@ function DraftTree({
             <li key={k} className={cn("flex flex-wrap items-start gap-2 rounded-xl px-3 py-2", iss.level === "error" ? "bg-destructive-soft" : "bg-warning-soft")}>
               {iss.level === "error" ? <CircleAlert className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />}
               <span className="min-w-0 flex-1">
-                <span className="sr-only">{iss.level === "error" ? "Zaroori: " : "Dhyan dein: "}</span>
+                <span className="sr-only">{iss.level === "error" ? "Required: " : "Please check: "}</span>
                 {iss.message}
               </span>
               <Link href={builderHref(workspaceId, draft.draftId)} className="text-xs font-semibold text-primary-ink hover:underline">
@@ -172,7 +172,7 @@ function DraftTree({
                       aria-pressed={isSel}
                       onClick={() => onSelect({ draftId: draft.draftId, adGroupKey: g.key, adKey: a.key })}
                     >
-                      <span className="block truncate font-semibold">{a.headline || "Bina headline"}</span>
+                      <span className="block truncate font-semibold">{a.headline || "No headline"}</span>
                       <span className="line-clamp-2 text-muted-foreground">{a.body}</span>
                     </button>
                     {canEdit && (
@@ -197,7 +197,7 @@ function DraftTree({
       </ol>
       {draft.issues.length === 0 && (
         <p className="inline-flex items-center gap-1.5 text-xs text-success">
-          <ShieldCheck className="size-3.5" aria-hidden /> Saare checks pass
+          <ShieldCheck className="size-3.5" aria-hidden /> All checks passed
         </p>
       )}
     </section>
@@ -207,7 +207,7 @@ function DraftTree({
 function Why({ text }: { text: string }) {
   return (
     <p className="rounded-xl bg-warning-soft px-3 py-2 text-[0.8125rem] text-foreground">
-      <span className="font-semibold">Kyun? </span>
+      <span className="font-semibold">Why? </span>
       {text}
     </p>
   );

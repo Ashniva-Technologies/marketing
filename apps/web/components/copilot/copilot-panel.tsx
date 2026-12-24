@@ -147,7 +147,7 @@ function CopilotChat({ status }: { status: CopilotStatusDTO }) {
           </span>
           AI copilot
         </SheetTitle>
-        <SheetDescription>Ask about {workspace.name}&apos;s numbers in English or Hinglish. It only reads data — changes wait for your approval.</SheetDescription>
+        <SheetDescription>Ask about {workspace.name}&apos;s numbers in plain words. It only reads data — changes wait for your approval.</SheetDescription>
         <div className="mt-2 flex items-center gap-1.5 pr-8">
           <Button size="xs" variant="outline" onClick={startNew} disabled={!messages.length}>
             <MessageSquarePlus /> New chat
@@ -218,7 +218,7 @@ function CopilotChat({ status }: { status: CopilotStatusDTO }) {
                   void ask(draft);
                 }
               }}
-              placeholder="Is hafte Meta ka CPL kyon badha?"
+              placeholder="Why did Meta's CPL go up this week?"
               rows={1}
               className="max-h-32 min-h-9 resize-none border-0 bg-transparent px-2 py-1.5 shadow-none focus-visible:ring-0"
               aria-label="Your question"

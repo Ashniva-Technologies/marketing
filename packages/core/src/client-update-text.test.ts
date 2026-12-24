@@ -1,4 +1,4 @@
-import type { ClientUpdateFacts } from "@ashniva/shared";
+import { clientUpdateLanguage, clientUpdateLanguageSchema, type ClientUpdateFacts } from "@ashniva/shared";
 import { describe, expect, it } from "vitest";
 import {
   allowedNumbers,
@@ -69,13 +69,13 @@ describe("grounded numbers", () => {
     expect(narrativeProblem(ok, facts, "en")).toBeNull();
     expect(narrativeProblem({ ...ok, happened: "We spent ₹12,340 and got 77 leads." }, facts, "en")).toMatch(/numbers that aren't in the facts \(77\)/);
     expect(narrativeProblem(ok, facts, "hi")).toBe("it wasn't in Hindi");
-    expect(narrativeProblem({ ...ok, why: "हमने बदलाव किए" }, facts, "hinglish")).toBe("it used Devanagari script");
+    expect(narrativeProblem({ ...ok, why: "हमने बदलाव किए" }, facts, "en")).toBe("it used Devanagari script");
     expect(narrativeProblem({ ...ok, next: " " }, facts, "en")).toBe("a part was empty");
   });
 });
 
 describe("template text", () => {
-  it.each(["en", "hinglish", "hi"] as const)("only uses numbers from the facts (%s)", (lang) => {
+  it.each(["en", "hi"] as const)("only uses numbers from the facts (%s)", (lang) => {
     const parts = templateNarrative(facts, lang);
     const text = joinNarrative(parts);
     expect(text.split("\n\n")).toHaveLength(3);
@@ -93,10 +93,15 @@ describe("template text", () => {
     expect(p.next).toContain("review Search Brand");
   });
 
-  it("writes Hinglish in Roman script and Hindi in Devanagari", () => {
-    expect(templateNarrative(facts, "hinglish").happened).toMatch(/kharch hue/);
-    expect(/[ऀ-ॿ]/.test(joinNarrative(templateNarrative(facts, "hinglish")))).toBe(false);
+  it("writes Hindi in Devanagari, and reads an old \"hinglish\" choice as English", () => {
     expect(templateNarrative(facts, "hi").happened).toMatch(/खर्च/);
+    const old = clientUpdateLanguage("hinglish");
+    expect(old).toBe("en");
+    expect(templateNarrative(facts, old).happened).toMatch(/we spent ₹12,340 on ads/);
+    expect(/[ऀ-ॿ]/.test(joinNarrative(templateNarrative(facts, old)))).toBe(false);
+    expect(clientUpdateLanguageSchema.parse("hinglish")).toBe("en");
+    expect(clientUpdateLanguageSchema.parse("hi")).toBe("hi");
+    expect(clientUpdateLanguageSchema.safeParse("fr").success).toBe(false);
   });
 
   it("keeps the WhatsApp line on one line and short", () => {
@@ -106,7 +111,8 @@ describe("template text", () => {
   });
 
   it("builds subjects and period labels", () => {
-    expect(subjectFor(facts, "hinglish")).toBe("Acme: 1–7 Dec 2026 ka update");
+    expect(subjectFor(facts, "en")).toBe("Acme: your update for 1–7 Dec 2026");
+    expect(subjectFor(facts, "hi")).toBe("Acme: 1–7 Dec 2026 का अपडेट");
     expect(periodLabel("2026-11-01", "2026-11-30")).toBe("November 2026");
     expect(periodLabel("2026-11-24", "2026-12-07")).toBe("24 Nov – 7 Dec 2026");
   });
@@ -121,7 +127,7 @@ describe("template text", () => {
 
   it("writes milestone alerts with the given numbers", () => {
     expect(milestoneText({ type: "budget_80", pct: 82, value: "₹82,000", target: "₹1,00,000" }, "en", "Acme").text).toBe("82% of this month's ad budget is spent: ₹82,000 of ₹1,00,000.");
-    expect(milestoneText({ type: "spike", kind: "leads", value: "12", usual: "4.5" }, "hinglish", "Acme").subject).toBe("Acme: leads ka bada din");
+    expect(milestoneText({ type: "spike", kind: "leads", value: "12", usual: "4.5" }, "en", "Acme").subject).toBe("Acme: a big day for leads");
   });
 });
 

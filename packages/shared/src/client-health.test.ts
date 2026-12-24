@@ -138,7 +138,6 @@ describe("change log titles", () => {
   it("are written from the activity data, in the client's language", () => {
     expect(changeTitle({ action: "campaign.paused", entityName: "Old Promo (Meta Ads)" })).toBe("Paused Old Promo");
     expect(changeTitle({ action: "campaign.budget_changed", entityName: "Diwali Sale", from: 500, to: 800, currency: "INR" })).toBe("Raised the daily budget of Diwali Sale from ₹500.00 to ₹800.00");
-    expect(changeTitle({ action: "campaign.budget_changed", entityName: "Diwali Sale", from: 500, to: 800, currency: "INR" }, "hinglish")).toBe("Diwali Sale ka daily budget ₹500.00 se ₹800.00 kiya");
     expect(changeTitle({ action: "campaign.created", entityName: "Winter" }, "hi")).toBe("Winter शुरू किया");
     expect(changeTitle({ action: "approval.approved", entityName: "New banners" })).toBe('Went ahead with "New banners" after your approval');
   });

@@ -12,12 +12,12 @@ const props = { workspaceId: "ws_1", brand: "Acme", canEdit: true, active: true,
 describe("ReviewBoard", () => {
   it("renders the Campaign → ad set → ads tree with why notes", () => {
     renderWithProviders(<ReviewBoard review={makeReview()} {...props} />, { noWorkspace: true });
-    expect(screen.getByText(/2 campaigns, 2 ad sets\/groups aur 3 ads/)).toBeInTheDocument();
+    expect(screen.getByText(/2 campaigns, 2 ad sets\/groups and 3 ads/)).toBeInTheDocument();
     const meta = screen.getByRole("region", { name: /Meta: Diwali Leads – Jaipur/ });
     expect(within(meta).getByText("Ad set: Jaipur · 25–45")).toBeInTheDocument();
-    expect(within(meta).getByText("Do city alag taaki CPL alag dikhe")).toBeInTheDocument();
-    expect(within(meta).getByText("Jaipur mein pichhle leads sabse sasti")).toBeInTheDocument();
-    expect(within(meta).getByText("Saare checks pass")).toBeInTheDocument();
+    expect(within(meta).getByText("Two separate cities so each CPL is visible")).toBeInTheDocument();
+    expect(within(meta).getByText("Jaipur has had the cheapest leads so far")).toBeInTheDocument();
+    expect(within(meta).getByText("All checks passed")).toBeInTheDocument();
     const google = screen.getByRole("region", { name: /Google: Diwali Search/ });
     expect(within(google).getByText("Ad group: Diwali offer")).toBeInTheDocument();
   });
@@ -25,7 +25,7 @@ describe("ReviewBoard", () => {
   it("lists issues with a link to fix the draft in the builder", () => {
     renderWithProviders(<ReviewBoard review={makeReview()} {...props} />, { noWorkspace: true });
     const issues = screen.getByRole("list", { name: "Google issues" });
-    expect(within(issues).getByText("Final URL missing hai")).toBeInTheDocument();
+    expect(within(issues).getByText("Final URL is missing")).toBeInTheDocument();
     expect(within(issues).getByRole("link", { name: "Fix in the builder" })).toHaveAttribute("href", "/w/ws_1/campaigns/new?draft=d_google");
   });
 
@@ -33,10 +33,10 @@ describe("ReviewBoard", () => {
     const onRegenerate = vi.fn();
     const { user } = renderWithProviders(<ReviewBoard review={makeReview()} {...props} onRegenerate={onRegenerate} />, { noWorkspace: true });
     const preview = screen.getByRole("complementary", { name: "Ad preview" });
-    expect(within(preview).getAllByText(/Form bhariye, hum call karenge/).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole("button", { name: /^Ghar laayein khushiyan/, pressed: false }));
-    expect(within(screen.getByRole("complementary", { name: "Ad preview" })).getAllByText(/Sirf Jaipur mein/).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole("button", { name: "Rewrite one ad: Ghar laayein khushiyan" }));
+    expect(within(preview).getAllByText(/Fill in the form and we will call you/).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: /^Bring home happiness/, pressed: false }));
+    expect(within(screen.getByRole("complementary", { name: "Ad preview" })).getAllByText(/Only in Jaipur/).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: "Rewrite one ad: Bring home happiness" }));
     expect(onRegenerate).toHaveBeenCalledWith({ draftId: "d_meta", adGroupKey: "g1", adKey: "a2" });
   });
 

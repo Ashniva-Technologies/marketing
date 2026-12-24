@@ -108,7 +108,7 @@ describe("AI summary card API", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("lets managers regenerate (rate-limited) and change the language; analysts can't", async () => {
+  it("lets managers regenerate (rate-limited) and reads an old Hinglish setting as English; analysts can't", async () => {
     const a = await as(analyst);
     expect((await a.post(url("/regenerate"))).status).toBe(403);
     expect((await a.put(url("/settings")).send({ language: "hi" })).status).toBe(403);
@@ -122,11 +122,14 @@ describe("AI summary card API", () => {
     expect(regen.body.regenerationsLeft).toBe(4);
 
     expect((await m.put(url("/settings")).send({ language: "fr" })).status).toBe(422);
-    const hi = await m.put(url("/settings")).send({ language: "hi" });
-    expect(hi.status).toBe(200);
-    expect(hi.body.language).toBe("hi");
-    expect(hi.body.lines[0]).toContain("visitors aaye");
-    expect((await prisma.siteProperty.findUniqueOrThrow({ where: { id: propertyId } })).summaryLanguage).toBe("hi");
+    // A page opened before summaries became English only can still send "hi", and the site may have it stored.
+    await prisma.siteProperty.update({ where: { id: propertyId }, data: { summaryLanguage: "hi" } });
+    await prisma.siteAiSummary.updateMany({ where: { propertyId }, data: { language: "hi", lines: ["Pichle hafte 0 visitors aaye."] } });
+    const old = await m.put(url("/settings")).send({ language: "hi" });
+    expect(old.status).toBe(200);
+    expect(old.body.language).toBe("en");
+    expect(old.body.lines[0]).toMatch(/^Last week .* visitors/);
+    expect((await prisma.siteProperty.findUniqueOrThrow({ where: { id: propertyId } })).summaryLanguage).toBe("en");
   });
 
   it("hides another workspace's site", async () => {

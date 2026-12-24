@@ -51,7 +51,12 @@ export type LeadStatusFields = Pick<
   | "duplicateOfLeadId"
   | "bookingValue"
   | "paidAmount"
+  | "refundedAmount"
+  | "refundPending"
+  | "netCollections"
 >;
+
+const MONEY_FIELDS = ["bookingValue", "paidAmount", "refundedAmount", "refundPending", "netCollections"] as const;
 
 /** What a caller asks for. Keys are the registry's; free text from a sender is parsed with `parseStatusInput` first. */
 export interface StatusPatch {
@@ -66,6 +71,10 @@ export interface StatusPatch {
   duplicateOfLeadId?: string | null;
   bookingValue?: number | null;
   paidAmount?: number | null;
+  /** What the CRM's billing says after refunds. Any of them may go down again. */
+  refundedAmount?: number | null;
+  refundPending?: number | null;
+  netCollections?: number | null;
   /** The sender's own dates for milestones (a CRM knows when the booking was confirmed); used only for a milestone not set yet */
   milestones?: Partial<Record<"qualifiedAt" | "forwardedAt" | "bookingConfirmedAt" | "deployedAt" | "paidAt" | "cancelledAfterBookingAt" | "lostAt", Date | null>>;
 }
@@ -187,12 +196,15 @@ export function planStatusChange(lead: LeadStatusFields, patch: StatusPatch, opt
   if (ops === "BOOKING_CONFIRMED" && !lead.bookingConfirmedAt) m.bookingConfirmedAt = at;
   if (stage === "LOST" && !lead.lostAt) m.lostAt = at;
   if (service && (DEPLOYED_SERVICE_STATUSES as readonly string[]).includes(service) && !lead.deployedAt) m.deployedAt = at;
-  if (payment === "PAID" && !lead.paidAt) m.paidAt = at;
+  // The first payment received, a part payment too: the same rule as the report's Paid count (paidWhere).
+  if ((payment === "PAID" || payment === "PARTIAL" || Number(patch.paidAmount ?? 0) > 0) && !lead.paidAt) m.paidAt = at;
   const bookedAt = lead.bookingConfirmedAt ?? m.bookingConfirmedAt;
   const deployedAt = lead.deployedAt ?? m.deployedAt;
   if (service === "CANCELLED" && bookedAt && !deployedAt && !lead.cancelledAfterBookingAt) m.cancelledAfterBookingAt = at;
+  // The sender's dates win for a milestone reached now, and fill one passed earlier that we never saw (a CRM read every few minutes
+  // misses a lead that was Qualified and then marked Duplicate in between). A date already set is never moved.
   for (const [k, v] of Object.entries(patch.milestones ?? {}) as [keyof NonNullable<StatusPatch["milestones"]>, Date | null | undefined][]) {
-    if (v && k in m) m[k] = v;
+    if (v && (k in m || !lead[k])) m[k] = v;
   }
 
   // ── Spam is a person's decision about quality; leaving it undoes that ──
@@ -200,8 +212,8 @@ export function planStatusChange(lead: LeadStatusFields, patch: StatusPatch, opt
   if (sales === "SPAM" && lead.salesStatus !== "SPAM") Object.assign(quality, { quality: "SPAM", qualityOverride: true });
   else if (lead.salesStatus === "SPAM" && sales !== "SPAM" && lead.quality === "SPAM") Object.assign(quality, { quality: "VALID", qualityOverride: true });
 
-  const bookingValue = patch.bookingValue === undefined ? undefined : patch.bookingValue == null ? null : round2(patch.bookingValue);
-  const paidAmount = patch.paidAmount === undefined ? undefined : patch.paidAmount == null ? null : round2(patch.paidAmount);
+  // Money the sender gave; what it did not send stays.
+  const money = MONEY_FIELDS.flatMap((k) => (patch[k] === undefined ? [] : [{ k, v: patch[k] == null ? null : round2(patch[k]!) }]));
 
   // ── diff ──
   const changes: StatusPlan["changes"] = {};
@@ -221,8 +233,7 @@ export function planStatusChange(lead: LeadStatusFields, patch: StatusPatch, opt
   if (diff("paymentStatus", lead.paymentStatus, payment)) events.push({ field: "payment", from: lead.paymentStatus, to: payment });
   // A reason added later to an already closed lead is its own timeline row.
   if (diff("lostReason", lead.lostReason, lostReason) && closedLost && wasClosedLost) events.push({ field: "lostReason", from: lead.lostReason, to: lostReason, lostReason, remarks: lostRemarks });
-  if (bookingValue !== undefined) diff("bookingValue", num(lead.bookingValue), bookingValue);
-  if (paidAmount !== undefined) diff("paidAmount", num(lead.paidAmount), paidAmount);
+  for (const { k, v } of money) diff(k, num(lead[k]), v);
 
   const data: Prisma.LeadUncheckedUpdateInput = { ...m, ...quality };
   const set = <K extends keyof Prisma.LeadUncheckedUpdateInput>(k: K, v: Prisma.LeadUncheckedUpdateInput[K], current: unknown) => {
@@ -240,8 +251,7 @@ export function planStatusChange(lead: LeadStatusFields, patch: StatusPatch, opt
   set("lostArea", lostArea, lead.lostArea);
   set("lostReasonMissing", lostReasonMissing, lead.lostReasonMissing);
   if (patch.duplicateOfLeadId !== undefined) set("duplicateOfLeadId", patch.duplicateOfLeadId, lead.duplicateOfLeadId);
-  if (bookingValue !== undefined) data.bookingValue = bookingValue;
-  if (paidAmount !== undefined) data.paidAmount = paidAmount;
+  for (const { k, v } of money) data[k] = v;
 
   const fineChanged = Object.keys(changes).some((k) => k !== "status");
   return { data, stage, stageChanged, fineChanged, events, changes };
@@ -281,4 +291,7 @@ export const NEW_LEAD_FIELDS: LeadStatusFields = {
   duplicateOfLeadId: null,
   bookingValue: null,
   paidAmount: null,
+  refundedAmount: null,
+  refundPending: null,
+  netCollections: null,
 };

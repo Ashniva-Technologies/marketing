@@ -1,6 +1,6 @@
 /**
  * The weekly summary of a website: three or four plain lines on what happened, why, and the one thing to fix,
- * in English or Hinglish. The model only ever sees totals (visitors, leads, spend, forms, pages, ad headlines),
+ * in plain English. The model only ever sees totals (visitors, leads, spend, forms, pages, ad headlines),
  * never a lead's name, email or phone. When AI is off, out of tokens, not in the plan or fails, the same numbers
  * become rule-based lines, so the Overview card and the Monday email always have something to say.
  * One summary is kept per site and week, so the card and the email agree.
@@ -15,7 +15,6 @@ import {
   planHasFeature,
   type PlanId,
   type SiteAiSummaryDTO,
-  type SiteSummaryLanguage,
 } from "@ashniva/shared";
 import { z } from "zod";
 import { aiAvailable, aiGenerateJson, type AiCallResult } from "./ai-client";
@@ -198,45 +197,36 @@ function weekInsights(s: SiteWeekStats): string[] {
 const pct = (a: number, b: number) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
 
 /** The plain lines used when AI can't write them. Same shape: what happened, why, the one fix. */
-export function ruleBasedSummary(s: SiteWeekStats, language: SiteSummaryLanguage): string[] {
-  const hi = language === "hi";
+export function ruleBasedSummary(s: SiteWeekStats): string[] {
   const vp = pct(s.visitors, s.visitorsPrev);
-  const trend = vp === null || vp === 0 ? "" : hi ? ` (pichle hafte se ${Math.abs(vp)}% ${vp > 0 ? "zyada" : "kam"})` : ` (${vp > 0 ? "up" : "down"} ${Math.abs(vp)}%)`;
+  const trend = vp === null || vp === 0 ? "" : ` (${vp > 0 ? "up" : "down"} ${Math.abs(vp)}%)`;
   const good = s.qualified + s.won;
-  const happened = hi
-    ? `Pichle hafte ${s.domain} par ${s.visitors} visitors aaye${trend} aur ${s.leads} leads mile, jinme ${good} achhe the.`
-    : `Last week ${s.domain} had ${s.visitors} visitors${trend} and ${s.leads} leads, ${good} of them good.`;
+  const happened = `Last week ${s.domain} had ${s.visitors} visitors${trend} and ${s.leads} leads, ${good} of them good.`;
 
   const f = s.forms[0];
   const m = s.mismatches[0];
   let why: string;
   let fix: string;
   if (f && f.starts >= 3 && f.sent / f.starts < 0.6) {
-    why = hi
-      ? `"${f.form}" form ${f.starts} logon ne shuru kiya par sirf ${f.sent} ne bheja${f.stoppedAt ? `; zyada log "${f.stoppedAt}" par ruk gaye` : ""}.`
-      : `${f.starts - f.sent} of ${f.starts} visits gave up on the "${f.form}" form${f.stoppedAt ? `, most at "${f.stoppedAt}"` : ""}.`;
-    fix = hi
-      ? `Sabse pehle: ${f.path} ka form chhota karein${f.stoppedAt ? ` ya "${f.stoppedAt}" field optional karein` : ""}.`
-      : `Fix first: shorten the form on ${f.path}${f.stoppedAt ? ` or make "${f.stoppedAt}" optional` : ""}.`;
+    why = `${f.starts - f.sent} of ${f.starts} visits gave up on the "${f.form}" form${f.stoppedAt ? `, most at "${f.stoppedAt}"` : ""}.`;
+    fix = `Fix first: shorten the form on ${f.path}${f.stoppedAt ? ` or make "${f.stoppedAt}" optional` : ""}.`;
   } else if (s.siteErrors >= 3) {
-    why = hi ? `Visitors ko ${s.siteErrors} baar site error dikha.` : `Visitors hit ${s.siteErrors} site errors.`;
-    fix = hi ? "Sabse pehle: developer se site errors theek karwayein (Problems & speed tab dekhein)." : "Fix first: ask your developer to clear the site errors (see the Problems & speed tab).";
+    why = `Visitors hit ${s.siteErrors} site errors.`;
+    fix = "Fix first: ask your developer to clear the site errors (see the Problems & speed tab).";
   } else if (m) {
-    why = hi ? `Ad "${m.headline}" jis page (${m.path}) par jaata hai, wahan uski baat hi nahi hai.` : `The ad "${m.headline}" sends people to ${m.path}, which barely talks about it.`;
-    fix = hi ? `Sabse pehle: ${m.path} ka heading ad se milayein, ya ad ko sahi page par bhejein.` : `Fix first: match the heading on ${m.path} to the ad, or point the ad at the right page.`;
+    why = `The ad "${m.headline}" sends people to ${m.path}, which barely talks about it.`;
+    fix = `Fix first: match the heading on ${m.path} to the ad, or point the ad at the right page.`;
   } else if (s.rageClicks >= 3) {
-    why = hi ? `Logon ne ${s.rageClicks} baar gusse mein click kiya, yaani kuch kaam nahi kar raha.` : `Visitors clicked in frustration ${s.rageClicks} times, so something looks clickable but isn't.`;
-    fix = hi ? "Sabse pehle: heatmap mein dekhein kahan click ho rahe hain aur wo cheez theek karein." : "Fix first: check the heatmap for where people click and make that element work.";
+    why = `Visitors clicked in frustration ${s.rageClicks} times, so something looks clickable but isn't.`;
+    fix = "Fix first: check the heatmap for where people click and make that element work.";
   } else {
-    why = hi ? "Koi badi dikkat nahi dikhi." : "No big problems showed up.";
-    fix = hi ? "Sabse pehle: jo ad sabse achhe leads la raha hai, uska budget thoda badhayein." : "Next step: give a little more budget to the ad bringing the best leads.";
+    why = "No big problems showed up.";
+    fix = "Next step: give a little more budget to the ad bringing the best leads.";
   }
   const lines = [happened, why];
   if (s.moneyLost > 0) {
     lines.push(
-      hi
-        ? `Lagbhag ${s.currency} ${s.moneyLost} ka ad kharch un visits par gaya jo kisi dikkat mein atak gaye.`
-        : `About ${s.currency} ${s.moneyLost} of ad spend went to visits that ran into a problem.`,
+      `About ${s.currency} ${s.moneyLost} of ad spend went to visits that ran into a problem.`,
     );
   }
   lines.push(fix);
@@ -251,9 +241,9 @@ const summarySchema = z.object({
 });
 
 const SYSTEM =
-  "You write the Monday summary of a business's website for its owner, who is not technical. You get last week's totals. Write exactly three short sentences (a fourth only if it adds something important): what happened, why, and the one thing to fix this week. Use only the numbers given; never invent figures, names or causes. Plain words, no jargon, no marketing fluff, no emojis, each sentence under 30 words. If the language is Hinglish, write Hindi in Roman (Latin) script the way people text in India, mixing in common English words like visitors, leads, form, ad.";
+  "You write the Monday summary of a business's website for its owner, who is not technical. You get last week's totals. Write exactly three short sentences (a fourth only if it adds something important): what happened, why, and the one thing to fix this week. Use only the numbers given; never invent figures, names or causes. Plain words, no jargon, no marketing fluff, no emojis, each sentence under 30 words. Write in plain English.";
 
-export function summaryPrompt(s: SiteWeekStats, language: SiteSummaryLanguage) {
+export function summaryPrompt(s: SiteWeekStats) {
   const facts = {
     website: s.domain,
     week: `${s.weekStart} to ${s.weekEnd}`,
@@ -278,7 +268,7 @@ export function summaryPrompt(s: SiteWeekStats, language: SiteSummaryLanguage) {
     adsWhoseLandingPageBarelyMentionsThem: s.mismatches,
     topFindings: s.insights,
   };
-  return `Language: ${language === "hi" ? "Hinglish (Hindi in Roman script)" : "English"}.\n\nLast week's totals (JSON):\n${JSON.stringify(facts, null, 1)}`;
+  return `Last week's totals (JSON):\n${JSON.stringify(facts, null, 1)}`;
 }
 
 /** The model call, swappable so tests (and anything else) never reach a real AI service. */
@@ -301,13 +291,13 @@ async function aiBlocked(orgId: string, now: Date): Promise<string | null> {
 const clean = (line: string) => cut(line.replace(/\s+/g, " ").trim(), 280);
 
 /** Lines for one week: from the model when allowed and it answers well, otherwise rule-based. Never throws for AI problems. */
-export async function writeSiteSummary(opts: { orgId: string; workspaceId: string; userId?: string | null; stats: SiteWeekStats; language: SiteSummaryLanguage; now?: Date }) {
-  const { stats, language } = opts;
+export async function writeSiteSummary(opts: { orgId: string; workspaceId: string; userId?: string | null; stats: SiteWeekStats; now?: Date }) {
+  const { stats } = opts;
   const blocked = await aiBlocked(opts.orgId, opts.now ?? new Date());
   if (!blocked) {
     try {
       const call = aiOverride ?? aiGenerateJson;
-      const r = await call({ schema: summarySchema, system: SYSTEM, prompt: summaryPrompt(stats, language), maxTokens: 800 });
+      const r = await call({ schema: summarySchema, system: SYSTEM, prompt: summaryPrompt(stats), maxTokens: 800 });
       await chargeAiUsage({ orgId: opts.orgId, feature: "site.summary", model: r.model, inputTokens: r.inputTokens, outputTokens: r.outputTokens, userId: opts.userId ?? null, workspaceId: opts.workspaceId });
       const parsed = summarySchema.safeParse(r.data);
       const lines = parsed.success ? [parsed.data.happened, parsed.data.why, parsed.data.extra, parsed.data.fix].map(clean).filter(Boolean) : [];
@@ -317,7 +307,7 @@ export async function writeSiteSummary(opts: { orgId: string; workspaceId: strin
       console.warn("[site summary] AI failed, using rules", stats.domain, err instanceof Error ? err.message : err);
     }
   }
-  return { source: "RULES" as const, lines: ruleBasedSummary(stats, language), model: null, inputTokens: 0, outputTokens: 0 };
+  return { source: "RULES" as const, lines: ruleBasedSummary(stats), model: null, inputTokens: 0, outputTokens: 0 };
 }
 
 // ───────── Cached per site and week ─────────
@@ -331,7 +321,7 @@ export function summaryDTO(row: SummaryRow, now = new Date()): SiteAiSummaryDTO 
   return {
     weekStart: row.weekStart,
     weekEnd: addDays(row.weekStart, 6),
-    language: row.language === "hi" ? "hi" : "en",
+    language: "en",
     source: row.source === "AI" ? "AI" : "RULES",
     lines: row.lines,
     generatedAt: row.generatedAt.toISOString(),
@@ -342,7 +332,7 @@ export function summaryDTO(row: SummaryRow, now = new Date()): SiteAiSummaryDTO 
 
 /**
  * The summary of the last full week for a site: the stored one, or a new one when there is none yet,
- * the language changed, or a manager asked to regenerate (limited per week, with a short wait between).
+ * an old one was saved in another language, or a manager asked to regenerate (limited per week, with a short wait between).
  */
 export async function siteWeeklySummary(
   siteId: string,
@@ -352,17 +342,16 @@ export async function siteWeeklySummary(
   const site = await prisma.siteProperty.findUniqueOrThrow({ where: { id: siteId } });
   const workspace = await prisma.workspace.findUniqueOrThrow({ where: { id: site.workspaceId }, select: { timezone: true, currency: true } });
   const { weekStart } = lastFullWeek(dayIn(now, workspace.timezone));
-  const language: SiteSummaryLanguage = site.summaryLanguage === "hi" ? "hi" : "en";
   const existing = await prisma.siteAiSummary.findUnique({ where: { propertyId_weekStart: { propertyId: site.id, weekStart } } });
-  if (existing && !opts.regenerate && existing.language === language) return existing;
+  if (existing && !opts.regenerate && existing.language === "en") return existing;
   if (existing && opts.regenerate) {
     if (existing.regenCount >= SITE_SUMMARY_REGEN_PER_WEEK) throw new SummaryRateLimitError(`The summary can be regenerated ${SITE_SUMMARY_REGEN_PER_WEEK} times a week. Try again next week.`);
     if (now.getTime() - existing.generatedAt.getTime() < SITE_SUMMARY_REGEN_COOLDOWN_SEC * 1000) throw new SummaryRateLimitError("The summary was just written. Wait a minute before regenerating it.");
   }
 
   const stats = await collectSiteWeek(site, weekStart, workspace.currency);
-  const written = await writeSiteSummary({ orgId: site.orgId, workspaceId: site.workspaceId, userId: opts.userId, stats, language, now });
-  const data = { language, source: written.source, lines: written.lines, model: written.model, inputTokens: written.inputTokens, outputTokens: written.outputTokens, generatedAt: now, generatedById: opts.userId ?? null };
+  const written = await writeSiteSummary({ orgId: site.orgId, workspaceId: site.workspaceId, userId: opts.userId, stats, now });
+  const data = { language: "en", source: written.source, lines: written.lines, model: written.model, inputTokens: written.inputTokens, outputTokens: written.outputTokens, generatedAt: now, generatedById: opts.userId ?? null };
   return prisma.siteAiSummary.upsert({
     where: { propertyId_weekStart: { propertyId: site.id, weekStart } },
     create: { propertyId: site.id, weekStart, ...data },

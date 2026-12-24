@@ -13,7 +13,6 @@ export interface QuestionContext {
   /** Country of the workspace (from its time zone / currency), for location chips. */
   countryCode: string;
   defaultPlatforms: AgentPlatform[];
-  language: "en" | "hi" | "hinglish";
 }
 
 /** The Meta + Google platforms this brief will use (before the plan checks accounts). */
@@ -50,15 +49,12 @@ const CITY_CHIPS: Record<string, string[]> = {
   GB: ["London"],
 };
 
-const T = (lang: QuestionContext["language"], en: string, hinglish: string, hi?: string) => (lang === "en" ? en : lang === "hi" ? (hi ?? hinglish) : hinglish);
-
 /** Words that tell age matters for who should see the ads. */
 const AGE_HINT = /\b(students?|college|youth|young|teen|kids|children|parents|mothers?|moms?|senior|retired|bachch?e|yuva|budhe|naujawan)\b/i;
 
 /** Questions for what is truly missing, most important first, at most AGENT_MAX_QUESTIONS. */
 export function missingQuestions(brief: AgentBrief, ctx: QuestionContext): AgentQuestion[] {
   const q: AgentQuestion[] = [];
-  const lang = ctx.language;
   const platforms = wantedPlatforms(brief, ctx);
 
   // Platforms named but none of them usable: ask which connected one to use instead.
@@ -67,7 +63,7 @@ export function missingQuestions(brief: AgentBrief, ctx: QuestionContext): Agent
     q.push({
       id: "platforms",
       field: "platforms",
-      text: T(lang, `I can't build on ${named} from here yet. Which connected platform should I use?`, `${named} par main abhi yahan se nahi bana sakti. Kaunse connected platform par chalayein?`),
+      text: `I can't build on ${named} from here yet. Which connected platform should I use?`,
       choices: ctx.connected.map((p) => ({ value: p, label: PLATFORM_INFO[p].name })),
       allowText: false,
       multi: true,
@@ -79,12 +75,12 @@ export function missingQuestions(brief: AgentBrief, ctx: QuestionContext): Agent
     q.push({
       id: "destination",
       field: "destination",
-      text: T(lang, "Where should people leave their details?", "Log apni details kahan dein?"),
+      text: "Where should people leave their details?",
       choices: [
-        { value: "LEAD_FORM", label: T(lang, "Form on Facebook/Instagram", "Facebook/Instagram form") },
-        { value: "WEBSITE", label: T(lang, "My website", "Meri website") },
+        { value: "LEAD_FORM", label: "Form on Facebook/Instagram" },
+        { value: "WEBSITE", label: "My website" },
         { value: "WHATSAPP", label: "WhatsApp" },
-        { value: "CALL", label: T(lang, "Phone call", "Phone call") },
+        { value: "CALL", label: "Phone call" },
       ],
       allowText: false,
       multi: false,
@@ -98,18 +94,18 @@ export function missingQuestions(brief: AgentBrief, ctx: QuestionContext): Agent
       id: "websiteUrl",
       field: "websiteUrl",
       text: googleOnly
-        ? T(lang, "Google search ads need a website link. Which page should they open?", "Google search ads ko ek website link chahiye. Kaunsa page khole?")
-        : T(lang, "Which website page should the ads open?", "Ads kaunsa website page kholein?"),
-      choices: googleOnly ? [{ value: "SKIP_GOOGLE", label: T(lang, "Skip Google", "Google chhod do") }] : [],
+        ? "Google search ads need a website link. Which page should they open?"
+        : "Which website page should the ads open?",
+      choices: googleOnly ? [{ value: "SKIP_GOOGLE", label: "Skip Google" }] : [],
       allowText: true,
       multi: false,
     });
   }
   if (destination === "CALL" && !brief.phone) {
-    q.push({ id: "phone", field: "phone", text: T(lang, "Which phone number should people call?", "Log kis number par call karein?"), choices: [], allowText: true, multi: false });
+    q.push({ id: "phone", field: "phone", text: "Which phone number should people call?", choices: [], allowText: true, multi: false });
   }
   if (!brief.budget) {
-    q.push({ id: "budget", field: "budget", text: T(lang, "What's the budget?", "Budget kitna rakhein?"), choices: budgetChoices(ctx.currency), allowText: true, multi: false });
+    q.push({ id: "budget", field: "budget", text: "What's the budget?", choices: budgetChoices(ctx.currency), allowText: true, multi: false });
   }
   if (!brief.locations?.length) {
     const cities = CITY_CHIPS[ctx.countryCode] ?? [];
@@ -117,8 +113,8 @@ export function missingQuestions(brief: AgentBrief, ctx: QuestionContext): Agent
     q.push({
       id: "locations",
       field: "locations",
-      text: T(lang, "Where should the ads run?", "Ads kahan chalein?"),
-      choices: [{ value: country, label: ctx.countryCode === "IN" ? T(lang, "All of India", "Poora India") : country }, ...cities.map((c) => ({ value: c, label: c }))],
+      text: "Where should the ads run?",
+      choices: [{ value: country, label: ctx.countryCode === "IN" ? "All of India" : country }, ...cities.map((c) => ({ value: c, label: c }))],
       allowText: true,
       multi: true,
     });
@@ -127,11 +123,11 @@ export function missingQuestions(brief: AgentBrief, ctx: QuestionContext): Agent
     q.push({
       id: "endDate",
       field: "endDate",
-      text: T(lang, "Until when should it run?", "Kab tak chalayein?"),
+      text: "Until when should it run?",
       choices: [
-        { value: "7d", label: T(lang, "7 days", "7 din") },
-        { value: "15d", label: T(lang, "15 days", "15 din") },
-        { value: "month", label: T(lang, "Till month end", "Mahine ke end tak") },
+        { value: "7d", label: "7 days" },
+        { value: "15d", label: "15 days" },
+        { value: "month", label: "Till month end" },
       ],
       allowText: true,
       multi: false,
@@ -142,12 +138,12 @@ export function missingQuestions(brief: AgentBrief, ctx: QuestionContext): Agent
     q.push({
       id: "age",
       field: "ageMin",
-      text: T(lang, "Which age group?", "Kis umar ke log?"),
+      text: "Which age group?",
       choices: [
         { value: "18-24", label: "18–24" },
         { value: "25-34", label: "25–34" },
         { value: "35-44", label: "35–44" },
-        { value: "18-65", label: T(lang, "All ages", "Sab umar") },
+        { value: "18-65", label: "All ages" },
       ],
       allowText: true,
       multi: false,

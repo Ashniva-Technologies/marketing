@@ -1,5 +1,6 @@
 /**
- * The AI copilot: a chat where people ask about their workspace's numbers in English or Hinglish.
+ * The AI copilot: a chat where people ask about their workspace's numbers. Answers are always in English;
+ * questions typed in Hinglish are understood too.
  * The model only reads through the tools below (tenant-scoped, permission-checked, no free-form SQL).
  * Suggested changes come back as buttons that create "ask first" suggestions; nothing changes by itself.
  */
@@ -146,10 +147,10 @@ export interface CopilotStatusDTO {
 }
 
 export const COPILOT_EXAMPLES = [
-  "Is hafte Meta ka CPL kyon badha?",
+  "Why did Meta's CPL go up this week?",
   "Which campaigns brought the most qualified leads last 30 days?",
-  "Kaunse ads thak gaye hain (fatigued)?",
-  "Website par log form kahan chhod rahe hain?",
+  "Which ads are getting tired (fatigued)?",
+  "Where do people give up on my website's forms?",
   "Are my conversions reaching Meta and Google?",
 ] as const;
 

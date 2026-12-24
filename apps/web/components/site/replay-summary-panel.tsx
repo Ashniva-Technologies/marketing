@@ -12,8 +12,6 @@ import { toastError } from "@/lib/forms";
 import { qk2 } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
-type Lang = "en" | "hi";
-
 /**
  * Under a recording: "what did this visitor do and where did they get stuck", and "why do people leave
  * this page" across recent recordings. Both are cached on the server; regenerating is for managers.
@@ -21,19 +19,17 @@ type Lang = "en" | "hi";
 export function ReplaySummaryPanel({ workspaceId, propertyId, sessionId, path }: { workspaceId: string; propertyId: string; sessionId: string; path: string | null }) {
   const { can } = useWorkspace();
   const queryClient = useQueryClient();
-  const [lang, setLang] = useState<Lang>("en");
   const [visit, setVisit] = useState<ReplaySummaryDTO | null>(null);
   const [page, setPage] = useState<ReplaySummaryDTO | null>(null);
   const [busy, setBusy] = useState<"visit" | "page" | null>(null);
   const base = `/workspaces/${workspaceId}/site/properties/${propertyId}`;
   const leavePath = (visit?.facts as ReplayFacts | undefined)?.lastPath ?? path ?? "/";
 
-  async function load(kind: "visit" | "page", opts: { refresh?: boolean; language?: Lang } = {}) {
+  async function load(kind: "visit" | "page", opts: { refresh?: boolean } = {}) {
     setBusy(kind);
-    const language = opts.language ?? lang;
     try {
-      if (kind === "visit") setVisit(await api<ReplaySummaryDTO>(`${base}/replays/${sessionId}/summary`, { query: { language, refresh: opts.refresh || undefined } }));
-      else setPage(await api<ReplaySummaryDTO>(`${base}/page-summary`, { query: { path: leavePath, language, refresh: opts.refresh || undefined } }));
+      if (kind === "visit") setVisit(await api<ReplaySummaryDTO>(`${base}/replays/${sessionId}/summary`, { query: { refresh: opts.refresh || undefined } }));
+      else setPage(await api<ReplaySummaryDTO>(`${base}/page-summary`, { query: { path: leavePath, refresh: opts.refresh || undefined } }));
     } catch (err) {
       toastError(err);
     } finally {
@@ -42,25 +38,12 @@ export function ReplaySummaryPanel({ workspaceId, propertyId, sessionId, path }:
     }
   }
 
-  function switchLang(l: Lang) {
-    setLang(l);
-    if (visit) void load("visit", { language: l });
-    if (page) void load("page", { language: l });
-  }
-
   return (
     <section className="rounded-2xl border bg-card" aria-label="Recording summary">
       <header className="flex flex-wrap items-center gap-2 border-b px-4 py-3">
         <h3 className="flex items-center gap-2 text-sm font-semibold">
           <Sparkles className="size-4 text-lilac-ink" aria-hidden /> What happened
         </h3>
-        <div role="group" aria-label="Language" className="ml-auto inline-flex gap-0.5 rounded-lg bg-muted p-0.5">
-          {([["en", "English"], ["hi", "Hinglish"]] as const).map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={lang === id} onClick={() => switchLang(id)} className={cn("h-7 rounded-md px-2.5 text-xs font-semibold", lang === id ? "bg-card text-foreground shadow-soft-1" : "text-muted-foreground hover:text-foreground")}>
-              {label}
-            </button>
-          ))}
-        </div>
       </header>
 
       <div className="grid divide-y md:grid-cols-2 md:divide-x md:divide-y-0">

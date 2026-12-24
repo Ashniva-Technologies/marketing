@@ -47,6 +47,7 @@ import {
   type BqTarget,
   type SheetTab,
 } from "./google-export";
+import { leadRevenue } from "./lead-revenue";
 import { notify } from "./notifications";
 import { getAutomationQueue } from "./queue";
 
@@ -404,7 +405,7 @@ async function leadRoiDaily(s: Scope): Promise<Row[]> {
       : [],
     prisma.lead.findMany({
       where: { workspaceId: s.workspaceId, OR: runs.map((r) => ({ createdTime: { gte: dayStartIn(r.from, s.timezone), lt: dayStartIn(addDays(r.to, 1), s.timezone) } })) },
-      select: { campaignId: true, campaignName: true, platform: true, status: true, value: true, createdTime: true },
+      select: { campaignId: true, campaignName: true, platform: true, status: true, value: true, netCollections: true, createdTime: true },
     }),
   ]);
   const ids = [...new Set([...spendRows.map((m) => m.entityId), ...leads.flatMap((l) => (l.campaignId ? [l.campaignId] : []))])];
@@ -427,10 +428,8 @@ async function leadRoiDaily(s: Scope): Promise<Row[]> {
     const a = acc(localDay(l.createdTime, s.timezone), l.campaignId, l.campaignName, l.platform ?? CRM_LEADS);
     a.leads++;
     if (isQualifiedStage(l.status)) a.qualified++;
-    if (l.status === "WON") {
-      a.won++;
-      a.revenue += l.value == null ? 0 : num(l.value);
-    }
+    if (l.status === "WON") a.won++;
+    a.revenue += leadRevenue(l);
   }
   return [...accs.values()]
     .filter((a) => a.spend > 0 || a.leads > 0)

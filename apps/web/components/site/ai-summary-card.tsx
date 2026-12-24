@@ -1,6 +1,6 @@
 "use client";
 
-import { SITE_SUMMARY_LANGUAGES, type SiteAiSummaryDTO, type SiteSummaryLanguage } from "@ashniva/shared";
+import { type SiteAiSummaryDTO } from "@ashniva/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,15 +18,10 @@ export function AiSummaryCard({ workspaceId, propertyId, canEdit }: { workspaceI
   const summary = useQuery({ queryKey: key, queryFn: () => api<SiteAiSummaryDTO>(base(workspaceId, propertyId)), staleTime: 5 * 60_000 });
   const put = (data: SiteAiSummaryDTO) => queryClient.setQueryData(key, data);
   const regenerate = useMutation({ mutationFn: () => api<SiteAiSummaryDTO>(`${base(workspaceId, propertyId)}/regenerate`, { method: "POST" }), onSuccess: put, onError: toastError });
-  const language = useMutation({
-    mutationFn: (value: SiteSummaryLanguage) => api<SiteAiSummaryDTO>(`${base(workspaceId, propertyId)}/settings`, { method: "PUT", body: { language: value } }),
-    onSuccess: put,
-    onError: toastError,
-  });
 
   const data = summary.data;
   if (summary.isError || (!data && !summary.isLoading)) return null;
-  const busy = regenerate.isPending || language.isPending;
+  const busy = regenerate.isPending;
 
   return (
     <SectionCard
@@ -40,27 +35,16 @@ export function AiSummaryCard({ workspaceId, propertyId, canEdit }: { workspaceI
       description={data ? `${shortDay(data.weekStart)} – ${shortDay(data.weekEnd)}${data.source === "RULES" ? " · written from your numbers (AI not used)" : ""}` : "Reading last week…"}
       action={
         canEdit && data ? (
-          <div className="flex items-center gap-2">
-            <select
-              aria-label="Summary language"
-              value={data.language}
-              disabled={busy}
-              onChange={(e) => language.mutate(e.target.value as SiteSummaryLanguage)}
-              className="h-9 rounded-lg border border-input bg-card px-2 text-sm"
-            >
-              {SITE_SUMMARY_LANGUAGES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
-            </select>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy || !data.canRegenerate}
-              onClick={() => regenerate.mutate()}
-              title={data.regenerationsLeft > 0 ? `${data.regenerationsLeft} regenerations left this week` : "No regenerations left this week"}
-            >
-              <RefreshCw className={busy ? "size-4 animate-spin" : "size-4"} aria-hidden />
-              Regenerate
-            </Button>
-          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy || !data.canRegenerate}
+            onClick={() => regenerate.mutate()}
+            title={data.regenerationsLeft > 0 ? `${data.regenerationsLeft} regenerations left this week` : "No regenerations left this week"}
+          >
+            <RefreshCw className={busy ? "size-4 animate-spin" : "size-4"} aria-hidden />
+            Regenerate
+          </Button>
         ) : undefined
       }
     >

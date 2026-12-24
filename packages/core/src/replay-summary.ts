@@ -19,8 +19,6 @@ import {
 import { z } from "zod";
 import { aiBlockedReason, clip, meteredAiCall, scrubPersonal, type AiJsonCall } from "./ai-metered";
 
-export type SummaryLanguage = "en" | "hi";
-
 let aiOverride: AiJsonCall | null = null;
 /** Swaps the model call (tests). */
 export function setReplaySummaryAi(fn: AiJsonCall | null) {
@@ -183,21 +181,18 @@ export async function collectReplayFacts(propertyId: string, sessionId: string):
 
 const dur = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`);
 
-export function ruleBasedReplaySummary(f: ReplayFacts, language: SummaryLanguage): { summary: string; points: string[] } {
-  const hi = language === "hi";
+export function ruleBasedReplaySummary(f: ReplayFacts): { summary: string; points: string[] } {
   const where = [f.device, f.channel].filter(Boolean).join(", ");
-  const summary = hi
-    ? `Visitor ne ${dur(f.durationSec)} mein ${f.pages} page dekhe${where ? ` (${where})` : ""} aur ${f.clicks} click kiye; ${f.converted ? "aakhir mein form bheja ya call/WhatsApp kiya." : `bina lead diye ${f.lastPath ?? "site"} se chala gaya.`}`
-    : `The visitor viewed ${f.pages} page${f.pages === 1 ? "" : "s"} in ${dur(f.durationSec)}${where ? ` (${where})` : ""} and clicked ${f.clicks} times; ${f.converted ? "they converted (sent a form or tapped call/WhatsApp)." : `they left from ${f.lastPath ?? "the site"} without converting.`}`;
+  const summary = `The visitor viewed ${f.pages} page${f.pages === 1 ? "" : "s"} in ${dur(f.durationSec)}${where ? ` (${where})` : ""} and clicked ${f.clicks} times; ${f.converted ? "they converted (sent a form or tapped call/WhatsApp)." : `they left from ${f.lastPath ?? "the site"} without converting.`}`;
   const points: string[] = [];
   const rage = f.steps.find((s) => s.kind === "rage_click");
   const dead = f.steps.find((s) => s.kind === "dead_click");
   const err = f.steps.find((s) => s.kind === "error");
-  if (f.stoppedAtField) points.push(hi ? `Form shuru kiya par "${f.stoppedAtField}" field par ruk gaya.` : `Started the form but stopped at the "${f.stoppedAtField}" field.`);
-  if (rage) points.push(hi ? `Gusse mein baar-baar click kiya${rage.detail ? ` (${rage.detail})` : ""} ${rage.path ?? ""} par.` : `Clicked repeatedly in frustration${rage.detail ? ` on ${rage.detail}` : ""} at ${rage.path ?? "a page"}.`);
-  if (dead) points.push(hi ? `Aisi cheez par click kiya jo kuch nahi karti${dead.detail ? ` (${dead.detail})` : ""}.` : `Clicked something that does nothing${dead.detail ? ` (${dead.detail})` : ""}.`);
-  if (err) points.push(hi ? `Page par error aaya: ${err.detail ?? "script error"}.` : `Hit a site error: ${err.detail ?? "a script error"}.`);
-  if (f.longestIdleSec >= 30 && !f.converted) points.push(hi ? `${dur(f.longestIdleSec)} tak kuch nahi kiya, shayad confuse tha ya page slow tha.` : `Sat idle for ${dur(f.longestIdleSec)}, perhaps confused or waiting on the page.`);
+  if (f.stoppedAtField) points.push(`Started the form but stopped at the "${f.stoppedAtField}" field.`);
+  if (rage) points.push(`Clicked repeatedly in frustration${rage.detail ? ` on ${rage.detail}` : ""} at ${rage.path ?? "a page"}.`);
+  if (dead) points.push(`Clicked something that does nothing${dead.detail ? ` (${dead.detail})` : ""}.`);
+  if (err) points.push(`Hit a site error: ${err.detail ?? "a script error"}.`);
+  if (f.longestIdleSec >= 30 && !f.converted) points.push(`Sat idle for ${dur(f.longestIdleSec)}, perhaps confused or waiting on the page.`);
   return { summary, points: points.slice(0, 4) };
 }
 
@@ -212,8 +207,7 @@ const pageSchema = z.object({
   fix: z.string().describe("One sentence: the single change most likely to keep more people."),
 });
 
-const LANG = (l: SummaryLanguage) =>
-  l === "hi" ? "Write in Hinglish: Hindi in Roman (Latin) script the way people text in India, mixing common English words like form, page, click, button." : "Write in plain English.";
+const LANG = "Write in plain English.";
 
 const SESSION_SYSTEM =
   "You explain a website visit to a small-business owner from a list of steps recorded in the visitor's browser: pages, clicks, frustrated (rage) clicks, clicks on things that do nothing (dead clicks), script errors, and form fields by name. You never see what anyone typed. Say what the visitor did and where they got stuck, using only the facts given; never guess personal details or invent causes. Short, concrete, no jargon, no emojis.";
@@ -227,7 +221,7 @@ export function replaySummaryDTO(row: SiteReplaySummary): ReplaySummaryDTO {
   return {
     kind: row.kind === "page" ? "page" : "session",
     key: row.key,
-    language: row.language === "hi" ? "hi" : "en",
+    language: "en",
     source: row.source === "AI" ? "AI" : "RULES",
     summary: row.summary,
     points: row.points,
@@ -276,21 +270,21 @@ function assertCooldown(existing: SiteReplaySummary | null, now: Date) {
 
 const line = (s: string) => clip(s, 300);
 
-/** The summary of one recording: cached, written on first ask, rewritten for a new language or on request. */
-export async function replaySessionSummary(who: Who, propertyId: string, sessionId: string, opts: { language: SummaryLanguage; refresh?: boolean; now?: Date }) {
+/** The summary of one recording: cached, written on first ask, rewritten on request (or when an old one was saved in another language). */
+export async function replaySessionSummary(who: Who, propertyId: string, sessionId: string, opts: { refresh?: boolean; now?: Date }) {
   const now = opts.now ?? new Date();
   const existing = await prisma.siteReplaySummary.findUnique({ where: { propertyId_kind_key: { propertyId, kind: "session", key: sessionId } } });
-  if (existing && !opts.refresh && existing.language === opts.language) return existing;
+  if (existing && !opts.refresh && existing.language === "en") return existing;
   if (opts.refresh) assertCooldown(existing, now);
   const facts = await collectReplayFacts(propertyId, sessionId);
   if (!facts) throw new ReplaySummaryError(404, "Recording not found.");
-  const prompt = `${LANG(opts.language)}\n\nThe visit (JSON; "at" is seconds from the start):\n${JSON.stringify(facts)}`;
+  const prompt = `${LANG}\n\nThe visit (JSON; "at" is seconds from the start):\n${JSON.stringify(facts)}`;
   const ai = await write(who, "replay.summary", { schema: sessionSchema, system: SESSION_SYSTEM, prompt }, now);
-  const rules = ruleBasedReplaySummary(facts, opts.language);
+  const rules = ruleBasedReplaySummary(facts);
   const summary = ai ? line(ai.data.summary) : rules.summary;
   const points = ai ? ai.data.stuckPoints.map(line).filter(Boolean).slice(0, 4) : rules.points;
   return save(propertyId, "session", sessionId, {
-    language: opts.language,
+    language: "en",
     source: ai && summary ? "AI" : "RULES",
     summary: summary || rules.summary,
     points,
@@ -386,43 +380,40 @@ export async function collectPageLeaveFacts(propertyId: string, rawPath: string,
   };
 }
 
-export function ruleBasedPageSummary(f: PageLeaveFacts, language: SummaryLanguage): { summary: string; points: string[] } {
-  const hi = language === "hi";
+export function ruleBasedPageSummary(f: PageLeaveFacts): { summary: string; points: string[] } {
   const share = f.sessions ? Math.round((f.leftHere / f.sessions) * 100) : 0;
-  const summary = hi
-    ? `Pichle ${PAGE_SUMMARY_DAYS} din ki ${f.sessions} recordings mein ${f.leftHere} log (${share}%) ${f.path} se hi chale gaye${f.medianSecondsOnPage != null ? `; aam taur par ${f.medianSecondsOnPage}s ruke` : ""}${f.medianScrollPct != null ? ` aur ${f.medianScrollPct}% tak scroll kiya` : ""}.`
-    : `In ${f.sessions} recorded visits over the last ${PAGE_SUMMARY_DAYS} days, ${f.leftHere} (${share}%) left from ${f.path}${f.medianSecondsOnPage != null ? `; a typical visitor stayed ${f.medianSecondsOnPage}s` : ""}${f.medianScrollPct != null ? ` and scrolled ${f.medianScrollPct}%` : ""}.`;
+  const summary = `In ${f.sessions} recorded visits over the last ${PAGE_SUMMARY_DAYS} days, ${f.leftHere} (${share}%) left from ${f.path}${f.medianSecondsOnPage != null ? `; a typical visitor stayed ${f.medianSecondsOnPage}s` : ""}${f.medianScrollPct != null ? ` and scrolled ${f.medianScrollPct}%` : ""}.`;
   const points: string[] = [];
   const stop = f.formStops[0];
-  if (stop) points.push(hi ? `${stop.count} log "${stop.form}" form mein "${stop.field}" par ruk gaye.` : `${stop.count} visitors stopped at "${stop.field}" in the "${stop.form}" form.`);
+  if (stop) points.push(`${stop.count} visitors stopped at "${stop.field}" in the "${stop.form}" form.`);
   const rage = f.rageClicks[0];
-  if (rage) points.push(hi ? `${rage.count} baar gusse mein click: ${rage.target}.` : `${rage.count} frustrated clicks on ${rage.target}.`);
+  if (rage) points.push(`${rage.count} frustrated clicks on ${rage.target}.`);
   const dead = f.deadClicks[0];
-  if (dead) points.push(hi ? `${dead.count} click aisi cheez par jo kuch nahi karti: ${dead.target}.` : `${dead.count} clicks on something that does nothing: ${dead.target}.`);
+  if (dead) points.push(`${dead.count} clicks on something that does nothing: ${dead.target}.`);
   const err = f.errors[0];
-  if (err) points.push(hi ? `${err.count} baar error: ${err.message}.` : `${err.count} script errors: ${err.message}.`);
-  if (f.medianScrollPct != null && f.medianScrollPct < 40) points.push(hi ? "Zyada log page ke upar wale hisse se aage nahi badhe; zaroori baat upar rakhein." : "Most visitors never scroll past the top part; put the key message and button there.");
-  if (!points.length) points.push(hi ? "Koi saaf dikkat nahi dikhi; heading aur offer ko ad ke saath milayein." : "No clear problem showed up; check that the heading and offer match the ad.");
+  if (err) points.push(`${err.count} script errors: ${err.message}.`);
+  if (f.medianScrollPct != null && f.medianScrollPct < 40) points.push("Most visitors never scroll past the top part; put the key message and button there.");
+  if (!points.length) points.push("No clear problem showed up; check that the heading and offer match the ad.");
   return { summary, points: points.slice(0, 5) };
 }
 
-/** "Why people leave" for one page: cached for a day, rewritten for a new language or on request. */
-export async function pageLeaveSummary(who: Who, propertyId: string, path: string, opts: { language: SummaryLanguage; refresh?: boolean; now?: Date }) {
+/** "Why people leave" for one page: cached for a day, rewritten on request (or when an old one was saved in another language). */
+export async function pageLeaveSummary(who: Who, propertyId: string, path: string, opts: { refresh?: boolean; now?: Date }) {
   const now = opts.now ?? new Date();
   const key = normPath(path);
   const existing = await prisma.siteReplaySummary.findUnique({ where: { propertyId_kind_key: { propertyId, kind: "page", key } } });
   const fresh = existing && now.getTime() - existing.generatedAt.getTime() < PAGE_SUMMARY_TTL_HOURS * 3_600_000;
-  if (existing && fresh && !opts.refresh && existing.language === opts.language) return existing;
+  if (existing && fresh && !opts.refresh && existing.language === "en") return existing;
   if (opts.refresh) assertCooldown(existing, now);
   const facts = await collectPageLeaveFacts(propertyId, key, now);
   if (facts.sessions === 0) throw new ReplaySummaryError(404, "No recent recordings visited this page.");
-  const prompt = `${LANG(opts.language)}\n\nTotals for the page across recent recorded visits (JSON):\n${JSON.stringify(facts)}`;
+  const prompt = `${LANG}\n\nTotals for the page across recent recorded visits (JSON):\n${JSON.stringify(facts)}`;
   const ai = await write(who, "replay.pageSummary", { schema: pageSchema, system: PAGE_SYSTEM, prompt }, now);
-  const rules = ruleBasedPageSummary(facts, opts.language);
+  const rules = ruleBasedPageSummary(facts);
   const points = ai ? [...ai.data.reasons.map(line).filter(Boolean).slice(0, 5), ...(ai.data.fix ? [line(ai.data.fix)] : [])] : rules.points;
   const summary = ai ? line(ai.data.summary) : rules.summary;
   return save(propertyId, "page", key, {
-    language: opts.language,
+    language: "en",
     source: ai && summary ? "AI" : "RULES",
     summary: summary || rules.summary,
     points: points.length ? points : rules.points,

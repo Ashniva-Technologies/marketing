@@ -99,10 +99,15 @@ describe("one recording", () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
-  it("rewrites for a new language, and only managers and up can force a rewrite, once a minute", async () => {
-    const { fn } = stub({ summary: "Visitor form par atak gaya.", stuckPoints: [] });
-    const hi = await (await as(A.analyst)).get(session(A.siteId, "sess-stuck", "?language=hi"));
-    expect(hi.body).toMatchObject({ language: "hi", summary: "Visitor form par atak gaya." });
+  it("rewrites a summary saved in Hinglish in English, and only managers and up can force a rewrite, once a minute", async () => {
+    const { fn, prompts } = stub({ summary: "The visitor got stuck on the form.", stuckPoints: [] });
+    await prisma.siteReplaySummary.updateMany({ where: { key: "sess-stuck" }, data: { language: "hi", summary: "Visitor form par atak gaya." } });
+    // "language=hi" still comes from pages opened before summaries became English only.
+    const old = await (await as(A.analyst)).get(session(A.siteId, "sess-stuck", "?language=hi"));
+    expect(old.status).toBe(200);
+    expect(old.body).toMatchObject({ language: "en", summary: "The visitor got stuck on the form." });
+    expect(prompts[0]).toContain("Write in plain English");
+    expect(prompts[0]).not.toContain("Hinglish");
     expect(fn).toHaveBeenCalledTimes(1);
     expect((await (await as(A.analyst)).get(session(A.siteId, "sess-stuck", "?language=hi&refresh=true"))).status).toBe(403);
     const tooSoon = await (await as(A.owner)).get(session(A.siteId, "sess-stuck", "?language=hi&refresh=1"));
@@ -171,8 +176,10 @@ describe("why people leave a page", () => {
 
   it("answers in rules without AI, 404s a page nobody recorded, and refuses another workspace's site", async () => {
     const owner = await as(A.owner);
-    const hi = await owner.get(page(A.siteId, "?path=/contact&language=hi"));
-    expect(hi.body).toMatchObject({ source: "RULES", language: "hi" });
+    await prisma.siteReplaySummary.updateMany({ where: { kind: "page", key: "/contact" }, data: { language: "hi", summary: "Zyada log chale gaye." } });
+    const old = await owner.get(page(A.siteId, "?path=/contact&language=hi"));
+    expect(old.body).toMatchObject({ source: "RULES", language: "en" });
+    expect(old.body.summary).toContain("left from /contact");
     expect((await owner.get(page(A.siteId, "?path=/pricing"))).status).toBe(404);
     expect((await owner.get(page(B.siteId, "?path=/contact"))).status).toBe(404);
     expect((await owner.get(page(A.siteId, ""))).status).toBe(422);

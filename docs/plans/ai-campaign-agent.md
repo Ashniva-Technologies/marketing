@@ -1,49 +1,49 @@
-# AI Campaign Agent ("Ashniva") — poora plan
+# AI Campaign Agent ("Ashniva") — full plan
 
-> Status: **plan, approval ka intezaar**. Mockup approve hone ke baad hi code shuru hoga.
+> Status: **plan, waiting for approval**. Code starts only after the mockup is approved.
 
-## 1. Kya banana hai (ek line mein)
+## 1. What to build (in one line)
 
-User chat mein simple bhasha mein bataye — *"Meta aur Google par Jaipur, Jodhpur mein Diwali offer, ₹50,000, leads chahiye"* — aur **Ashniva** (pyara AI chatbot) har connected platform par poora **Campaign → Ad set / Ad group → Ad** draft bana de, review dikhaye, aur approve hote hi sab jagah ek saath live kar de. Jahan platform ka API nahi hai, wahan **ready pack** de.
+The user says in the chat in simple language — *"Diwali offer in Jaipur, Jodhpur on Meta and Google, ₹50,000, I want leads"* — and **Ashniva** (a cute AI chatbot) makes a full **Campaign → Ad set / Ad group → Ad** draft on every connected platform, shows it for review, and as soon as it is approved makes it live everywhere at once. Where a platform has no API, it gives a **ready pack**.
 
-## 2. User ka safar (7 steps)
+## 2. The user's journey (7 steps)
 
-| # | Step | User kya dekhta hai | Andar kya hota hai |
+| # | Step | What the user sees | What happens inside |
 |---|---|---|---|
-| 1 | **Brief** | Chat box (type ya mic se bolo, Hindi/English/Hinglish). Example chips: "Leads chahiye", "Sales badhani hai", "Store visits". | AI brief ko structured `Brief` mein badalta hai. |
-| 2 | **Sawaal** | Ashniva sirf zaroori cheezein poochti hai, chips ke saath: landing page/form? umar? kab tak? | Brief mein missing fields ki list; max 3–4 sawaal, baaki defaults. |
-| 3 | **Plan card** | Platforms, budget split (donut), har platform ka structure, anumanit leads/CPL range, AI tokens ka andaza. "Badlo" / "Theek hai, banao". | Planner: connected accounts + `apiCreatable` + history (Lead ROI, CPL per platform) + media plan + min budgets. |
-| 4 | **Building (animation)** | Har platform ka card: "Locations dhoondh rahi hoon → Audience → Copy likh rahi hoon → Images → Check". Tree node-by-node ugta hai. | Worker job; har step ka event live (SSE) aata hai. |
-| 5 | **Review board** | Tree view (Campaign → Ad sets → Ads), har ad ka live preview, har choice ke paas "kyun?" ka chhota note, inline edit, "Ye ad dobara likho". | Saare drafts normal `CampaignDraft` hain — builder mein bhi khul sakte hain. Validation issues AI 2 rounds tak khud theek karti hai. |
-| 6 | **Safety check** | Checklist: validation ✓, budget cap ✓, payment method (platform par) ⚠, client approval (agar chahiye), policy warnings. | `inspectDraft`, client approval gate, spend control, special ad category check. |
-| 7 | **Launch** | "Paused mein banao" (default) ya "Live karo". Har platform ka status live; confetti 🎉. Baad mein: "24 ghante baad report bhejun?" | `launchDraft` har draft ke liye; ek fail ho to baaki paused rehte hain aur saaf message. |
+| 1 | **Brief** | Chat box (type or speak into the mic, Hindi/English/Hinglish). Example chips: "Get leads", "Increase sales", "Store visits". | AI turns the brief into a structured `Brief`. |
+| 2 | **Questions** | Ashniva asks only the necessary things, with chips: landing page/form? age? until when? | List of missing fields in the brief; max 3–4 questions, defaults for the rest. |
+| 3 | **Plan card** | Platforms, budget split (donut), each platform's structure, estimated leads/CPL range, AI token estimate. "Change budget" / "Looks good, build it". | Planner: connected accounts + `apiCreatable` + history (Lead ROI, CPL per platform) + media plan + min budgets. |
+| 4 | **Building (animation)** | A card for each platform: "Finding locations → Setting up the audience → Writing the copy → Choosing images → Running checks". The tree grows node by node. | Worker job; each step's event arrives live (SSE). |
+| 5 | **Review board** | Tree view (Campaign → Ad sets → Ads), live preview of every ad, a small "Why?" note next to each choice, inline edit, "Rewrite". | All drafts are normal `CampaignDraft` — they open in the builder too. AI fixes validation issues by itself for up to 2 rounds. |
+| 6 | **Safety check** | Checklist: validation ✓, budget cap ✓, payment method (on the platform) ⚠, client approval (if needed), policy warnings. | `inspectDraft`, client approval gate, spend control, special ad category check. |
+| 7 | **Launch** | "Launch as paused" (default) or "Make it live". Each platform's status live; confetti 🎉. Later: "Should I send a report after 24 hours?" | `launchDraft` for every draft; if one fails the rest stay paused with a clear message. |
 
-**Jo platform API nahi deta** (Swiggy, Zepto, Naukri, Quora; Reddit jab tak builder nahi): Step 5 mein uska **Ready pack** card — har field ka bhara text, images (zip), targeting, step-by-step guide, "Copy" buttons, PDF download.
+**For platforms that give no API** (Swiggy, Zepto, Naukri, Quora; Reddit until there is a builder): their **Ready pack** card in Step 5 — filled text for every field, images (zip), targeting, step-by-step guide, "Copy" buttons, PDF download.
 
-## 3. Kahan dikhega
+## 3. Where it shows
 
-- **Floating bubble** (neeche daayen, har page par): Ashniva ka chhota avatar. Click → chat sheet.
-- **Poora page**: Sidebar → Manage → **AI Campaign Agent** (`/w/<id>/agent`) — badi chat + daayen taraf live plan/review board. Purani "runs" ki list.
-- **Campaigns → Create campaign** par naya button: "AI se banwao".
-- Phase 3: **WhatsApp** par voice note se brief.
+- **Floating bubble** (bottom right, on every page): a small Ashniva avatar. Click → chat sheet.
+- **Full page**: Sidebar → Manage → **AI Campaign Agent** (`/w/<id>/agent`) — a big chat + the live plan/review board on the right. A list of old "runs".
+- A new button on **Campaigns → Create campaign**: "Build with AI".
+- Phase 3: brief by voice note on **WhatsApp**.
 
-## 4. Ashniva ka look aur animations (Peach Sorbet theme)
+## 4. Ashniva's look and animations (Peach Sorbet theme)
 
-- Avatar: gol, peach gradient (#fde6dc → #b5482e), do aankhein jo blink karti hain, chhoti si muskaan. Halka sa "float" (upar-neeche).
-- **Soch rahi hai**: teen dots bounce + aankhein idhar-udhar; message ke liye shimmer skeleton.
-- **Likh rahi hai**: text typewriter ki tarah aata hai.
-- **Building**: platform cards stagger mein aate hain, progress bar bharta hai, har step par ✓ pop; tree ki lines "draw" hoti hain.
-- **Success**: confetti burst + avatar ki aankhein ^^ (khush).
-- **Error**: avatar halka sa sir hilata hai, message laal nahi — narm peach-red card ke saath "Main theek kar deti hoon" button.
-- `prefers-reduced-motion` par saare animations band.
-- Library: abhi koi animation lib nahi hai; **`motion`** (framer-motion ka naya naam) jodenge — spring animations aur layout transitions ke liye. Chhote effects existing CSS keyframes (`rise`, `shimmer`, `draw`) se.
+- Avatar: round, peach gradient (#fde6dc → #b5482e), two eyes that blink, a small smile. A gentle "float" (up and down).
+- **Thinking**: three bouncing dots + eyes moving around; shimmer skeleton for the message.
+- **Writing**: text appears like a typewriter.
+- **Building**: platform cards come in staggered, the progress bar fills, a ✓ pops on each step; the tree lines "draw" in.
+- **Success**: confetti burst + the avatar's eyes ^^ (happy).
+- **Error**: the avatar shakes its head slightly, the message is not red — a soft peach-red card with a "Fix it for me" button.
+- All animations are off with `prefers-reduced-motion`.
+- Library: there is no animation lib now; we will add **`motion`** (the new name of framer-motion) — for spring animations and layout transitions. Small effects use the existing CSS keyframes (`rise`, `shimmer`, `draw`).
 
 ## 5. Technical design
 
 ### 5.1 Data (Prisma)
 - `AgentRun` — `id, orgId, workspaceId, userId, status (BRIEF | ASKING | PLANNED | BUILDING | REVIEW | LAUNCHING | DONE | FAILED | CANCELLED), brief Json, plan Json, draftIds String[], packs Json, tokensUsed, error, createdAt, updatedAt`.
 - `AgentMessage` — `runId, role (user|tara|system), kind (text|questions|plan|progress|review|launch), body Json, createdAt`.
-- `AgentSettings` (per workspace) — `autoLaunchLimit` (default 0 = hamesha pooche), `startPaused` (default true), `defaultPlatforms`, `language`.
+- `AgentSettings` (per workspace) — `autoLaunchLimit` (default 0 = always ask), `startPaused` (default true), `defaultPlatforms`, `language`.
 
 ### 5.2 Shared (`packages/shared/src/campaign-agent.ts`)
 - Zod schemas: `Brief` (goal, product, offer, platforms?, locations[], budget {amount, period}, dates, audience {age, gender, interests}, language, landing {url|createPage|leadForm}, tone), `AgentQuestion`, `AgentPlan` (platform allocations, structure per platform, forecast ranges, warnings), `AgentEvent` (step progress).
@@ -52,50 +52,50 @@ User chat mein simple bhasha mein bataye — *"Meta aur Google par Jaipur, Jodhp
 ### 5.3 Core (`packages/core/src/campaign-agent/`)
 1. `parseBrief` — AI JSON (`meteredAiCall`, feature `agent.brief`) + rules.
 2. `planCampaign` — eligible platforms = connected + `apiCreatable(setup) === true`; budget split from Lead ROI/CPL history (cold start: sensible defaults + platform minimums); structure (e.g. Meta: 1 campaign, 1 ad set per city-group, 3 ads; Google: Search + PMax/Demand Gen as fits).
-3. `resolveLocations` — har platform ke `connector.searchTargeting` se; do jagah naam mile to Ashniva poochhe ("Jaipur, Rajasthan?").
-4. `buildDrafts` — `pickSetup` + `newDraft` + **spec-driven AI fill for all field types** (current `fillAd` sirf copy bharta hai; naya filler budget, targeting, keywords, placements, schedule bhi bharega, har field spec ke `maxLength`/`min`/`max`/options se validate). Copy mein creative-insights guidance + brand kit. Images: library → brand kit → AI image (agar on).
-5. `autoFix` — `validateDraft` issues → AI se theek (max 2 rounds) → bache issues review mein dikhte hain.
-6. `buildPack` — non-API platforms ke liye ready pack (JSON + PDF).
-7. `launchRun` — har draft par existing `launchDraft` (client approval gate, audit, structure sync sab wahi). Default paused; ek fail ho to baaki ko pause rakho, `AgentRun` mein per-platform result.
+3. `resolveLocations` — from each platform's `connector.searchTargeting`; if a name is found in two places Ashniva asks ("Jaipur, Rajasthan?").
+4. `buildDrafts` — `pickSetup` + `newDraft` + **spec-driven AI fill for all field types** (the current `fillAd` fills only the copy; the new filler will also fill budget, targeting, keywords, placements and schedule, validating every field against the spec's `maxLength`/`min`/`max`/options). Creative-insights guidance + brand kit in the copy. Images: library → brand kit → AI image (if on).
+5. `autoFix` — `validateDraft` issues → fixed with AI (max 2 rounds) → remaining issues show in review.
+6. `buildPack` — ready pack for non-API platforms (JSON + PDF).
+7. `launchRun` — the existing `launchDraft` on every draft (client approval gate, audit, structure sync all the same). Paused by default; if one fails keep the rest paused, per-platform result in `AgentRun`.
 
 ### 5.4 API (`apps/api/src/modules/campaign-agent.routes.ts`)
-- `POST /agent/runs` (brief text/audio) · `POST /agent/runs/:id/answer` · `POST /agent/runs/:id/plan` (change plan) · `POST /agent/runs/:id/build` · `GET /agent/runs/:id` · `GET /agent/runs/:id/events` (**SSE**, naya — abhi repo mein streaming nahi hai) · `POST /agent/runs/:id/regenerate` (ek ad/ad set) · `POST /agent/runs/:id/launch` · `GET /agent/runs/:id/pack/:platform` (PDF/zip) · `GET/PUT /agent/settings`.
-- Permissions: build ke liye `campaigns:edit`; launch ke liye wahi jo builder launch mein hai; settings ke liye Owner/Admin.
+- `POST /agent/runs` (brief text/audio) · `POST /agent/runs/:id/answer` · `POST /agent/runs/:id/plan` (change plan) · `POST /agent/runs/:id/build` · `GET /agent/runs/:id` · `GET /agent/runs/:id/events` (**SSE**, new — there is no streaming in the repo yet) · `POST /agent/runs/:id/regenerate` (one ad/ad set) · `POST /agent/runs/:id/launch` · `GET /agent/runs/:id/pack/:platform` (PDF/zip) · `GET/PUT /agent/settings`.
+- Permissions: `campaigns:edit` for build; for launch the same as in the builder launch; Owner/Admin for settings.
 
 ### 5.5 Worker
-- Queue `campaign-agent`: `build` aur `launch` jobs; progress Redis pub/sub → SSE. Retry with backoff; token khatam ho to saaf ruk jaaye, kuch charge na ho.
+- Queue `campaign-agent`: `build` and `launch` jobs; progress Redis pub/sub → SSE. Retry with backoff; if tokens run out it stops cleanly and nothing is charged.
 
 ### 5.6 Web
 - `components/agent/`: `tara-avatar.tsx` (SVG + animations), `agent-bubble.tsx`, `agent-chat.tsx`, `question-chips.tsx`, `plan-card.tsx` (donut + allocations), `build-progress.tsx`, `review-board.tsx` (tree + previews, reuse builder previews), `ready-pack.tsx`, `launch-panel.tsx`, `confetti.tsx`.
-- Page `app/w/[workspaceId]/agent/page.tsx`; bubble `app-shell.tsx` mein.
-- Mic: browser `MediaRecorder` → API → existing `ai-audio` transcription (call tracking wala).
+- Page `app/w/[workspaceId]/agent/page.tsx`; bubble in `app-shell.tsx`.
+- Mic: browser `MediaRecorder` → API → existing `ai-audio` transcription (the one used by call tracking).
 
-## 6. Safety (paise ka maamla)
-1. **Kabhi bina approval live nahi** — default. `autoLaunchLimit` sirf Owner/Admin set kar sakte hain; uske upar hamesha pooche.
-2. **Default paused** banta hai; "Live karo" alag click.
-3. Workspace spend cap (B7) aur per-run budget cap; plan ka budget brief se zyada kabhi nahi.
-4. Client approval gate (J4) jaisa hai waisa lagu.
+## 6. Safety (this is about money)
+1. **Never live without approval** — default. Only Owner/Admin can set `autoLaunchLimit`; above it, always ask.
+2. Created **paused by default**; "Make it live" is a separate click.
+3. Workspace spend cap (B7) and per-run budget cap; the plan's budget is never more than the brief's.
+4. The client approval gate (J4) applies as it is.
 5. Special ad categories (loan/credit, job, housing, politics): detect → warning + platform rules (targeting limits).
-6. Har step audit log mein (`agent.run.*`), har launch "Humne kya badla" log mein.
-7. AI tokens: shuru mein andaza, har step metered, khatam ho to ruk jaye.
+6. Every step in the audit log (`agent.run.*`), every launch in the "What we changed" log.
+7. AI tokens: estimate at the start, every step metered, stop if they run out.
 
 ## 7. Phases
 
-| Phase | Kya | Done kab maana jaye |
+| Phase | What | When is it done |
 |---|---|---|
-| **P1** | Brief → sawaal → plan → **Meta + Google** drafts → review → launch (paused default). Floating bubble + agent page + animations + Ashniva avatar. | Demo account par ek brief se dono platforms ke drafts ban kar launch ho; tests green; browser check. |
-| **P2** | Baaki saare API platforms (LinkedIn, Microsoft, Snapchat, Pinterest, X, Apple, Amazon, Taboola, Outbrain, Criteo, Trade Desk, Yahoo, Spotify) + Ready packs (Swiggy, Zepto, Naukri, Quora, Reddit) + mic voice brief + "ek ad dobara likho". | Har platform ke liye demo test; pack PDF. |
-| **P3** | WhatsApp voice brief + preview/approve WhatsApp par; launch ke baad 24h/7d auto report; forecast mein industry/city benchmarks; Autopilot (limits ke andar). | — |
+| **P1** | Brief → questions → plan → **Meta + Google** drafts → review → launch (paused default). Floating bubble + agent page + animations + Ashniva avatar. | On the demo account, drafts for both platforms are created from one brief and launch; tests green; browser check. |
+| **P2** | All the other API platforms (LinkedIn, Microsoft, Snapchat, Pinterest, X, Apple, Amazon, Taboola, Outbrain, Criteo, Trade Desk, Yahoo, Spotify) + Ready packs (Swiggy, Zepto, Naukri, Quora, Reddit) + mic voice brief + "rewrite one ad". | Demo test for every platform; pack PDF. |
+| **P3** | WhatsApp voice brief + preview/approve on WhatsApp; 24h/7d auto report after launch; industry/city benchmarks in forecasts; Autopilot (within limits). | — |
 
 ## 8. Testing
-- Unit: `splitBudget`, `missingQuestions`, forecast, spec-driven filler (har field type), auto-fix loop.
-- Integration (`test/integration/campaign-agent.int.test.ts`): demo connector par poora flow; tenant isolation; permissions; token khatam; ek platform launch fail; paused default; client approval gate.
+- Unit: `splitBudget`, `missingQuestions`, forecast, spec-driven filler (every field type), auto-fix loop.
+- Integration (`test/integration/campaign-agent.int.test.ts`): the whole flow on a demo connector; tenant isolation; permissions; tokens run out; one platform launch fails; paused default; client approval gate.
 - Web: chat, chips, plan card, review board; reduced-motion.
-- Browser check tester par.
+- Browser check on the tester.
 
-## 9. Risks / jo humare haath mein nahi
+## 9. Risks / what is not in our hands
 - Platform API access approvals (Meta advanced access, Google Standard token, X form, Pinterest Standard).
-- Payment method platform par user ka hona chahiye.
+- The payment method on the platform must be the user's.
 - Platform ad review (minutes–24h).
-- AI galti kar sakti hai → isliye review board + "kyun?" notes + paused default.
-- Video creative AI se nahi (upload hi).
+- AI can make mistakes → hence the review board + "Why?" notes + paused default.
+- No video creative from AI (upload only).

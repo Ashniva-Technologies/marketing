@@ -55,7 +55,7 @@ describe("LaunchPanel", () => {
     expect(screen.getByText("Paused")).toBeInTheDocument();
     expect(screen.getByText("Payment method missing")).toBeInTheDocument();
     expect(screen.getByTestId("confetti")).toBeInTheDocument();
-    const links = screen.getAllByRole("link", { name: /Builder mein kholo/ });
+    const links = screen.getAllByRole("link", { name: /Open in builder/ });
     expect(links.map((l) => l.getAttribute("href"))).toEqual(["/w/ws_1/campaigns/new?draft=d_meta", "/w/ws_1/campaigns/new?draft=d_google"]);
     await user.click(screen.getByRole("button", { name: /Try again/ }));
     expect(onLaunch).toHaveBeenCalledWith(["d_google"]);

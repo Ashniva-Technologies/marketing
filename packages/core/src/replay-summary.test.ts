@@ -42,14 +42,11 @@ const visit: ReplayFacts = {
 };
 
 describe("rule-based summaries", () => {
-  it("say what the visitor did and where they got stuck, in English and Hinglish", () => {
-    const en = ruleBasedReplaySummary(visit, "en");
+  it("say what the visitor did and where they got stuck, in English", () => {
+    const en = ruleBasedReplaySummary(visit);
     expect(en.summary).toBe("The visitor viewed 2 pages in 1m 35s (mobile, paid) and clicked 9 times; they left from /contact without converting.");
     expect(en.points[0]).toBe('Started the form but stopped at the "Budget" field.');
     expect(en.points.join(" ")).toContain("button.submit");
-    const hi = ruleBasedReplaySummary(visit, "hi");
-    expect(hi.summary).toContain("page dekhe");
-    expect(hi.points[0]).toContain("ruk gaya");
   });
 
   it("explain why people leave a page", () => {
@@ -66,7 +63,7 @@ describe("rule-based summaries", () => {
       formStops: [{ form: "Enquiry", field: "Budget", count: 7 }],
       devices: [{ device: "mobile", sessions: 15, leftHere: 11 }],
     };
-    const en = ruleBasedPageSummary(page, "en");
+    const en = ruleBasedPageSummary(page);
     expect(en.summary).toContain("12 (60%) left from /contact");
     expect(en.points[0]).toBe('7 visitors stopped at "Budget" in the "Enquiry" form.');
     expect(en.points.at(-1)).toMatch(/never scroll past the top/);

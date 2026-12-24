@@ -70,7 +70,8 @@ export const VARIANT_COUNT_MAX = 5;
 
 export const variantRequestSchema = z.object({
   count: z.number().int().min(VARIANT_COUNT_MIN).max(VARIANT_COUNT_MAX).default(4),
-  language: z.string().trim().max(40).default("English"),
+  /** "Hinglish" was offered once; it now reads as English. */
+  language: z.string().trim().max(40).default("English").transform((l) => (/^hinglish$/i.test(l) || !l ? "English" : l)),
   /** Extra direction from the person, e.g. "push the free trial" */
   angle: z.string().trim().max(300).optional(),
 });

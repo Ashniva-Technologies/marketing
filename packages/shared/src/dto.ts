@@ -635,6 +635,10 @@ export interface LeadDTO {
   lostAt?: string | null;
   bookingValue?: number | null;
   paidAmount?: number | null;
+  refundedAmount?: number | null;
+  refundPending?: number | null;
+  /** Verified payments less refunds; Lead ROI uses it instead of the booked value */
+  netCollections?: number | null;
   nextFollowUpAt?: string | null;
   /** The CRM's lead number and reference ids (the CRM owns customers, patients, bookings, deployments and renewals) */
   leadNo?: string | null;
@@ -730,9 +734,16 @@ export interface LeadRoiRow {
   genuine?: number;
   qualified: number;
   won: number;
-  /** Sum of the values of won leads */
+  /** Net collections (payments less refunds) of every lead whose CRM reports them; the booked value of won leads otherwise */
   revenue: number;
-  /** Won leads that have no value yet */
+  /** Payments received before refunds, and refunds paid back: only of leads whose CRM reports net collections */
+  grossCollections?: number;
+  refunded?: number;
+  /** The part of `revenue` that is only a booked value: won leads whose CRM reports no payments */
+  bookedRevenue?: number;
+  /** refunded / grossCollections, in %; null with no payments */
+  refundRatePct?: number | null;
+  /** Won leads with neither a value nor net collections yet */
   wonWithoutValue: number;
   costPerLead: number | null;
   costPerQualified: number | null;
@@ -757,6 +768,8 @@ export interface LeadRoiResponse {
   wonWithoutValue: number;
   /** Money the CRM reports as received from these leads, whatever their status */
   received: number;
+  /** "net": at least one lead has net collections, so ROAS is the Net Collection ROAS; "value": booked values of won leads */
+  revenueBasis?: "net" | "value";
   /** "genuine": cost per lead is worked out on genuine leads (no Invalid, Duplicate or Spam); "all" otherwise */
   leadsBasis?: "all" | "genuine";
   /** Only workspaces on the sales / operation statuses */

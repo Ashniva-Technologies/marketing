@@ -173,13 +173,14 @@ export function conversionLevelsReached(lead: {
   bookingConfirmedAt?: Date | string | null;
   deployedAt?: Date | string | null;
   paidAt?: Date | string | null;
+  paidAmount?: number | null;
 }): { key: ConversionLevelKey; at: Date | null }[] {
   const d = (v: Date | string | null | undefined) => (v ? new Date(v) : null);
   const out: { key: ConversionLevelKey; at: Date | null }[] = [];
   if (isQualifiedStage(lead.status) || lead.qualifiedAt) out.push({ key: "QUALIFIED", at: d(lead.qualifiedAt) });
   if (lead.status === "WON" || lead.bookingConfirmedAt) out.push({ key: "WON", at: d(lead.bookingConfirmedAt) });
   if (lead.deployedAt) out.push({ key: "DEPLOYED", at: d(lead.deployedAt) });
-  if (lead.paidAt) out.push({ key: "PAID", at: d(lead.paidAt) });
+  if (lead.paidAt || (lead.paidAmount ?? 0) > 0) out.push({ key: "PAID", at: d(lead.paidAt) });
   return out;
 }
 

@@ -59,6 +59,9 @@ const ALIASES = {
   lostRemarks: ["lostremarks"],
   bookingValue: ["bookingvalue"],
   paidAmount: ["paidamount"],
+  refundedAmount: ["refundedamount"],
+  refundPending: ["refundpending"],
+  netCollections: ["netcollections"],
 } as const;
 
 /** What the CRM says about who this lead is: its own ids, and how the enquiry relates to earlier ones. */
@@ -92,7 +95,7 @@ const MILESTONE_ALIASES = {
 } as const;
 
 /** Keys of the Carelix feed that restate something already read (labels, derived values) or only matter to the CRM: not kept as form answers. */
-const DERIVED_KEYS = ["stage", "marketingclass", "opsoutcome", "salesstatuslabel", "opsstatuslabel", "lostreasonlabel", "lostarea", "lostreasonmissing", "kind", "updatedat", "nextfollowupat", "followupat"];
+const DERIVED_KEYS = ["stage", "marketingclass", "opsoutcome", "salesstatuslabel", "opsstatuslabel", "lostreasonlabel", "lostarea", "lostreasonmissing", "kind", "updatedat", "grossinvoiced", "creditnotes", "netinvoiced", "outstandingamount", "nextfollowupat", "followupat"];
 
 const plain = (k: string) => k.toLowerCase().replace(/[\s_-]/g, "");
 
@@ -116,6 +119,9 @@ interface IncomingLead {
   lostRemarks: string | null;
   bookingValue: number | null;
   paidAmount: number | null;
+  refundedAmount: number | null;
+  refundPending: number | null;
+  netCollections: number | null;
   milestones: NonNullable<StatusPatch["milestones"]>;
   /** The CRM's next follow-up time (a future moment) */
   followUpAt: Date | null;
@@ -212,7 +218,7 @@ export function readLead(raw: unknown, map?: LeadFieldMap | null): IncomingLead 
   const rawReason = take("lostReason", 80);
   const lostReason = rawReason ? (parseLostReason(rawReason) ?? null) : null;
   const lostRemarks = take("lostRemarks", 500);
-  const moneyOf = (name: "bookingValue" | "paidAmount") => {
+  const moneyOf = (name: "bookingValue" | "paidAmount" | "refundedAmount" | "refundPending" | "netCollections") => {
     const raw = take(name, 40);
     const v = raw ? parseLeadValue(raw) : null;
     if (raw && v === null) throw new Rejected(`${name} must be a number of zero or more, like 12500.`);
@@ -220,6 +226,9 @@ export function readLead(raw: unknown, map?: LeadFieldMap | null): IncomingLead 
   };
   const bookingValue = moneyOf("bookingValue");
   const paidAmount = moneyOf("paidAmount");
+  const refundedAmount = moneyOf("refundedAmount");
+  const refundPending = moneyOf("refundPending");
+  const netCollections = moneyOf("netCollections");
   const milestones: IncomingLead["milestones"] = {};
   for (const [key, alias] of Object.entries(MILESTONE_ALIASES) as [keyof typeof MILESTONE_ALIASES, string][]) {
     const e = entries.get(alias);
@@ -305,7 +314,7 @@ export function readLead(raw: unknown, map?: LeadFieldMap | null): IncomingLead 
   // A CRM that sends its own display words ("Not Reachable") has those kept as the status it used; else the word it sent.
   const labels = [entries.get("salesstatuslabel")?.value, entries.get("opsstatuslabel")?.value].map((v) => text(v, 40)).filter((v): v is string => !!v);
   const externalStatus = labels.length ? labels.join(" / ").slice(0, 80) : rawStatus;
-  return { crmId, phoneCrmId, reference, name, email, phone, status, fine, lostReason, lostRemarks, bookingValue, paidAmount, milestones, followUpAt, refs, externalStatus, note, source, campaignName, createdTime, metaLeadId, gclid, value, fields };
+  return { crmId, phoneCrmId, reference, name, email, phone, status, fine, lostReason, lostRemarks, bookingValue, paidAmount, refundedAmount, refundPending, netCollections, milestones, followUpAt, refs, externalStatus, note, source, campaignName, createdTime, metaLeadId, gclid, value, fields };
 }
 
 /** The lead this one is a newer copy of: sent before by this source, or already synced from Meta. */
@@ -351,9 +360,12 @@ function statusPatchOf(input: IncomingLead): StatusPatch | null {
     ...(input.lostRemarks ? { lostRemarks: input.lostRemarks } : {}),
     ...(input.bookingValue != null ? { bookingValue: input.bookingValue } : {}),
     ...(input.paidAmount != null ? { paidAmount: input.paidAmount } : {}),
+    ...(input.refundedAmount != null ? { refundedAmount: input.refundedAmount } : {}),
+    ...(input.refundPending != null ? { refundPending: input.refundPending } : {}),
+    ...(input.netCollections != null ? { netCollections: input.netCollections } : {}),
     ...(Object.keys(input.milestones).length ? { milestones: input.milestones } : {}),
   };
-  const sentStatus = patch.status !== undefined || Object.keys(input.fine).length > 0 || patch.lostReason !== undefined || patch.lostRemarks !== undefined || patch.bookingValue !== undefined || patch.paidAmount !== undefined;
+  const sentStatus = patch.status !== undefined || Object.keys(input.fine).length > 0 || patch.lostReason !== undefined || patch.lostRemarks !== undefined || patch.bookingValue !== undefined || patch.paidAmount !== undefined || patch.refundedAmount !== undefined || patch.refundPending !== undefined || patch.netCollections !== undefined;
   return sentStatus ? patch : null;
 }
 

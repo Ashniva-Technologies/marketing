@@ -14,6 +14,8 @@ import { PASSWORD, addMember, createConnection, createOrg, createUser, createWor
 
 let mails: string[] = [];
 beforeEach(async () => {
+  // The invoices below use fixed dates in late 2026, and an invoice turns overdue once today passes its due date.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-12T06:00:00Z") });
   await resetDb();
   forgetPortalHost();
   mails = [];
@@ -21,7 +23,10 @@ beforeEach(async () => {
   vi.spyOn(console, "info").mockImplementation((msg: unknown) => void mails.push(String(msg)));
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 // Valid GSTINs (check character computed): Maharashtra (27) and Karnataka (29).
 const AGENCY_GSTIN = "27AAPFU0939F1ZV";

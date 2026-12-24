@@ -1,6 +1,7 @@
 /**
  * The AI weekly summary card on a site's Overview: read it (written on first view and cached per week),
- * regenerate it (managers and up, a few times a week), and pick its language.
+ * and regenerate it (managers and up, a few times a week). Summaries are always in English; the settings
+ * call stays for pages opened before that and turns an old language choice back to English.
  */
 import { SummaryRateLimitError, audit, siteWeeklySummary, summaryDTO } from "@ashniva/core";
 import { prisma } from "@ashniva/db";
@@ -58,7 +59,7 @@ siteAiSummaryRouter.put("/site/properties/:propertyId/ai-summary/settings", requ
       ip: req.ip,
     });
   }
-  // A new language rewrites this week's summary (not counted as a regeneration).
+  // A summary saved in another language is rewritten (not counted as a regeneration).
   const row = await siteWeeklySummary(p.id, { userId: req.userId });
   res.json(dto(req, row));
 });

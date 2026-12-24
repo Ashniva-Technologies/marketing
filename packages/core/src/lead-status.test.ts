@@ -19,6 +19,18 @@ describe("planStatusChange: stage from the finer status", () => {
     expect(q.data.qualifiedAt).toBeUndefined();
   });
 
+  it("a CRM's milestone date fills one we never saw, even when the lead has moved on, and never moves a date already set", () => {
+    const sent = new Date("2026-12-09T08:00:00Z");
+    // Qualified and then marked Duplicate between two reads: the Qualified date still arrives.
+    const p = planStatusChange(lead(), { salesStatus: "DUPLICATE", milestones: { qualifiedAt: sent } }, flag);
+    expect(p.data).toMatchObject({ salesStatus: "DUPLICATE", qualifiedAt: sent });
+    expect(p.stage).not.toBe("QUALIFIED");
+    // A date we already hold stays.
+    const kept = planStatusChange(lead({ status: "LOST", salesStatus: "DUPLICATE", marketingClass: "Duplicate", qualifiedAt: at }), { salesStatus: "DUPLICATE", milestones: { qualifiedAt: sent } }, flag);
+    expect(kept.data.qualifiedAt).toBeUndefined();
+    expect(kept.data.status).toBeUndefined();
+  });
+
   it("Contact Attempted and Not Reachable are Contacted: only the finer status changes between them", () => {
     const p = planStatusChange(lead({ status: "CONTACTED", salesStatus: "CONTACT_ATTEMPTED" }), { salesStatus: "NOT_REACHABLE" }, flag);
     expect(p.stageChanged).toBe(false);
@@ -62,6 +74,11 @@ describe("planStatusChange: service and payment never change the stage", () => {
     expect(again.data.deployedAt).toBeUndefined();
     const paid = planStatusChange(won(), { paymentStatus: "PAID", paidAmount: 12000.456 }, flag);
     expect(paid.data).toMatchObject({ paymentStatus: "PAID", paidAt: at, paidAmount: 12000.46 });
+    // A part payment is the first payment received; nothing paid yet is not.
+    expect(planStatusChange(won(), { paymentStatus: "PARTIAL", paidAmount: 7700 }, flag).data).toMatchObject({ paymentStatus: "PARTIAL", paidAt: at });
+    expect(planStatusChange(won(), { paymentStatus: "UNPAID", paidAmount: 0 }, flag).data.paidAt).toBeUndefined();
+    const earlier = new Date("2026-11-01T00:00:00Z");
+    expect(planStatusChange({ ...won(), paidAt: earlier }, { paymentStatus: "PAID" }, flag).data.paidAt).toBeUndefined();
   });
   it("cancelled before deployment counts as cancelled after booking; after deployment it does not", () => {
     expect(planStatusChange(won(), { serviceStatus: "CANCELLED" }, flag).data.cancelledAfterBookingAt).toEqual(at);

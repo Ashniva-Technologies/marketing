@@ -10,7 +10,7 @@ import { defineConfig } from "vitest/config";
  * package's own `test` script.
  */
 const root = import.meta.dirname;
-const ignore = ["**/node_modules/**", "**/dist/**", "**/.next/**", "**/._*"];
+const ignore = ["**/node_modules/**", "**/.claude/**", "**/dist/**", "**/.next/**", "**/._*"];
 
 export default defineConfig({
   test: {

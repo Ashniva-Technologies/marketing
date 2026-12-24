@@ -20,7 +20,7 @@ import { toastError } from "@/lib/forms";
 import { qk2, useAiStatus } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
-const LANGUAGES = ["English", "Hinglish", "Hindi"] as const;
+const LANGUAGES = ["English", "Hindi"] as const;
 const fatigueKey = (ws: string, campaignId?: string) => ["creative-fatigue", ws, campaignId ?? "all"] as const;
 
 /**

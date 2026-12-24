@@ -22,6 +22,7 @@ import { useState } from "react";
 import { LostReasonDialog } from "@/components/leads/lost-reason-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { money } from "@/lib/format";
 import { useLeadHistory } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -136,7 +137,7 @@ export function StatusModelPanel({
         <h3 className="text-[0.8125rem] font-semibold text-muted-foreground">Status</h3>
         <div className="flex items-center gap-1.5">
           <Badge dot className={STAGE_TONE[lead.status]}>{LEAD_STATUS_LABELS[lead.status]}</Badge>
-          {lead.marketingClass && <Badge variant="outline">{lead.marketingClass}</Badge>}
+          {lead.marketingClass && <Badge variant="outline">Outcome: {lead.marketingClass}</Badge>}
         </div>
       </div>
 
@@ -185,6 +186,16 @@ export function StatusModelPanel({
             ))}
           </Select>
         </div>
+      )}
+      {lead.netCollections != null && (
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-xl border bg-sunken p-3.5 text-sm" data-testid="lead-billing">
+          {([["Payments received", lead.paidAmount], ["Refunds processed", lead.refundedAmount], ["Refund pending", lead.refundPending], ["Net collections", lead.netCollections]] as const).filter(([label, v]) => label !== "Refund pending" || !!v).map(([label, v]) => (
+            <div key={label}>
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="font-semibold tabular-nums">{v ? money(v, lead.currency ?? "INR") : "None"}</dd>
+            </div>
+          ))}
+        </dl>
       )}
       {lead.cancelledAfterBookingAt && <p className="text-xs text-muted-foreground">Cancelled after booking. The lead stays Won; it is counted under cancellations, not removed.</p>}
 

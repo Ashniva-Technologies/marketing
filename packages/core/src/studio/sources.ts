@@ -148,11 +148,13 @@ export const leadsSource: SourceDef = {
     cancelledAfterBooking: sql`(count(*) FILTER (WHERE l."cancelledAfterBookingAt" IS NOT NULL))::float8`,
     netBookings: sql`(count(*) FILTER (WHERE l."bookingConfirmedAt" IS NOT NULL AND l."cancelledAfterBookingAt" IS NULL))::float8`,
     deployed: sql`(count(*) FILTER (WHERE l."deployedAt" IS NOT NULL))::float8`,
-    paid: sql`(count(*) FILTER (WHERE l."paidAt" IS NOT NULL))::float8`,
+    paid: sql`(count(*) FILTER (WHERE l."paidAt" IS NOT NULL OR l."paidAmount" > 0))::float8`,
     lostWithoutReason: sql`(count(*) FILTER (WHERE l.status = 'LOST' AND l."lostReasonMissing"))::float8`,
     opsAlerts: sql`(count(*) FILTER (WHERE l."opsStatus" = 'PROFILE_UNAVAILABLE'))::float8`,
-    bookingValue: sql`coalesce(sum(l."bookingValue") FILTER (WHERE l."bookingConfirmedAt" IS NOT NULL AND l."cancelledAfterBookingAt" IS NULL), 0)::float8`,
+    bookingValue: sql`coalesce(sum(coalesce(l."bookingValue", l.value)) FILTER (WHERE l."bookingConfirmedAt" IS NOT NULL AND l."cancelledAfterBookingAt" IS NULL), 0)::float8`,
     paidAmount: sql`coalesce(sum(l."paidAmount"), 0)::float8`,
+    refundedAmount: sql`coalesce(sum(l."refundedAmount"), 0)::float8`,
+    netCollections: sql`coalesce(sum(l."netCollections"), 0)::float8`,
     daysToBooking: sql`(${days("bookingConfirmedAt", "createdTime")})::float8`,
     daysToQualify: sql`(${days("qualifiedAt", "createdTime")})::float8`,
     contacted: sql`(count(*) FILTER (WHERE ${CONTACTED}))::float8`,
@@ -231,7 +233,7 @@ export const leadRoiSource: SourceDef = {
         count(*) FILTER (WHERE NOT coalesce(${NOT_GENUINE}, false)) AS genuine,
         count(*) FILTER (WHERE l.status IN (${raw(QUALIFIED_STAGES_SQL)})) AS qualified,
         count(*) FILTER (WHERE l.status = 'WON') AS won,
-        coalesce(sum(l.value) FILTER (WHERE l.status = 'WON'), 0) AS revenue
+        coalesce(sum(coalesce(l."netCollections", CASE WHEN l.status = 'WON' THEN l.value END)), 0) AS revenue
       FROM leads l
       WHERE l."workspaceId" = ${ctx.workspaceId} AND l.quality <> 'SPAM' AND NOT l."isPartial"
         AND l."createdTime" >= ${addDay(range.from, -1)}::timestamp AND l."createdTime" < ${addDay(range.to, 2)}::timestamp

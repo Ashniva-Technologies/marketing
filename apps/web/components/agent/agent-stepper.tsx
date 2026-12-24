@@ -6,7 +6,7 @@ import { motion } from "motion/react";
 import { AGENT_STEPS, stepIndex } from "@/lib/campaign-agent-queries";
 import { cn } from "@/lib/utils";
 
-/** Brief → Sawaal → Plan → Build → Review → Launch, driven by the run's status. */
+/** Brief → Questions → Plan → Build → Review → Launch, driven by the run's status. */
 export function AgentStepper({ run, className }: { run: Pick<AgentRunDto, "status" | "plan" | "review" | "launch"> | null; className?: string }) {
   const { current, stopped } = stepIndex(run);
   return (

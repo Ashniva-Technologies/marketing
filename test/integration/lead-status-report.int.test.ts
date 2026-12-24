@@ -58,6 +58,16 @@ describe("status report in Lead ROI", () => {
     expect(r.timeInStage.daysToBooking).toBeGreaterThan(0);
   });
 
+  it("counts a part payment as paid, and a CRM feed's value as the booking amount", async () => {
+    const s = await setup("SALES_OPS");
+    const one = await prisma.lead.findFirstOrThrow({ where: { workspaceId: s.workspace.id, salesStatus: "QUALIFIED_LEAD" } });
+    await prisma.lead.update({ where: { id: one.id }, data: { status: "WON", bookingConfirmedAt: at, value: 15400, paymentStatus: "PARTIAL", paidAmount: 7700, refundedAmount: 2200, netCollections: 5500 } });
+    const r = (await (await as(s.owner)).get(`${s.base}/lead-roi?from=${DAY}&to=${DAY}`)).body.statusReport;
+    expect(r.funnel).toMatchObject({ booked: 3, netBooked: 2, paid: 2 });
+    expect(r.bookingValue).toBe(35400);
+    expect(r.paidAmount).toBe(27700);
+  });
+
   it("keeps cost per lead on every lead, and has no status report, outside the sales / operation statuses", async () => {
     const s = await setup("SIMPLE");
     const res = await (await as(s.owner)).get(`${s.base}/lead-roi?from=${DAY}&to=${DAY}`);

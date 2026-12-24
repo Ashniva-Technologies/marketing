@@ -14,9 +14,9 @@ export function CustomerPanel({ workspaceId, lead, timezone }: { workspaceId: st
   const others = related.data?.leads ?? [];
   const facts: [string, string][] = [
     ["Lead no.", lead.leadNo],
-    ["Customer", lead.customerId],
-    ["Patient", lead.patientId],
-    ["Booking", lead.bookingId],
+    ["Customer ID", lead.customerId],
+    ["Patient ID", lead.patientId],
+    ["Booking ID", lead.bookingId],
     ["Deployments", lead.deploymentIds?.join(", ")],
     ["Renewals", lead.renewalIds?.join(", ")],
     ["Invoices", lead.invoiceNos?.join(", ")],

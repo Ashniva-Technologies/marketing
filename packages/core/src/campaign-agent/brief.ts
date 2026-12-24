@@ -228,15 +228,6 @@ export function parseLanguages(text: string): string[] | undefined {
   return out.length ? out : undefined;
 }
 
-/** Whether the person wrote in Hindi (Devanagari), Hinglish (Roman Hindi) or English — Ashniva answers in the same. */
-export function detectLanguage(text: string): "hi" | "hinglish" | "en" {
-  if (/[ऀ-ॿ]/.test(text)) return "hi";
-  const words = text.toLowerCase().match(/[a-z]+/g) ?? [];
-  const hinglish = new Set(["hai", "hain", "chahiye", "mein", "me", "aur", "ke", "ka", "ki", "ko", "se", "par", "pe", "karna", "karo", "kar", "wale", "wala", "liye", "kitna", "mahine", "hafte", "din", "log", "logon", "bhi", "nahi", "abhi", "tak", "chalao", "chalana", "banao", "dena", "do", "hum", "humein", "hamara", "mera", "meri", "apna"]);
-  const hits = words.filter((w) => hinglish.has(w)).length;
-  return hits >= 2 || (words.length > 0 && hits / words.length > 0.12) ? "hinglish" : "en";
-}
-
 /** Everything the rules can read from one piece of text. */
 export function briefFromRules(text: string, ctx: Pick<BriefContext, "today">): AgentBrief {
   const out: AgentBrief = {};
@@ -307,11 +298,11 @@ export function mergeBriefs(...parts: (AgentBrief | undefined)[]): AgentBrief {
 const nul = <T extends z.ZodType>(t: T) => t.nullable();
 
 export const briefAiSchema = z.object({
-  title: z.string().describe("A short title for this campaign, 3-6 words, in the brief's language"),
-  reply: z.string().describe("One or two friendly sentences confirming what you understood, in the same language and script the person used (Hinglish = Roman Hindi)"),
+  title: z.string().describe("A short title for this campaign, 3-6 words, always in English"),
+  reply: z.string().describe("One or two friendly sentences confirming what you understood, always in plain English, whatever language the person used"),
   goal: nul(z.enum(AGENT_GOALS)).describe("LEADS for enquiries/forms/calls, SALES for online orders, TRAFFIC for website visits, AWARENESS for reach, APP_INSTALLS, STORE_VISITS"),
-  product: nul(z.string()).describe("What is being advertised, in a few words"),
-  offer: nul(z.string()).describe("The offer or key message, if any"),
+  product: nul(z.string()).describe("What is being advertised, in a few words, in English"),
+  offer: nul(z.string()).describe("The offer or key message, if any, in English"),
   platforms: nul(z.array(z.enum(PLATFORMS))).describe("Ad platforms named in the brief; null if none were named"),
   locations: nul(z.array(z.object({ name: z.string().describe("City, state or country name in English"), countryCode: nul(z.string()).describe("ISO 3166-1 alpha-2, e.g. IN") }))).describe("Places to target; null if none were named"),
   budgetAmount: nul(z.number()).describe("The budget amount as a plain number in the workspace currency (50k = 50000, 1 lakh = 100000)"),
@@ -326,13 +317,13 @@ export const briefAiSchema = z.object({
   destination: nul(z.enum(AGENT_DESTINATIONS)).describe("LEAD_FORM when people fill a form on the platform, WEBSITE for a website/landing page, WHATSAPP, CALL"),
   websiteUrl: nul(z.string()).describe("Website or landing page link if given"),
   phone: nul(z.string()).describe("Phone number for calls, if given"),
-  tone: nul(z.string()).describe("Tone for the ads, if the brief asks for one"),
-  notes: nul(z.string()).describe("Anything else important for the ads (constraints, audience notes)"),
+  tone: nul(z.string()).describe("Tone for the ads, if the brief asks for one, in English"),
+  notes: nul(z.string()).describe("Anything else important for the ads (constraints, audience notes), in English"),
 });
 export type BriefAi = z.infer<typeof briefAiSchema>;
 
 const BRIEF_SYSTEM =
-  "You are Ashniva, a friendly performance-marketing assistant for Indian businesses. Read an advertiser's brief (English, Hindi in Devanagari or Hinglish in Roman script) and extract it into the JSON fields. Only fill what the brief actually says or clearly implies; use null for anything not stated. Never invent budgets, dates, links or phone numbers. Resolve relative dates (\"is mahine\" = this month, \"agle hafte\" = next week, \"kal se\" = from tomorrow) against the date given. Amounts: 50k = 50000, 1.5 lakh = 150000, 2 crore = 20000000. Place names in English (e.g. \"Dilli\" = Delhi).";
+  "You are Ashniva, a friendly performance-marketing assistant for Indian businesses. Read an advertiser's brief (English, Hindi in Devanagari or Hinglish in Roman script) and extract it into the JSON fields. Only fill what the brief actually says or clearly implies; use null for anything not stated. Never invent budgets, dates, links or phone numbers. Resolve relative dates (\"is mahine\" = this month, \"agle hafte\" = next week, \"kal se\" = from tomorrow) against the date given. Amounts: 50k = 50000, 1.5 lakh = 150000, 2 crore = 20000000. Place names in English (e.g. \"Dilli\" = Delhi). Understand any of these languages, but always write the title, the reply and every text field in natural English, never in Hindi or Hinglish.";
 
 export function briefFromAi(a: BriefAi, ctx: Pick<BriefContext, "currency">): AgentBrief {
   const loc = a.locations?.map((l) => ({ name: l.name, ...(l.countryCode && /^[A-Za-z]{2}$/.test(l.countryCode) ? { countryCode: l.countryCode.toUpperCase() } : {}) }));

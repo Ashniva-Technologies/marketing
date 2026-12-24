@@ -308,7 +308,8 @@ describe("bring in leads created in the CRM", () => {
     let rows: ReturnType<typeof lsqRow>[] = [];
     mockCrm({ modified: () => rows });
     const { conn } = await connectLsq(s);
-    rows = [crmOnly("lsq-walkin", "Opportunity", new Date(Date.now() + 500))];
+    // The CRM gives whole seconds: a record made in the same second as connecting would read as made before it.
+    rows = [crmOnly("lsq-walkin", "Opportunity", new Date(Date.now() + 1500))];
     const out = await pullCrmChanges(await prisma.crmConnection.findUniqueOrThrow({ where: { id: conn.id } }));
     expect(out).toMatchObject({ imported: 1, updated: 1, skipped: 0 });
 

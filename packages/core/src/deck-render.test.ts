@@ -87,7 +87,7 @@ describe("renderDeckPdf", () => {
 
 describe("deck headings and template reasons", () => {
   it("are in the deck's language", () => {
-    expect(deckHeadings("hinglish").changes).toBe("Humne kya badla");
+    expect(deckHeadings("en").changes).toBe("What we changed");
     expect(deckHeadings("hi").next).toBe("आगे क्या करेंगे");
   });
 

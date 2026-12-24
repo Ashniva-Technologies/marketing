@@ -140,6 +140,8 @@ export interface QualityContext {
   repeatWindowHours?: number;
   /** Why the matched site visit looked automated, if it did */
   botSignal?: string | null;
+  /** Read from the client's own CRM, which keeps the phone and email to itself: missing contact details say nothing about the lead */
+  contactInCrm?: boolean;
 }
 
 export interface QualityVerdict {
@@ -170,7 +172,7 @@ export function scoreLeadQuality(lead: QualityInput, ctx: QualityContext): Quali
     if (phone.test) add(50, "Phone number looks made up (repeated or running digits)");
     else if (!phone.valid) add(35, phone.reason ?? "Phone number isn't valid");
   }
-  if (!email && !phone) add(30, "No email or phone to follow up on");
+  if (!email && !phone && !ctx.contactInCrm) add(30, "No email or phone to follow up on");
 
   if (isTestValue(lead.name)) add(45, "Name is a test value");
   else if (isGibberishName(lead.name)) add(30, "Name looks like random typing");

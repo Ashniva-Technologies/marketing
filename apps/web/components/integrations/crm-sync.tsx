@@ -7,7 +7,6 @@ import {
   CRM_INFO,
   CRM_PROVIDERS,
   LEADSQUARED_HOSTS,
-  LEAD_STATUSES,
   LEAD_STATUS_LABELS,
   planHasFeature,
   type CrmConnectionDTO,

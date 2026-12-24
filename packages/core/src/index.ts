@@ -66,6 +66,7 @@ export * from "./web-push";
 export * from "./push-notifications";
 export * from "./lead-workflow";
 export * from "./lead-status";
+export * from "./lead-revenue";
 export * from "./predicted-conversions";
 export * from "./lead-scoring";
 export * from "./crm-sync";

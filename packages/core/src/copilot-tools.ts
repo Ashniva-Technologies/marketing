@@ -36,6 +36,7 @@ import { compareCreativeTags, getCreativeInsights } from "./creative-insights"; 
 import { listCompetitorAds, listCompetitors } from "./competitor-ads"; // Competitor ads
 import { dayIn } from "./digest";
 import { addTotals, fxContext, roundMoney, scaleMoney, type FxContext } from "./fx";
+import { BOOKED_VALUE_ONLY } from "./lead-revenue";
 import { rootCauseAnalysis } from "./root-cause"; // Why did this change?
 
 export interface CopilotContext {
@@ -456,9 +457,11 @@ const leadRoi: ToolDef<{ from?: string; to?: string; platform?: Platform }> = {
     const accounts = await accountsOf(ctx, a.platform);
     const fx = await fxContext(ctx.currency, accounts, range);
     const ids = accounts.map((x) => x.id);
-    const [spendRows, leadRows] = await Promise.all([
+    const leadWhere = { workspaceId: ctx.workspaceId, createdTime: zonedRange(ctx, range), ...(a.platform ? { platform: a.platform } : {}) };
+    const [spendRows, leadRows, bookedRows] = await Promise.all([
       ids.length ? prisma.metricDaily.findMany({ where: { level: "CAMPAIGN", adAccountId: { in: ids }, date: metricDates(range) }, select: { entityId: true, adAccountId: true, date: true, spend: true } }) : [],
-      prisma.lead.groupBy({ by: ["campaignId", "campaignName", "status"], where: { workspaceId: ctx.workspaceId, createdTime: zonedRange(ctx, range), ...(a.platform ? { platform: a.platform } : {}) }, _count: { _all: true }, _sum: { value: true } }),
+      prisma.lead.groupBy({ by: ["campaignId", "campaignName", "status"], where: leadWhere, _count: { _all: true }, _sum: { netCollections: true } }),
+      prisma.lead.groupBy({ by: ["campaignId", "campaignName"], where: { ...leadWhere, ...BOOKED_VALUE_ONLY }, _sum: { value: true } }),
     ]);
     type Acc = { name: string; spend: number; leads: number; qualified: number; won: number; revenue: number };
     const acc = new Map<string, Acc>();
@@ -477,8 +480,12 @@ const leadRoi: ToolDef<{ from?: string; to?: string; platform?: Platform }> = {
       if (isQualifiedStage(l.status)) x.qualified += l._count._all;
       if (l.status === "WON") {
         x.won += l._count._all;
-        x.revenue += num(l._sum.value);
       }
+      x.revenue += num(l._sum.netCollections);
+    }
+    for (const l of bookedRows) {
+      const k = l.campaignId && names.has(l.campaignId) ? l.campaignId : `name:${l.campaignName ?? "No campaign"}`;
+      get(k, (l.campaignId && names.get(l.campaignId)) || l.campaignName || "No campaign").revenue += num(l._sum.value);
     }
     const row = (k: string | null, x: Acc) => ({
       campaignId: k && !k.startsWith("name:") ? k : null,

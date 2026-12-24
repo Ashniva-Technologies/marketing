@@ -38,7 +38,7 @@ function fakeFrom(schema: Json, key = "", n = { i: 0 }): unknown {
     case "string":
       n.i += 1;
       if (key === "title") return "Diwali sofa sale";
-      if (key === "reply") return "Samajh gayi!";
+      if (key === "reply") return "Got it!";
       if (key === "interests") return ["Furniture", "Home decor", "Shopping"][n.i % 3];
       if (key === "themes") return ["sofa sale", "buy sofa online", "sofa offers"][n.i % 3];
       if (key === "keywords") return `sofa deal ${n.i}`;
@@ -86,6 +86,10 @@ async function plannedRun(w: Awaited<ReturnType<typeof world>>) {
   expect(run.status).toBe("ASKING");
   expect(run.questions!.length).toBeGreaterThan(0);
   expect(run.questions!.length).toBeLessThanOrEqual(4);
+  // A Hinglish brief is understood, and answered in English.
+  expect(run.brief).toMatchObject({ platforms: ["META", "GOOGLE"], budget: { amount: 50000 }, goal: "LEADS" });
+  expect(run.messages.at(-1)!.text).toBe("Got it! A few quick questions:");
+  expect(run.questions!.map((q) => q.text)).toContain("Where should people leave their details?");
   const asked: string[][] = [];
   for (let round = 0; round < 3 && run.status === "ASKING"; round++) {
     asked.push(run.questions!.map((q) => q.id));
@@ -153,6 +157,8 @@ describe("campaign agent", () => {
     const done = (await a.get(`${w.base}/runs/${run.id}`)).body as AgentRunDto;
     expect(done.status).toBe("DONE");
     expect(done.launch).toHaveLength(2);
+    expect(done.messages.find((m) => m.kind === "review")!.text).toMatch(/^Drafts are ready on /);
+    expect(done.messages.find((m) => m.kind === "launch")!.text).toMatch(/^Done! Created paused on /);
     expect(done.launch!.every((r) => r.ok && r.paused && r.campaignIds.length > 0)).toBe(true);
     const campaigns = await prisma.campaign.findMany({ where: { id: { in: done.launch!.flatMap((r) => r.campaignIds) } } });
     expect(campaigns.every((c) => c.status !== "ACTIVE")).toBe(true);
@@ -214,6 +220,12 @@ describe("campaign agent", () => {
     const s = await (await as(w.owner)).put(`${w.base}/settings`).send({ defaultPlatforms: ["META"], language: "en" });
     expect(s.status).toBe(200);
     expect(s.body).toMatchObject({ defaultPlatforms: ["META"], language: "en", startPaused: true });
+    // A choice saved before the agent became English only reads as English.
+    await prisma.agentSettings.update({ where: { workspaceId: w.workspace.id }, data: { language: "hinglish" } });
+    expect((await (await as(w.owner)).get(`${w.base}/settings`)).body.language).toBe("en");
+    const old = await (await as(w.owner)).put(`${w.base}/settings`).send({ language: "hinglish" });
+    expect(old.status).toBe(200);
+    expect(old.body.language).toBe("en");
   });
 
   it("stops cleanly when the organization is out of AI tokens, and limits runs per day", async () => {

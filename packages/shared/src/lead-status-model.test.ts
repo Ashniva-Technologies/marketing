@@ -176,6 +176,9 @@ describe("conversionLevelsReached", () => {
     expect(conversionLevelsReached({ status: "WON", qualifiedAt: at, bookingConfirmedAt: at, deployedAt: at, paidAt: at }).map((l) => l.key)).toEqual(["QUALIFIED", "WON", "DEPLOYED", "PAID"]);
     // Lost after booking: the Won level stays reached.
     expect(conversionLevelsReached({ status: "LOST", bookingConfirmedAt: at }).map((l) => l.key)).toContain("WON");
+    // Any payment received counts as Paid, even with no date for it.
+    expect(conversionLevelsReached({ status: "WON", bookingConfirmedAt: at, paidAmount: 7700 })).toContainEqual({ key: "PAID", at: null });
+    expect(conversionLevelsReached({ status: "WON", bookingConfirmedAt: at, paidAmount: 0 }).map((l) => l.key)).not.toContain("PAID");
   });
 });
 

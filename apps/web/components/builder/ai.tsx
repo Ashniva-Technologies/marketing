@@ -94,7 +94,7 @@ export function BriefDialog({
               </Select>
             </FormField>
             <FormField id="language" label="Language">
-              <Input id="language" value={draft.language} onChange={set("language")} placeholder="English, Hindi, Hinglish…" />
+              <Input id="language" value={draft.language} onChange={set("language")} placeholder="English, Hindi, Tamil…" />
             </FormField>
           </div>
         </div>

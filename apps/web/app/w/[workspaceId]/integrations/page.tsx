@@ -1,6 +1,6 @@
 "use client";
 
-import { CONNECT_CREDENTIALS, PLATFORM_INFO, credentialGroupFor, isPlatformShown, type AdAccountDTO, type ConnectionDTO, type Platform } from "@ashniva/shared";
+import { CONNECT_CREDENTIALS, PLATFORM_INFO, isPlatformShown, type AdAccountDTO, type ConnectionDTO, type Platform } from "@ashniva/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,

@@ -53,6 +53,16 @@ describe("StatusModelPanel", () => {
     expect(screen.getByText("Booking confirmed")).toBeInTheDocument();
   });
 
+  it("shows the CRM's money after refunds, and nothing when the CRM reports none", () => {
+    panel(lead({ status: "WON", paidAmount: 7700, refundedAmount: 2200, refundPending: 0, netCollections: 5500 }));
+    const box = screen.getByTestId("lead-billing");
+    expect(within(box).getByText("Net collections").nextSibling).toHaveTextContent("₹5,500");
+    expect(within(box).getByText("Refunds processed").nextSibling).toHaveTextContent("₹2,200");
+    document.body.innerHTML = "";
+    panel(lead({ status: "WON" }));
+    expect(screen.queryByTestId("lead-billing")).toBeNull();
+  });
+
   it("a lead lost without a reason waits for one: Add reason saves it", async () => {
     const onUpdate = panel(lead({ status: "LOST", salesStatus: "CLOSED_LOST", lostReasonMissing: true, lostArea: "UNKNOWN" }));
     expect(screen.getByText("No reason recorded")).toBeInTheDocument();

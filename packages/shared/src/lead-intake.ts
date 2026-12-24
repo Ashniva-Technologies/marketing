@@ -47,6 +47,9 @@ export const LEAD_MAP_TARGETS = [
   "followUpAt",
   "bookingValue",
   "paidAmount",
+  "refundedAmount",
+  "refundPending",
+  "netCollections",
 ] as const;
 export type LeadMapTarget = (typeof LEAD_MAP_TARGETS)[number];
 export const LEAD_MAP_LABELS: Record<LeadMapTarget, string> = {
@@ -71,6 +74,9 @@ export const LEAD_MAP_LABELS: Record<LeadMapTarget, string> = {
   followUpAt: "Next follow-up",
   bookingValue: "Booking value",
   paidAmount: "Paid amount",
+  refundedAmount: "Refunded amount",
+  refundPending: "Refund pending",
+  netCollections: "Net collections (after refunds)",
 };
 
 /**
