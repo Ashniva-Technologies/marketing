@@ -4,6 +4,7 @@ import { isDynamicKey, isLiveMetric } from "@ashniva/shared";
 import type {
   LeadFollowUpDTO,
   LeadHistoryEventDTO,
+  RelatedLeadDTO,
   AdAccountDTO,
   OverviewCatalogExtras,
   LayoutScope,
@@ -478,3 +479,11 @@ export function useFollowUpActions(workspaceId: string, leadId: string) {
   });
   return { schedule, finish };
 }
+
+/** The same customer's other enquiries (same CRM customer id or phone). */
+export const useRelatedLeads = (workspaceId: string, leadId: string | null) =>
+  useQuery({
+    queryKey: ["lead-related", workspaceId, leadId],
+    queryFn: () => api<{ leads: RelatedLeadDTO[] }>(`/workspaces/${workspaceId}/leads/${leadId}/related`),
+    enabled: Boolean(leadId),
+  });

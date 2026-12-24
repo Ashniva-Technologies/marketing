@@ -3,6 +3,7 @@ import { prisma, num, type Lead, type LeadFollowUp, type Prisma } from "@ashniva
 import {
   FOLLOW_UP_FILTERS,
   type LeadFollowUpDTO,
+  type RelatedLeadDTO,
   CRM_LEADS,
   LEAD_NOTE_MAX,
   LEAD_QUALITIES,
@@ -297,6 +298,19 @@ export const toDTO = (l: Lead, estCost: number | null, currency: string, users: 
   bookingValue: l.bookingValue == null ? null : num(l.bookingValue),
   paidAmount: l.paidAmount == null ? null : num(l.paidAmount),
   nextFollowUpAt: l.nextFollowUpAt?.toISOString() ?? null,
+  leadNo: l.leadNo,
+  customerId: l.customerId,
+  patientId: l.patientId,
+  bookingId: l.bookingId,
+  deploymentIds: l.deploymentIds,
+  renewalIds: l.renewalIds,
+  invoiceNos: l.invoiceNos,
+  previousLeadId: l.previousLeadId,
+  customerType: l.customerType,
+  leadType: l.leadType,
+  requirementType: l.requirementType,
+  originalSource: l.originalSource,
+  currentSource: l.currentSource,
   externalStatus: l.externalStatus,
 });
 
@@ -551,6 +565,17 @@ const followUpHttp = (err: unknown): never => {
   if (err instanceof FollowUpError) throw err.code === "not_found" ? notFound("Follow-up") : new HttpError(422, err.code, err.message);
   throw err;
 };
+
+/** The same customer's other enquiries: the same CRM customer id, or the same phone number. Newest first. */
+leadsRouter.get("/leads/:leadId/related", async (req, res) => {
+  const lead = await prisma.lead.findFirst({ where: { id: String(req.params.leadId), workspaceId: req.workspace!.id } });
+  if (!lead) throw notFound("Lead");
+  const same: Prisma.LeadWhereInput[] = [...(lead.customerId ? [{ customerId: lead.customerId }] : []), ...(lead.phoneKey ? [{ phoneKey: lead.phoneKey }] : []), ...(lead.previousLeadId ? [{ id: lead.previousLeadId }] : []), { previousLeadId: lead.id }];
+  const rows = await prisma.lead.findMany({ where: { workspaceId: lead.workspaceId, id: { not: lead.id }, OR: same }, orderBy: { createdTime: "desc" }, take: 25 });
+  res.json({
+    leads: rows.map((r) => ({ id: r.id, leadNo: r.leadNo, name: r.name, status: r.status, salesStatus: r.salesStatus, opsStatus: r.opsStatus, createdTime: r.createdTime.toISOString(), source: r.source, isPrevious: r.id === lead.previousLeadId }) satisfies RelatedLeadDTO),
+  });
+});
 
 /** A lead's follow-ups: open ones first (soonest due), then the last few closed. */
 leadsRouter.get("/leads/:leadId/follow-ups", async (req, res) => {

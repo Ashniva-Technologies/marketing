@@ -169,6 +169,8 @@ describe("the Carelix lead feed (v2)", () => {
     opsStatus: null,
     opsStatusLabel: null,
     marketingClass: "Genuine",
+    customerId: "CU0009",
+    customerType: "FIRST_TIME",
     lostReason: null,
     lostReasonMissing: false,
     fields: { "Lead no.": "CH00000007", Query: "Nurse at home", "Sales status": "Not Reachable", "Operation status": "", City: "Delhi", Owner: "Neha S" },
@@ -193,6 +195,8 @@ describe("the Carelix lead feed (v2)", () => {
     const lead = await prisma.lead.findFirstOrThrow({ where: s.where });
     // Not reachable is a sales status that stays in the Contacted stage.
     expect(lead).toMatchObject({ name: "Asha Verma", source: "web", status: "CONTACTED", salesStatus: "NOT_REACHABLE", phone: null, email: null, externalStatus: "Not Reachable" });
+    expect(lead).toMatchObject({ leadNo: "CH00000007", customerId: "CU0009", customerType: "FIRST_TIME" });
+    expect(JSON.stringify(lead.fields)).not.toContain("CU0009");
     expect(lead.fields).toMatchObject({ "Lead no.": ["CH00000007"], Query: ["Nurse at home"], Owner: ["Neha S"] });
     expect((await prisma.leadSettings.findUniqueOrThrow({ where: { workspaceId: s.workspace.id } })).statusModel).toBe("SALES_OPS");
 

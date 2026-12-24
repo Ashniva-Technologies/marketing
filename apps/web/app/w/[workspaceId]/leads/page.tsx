@@ -55,6 +55,7 @@ import { errorMessage } from "@/lib/api";
 import { useDateRange, useDateRangeStore } from "@/lib/date-range";
 import { money } from "@/lib/format";
 import { LeadScorePanel, ScoreNumber } from "@/components/leads/lead-score";
+import { CustomerPanel } from "@/components/leads/customer-panel";
 import { FollowUpsPanel } from "@/components/leads/follow-ups";
 import { FineStatusBadges, LeadTimeline, STAGE_TONE, StatusModelPanel } from "@/components/leads/status-model";
 import { LeadFollowUp, LeadToolCards, QualityBadge, SpeedToLead } from "@/components/leads/lead-automation";
@@ -765,6 +766,9 @@ function PlatformLeads({ platform }: { platform: LeadPlatform }) {
                 </div>
                 <div className="animate-rise" style={vars({ "--i": 3 })}>
                   <LeadCalls key={open.id} leadId={open.id} />
+                </div>
+                <div className="animate-rise" style={vars({ "--i": 3 })}>
+                  <CustomerPanel key={open.id} workspaceId={workspace.id} lead={open} timezone={data.timezone} />
                 </div>
                 <div className="animate-rise" style={vars({ "--i": 3 })}>
                   <FollowUpsPanel key={open.id} workspaceId={workspace.id} lead={open} canManage={canManage} timezone={data.timezone} />

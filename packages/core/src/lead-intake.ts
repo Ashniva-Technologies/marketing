@@ -61,6 +61,25 @@ const ALIASES = {
   paidAmount: ["paidamount"],
 } as const;
 
+/** What the CRM says about who this lead is: its own ids, and how the enquiry relates to earlier ones. */
+export interface LeadRefs {
+  leadNo?: string;
+  customerId?: string;
+  patientId?: string;
+  bookingId?: string;
+  deploymentIds?: string[];
+  renewalIds?: string[];
+  invoiceNos?: string[];
+  /** The CRM's lead number of the lead this one follows */
+  previousLeadNo?: string;
+  customerType?: string;
+  leadType?: string;
+  requirementType?: string;
+  preferredStaff?: string;
+  originalSource?: string;
+  currentSource?: string;
+}
+
 /** Milestone dates a CRM can send (ISO text). They are the sender's own times, kept instead of the time we heard of them. */
 const MILESTONE_ALIASES = {
   qualifiedAt: "qualifiedat",
@@ -73,7 +92,7 @@ const MILESTONE_ALIASES = {
 } as const;
 
 /** Keys of the Carelix feed that restate something already read (labels, derived values) or only matter to the CRM: not kept as form answers. */
-const DERIVED_KEYS = ["stage", "marketingclass", "opsoutcome", "salesstatuslabel", "opsstatuslabel", "lostreasonlabel", "lostarea", "lostreasonmissing", "leadid", "kind", "updatedat", "nextfollowupat", "followupat"];
+const DERIVED_KEYS = ["stage", "marketingclass", "opsoutcome", "salesstatuslabel", "opsstatuslabel", "lostreasonlabel", "lostarea", "lostreasonmissing", "kind", "updatedat", "nextfollowupat", "followupat"];
 
 const plain = (k: string) => k.toLowerCase().replace(/[\s_-]/g, "");
 
@@ -100,6 +119,8 @@ interface IncomingLead {
   milestones: NonNullable<StatusPatch["milestones"]>;
   /** The CRM's next follow-up time (a future moment) */
   followUpAt: Date | null;
+  /** The CRM's own reference ids and customer facts (kept as references; the CRM is the system of record) */
+  refs: LeadRefs;
   /** The sender's own status word, as received (kept even when it maps to no stage) */
   externalStatus: string | null;
   note: string | null;
@@ -208,6 +229,38 @@ export function readLead(raw: unknown, map?: LeadFieldMap | null): IncomingLead 
     if (when && !Number.isNaN(when.getTime()) && when.getTime() <= Date.now() + 60_000) milestones[key] = when;
   }
   for (const k of DERIVED_KEYS) if (entries.has(k)) used.add(k);
+  const refs: LeadRefs = {};
+  const refText = (alias: string, max = 60) => {
+    const e = entries.get(alias);
+    if (!e) return undefined;
+    used.add(alias);
+    return text(e.value, max) ?? undefined;
+  };
+  const refList = (alias: string) => {
+    const e = entries.get(alias);
+    if (!e) return undefined;
+    used.add(alias);
+    const list = (Array.isArray(e.value) ? e.value : [e.value]).map((v) => text(v, 60)).filter((v): v is string => !!v);
+    return list.length ? list.slice(0, 50) : undefined;
+  };
+  const set = <K extends keyof LeadRefs>(k: K, v: LeadRefs[K] | undefined) => {
+    if (v !== undefined) refs[k] = v;
+  };
+  set("leadNo", refText("leadid") ?? refText("leadno"));
+  set("customerId", refText("customerid"));
+  set("patientId", refText("patientid"));
+  set("bookingId", refText("bookingid"));
+  set("deploymentIds", refList("deploymentids"));
+  set("renewalIds", refList("renewalids"));
+  set("invoiceNos", refList("invoicenos"));
+  set("previousLeadNo", refText("previousleadid"));
+  set("customerType", refText("customertype"));
+  set("leadType", refText("leadtype"));
+  set("requirementType", refText("requirementtype"));
+  set("preferredStaff", refText("preferredstaff"));
+  set("originalSource", refText("originalsource"));
+  set("currentSource", refText("currentsource"));
+  used.add("duplicateofleadid");
   const followRaw = entries.get("nextfollowupat")?.value ?? entries.get("followupat")?.value;
   const followUp = typeof followRaw === "string" ? new Date(followRaw) : null;
   const followUpAt = followUp && !Number.isNaN(followUp.getTime()) ? followUp : null;
@@ -252,18 +305,41 @@ export function readLead(raw: unknown, map?: LeadFieldMap | null): IncomingLead 
   // A CRM that sends its own display words ("Not Reachable") has those kept as the status it used; else the word it sent.
   const labels = [entries.get("salesstatuslabel")?.value, entries.get("opsstatuslabel")?.value].map((v) => text(v, 40)).filter((v): v is string => !!v);
   const externalStatus = labels.length ? labels.join(" / ").slice(0, 80) : rawStatus;
-  return { crmId, phoneCrmId, reference, name, email, phone, status, fine, lostReason, lostRemarks, bookingValue, paidAmount, milestones, followUpAt, externalStatus, note, source, campaignName, createdTime, metaLeadId, gclid, value, fields };
+  return { crmId, phoneCrmId, reference, name, email, phone, status, fine, lostReason, lostRemarks, bookingValue, paidAmount, milestones, followUpAt, refs, externalStatus, note, source, campaignName, createdTime, metaLeadId, gclid, value, fields };
 }
 
 /** The lead this one is a newer copy of: sent before by this source, or already synced from Meta. */
-async function existingLead(source: LeadSource, lead: IncomingLead): Promise<Lead | null> {
+async function existingLead(source: LeadSource, lead: IncomingLead, repeat?: { previous: Lead | null }): Promise<Lead | null> {
   const byCrmId = (crmId: string) => prisma.lead.findUnique({ where: { leadSourceId_crmId: { leadSourceId: source.id, crmId } } });
-  const sent = (await byCrmId(lead.crmId)) ?? (lead.phoneCrmId ? await byCrmId(lead.phoneCrmId) : null);
+  let sent = (await byCrmId(lead.crmId)) ?? (lead.phoneCrmId ? await byCrmId(lead.phoneCrmId) : null);
+  // Without an id of the sender's own, the same contact detail finds the lead it was. A customer who comes back after that lead
+  // was Won or Lost is a new enquiry, linked to the earlier one; only an open lead is updated. (Workspaces on the sales / operation statuses.)
+  if (sent && !lead.reference && repeat) {
+    // The newest of that contact's enquiries is the one a re-send belongs to.
+    const newest = await prisma.lead.findFirst({ where: { leadSourceId: source.id, OR: [{ crmId: { startsWith: `${sent.crmId}:r` } }] }, orderBy: { createdTime: "desc" } });
+    if (newest) sent = newest;
+  }
+  if (sent && !lead.reference && repeat && (sent.status === "WON" || sent.status === "LOST") && (await usesStatusModel(source.workspaceId))) {
+    repeat.previous = sent;
+    return null;
+  }
   if (sent || !lead.metaLeadId) return sent;
   const synced = await prisma.lead.findUnique({ where: { orgId_platform_externalId: { orgId: source.orgId, platform: "META", externalId: lead.metaLeadId } } });
   // Another client's lead in the same organization is never touched.
   if (synced && synced.workspaceId !== source.workspaceId) throw new Rejected("That metaLeadId belongs to another workspace.");
   return synced;
+}
+
+/** The CRM's reference ids and customer facts as lead columns. Only what was sent; a missing value never wipes one. */
+async function refColumns(workspaceId: string, selfId: string | null, refs: LeadRefs): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
+  for (const k of ["leadNo", "customerId", "patientId", "bookingId", "customerType", "leadType", "requirementType", "preferredStaff", "originalSource", "currentSource"] as const) if (refs[k]) out[k] = refs[k];
+  for (const k of ["deploymentIds", "renewalIds", "invoiceNos"] as const) if (refs[k]) out[k] = refs[k];
+  if (refs.previousLeadNo) {
+    const prev = await prisma.lead.findFirst({ where: { workspaceId, leadNo: refs.previousLeadNo, ...(selfId ? { id: { not: selfId } } : {}) }, select: { id: true } });
+    if (prev) out.previousLeadId = prev.id;
+  }
+  return out;
 }
 
 /** The status-model part of what a sender sent, as the plan wants it. Empty when it sent no status information at all. */
@@ -281,9 +357,14 @@ function statusPatchOf(input: IncomingLead): StatusPatch | null {
   return sentStatus ? patch : null;
 }
 
+const usesStatusModel = async (workspaceId: string) => (await prisma.leadSettings.findUnique({ where: { workspaceId }, select: { statusModel: true } }))?.statusModel === "SALES_OPS";
+
 async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead; outcome: "CREATED" | "UPDATED"; stageChanged: boolean; reference: string | null }> {
   const input = readLead(raw, (source.fieldMap as LeadFieldMap | null) ?? null);
-  const current = await existingLead(source, input);
+  const repeat: { previous: Lead | null } = { previous: null };
+  const current = await existingLead(source, input, repeat);
+  // The id this enquiry is stored under: a returning customer's new enquiry must not collide with the closed lead's id.
+  if (repeat.previous) input.crmId = `${repeat.previous.crmId?.split(":r")[0] ?? input.crmId}:r${(await prisma.lead.count({ where: { leadSourceId: source.id, crmId: { startsWith: `${repeat.previous.crmId?.split(":r")[0] ?? input.crmId}:r` } } })) + 1}`;
   const patch = statusPatchOf(input);
 
   if (current) {
@@ -294,6 +375,7 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
     const fineChanged = !!plan && (plan.fineChanged || plan.events.length > 0);
     const noteChanged = input.note !== null && input.note !== current.note;
     const valueChanged = input.value !== null && input.value !== (current.value == null ? null : Number(current.value));
+    const refCols = await refColumns(current.workspaceId, current.id, input.refs);
     const lead = await prisma.$transaction(async (tx) => {
       const row = await tx.lead.update({
       where: { id: current.id },
@@ -309,6 +391,7 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
         ...(input.campaignName && !current.connectionId ? { campaignName: input.campaignName } : {}),
         ...(Object.keys(input.fields).length ? { fields: { ...(current.fields as Record<string, string[]>), ...input.fields } } : {}),
         ...(plan?.data ?? {}),
+        ...refCols,
         // The sender's own word for the stage, whenever it sends one
         ...(input.externalStatus ? { externalStatus: input.externalStatus, externalStatusAt: when } : {}),
         ...(noteChanged ? { note: input.note } : {}),
@@ -345,6 +428,8 @@ async function storeLead(source: LeadSource, raw: unknown): Promise<{ lead: Lead
       fields: input.fields,
       createdTime: input.createdTime ?? new Date(),
       ...((plan?.data ?? {}) as Record<string, unknown>),
+      ...(await refColumns(source.workspaceId, null, input.refs)),
+      ...(repeat.previous ? { previousLeadId: repeat.previous.id, customerType: input.refs.customerType ?? "EXISTING", leadType: input.refs.leadType ?? "REPEAT_REQUIREMENT" } : {}),
       status: stage,
       note: input.note,
       // The first stage on the lead's timeline, then each finer status the sender gave

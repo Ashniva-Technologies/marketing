@@ -636,6 +636,20 @@ export interface LeadDTO {
   bookingValue?: number | null;
   paidAmount?: number | null;
   nextFollowUpAt?: string | null;
+  /** The CRM's lead number and reference ids (the CRM owns customers, patients, bookings, deployments and renewals) */
+  leadNo?: string | null;
+  customerId?: string | null;
+  patientId?: string | null;
+  bookingId?: string | null;
+  deploymentIds?: string[];
+  renewalIds?: string[];
+  invoiceNos?: string[];
+  previousLeadId?: string | null;
+  customerType?: string | null;
+  leadType?: string | null;
+  requirementType?: string | null;
+  originalSource?: string | null;
+  currentSource?: string | null;
   /** The status word the CRM or webhook sent last, as received */
   externalStatus?: string | null;
 }
@@ -657,6 +671,20 @@ export interface UpdateLeadInput {
   lostRemarks?: string | null;
   bookingValue?: number | null;
   paidAmount?: number | null;
+}
+
+/** An enquiry of the same customer (same CRM customer id or phone number): GET /leads/:id/related. */
+export interface RelatedLeadDTO {
+  id: string;
+  leadNo: string | null;
+  name: string | null;
+  status: LeadStatus;
+  salesStatus: string | null;
+  opsStatus: string | null;
+  createdTime: string;
+  source: string | null;
+  /** This is the lead that came before the one being looked at */
+  isPrevious: boolean;
 }
 
 /** One follow-up on a lead (GET/POST /leads/:id/follow-ups). */

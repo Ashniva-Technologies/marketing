@@ -781,6 +781,25 @@ model Lead {
   nextFollowUpAt      DateTime?
   /// For a Duplicate Lead: the lead it duplicates
   duplicateOfLeadId   String?
+  /// The CRM's own human-readable lead number (CH00000007), and its reference ids. The CRM is the system of record: these are
+  /// references, not tables of ours.
+  leadNo              String?
+  customerId          String?
+  patientId           String?
+  bookingId           String?
+  deploymentIds       String[]    @default([])
+  renewalIds          String[]    @default([])
+  invoiceNos          String[]    @default([])
+  /// The earlier lead (ours) of the same customer this one follows; set when a closed customer comes back
+  previousLeadId      String?
+  customerType        String?
+  leadType            String?
+  requirementType     String?
+  preferredStaff      String?
+  originalSource      String?
+  currentSource       String?
+  /// Last 10 digits of the phone, kept in step by a trigger (see the lead_customer_refs migration)
+  phoneKey            String?
 
   workspace  Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   connection PlatformConnection? @relation(fields: [connectionId], references: [id], onDelete: Cascade)
@@ -801,6 +820,8 @@ model Lead {
   @@index([workspaceId, salesStatus])
   @@index([workspaceId, opsStatus])
   @@index([workspaceId, lostArea])
+  @@index([workspaceId, phoneKey])
+  @@index([workspaceId, customerId])
   @@map("leads")
 }
 
