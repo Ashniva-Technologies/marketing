@@ -1,5 +1,5 @@
 /** Lead ROI: what each campaign's spend turned into, down to won leads and the money they brought. Mounted under the workspace router. */
-import { fxContext } from "@ashniva/core";
+import { NOT_GENUINE_CLASSES, fxContext, leadStatusReport } from "@ashniva/core";
 import { prisma, num } from "@ashniva/db";
 import { CRM_LEADS, PLATFORMS, breakEvenRoas, leadBilling, profitAfterAds, type LeadRoiResponse, type LeadRoiRow, type Platform, isQualifiedStage } from "@ashniva/shared";
 import { Router } from "express";
@@ -21,14 +21,14 @@ const query = z
     path: ["from"],
   });
 
-type Acc = { campaignId: string | null; name: string; platform: Platform | null; spend: number; leads: number; qualified: number; won: number; revenue: number; wonWithoutValue: number };
-const blankAcc = (campaignId: string | null, name: string, platform: Platform | null): Acc => ({ campaignId, name, platform, spend: 0, leads: 0, qualified: 0, won: 0, revenue: 0, wonWithoutValue: 0 });
+type Acc = { campaignId: string | null; name: string; platform: Platform | null; spend: number; leads: number; genuine: number; qualified: number; won: number; revenue: number; wonWithoutValue: number };
+const blankAcc = (campaignId: string | null, name: string, platform: Platform | null): Acc => ({ campaignId, name, platform, spend: 0, leads: 0, genuine: 0, qualified: 0, won: 0, revenue: 0, wonWithoutValue: 0 });
 
 const div = (a: number, b: number) => (b > 0 ? a / b : null);
 const cents = (n: number) => Math.round(n * 100) / 100;
 
 /** Turns running totals into a report row. `marginPct` set = profit is worked out. */
-export function roiRow(a: Acc, marginPct: number | null): LeadRoiRow {
+export function roiRow(a: Acc, marginPct: number | null, basis: "all" | "genuine" = "all"): LeadRoiRow {
   const spend = cents(a.spend);
   const revenue = cents(a.revenue);
   const cost = (n: number) => (spend > 0 && n > 0 ? cents(spend / n) : null);
@@ -38,11 +38,13 @@ export function roiRow(a: Acc, marginPct: number | null): LeadRoiRow {
     platform: a.platform,
     spend,
     leads: a.leads,
+    genuine: a.genuine,
     qualified: a.qualified,
     won: a.won,
     revenue,
     wonWithoutValue: a.wonWithoutValue,
-    costPerLead: cost(a.leads),
+    // On the sales / operation statuses a lead costs what a genuine lead costs: Invalid, Duplicate and Spam are not leads worth buying.
+    costPerLead: cost(basis === "genuine" ? a.genuine : a.leads),
     costPerQualified: cost(a.qualified),
     costPerWon: cost(a.won),
     roas: spend > 0 ? Math.round((revenue / spend) * 100) / 100 : null,
@@ -65,6 +67,8 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
   const q = parse(query, req.query);
   const workspaceId = req.workspace!.id;
   const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { timezone: true, currency: true, profitMarginPct: true } });
+  const salesOps = (await prisma.leadSettings.findUnique({ where: { workspaceId }, select: { statusModel: true } }))?.statusModel === "SALES_OPS";
+  const basis = salesOps ? ("genuine" as const) : ("all" as const);
   const createdTime = { gte: dayStart(q.from, ws.timezone), lt: dayStart(nextDay(q.to), ws.timezone) };
   const allAccounts = await workspaceAccounts(workspaceId);
   // CRM and website leads have no ad account, so they carry no spend.
@@ -75,7 +79,7 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
 
   const [leadRows, spendRows] = await Promise.all([
     prisma.lead.groupBy({
-      by: ["campaignId", "campaignName", "platform", "status"],
+      by: ["campaignId", "campaignName", "platform", "status", "marketingClass"],
       // Spam (see lead-quality.ts) is no lead: it never counts toward cost per lead or revenue.
       where: { workspaceId, createdTime, ...leadPlatform, quality: { not: "SPAM" }, isPartial: false /* abandoned-form leads are left out */ },
       _count: { _all: true },
@@ -110,6 +114,7 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
     const a = rowFor(l.campaignId, l.campaignName, l.platform);
     const n = l._count._all;
     a.leads += n;
+    if (!l.marketingClass || !NOT_GENUINE_CLASSES.includes(l.marketingClass)) a.genuine += n;
     if (isQualifiedStage(l.status)) a.qualified += n;
     if (l.status === "WON") {
       a.won += n;
@@ -138,6 +143,7 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
     for (const t of [p, total]) {
       t.spend += a.spend;
       t.leads += a.leads;
+      t.genuine += a.genuine;
       t.qualified += a.qualified;
       t.won += a.won;
       t.revenue += a.revenue;
@@ -153,11 +159,13 @@ leadRoiRouter.get("/lead-roi", requirePermission("data:view"), async (req, res) 
     fx: fx.info,
     marginPct: margin,
     breakEvenRoas: margin != null && margin > 0 ? breakEvenRoas(margin) : null,
-    totals: roiRow(total, margin),
-    byCampaign: worstFirst(accs.map((a) => roiRow(a, margin))),
-    byPlatform: worstFirst([...byPlatform.values()].map((a) => roiRow(a, margin))),
+    totals: roiRow(total, margin, basis),
+    byCampaign: worstFirst(accs.map((a) => roiRow(a, margin, basis))),
+    byPlatform: worstFirst([...byPlatform.values()].map((a) => roiRow(a, margin, basis))),
     wonWithoutValue: total.wonWithoutValue,
     received: cents(received),
+    leadsBasis: basis,
+    ...(salesOps ? { statusReport: await leadStatusReport({ workspaceId, createdTime, ...(q.platform ? { platform: q.platform === CRM_LEADS ? null : q.platform } : {}) }) } : {}),
   };
   res.json(body);
 });

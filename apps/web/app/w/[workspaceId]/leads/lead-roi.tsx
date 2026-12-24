@@ -4,6 +4,7 @@ import { PLATFORM_INFO, type LeadPlatform, type LeadRoiRow } from "@ashniva/shar
 import { Lightbulb } from "lucide-react";
 import { useState } from "react";
 import { ErrorState } from "@/components/app/states";
+import { StatusReportPanel } from "@/components/leads/status-report";
 import { SectionCard } from "@/components/ui/section-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -51,6 +52,7 @@ export function LeadRoi({ workspaceId, platform }: { workspaceId: string; platfo
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-3 px-5 pb-4">
         <Stat label="Ad spend" value={money(t.spend, cur)} />
         <Stat label="Cost per good lead" value={t.costPerQualified == null ? dash : money(t.costPerQualified, cur)} />
+        {data.leadsBasis === "genuine" && <Stat label="Cost per genuine lead" value={t.costPerLead == null ? dash : money(t.costPerLead, cur)} />}
         <Stat label="Revenue" value={money(t.revenue, cur)} />
         <Stat label="True ROAS" value={t.roas == null ? dash : multiple(t.roas)} />
       </div>
@@ -91,6 +93,8 @@ export function LeadRoi({ workspaceId, platform }: { workspaceId: string; platfo
           </tbody>
         </table>
       </div>
+      {data.leadsBasis === "genuine" && <p className="px-5 py-3 text-xs text-muted-foreground" data-testid="genuine-note">Costs are worked out on genuine leads: Invalid, Duplicate and Spam leads are not counted. The Leads column still shows every lead.</p>}
+      {data.statusReport && <StatusReportPanel report={data.statusReport} currency={cur} />}
       {data.fx.conversion === "unavailable" && <p className="px-5 py-3 text-xs text-muted-foreground">Some ad accounts use another currency and no exchange rate was available, so spend is shown unconverted.</p>}
     </SectionCard>
   );

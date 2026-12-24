@@ -726,6 +726,8 @@ export interface LeadRoiRow {
   platform: Platform | null;
   spend: number;
   leads: number;
+  /** Leads without Invalid, Duplicate and Spam; equals `leads` outside the sales / operation statuses */
+  genuine?: number;
   qualified: number;
   won: number;
   /** Sum of the values of won leads */
@@ -755,6 +757,35 @@ export interface LeadRoiResponse {
   wonWithoutValue: number;
   /** Money the CRM reports as received from these leads, whatever their status */
   received: number;
+  /** "genuine": cost per lead is worked out on genuine leads (no Invalid, Duplicate or Spam); "all" otherwise */
+  leadsBasis?: "all" | "genuine";
+  /** Only workspaces on the sales / operation statuses */
+  statusReport?: LeadStatusReport;
+}
+
+/** The sales / operation report (workspaces on the SALES_OPS statuses): funnel, lost leads, time in stage, alerts. */
+export interface LeadStatusReport {
+  funnel: {
+    leads: number;
+    /** Leads that are not Invalid, Duplicate or Spam */
+    genuine: number;
+    qualified: number;
+    forwarded: number;
+    booked: number;
+    /** Booked and not cancelled before the service started */
+    netBooked: number;
+    cancelledAfterBooking: number;
+    deployed: number;
+    paid: number;
+  };
+  lost: { total: number; /** Lost with no reason given (the CRM's close) */ noReason: number };
+  lostByArea: { area: string; label: string; count: number }[];
+  lostByReason: { reason: string | null; label: string; area: string; count: number }[];
+  /** Average time between steps; null with no data */
+  timeInStage: { hoursToQualify: number | null; hoursToForward: number | null; daysToBooking: number | null; daysToDeploy: number | null; daysToPaid: number | null };
+  opsAlerts: number;
+  bookingValue: number;
+  paidAmount: number;
 }
 
 /** One choice of a lead filter (ad set, ad, form) with how many leads it has in the current filter. */
