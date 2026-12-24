@@ -34,6 +34,7 @@ import {
   type SiteRealtimeDTO,
   type SiteReplayDTO,
   type SiteReplayListItemDTO,
+  isQualifiedStage,
 } from "@ashniva/shared";
 import { Router, type Request } from "express";
 import { randomBytes } from "node:crypto";
@@ -591,7 +592,7 @@ siteAnalyticsRouter.get("/site/properties/:propertyId/attribution", requirePermi
     const last = before[before.length - 1] ?? first;
     const a = row(label(first), first.channel);
     a.firstTouchLeads++;
-    if (lead.status === "QUALIFIED" || lead.status === "WON") a.qualified++;
+    if (isQualifiedStage(lead.status)) a.qualified++;
     if (lead.status === "WON") a.won++;
     row(label(last), last.channel).lastTouchLeads++;
   });

@@ -71,22 +71,22 @@ function chartSeries(d: DeckData) {
 /** Section headings in the deck's language (narrative headings are the client update's). */
 export function deckHeadings(lang: ClientUpdateLanguage) {
   const [happened, why, next] = SECTION_TITLES[lang];
-  const pick = (en: string, hinglish: string, hi: string) => (lang === "hi" ? hi : lang === "hinglish" ? hinglish : en);
+  const pick = (en: string, hi: string) => (lang === "hi" ? hi : en);
   return {
     happened,
     why,
     next,
-    kpis: pick("Results at a glance", "Results ek nazar mein", "नतीजे एक नज़र में"),
-    trend: pick("Spend and leads by day", "Roz ka spend aur leads", "रोज़ का खर्च और लीड्स"),
-    channels: pick("Channels", "Channels", "चैनल"),
-    campaigns: pick("Campaigns", "Campaigns", "कैंपेन"),
-    creatives: pick("Top ads", "Sabse achhe ads", "सबसे अच्छे विज्ञापन"),
-    changes: pick("What we changed", "Humne kya badla", "हमने क्या बदला"),
-    goals: pick("Goals", "Goals", "लक्ष्य"),
-    previous: pick("Before", "Pehle", "पहले"),
-    noChanges: pick("No changes were logged in this period.", "Is period mein koi badlav log nahi hua.", "इस अवधि में कोई बदलाव दर्ज नहीं हुआ."),
-    preparedFor: pick("Prepared for", "Taiyaar kiya", "के लिए तैयार"),
-    thanks: pick("Thank you", "Dhanyavaad", "धन्यवाद"),
+    kpis: pick("Results at a glance", "नतीजे एक नज़र में"),
+    trend: pick("Spend and leads by day", "रोज़ का खर्च और लीड्स"),
+    channels: pick("Channels", "चैनल"),
+    campaigns: pick("Campaigns", "कैंपेन"),
+    creatives: pick("Top ads", "सबसे अच्छे विज्ञापन"),
+    changes: pick("What we changed", "हमने क्या बदला"),
+    goals: pick("Goals", "लक्ष्य"),
+    previous: pick("Before", "पहले"),
+    noChanges: pick("No changes were logged in this period.", "इस अवधि में कोई बदलाव दर्ज नहीं हुआ."),
+    preparedFor: pick("Prepared for", "के लिए तैयार"),
+    thanks: pick("Thank you", "धन्यवाद"),
   };
 }
 

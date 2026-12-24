@@ -139,7 +139,7 @@ export function PlanCard({
                 <span className="truncate text-xs text-muted-foreground">{a.adAccountName}</span>
               </div>
               <p className="mt-1 text-[0.8125rem] text-muted-foreground">{a.structure.summary}</p>
-              {a.reason && <p className="mt-1 text-xs text-muted-foreground"><span className="font-semibold text-foreground">Kyun? </span>{a.reason}</p>}
+              {a.reason && <p className="mt-1 text-xs text-muted-foreground"><span className="font-semibold text-foreground">Why? </span>{a.reason}</p>}
             </motion.li>
           ))}
         </ul>
@@ -193,10 +193,10 @@ export function PlanCard({
         <div className="flex flex-wrap gap-2">
           <Button className="rounded-full" onClick={onApprove} disabled={!!pending}>
             {pending === "build" && <Loader2 className="animate-spin" />}
-            Theek hai, banao
+            Looks good, build it
           </Button>
           <Button variant="secondary" className="rounded-full" onClick={() => onEditingChange(true)} disabled={!!pending}>
-            <SlidersHorizontal /> Budget badlo
+            <SlidersHorizontal /> Change budget
           </Button>
         </div>
       )}
@@ -246,9 +246,9 @@ export function BudgetEditor({
   }
 
   return (
-    <form onSubmit={save} className="flex flex-col gap-4 rounded-2xl border bg-card p-4 animate-rise" aria-label="Budget badlo">
+    <form onSubmit={save} className="flex flex-col gap-4 rounded-2xl border bg-card p-4 animate-rise" aria-label="Change budget">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${uid}-total`}>Kul budget ({currency})</Label>
+        <Label htmlFor={`${uid}-total`}>Total budget ({currency})</Label>
         <Input
           id={`${uid}-total`}
           type="number"
@@ -290,7 +290,7 @@ export function BudgetEditor({
           Update plan
         </Button>
         <Button type="button" variant="ghost" className="rounded-full" onClick={onCancel} disabled={pending}>
-          Rehne do
+          Cancel
         </Button>
         <span className="text-xs text-muted-foreground tabular">Total: {pcts.reduce((a, b) => a + b, 0)}%</span>
       </div>

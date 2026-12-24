@@ -1,5 +1,5 @@
 /**
- * The AI copilot: answers questions about one workspace in English or Hinglish by calling read tools
+ * The AI copilot: answers questions about one workspace, always in English (questions may be typed in Hinglish), by calling read tools
  * (copilot-tools.ts) over a few rounds of structured output, then returns an answer with highlights, a chart
  * built from the tool data (never drawn by the model) and checked suggestions. Chats are kept per person.
  */
@@ -20,7 +20,6 @@ import {
 } from "@ashniva/shared";
 import { z } from "zod";
 import { appMapFor } from "./agent-app-map";
-import { isHinglish } from "./agent-help";
 import { guessHelp, recall, recipeFrom, relatedHelp, remember } from "./agent-memory";
 import { aiAvailable } from "./ai-client";
 import { aiBlockedReason, assistantBlockedReason, clip, meteredAiCall, type AiJsonCall } from "./ai-metered";
@@ -68,7 +67,7 @@ function systemPrompt(ctx: CopilotContext, canAct: boolean, question: string) {
   return [
     "You are the analytics copilot inside Ashniva Ads, an ad and lead management app used by Indian businesses and agencies. You answer questions about ONE workspace's ad campaigns, leads, website and conversions, using only the read-only tools listed in the request.",
     "Rules:",
-    "- Reply in the person's language: English, or Hinglish (Hindi in Roman/Latin script mixed with common English words) when they write that way. Never switch to Devanagari unless they use it.",
+    "- Always answer in plain English, including highlights and reasons, whatever language the question is in. People may write in Hindi or Hinglish (Hindi in Roman script): understand it, but reply in English.",
     "- Call tools to get numbers before answering. Never invent numbers, names or ids; use only what tools returned. If the data can't answer, say what is missing.",
     "- For 'why' questions, explain with the numbers behind it (e.g. CPL rose because CTR fell while CPM rose, or one campaign's leads dropped), and compare with the previous period.",
     `- Money is in the workspace currency (${ctx.currency}) unless a row says otherwise. Round sensibly.`,
@@ -164,9 +163,7 @@ export async function askCopilot(ctx: CopilotContext, input: { conversationId?: 
       return store(ctx, conversation, question, text, { ...rest, actions: [], suggestions: relatedHelp(ctx.role, question, 4).map((h) => h.ask[0]!).slice(1) }, now);
     }
     const memoryId = await remember(ctx, question, {});
-    const answer = isHinglish(question)
-      ? "Ye mujhe abhi nahi pata. Maine sawaal note kar liya hai; Settings → AI tokens me iska jawab likh do, phir ye main free me bata dunga."
-      : "I don't know this one yet. I've noted the question; write its answer in Settings → AI tokens and I'll give it from then on, for free.";
+    const answer = "I don't know this one yet. I've noted the question; write its answer in Settings → AI tokens and I'll give it from then on, for free.";
     return store(ctx, conversation, question, answer, { highlights: [], chart: null, actions: [], toolsUsed: [], from: "none", memoryId: memoryId ?? undefined, suggestions: relatedHelp(ctx.role, question, 3).map((h) => h.ask[0]!) }, now);
   }
 

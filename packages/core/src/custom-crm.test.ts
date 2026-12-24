@@ -155,3 +155,15 @@ describe("reading a CRM's API", () => {
     expect(previewWrite({ ...wc, bodyTemplate: '{"stage": {{status}}}' }, lead)).toMatchObject({ ok: false });
   });
 });
+
+describe("statusWord (write-back words)", () => {
+  it("prefers the operation status, then the sales status, then the stage", async () => {
+    const { statusWord } = await import("./custom-crm");
+    const cfg = { statusOut: { "ops:PROFILE_SHARED": "Shared", "sales:NOT_REACHABLE": "No answer", QUALIFIED: "Hot" } };
+    expect(statusWord(cfg, { status: "QUALIFIED", salesStatus: "FORWARDED_TO_OPS", opsStatus: "PROFILE_SHARED" })).toBe("Shared");
+    expect(statusWord(cfg, { status: "CONTACTED", salesStatus: "NOT_REACHABLE" })).toBe("No answer");
+    expect(statusWord(cfg, { status: "QUALIFIED" })).toBe("Hot");
+    expect(statusWord({ statusOut: {} }, { status: "QUALIFIED", opsStatus: "PROFILE_SHARED" }, true)).toBe("Profile Shared");
+    expect(statusWord({ statusOut: {} }, { status: "QUALIFIED" })).not.toBe("");
+  });
+});

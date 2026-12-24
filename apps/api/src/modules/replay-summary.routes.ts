@@ -32,7 +32,7 @@ replaySummaryRouter.get("/site/properties/:propertyId/replays/:sessionId/summary
   checkRefresh(req, q.refresh);
   const site = await siteOf(req);
   try {
-    const row = await replaySessionSummary(who(req), site.id, String(req.params.sessionId), { language: q.language, refresh: q.refresh });
+    const row = await replaySessionSummary(who(req), site.id, String(req.params.sessionId), { refresh: q.refresh });
     res.json(replaySummaryDTO(row) satisfies ReplaySummaryDTO);
   } catch (err) {
     throw mapped(err);
@@ -44,7 +44,7 @@ replaySummaryRouter.get("/site/properties/:propertyId/page-summary", aiLimiter, 
   checkRefresh(req, q.refresh);
   const site = await siteOf(req);
   try {
-    const row = await pageLeaveSummary(who(req), site.id, q.path, { language: q.language, refresh: q.refresh });
+    const row = await pageLeaveSummary(who(req), site.id, q.path, { refresh: q.refresh });
     res.json(replaySummaryDTO(row) satisfies ReplaySummaryDTO);
   } catch (err) {
     throw mapped(err);

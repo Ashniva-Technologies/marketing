@@ -201,13 +201,13 @@ export function SankeyView({ result }: { result: StudioResult }) {
 export function WaterfallView({ widget, result }: { widget: W<"waterfall">; result: StudioResult }) {
   const at = dimsOf(result).length;
   const m = metricsOf(result)[0]!;
-  let running = 0;
-  const data = result.rows.map((r) => {
+  // Each step starts where the one before it ended.
+  const data = result.rows.reduce<{ name: string; range: [number, number]; value: number; total: boolean }[]>((steps, r) => {
     const v = Number(r[at]) || 0;
-    const step = { name: label(result, r), range: [running, running + v] as [number, number], value: v, total: false };
-    running += v;
-    return step;
-  });
+    const from = steps.at(-1)?.range[1] ?? 0;
+    return [...steps, { name: label(result, r), range: [from, from + v], value: v, total: false }];
+  }, []);
+  const running = data.at(-1)?.range[1] ?? 0;
   if (widget.display.total) data.push({ name: "Total", range: [0, running], value: running, total: true });
   const fmt = (v: number) => formatValue(v, m.format, result.currency, { short: true });
   return (

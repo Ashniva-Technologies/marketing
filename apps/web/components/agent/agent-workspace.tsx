@@ -85,10 +85,10 @@ export function AgentWorkspace() {
             className="surface-card flex h-[min(720px,calc(100svh-9rem))] min-h-[480px] w-full min-w-0 flex-col overflow-hidden rounded-[20px] lg:sticky lg:top-20 lg:h-[calc(100svh-11rem)] lg:max-w-[470px] lg:flex-[1_1_400px]"
           >
             <div className="flex items-center justify-between gap-2 border-b px-4 py-2.5">
-              <span className="truncate text-sm font-bold">{run?.title || "Naya brief"}</span>
+              <span className="truncate text-sm font-bold">{run?.title || "New brief"}</span>
               {runId && (
                 <Button size="xs" variant="ghost" onClick={startNew}>
-                  <MessageSquarePlus /> Naya run
+                  <MessageSquarePlus /> New run
                 </Button>
               )}
             </div>
@@ -246,7 +246,7 @@ function Board({
                 <AlertDialogDescription>Ashniva will stop working on this run. Drafts already built stay in the builder, and nothing will launch.</AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel>Rehne do</AlertDialogCancel>
+                <AlertDialogCancel>Keep going</AlertDialogCancel>
                 <AlertDialogAction onClick={ctl.cancel}>Stop run</AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>

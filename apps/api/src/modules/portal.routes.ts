@@ -5,7 +5,7 @@
  * A client sees only workspaces the agency turned on for the portal and that their membership can open,
  * and only the dashboard cards the agency picked for each workspace.
  */
-import { audit, getFile, hashPassword, isOrgLocked, keyFromUrl, notify, queueLeadConversions, randomToken, sendMail, sha256, verifyPassword } from "@ashniva/core";
+import { audit, getFile, hashPassword, isOrgLocked, keyFromUrl, leadStatusEventData, notify, stageColumns, queueLeadConversions, randomToken, sendMail, sha256, verifyPassword } from "@ashniva/core";
 import { prisma, type ClientPortal, type Membership, type Organization, type Workspace } from "@ashniva/db";
 import {
   canHidePoweredBy,
@@ -26,6 +26,7 @@ import {
   type PortalSummaryDTO,
   type PortalWidget,
   type SiteSharedLeadDTO,
+  isQualifiedStage,
 } from "@ashniva/shared";
 import { portalBillingRouter } from "./portal-billing.routes"; // Client billing
 import { Router, type NextFunction, type Request, type RequestHandler, type Response } from "express";
@@ -438,7 +439,7 @@ ws.get("/leads", async (req, res) => {
     contact: maskContact(l.email, l.phone),
     source: SOURCE[l.platform ?? "CRM"] ?? l.platform ?? "Other",
     campaign: l.campaignName,
-    rating: l.status === "QUALIFIED" || l.status === "WON" ? "good" : l.status === "LOST" ? "bad" : null,
+    rating: isQualifiedStage(l.status) ? "good" : l.status === "LOST" ? "bad" : null,
     locked: (l.status === "WON" || l.status === "LOST" || l.status === "QUALIFIED") && !!l.statusUpdatedById,
     comment: l.clientComment,
   }));
@@ -461,10 +462,13 @@ ws.post("/leads/:leadId/feedback", authLimiter, async (req, res) => {
   const comment = input.comment === undefined ? lead.clientComment : input.comment || null;
   if (!move && comment === lead.clientComment) return void res.status(204).end();
 
-  await prisma.lead.update({
-    where: { id: lead.id },
-    data: { ...(move ? { status, statusUpdatedAt: new Date(), statusUpdatedById: null } : {}), clientComment: comment, clientCommentAt: new Date() },
-  });
+  await prisma.$transaction([
+    prisma.lead.update({
+      where: { id: lead.id },
+      data: { ...(move ? { ...stageColumns(lead, status, new Date(), status === "LOST" ? { reason: "OTHER", remarks: "Client rated as bad" } : undefined), status, statusUpdatedAt: new Date(), statusUpdatedById: null } : {}), clientComment: comment, clientCommentAt: new Date() },
+    }),
+    ...(move ? [prisma.leadStatusEvent.create({ data: leadStatusEventData(lead, lead.status, status, { via: `Client portal: ${req.portalCtx!.host}`, kind: "PORTAL", userId: null }) })] : []),
+  ]);
   await audit({
     orgId: org.id,
     workspaceId: workspace.id,

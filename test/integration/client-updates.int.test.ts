@@ -185,14 +185,14 @@ describe("the fact sheet and the AI text", () => {
     expect(ledger.tokens).toBe(-1200);
   });
 
-  it("falls back to the template when the AI invents a number, in the client's language", async () => {
+  it("falls back to the template when the AI invents a number, in English for an old Hinglish request", async () => {
     const { owner, workspace } = await setup();
-    setClientUpdateAi(ai({ happened: "Ads par ₹9,800 kharch hue aur 37 leads aaye.", why: "Diwali Sale achha chala.", next: "Budget Diwali Sale ko denge." }));
+    setClientUpdateAi(ai({ happened: "We spent ₹9,800 on ads and got 37 leads.", why: "Diwali Sale did well.", next: "We will give Diwali Sale the budget." }));
     const res = await (await as(owner)).post(`/api/workspaces/${workspace.id}/client-updates/preview`).send({ language: "hinglish" });
     expect(res.body.source).toBe("TEMPLATE");
     expect(res.body.fallbackReason).toMatch(/numbers that aren't in the facts \(37\)/);
-    expect(res.body.text).toMatch(/ads par ₹9,800 kharch hue \(pichle period se 75% zyada\) aur 14 leads aaye/);
-    expect(res.body.text).toMatch(/Hum Brand Search ko review karenge/);
+    expect(res.body.text).toMatch(/we spent ₹9,800 on ads \(75% more than the period before\) and got 14 leads/);
+    expect(res.body.text).toMatch(/We will review Brand Search/);
   });
 
   it("uses the template without calling AI when the organization is out of tokens", async () => {

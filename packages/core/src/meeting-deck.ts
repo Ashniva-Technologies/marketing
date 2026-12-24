@@ -10,6 +10,7 @@ import { num, prisma, Prisma, type MeetingDeck, type Organization, type Workspac
 import {
   PLATFORM_INFO,
   addDays,
+  clientUpdateLanguage,
   deckPeriod,
   money,
   multiple,
@@ -138,7 +139,7 @@ export async function buildDeckData(ws: Ws, org: OrgLite, kind: DeckKind, period
   });
 
   const changes = (await changesForPeriod(ws, period, lang, { take: 12 })).map((c) => ({ day: c.day, title: c.title, reason: c.reason }));
-  const reviewWord = kind === "monthly" ? { en: "monthly review", hinglish: "monthly review", hi: "मासिक समीक्षा" } : { en: "quarterly review", hinglish: "quarterly review", hi: "तिमाही समीक्षा" };
+  const reviewWord = kind === "monthly" ? { en: "monthly review", hi: "मासिक समीक्षा" } : { en: "quarterly review", hi: "तिमाही समीक्षा" };
   return {
     kind,
     title: `${ws.name}: ${period.label} ${reviewWord[lang]}`,
@@ -191,7 +192,7 @@ export async function generateMeetingDeck(deckId: string, now = new Date()): Pro
   const { org, ...ws } = deck.workspace;
   try {
     if (isOrgLocked(org, now)) throw new MeetingDeckError(403, "The organization's plan isn't active.");
-    const lang = (["en", "hi", "hinglish"].includes(deck.language) ? deck.language : "en") as ClientUpdateLanguage;
+    const lang = clientUpdateLanguage(deck.language);
     const label = deckPeriod(deck.kind as DeckKind, deck.periodEnd, deck.periodStart).label;
     const data = await buildDeckData(ws, org, deck.kind as DeckKind, { from: deck.periodStart, to: deck.periodEnd, label }, lang, { userId: deck.createdById, now });
     const [pptx, pdf] = await Promise.all([renderDeckPptx(data), renderDeckPdf(data)]);
@@ -231,7 +232,7 @@ export async function meetingDecksDTO(workspaceId: string): Promise<MeetingDeckD
     title: r.title,
     periodStart: r.periodStart,
     periodEnd: r.periodEnd,
-    language: r.language as ClientUpdateLanguage,
+    language: clientUpdateLanguage(r.language),
     status: r.status as MeetingDeckDTO["status"],
     error: r.error,
     sharedInPortal: r.sharedInPortal,

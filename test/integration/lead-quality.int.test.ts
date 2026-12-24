@@ -82,6 +82,16 @@ describe("labelling arriving leads", () => {
     expect(await botSignalOf({ workspaceId: s.workspace.id, email: "human@gmail.com", phone: null })).toBeNull();
   });
 
+  it("a lead read from the client's CRM is not suspicious for having no phone or email", async () => {
+    const s = await setup();
+    const row = async (kind: string) => {
+      const source = await prisma.leadSource.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, name: kind, kind, keyHash: `hash-${kind}`, keyPrefix: kind } });
+      return prisma.lead.create({ data: { orgId: s.org.id, workspaceId: s.workspace.id, leadSourceId: source.id, crmId: "CH00000012", externalId: `crm:${source.id}:CH00000012`, name: "Arun Das", fields: {}, createdTime: new Date() } });
+    };
+    expect(await assessLeadQuality((await row("PULL")).id)).toMatchObject({ quality: "VALID", reasons: [] });
+    expect(await assessLeadQuality((await row("CRM")).id)).toMatchObject({ quality: "SUSPICIOUS", reasons: ["No email or phone to follow up on"] });
+  });
+
   it("trusts a phone verified with a one-time code (set by the landing page form)", async () => {
     const s = await setup();
     const lead = await send(s, { id: "V-1", name: "Test", phone: "9999999999" });

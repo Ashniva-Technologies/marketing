@@ -34,9 +34,9 @@ export function RunList({
   className?: string;
 }) {
   return (
-    <section className={cn("flex flex-col gap-2", className)} aria-label="Purane runs">
+    <section className={cn("flex flex-col gap-2", className)} aria-label="Past runs">
       <h3 className="inline-flex items-center gap-1.5 text-sm font-bold">
-        <History className="size-4 text-muted-foreground" aria-hidden /> Purane runs
+        <History className="size-4 text-muted-foreground" aria-hidden /> Past runs
       </h3>
       {loading ? (
         <div className="flex flex-col gap-1.5">
@@ -61,7 +61,7 @@ export function RunList({
                   )}
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{r.title || "Bina naam ka run"}</span>
+                    <span className="block truncate font-semibold">{r.title || "Untitled run"}</span>
                     <span className="text-xs text-muted-foreground">{timeAgo(r.createdAt)}</span>
                   </span>
                   <Badge variant={s.variant}>{s.label}</Badge>

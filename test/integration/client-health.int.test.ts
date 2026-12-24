@@ -314,12 +314,12 @@ describe("change log", () => {
     expect(preview.status).toBe(200);
     expect(preview.body.facts.changes).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ change: "Diwali Sale ka daily budget ₹1,000 se ₹1,500 kiya", reason: sug.body.reason }),
+        expect.objectContaining({ change: "Raised the daily budget of Diwali Sale from ₹1,000 to ₹1,500", reason: sug.body.reason }),
         expect.objectContaining({ change: "Paused Old Promo for the festive season", reason: "It wasn't bringing leads." }),
       ]),
     );
     expect(preview.body.facts.changes.some((c: { change: string }) => c.change.includes("Winter banners"))).toBe(false);
-    expect(preview.body.text).toContain("Humne ye badlav kiye:");
+    expect(preview.body.text).toContain("Changes we made:");
   });
 });
 

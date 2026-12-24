@@ -748,11 +748,70 @@ model Lead {
   isPartial           Boolean     @default(false)
   /// When the person proved they own the phone number (a one-time code on a landing page form)
   verifiedPhoneAt     DateTime?
+  /// The status word the sender used for the last status change, exactly as received ("Not Reachable", "Booking Confirmed"), and when it arrived
+  externalStatus      String?
+  externalStatusAt    DateTime?
+  /// Sales / operation status model (shared/lead-status-model.ts). `status` above stays the marketing stage and is derived from these.
+  /// Plain text keys, validated by the registry, so a new value needs no migration.
+  salesStatus         String?
+  opsStatus           String?
+  /// Derived: the operation outcome once in operations, else the sales classification (New, Pending, Qualified, Invalid, Spam, ...)
+  marketingClass      String?
+  opsOutcome          String?
+  lostReason          String?
+  /// Derived from the reason (PRICING, SALES, OPERATIONS, ...); UNKNOWN when none was recorded
+  lostArea            String?
+  lostRemarks         String?
+  /// Closed as lost by a CRM or webhook without a reason: accepted, and listed under "Needs lost reason"
+  lostReasonMissing   Boolean     @default(false)
+  serviceStatus       String?
+  paymentStatus       String?
+  /// Milestones, set the first time each is reached and never cleared
+  qualifiedAt             DateTime?
+  forwardedAt             DateTime?
+  bookingConfirmedAt      DateTime?
+  deployedAt              DateTime?
+  paidAt                  DateTime?
+  cancelledAfterBookingAt DateTime?
+  lostAt                  DateTime?
+  /// What was booked and what was paid; `value` stays what conversions read
+  bookingValue        Decimal?    @db.Decimal(14, 2)
+  paidAmount          Decimal?    @db.Decimal(14, 2)
+  /// Refunds and chargebacks already paid back, and refunds asked for but not paid yet (these change nothing)
+  refundedAmount      Decimal?    @db.Decimal(14, 2)
+  refundPending       Decimal?    @db.Decimal(14, 2)
+  /// Verified payments less refunds, without GST and refundable deposits. Lead ROI uses it; null = the CRM does not report it
+  netCollections      Decimal?    @db.Decimal(14, 2)
+  /// The soonest open follow-up, kept in step by the status service
+  nextFollowUpAt      DateTime?
+  /// For a Duplicate Lead: the lead it duplicates
+  duplicateOfLeadId   String?
+  /// The CRM's own human-readable lead number (CH00000007), and its reference ids. The CRM is the system of record: these are
+  /// references, not tables of ours.
+  leadNo              String?
+  customerId          String?
+  patientId           String?
+  bookingId           String?
+  deploymentIds       String[]    @default([])
+  renewalIds          String[]    @default([])
+  invoiceNos          String[]    @default([])
+  /// The earlier lead (ours) of the same customer this one follows; set when a closed customer comes back
+  previousLeadId      String?
+  customerType        String?
+  leadType            String?
+  requirementType     String?
+  preferredStaff      String?
+  originalSource      String?
+  currentSource       String?
+  /// Last 10 digits of the phone, kept in step by a trigger (see the lead_customer_refs migration)
+  phoneKey            String?
 
   workspace  Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   connection PlatformConnection? @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   leadSource LeadSource?         @relation(fields: [leadSourceId], references: [id], onDelete: SetNull)
   crmLinks   CrmLeadLink[]
+  statusEvents LeadStatusEvent[]
+  followUps    LeadFollowUp[]
 
   @@unique([orgId, platform, externalId])
   @@unique([leadSourceId, crmId])
@@ -763,7 +822,65 @@ model Lead {
   @@index([workspaceId, assignedToId])
   @@index([slaStartAt])
   @@index([workspaceId, quality])
+  @@index([workspaceId, salesStatus])
+  @@index([workspaceId, opsStatus])
+  @@index([workspaceId, lostArea])
+  @@index([workspaceId, phoneKey])
+  @@index([workspaceId, customerId])
   @@map("leads")
+}
+
+/// One change to a lead's status, kept as that lead's timeline (and for time-in-stage reports).
+/// AuditLog keeps the org-wide record; this is per lead. `field` is "stage" today; the finer sales / ops / service fields come later.
+model LeadStatusEvent {
+  id             String      @id @default(cuid())
+  workspaceId    String
+  leadId         String
+  at             DateTime    @default(now())
+  /// USER, CRM, SOURCE, API, PORTAL, AI, OFFLINE_SALE, SYSTEM or BACKFILL
+  actorKind      String
+  actorId        String?
+  /// Who or what, in words: "HubSpot", "API key Zapier", "Client portal: ..."
+  via            String?
+  field          String      @default("stage")
+  fromValue      String?
+  toValue        String?
+  stageFrom      LeadStatus?
+  stageTo        LeadStatus?
+  /// The sender's own status word, as received
+  externalStatus String?
+  lostReason     String?
+  remarks        String?
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, at])
+  @@index([workspaceId, field, at])
+  @@map("lead_status_events")
+}
+
+/// A follow-up someone scheduled on a lead (call back, send a quote). Open until `doneAt`; closed automatically when the lead is Won or Lost.
+model LeadFollowUp {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  leadId         String
+  dueAt          DateTime
+  assignedToId   String?
+  note           String?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+  doneAt         DateTime?
+  doneById       String?
+  /// DONE, or why it closed without anyone doing it: LEAD_WON, LEAD_LOST, CANCELLED
+  outcome        String?
+  /// Set when the reminder went out, so it fires once
+  reminderSentAt DateTime?
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, doneAt])
+  @@index([workspaceId, doneAt, dueAt])
+  @@map("lead_follow_ups")
 }
 
 // ───────────────────────── Conversions API ─────────────────────────
@@ -1606,7 +1723,7 @@ model SiteProperty {
   excludedIps       String[]  @default([])
   /// SHA-256 of the secret the site's own proxy sends in X-Ashniva-Proxy; only then is its forwarded visitor IP believed (shown once)
   proxySecretHash   String?
-  /// Language of the AI weekly summary: "en" (English) or "hi" (Hindi in Roman script / Hinglish)
+  /// Language of the AI weekly summary: always "en"; rows with "hi" are from before the app was English only
   summaryLanguage   String    @default("en")
   /// Partial form capture: "off", "ours" (our landing page forms only) or "all" (also the site's own forms)
   partialCapture    String    @default("off")
@@ -2290,6 +2407,9 @@ model PushPreference {
 /// One workspace's lead follow-up settings: routing, SLA alerts, instant replies and spam handling. A missing row means all off.
 model LeadSettings {
   workspaceId             String   @id
+  /// SIMPLE: the five-stage workflow. SALES_OPS: sales and operation statuses, lost reasons and service status (see shared/lead-status-model.ts).
+  /// Turned on by connecting the Carelix CRM feed, or by hand.
+  statusModel             String   @default("SIMPLE")
   /// Assign arriving leads to members by the routing rules
   routingEnabled          Boolean  @default(false)
   /// SLA alerts when a lead isn't contacted within these minutes (ascending): the first goes to the assignee, later ones to managers too
@@ -2972,7 +3092,7 @@ model ClientUpdateSettings {
   dayOfMonth        Int       @default(1)
   hour              Int       @default(9)
   minute            Int       @default(0)
-  /// en, hi (Hindi, Devanagari) or hinglish (Hindi in Roman script)
+  /// en or hi (Hindi, Devanagari); older rows with "hinglish" are read as en
   language          String    @default("en")
   /// review: a summary waits in the approval queue; auto: it goes out as soon as it is written
   reviewMode        String    @default("review")
@@ -4563,7 +4683,7 @@ model AgentSettings {
   id               String   @id @default(cuid())
   workspaceId      String   @unique
   defaultPlatforms String[] @default([])
-  language         String   @default("hinglish")
+  language         String   @default("en")
   updatedAt        DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

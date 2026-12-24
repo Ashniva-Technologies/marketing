@@ -1,6 +1,6 @@
 /** Leads another system (a CRM, a website) sends in. */
 import { z } from "zod";
-import { LEAD_STATUSES } from "./dto";
+import { parseStatusTarget } from "./lead-status-model";
 import type { Platform } from "./platforms";
 
 /** Leads that belong to no ad platform are grouped under this in the Leads screens. */
@@ -24,7 +24,33 @@ export const createLeadSourceSchema = z.object({
 });
 
 /** What a source's own fields can be pointed at. */
-export const LEAD_MAP_TARGETS = ["id", "name", "firstName", "lastName", "email", "phone", "status", "note", "source", "campaignName", "createdAt", "value"] as const;
+export const LEAD_MAP_TARGETS = [
+  "id",
+  "name",
+  "firstName",
+  "lastName",
+  "email",
+  "phone",
+  "status",
+  "note",
+  "source",
+  "campaignName",
+  "createdAt",
+  "value",
+  // Sales / operation status model (shared/lead-status-model.ts)
+  "salesStatus",
+  "opsStatus",
+  "serviceStatus",
+  "paymentStatus",
+  "lostReason",
+  "lostRemarks",
+  "followUpAt",
+  "bookingValue",
+  "paidAmount",
+  "refundedAmount",
+  "refundPending",
+  "netCollections",
+] as const;
 export type LeadMapTarget = (typeof LEAD_MAP_TARGETS)[number];
 export const LEAD_MAP_LABELS: Record<LeadMapTarget, string> = {
   id: "Lead id",
@@ -39,13 +65,31 @@ export const LEAD_MAP_LABELS: Record<LeadMapTarget, string> = {
   campaignName: "Campaign",
   createdAt: "Created date",
   value: "Deal value",
+  salesStatus: "Sales status",
+  opsStatus: "Operation status",
+  serviceStatus: "Service status",
+  paymentStatus: "Payment status",
+  lostReason: "Lost reason",
+  lostRemarks: "Lost remarks",
+  followUpAt: "Next follow-up",
+  bookingValue: "Booking value",
+  paidAmount: "Paid amount",
+  refundedAmount: "Refunded amount",
+  refundPending: "Refund pending",
+  netCollections: "Net collections (after refunds)",
 };
+
+/**
+ * Where a status word of the sender's can be sent: one of our five stages (NEW ... LOST), or one finer status written with
+ * its kind in front: "sales:QUALIFIED_LEAD", "ops:PROFILE_SHARED", "service:ONGOING", "payment:PAID".
+ */
+export const statusTargetSchema = z.string().trim().max(60).refine((v) => parseStatusTarget(v) !== null, { message: "Choose one of our statuses." });
 
 /** `fields`: our field -> where to find it in the sender's JSON (a dotted path like "contact.mobile"). `statusMap`: their stage text -> ours. */
 export const leadFieldMapSchema = z
   .object({
     fields: z.partialRecord(z.enum(LEAD_MAP_TARGETS), z.string().trim().min(1).max(200)).default({}),
-    statusMap: z.record(z.string().trim().min(1).max(60), z.enum(LEAD_STATUSES)).default({}),
+    statusMap: z.record(z.string().trim().min(1).max(60), statusTargetSchema).default({}),
   })
   .strict();
 export type LeadFieldMap = z.infer<typeof leadFieldMapSchema>;
@@ -102,7 +146,7 @@ export type PullConfigInput = z.infer<typeof pullConfigSchema>;
 export type PullConfig = Omit<PullConfigInput, "authValue">;
 
 /** Our stage words: what to call each of them in the CRM. */
-export const writeStatusOutSchema = z.partialRecord(z.enum(["NEW", "CONTACTED", "QUALIFIED", "WON", "LOST"]), z.string().trim().max(60));
+export const writeStatusOutSchema = z.record(statusTargetSchema, z.string().trim().max(60));
 
 export const WRITE_METHODS = ["PATCH", "PUT", "POST"] as const;
 /** Sending a lead's stage, value or note back to the CRM record it came from. */
@@ -179,7 +223,7 @@ export interface LeadMapPreviewDTO {
   ok: boolean;
   /** Why it would be refused */
   message: string | null;
-  read: { name: string | null; email: string | null; phone: string | null; status: string | null; value: number | null; note: string | null; source: string | null; campaignName: string | null; reference: string | null } | null;
+  read: { name: string | null; email: string | null; phone: string | null; status: string | null; salesStatus?: string | null; opsStatus?: string | null; lostReason?: string | null; value: number | null; note: string | null; source: string | null; campaignName: string | null; reference: string | null } | null;
   /** Answers kept as form answers because nothing in the mapping or the usual names claimed them */
   extra: string[];
 }
@@ -220,3 +264,29 @@ export interface LeadIntakeResult {
 export interface CreatedGoogleLeadSourceDTO extends CreatedLeadSourceDTO {
   googleKey: string;
 }
+
+// ───────── The Carelix CRM feed (v2) ─────────
+
+/** The Carelix marketing feed that carries the sales / operation status layer (GET /marketing-feed/v2/leads). v1 has no such fields. */
+export const isCarelixFeedV2 = (url: string | null | undefined) => /\/marketing-feed\/v2\/(leads|operation-leads)(\/|\?|$)/i.test(url ?? "");
+
+/** How to read the feed's answer: the list is in `data`, the next page in `meta.nextCursor`, the key in X-Api-Key. */
+export const CARELIX_FEED_V2_PULL = {
+  listPath: "data",
+  authHeader: "X-Api-Key",
+  sinceParam: "updatedSince",
+  cursorParam: "cursor",
+  nextCursorPath: "meta.nextCursor",
+  pageSizeParam: "perPage",
+  pageSize: 100,
+} as const;
+
+/**
+ * The field map for the feed: the marketing stage comes from `stage` (NEW / CONTACTED / QUALIFIED / WON / LOST, worked out by the
+ * CRM: Won only from Booking Confirmed), and the finer statuses, lost reason and dates are read by their own names. The feed
+ * carries no phone number or email, so a lead from it never has one.
+ */
+export const CARELIX_FEED_V2_FIELD_MAP: LeadFieldMap = {
+  fields: { status: "stage" },
+  statusMap: { new: "NEW", contacted: "CONTACTED", qualified: "QUALIFIED", won: "WON", lost: "LOST" },
+};

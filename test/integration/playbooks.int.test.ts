@@ -73,7 +73,7 @@ describe("saving a playbook", () => {
     expect(c.landingPages[0].title).toBe("Diwali offer – {{client_name}}");
     expect(c.conversions[0].mappings.QUALIFIED).toEqual({ send: true, event: "Qualified", value: 500 });
     expect(c.alerts).toEqual({ anomalyEnabled: true, anomalySpikeRatio: 3, anomalyDeadDays: 5, digestDaily: false, digestWeekly: true });
-    expect(c.clientUpdates).toMatchObject({ frequency: "monthly", dayOfMonth: 3, language: "hinglish" });
+    expect(c.clientUpdates).toMatchObject({ frequency: "monthly", dayOfMonth: 3, language: "en" }); // an old "hinglish" choice reads as English
     expect(JSON.stringify(c)).not.toContain("sharma@sweets.test");
     expect(pb.versions[0].placeholders).toEqual(["city", "client_name", "monthly_budget", "website_url"]);
     const log = await prisma.auditLog.findFirst({ where: { action: "playbook.created" } });
@@ -154,7 +154,7 @@ describe("applying a playbook", () => {
     // The agency already has a template with that name: skipped by default.
     expect(await prisma.onboardingTemplate.count({ where: { orgId: s.org.id, name: "Sweets shops" } })).toBe(1);
     const updates = await prisma.clientUpdateSettings.findUniqueOrThrow({ where: { workspaceId: s.target.id } });
-    expect(updates).toMatchObject({ enabled: false, frequency: "monthly", language: "hinglish", contacts: [] });
+    expect(updates).toMatchObject({ enabled: false, frequency: "monthly", language: "en", contacts: [] });
 
     const log = await prisma.auditLog.findFirstOrThrow({ where: { action: "playbook.applied" } });
     expect(log).toMatchObject({ workspaceId: s.target.id, entityId: pb.id, entityName: "Sweet shop festive v1" });

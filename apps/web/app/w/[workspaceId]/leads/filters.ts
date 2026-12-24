@@ -2,7 +2,7 @@
  * The Leads page's filters, kept in the URL so a filtered view can be shared or bookmarked:
  * /w/:id/leads?platform=META&status=NEW&hasPhone=true&sort=cost&range=7d
  */
-import { LEAD_SORTS, LEAD_STATUSES, type LeadSort, type LeadStatus } from "@ashniva/shared";
+import { FOLLOW_UP_FILTERS, LEAD_SORTS, LEAD_STATUSES, LOST_REASON_KEYS, OPS_STATUS_KEYS, RESPONSIBLE_AREAS, SALES_STATUS_KEYS, SERVICE_STATUS_KEYS, type FollowUpFilter, type LeadSort, type LeadStatus } from "@ashniva/shared";
 import type { RangePreset } from "@/lib/date-range";
 import type { LeadFilters } from "@/lib/queries";
 
@@ -25,6 +25,15 @@ export interface LeadViewFilters {
   quality?: "VALID" | "SUSPICIOUS" | "SPAM" | "all";
   /** A member's user id, or "unassigned" */
   assignee?: string;
+  /** Sales / operation status model (workspaces on SALES_OPS) */
+  salesStatus?: string;
+  opsStatus?: string;
+  lostReason?: string;
+  lostArea?: string;
+  serviceStatus?: string;
+  needsLostReason?: "true";
+  opsAlert?: "true";
+  followUp?: FollowUpFilter;
   search: string;
   sort: LeadSort;
   page: number;
@@ -34,7 +43,7 @@ export interface LeadViewFilters {
 export const EMPTY_FILTERS: LeadViewFilters = { search: "", sort: "newest", page: 1, pageSize: DEFAULT_PAGE_SIZE };
 
 /** Filters that narrow the list (not sort or paging), in the order they appear in a URL. */
-const NARROWING = ["source", "campaignId", "adGroupId", "adId", "formId", "status", "hasPhone", "hasEmail", "origin", "quality", "assignee"] as const;
+const NARROWING = ["source", "campaignId", "adGroupId", "adId", "formId", "status", "hasPhone", "hasEmail", "origin", "quality", "assignee", "salesStatus", "opsStatus", "lostReason", "lostArea", "serviceStatus", "needsLostReason", "opsAlert", "followUp"] as const;
 
 const oneOf = <T extends string>(list: readonly T[], v: string | null): T | undefined => (v && (list as readonly string[]).includes(v) ? (v as T) : undefined);
 const idParam = (v: string | null) => (v && v.trim() && v.length <= 100 ? v.trim() : undefined);
@@ -55,6 +64,14 @@ export function filtersFromParams(params: URLSearchParams): LeadViewFilters {
     origin: oneOf(["paid", "organic"], params.get("origin")),
     quality: oneOf(["VALID", "SUSPICIOUS", "SPAM", "all"], params.get("quality")),
     assignee: idParam(params.get("assignee")),
+    salesStatus: oneOf(SALES_STATUS_KEYS, params.get("salesStatus")),
+    opsStatus: oneOf(OPS_STATUS_KEYS, params.get("opsStatus")),
+    lostReason: oneOf(LOST_REASON_KEYS, params.get("lostReason")),
+    lostArea: oneOf(RESPONSIBLE_AREAS, params.get("lostArea")),
+    serviceStatus: oneOf(SERVICE_STATUS_KEYS, params.get("serviceStatus")),
+    needsLostReason: oneOf(["true"], params.get("needsLostReason")),
+    opsAlert: oneOf(["true"], params.get("opsAlert")),
+    followUp: oneOf(FOLLOW_UP_FILTERS, params.get("followUp")),
     search: (params.get("search") ?? "").slice(0, 100),
     sort: oneOf(LEAD_SORTS, params.get("sort")) ?? "newest",
     page: Number.isInteger(page) && page > 1 ? page : 1,

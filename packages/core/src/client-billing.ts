@@ -45,6 +45,7 @@ import {
   type ProfitMonth,
   type SupplyType,
   type TaxMode,
+  QUALIFIED_STAGES,
 } from "@ashniva/shared";
 import { audit } from "./audit";
 import { decryptSecret, encryptSecret } from "./crypto";
@@ -241,7 +242,7 @@ export async function periodActivity(workspaceId: string, from: string, to: stri
   // Leads that came in during the period and the team marked good (or won). Spam and abandoned forms never count.
   const pad = 2 * 86_400_000;
   const leads = await prisma.lead.findMany({
-    where: { workspaceId, isPartial: false, quality: { not: "SPAM" }, status: { in: ["QUALIFIED", "WON"] }, createdTime: { gte: new Date(asDate(from).getTime() - pad), lte: new Date(asDate(to).getTime() + 86_400_000 + pad) } },
+    where: { workspaceId, isPartial: false, quality: { not: "SPAM" }, status: { in: [...QUALIFIED_STAGES] }, createdTime: { gte: new Date(asDate(from).getTime() - pad), lte: new Date(asDate(to).getTime() + 86_400_000 + pad) } },
     select: { createdTime: true, status: true },
   });
   const qualifiedByDay: Record<string, number> = {};

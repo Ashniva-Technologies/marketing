@@ -29,7 +29,7 @@ import { audit } from "./audit";
 import { clickOf } from "./conversions";
 import { decryptSecret, encryptSecret } from "./crypto";
 import { isOrgLocked } from "./entitlements";
-import { changeLead } from "./lead-workflow";
+import { changeLead, type LeadChangeInput } from "./lead-workflow";
 import { onLeadsArrived } from "./lead-routing";
 import { pushNewLeads } from "./push-notifications";
 import { notify } from "./notifications";
@@ -445,7 +445,7 @@ async function writeLink(conn: CrmConnection, link: LinkWithLead, lead: Lead, fi
   };
   if (want.has("status")) {
     const t = targets.status;
-    const stageKey = t ? stageForStatus(lead.status, (conn.stageMap ?? {}) as CrmStageMap, { object: t.object, preferFields: t.fields, current: link.lastStage }) : null;
+    const stageKey = t ? stageForStatus(lead.status, (conn.stageMap ?? {}) as CrmStageMap, { object: t.object, preferFields: t.fields, current: link.lastStage, fine: { salesStatus: lead.salesStatus, opsStatus: lead.opsStatus } }) : null;
     if (t && stageKey) add(t, { stageKey });
     else notes.push(t ? `no ${name} stage is mapped to ${lead.status}` : `${name} has no stage to set for this record`);
   }
@@ -642,8 +642,17 @@ async function applyRecord(conn: CrmConnection, g: Grouped, linkId: string) {
   const keys = [...g.dealKeys, ...(!g.dealKeys.length && link.lastStage?.startsWith("deal:") ? [link.lastStage] : []), ...g.leadKeys];
   const target = statusFromStages(keys, stageMap);
   const name = CRM_INFO[conn.provider].name;
-  const input: { status?: Lead["status"]; value?: number } = {};
-  if (target && target.status !== lead.status) input.status = target.status;
+  const input: LeadChangeInput = {};
+  // A stage word, or a finer status (a CRM stage mapped to "sales:NOT_REACHABLE", "ops:PROFILE_SHARED", "service:ONGOING" ...)
+  if (target) {
+    const t = target.target;
+    if (t.kind === "stage" && t.stage !== lead.status) input.status = t.stage;
+    else if (t.kind === "sales" && t.key !== lead.salesStatus) input.salesStatus = t.key;
+    else if (t.kind === "ops" && t.key !== lead.opsStatus) input.opsStatus = t.key;
+    else if (t.kind === "service" && t.key !== lead.serviceStatus) input.serviceStatus = t.key;
+    else if (t.kind === "payment" && t.key !== lead.paymentStatus) input.paymentStatus = t.key;
+  }
+  const changesStatus = Object.keys(input).length > 0;
   if (g.value != null && g.value >= 0 && (lead.value == null || num(lead.value) !== Math.round(g.value * 100) / 100)) input.value = g.value;
 
   const linkUpdate = {
@@ -653,14 +662,14 @@ async function applyRecord(conn: CrmConnection, g: Grouped, linkId: string) {
     ...(g.dealId ? { dealId: g.dealId } : {}),
     ...(g.contactId ? { contactId: g.contactId } : {}),
   };
-  if (!input.status && input.value === undefined) {
+  if (!changesStatus && input.value === undefined) {
     await prisma.crmLeadLink.update({ where: { id: link.id }, data: linkUpdate });
     return "UNCHANGED" as const;
   }
   // Latest change wins: someone changed this lead in the app after the CRM's change.
   if (lead.statusUpdatedById && lead.statusUpdatedAt && lead.statusUpdatedAt > g.modifiedAt) {
     const changes: Record<string, { from: unknown; to: unknown }> = {};
-    if (input.status) changes.status = { from: lead.status, to: input.status };
+    if (changesStatus) changes.status = { from: lead.status, to: input.status ?? input.salesStatus ?? input.opsStatus ?? input.serviceStatus ?? input.paymentStatus };
     if (input.value !== undefined) changes.value = { from: lead.value == null ? null : num(lead.value), to: input.value };
     await audit({
       orgId: conn.orgId,
@@ -682,7 +691,7 @@ async function applyRecord(conn: CrmConnection, g: Grouped, linkId: string) {
     outcome: "UPDATED",
     leadId: lead.id,
     externalId: link.externalId,
-    message: [input.status && `Status ${lead.status} → ${input.status}`, input.value !== undefined && `Value → ${input.value}`].filter(Boolean).join(", "),
+    message: [changesStatus && `Status ${lead.status} → ${input.status ?? input.salesStatus ?? input.opsStatus ?? input.serviceStatus ?? input.paymentStatus}`, input.value !== undefined && `Value → ${input.value}`].filter(Boolean).join(", "),
   });
   return "UPDATED" as const;
 }

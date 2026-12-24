@@ -8,7 +8,7 @@ export const platformColor = (p: Platform, i = 0) => COLOR[p] ?? FALLBACK[i % FA
 /** Short name: "Meta", "Google" (the catalog says "Meta Ads"). */
 export const platformName = (p: Platform) => (PLATFORM_INFO[p]?.name ?? p).replace(/ Ads$/, "");
 
-/** "/din" for a daily budget, "kul" (in total) otherwise. */
+/** "daily" for a daily budget, "total" otherwise. */
 export const periodLabel = (period: "DAILY" | "TOTAL" | undefined) => (period === "DAILY" ? "daily" : "total");
 
 /** Link to an agent-built draft in the normal campaign builder. */

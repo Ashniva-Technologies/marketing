@@ -1,6 +1,6 @@
 "use client";
 
-import { resolveReportPreset, type DashboardDTO, type StudioSourceKey, type StudioWidget, type WidgetType } from "@ashniva/shared";
+import { resolveReportPreset, type DashboardDTO, type StudioSourceKey, type WidgetType } from "@ashniva/shared";
 import ReactGridLayout, { useContainerWidth, verticalCompactor } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import { AlertTriangle, ArrowLeft, BookmarkPlus, Eye, History, Keyboard, Plus, Redo2, Undo2 } from "lucide-react";
@@ -16,7 +16,7 @@ import { timeAgo } from "@/lib/format";
 import { useDashboardActions, useDashboardVersions, usePreviewData, useStudioCatalog } from "@/lib/studio-queries";
 import { cn } from "@/lib/utils";
 import { DataContext, WidgetFrame, type DataHook } from "../widgets/widget-frame";
-import { addWidget, applyLayout, cloneWidget, defaultWidget, nextFreeY, nudge, removeWidget, updateWidget, WIDGET_INFO } from "./model";
+import { addWidget, applyLayout, cloneWidget, defaultWidget, nextFreeY, removeWidget, updateWidget, WIDGET_INFO } from "./model";
 import { DashboardSettings, WidgetProperties } from "./properties";
 import { useEditor } from "./store";
 import { DataTab, placeField } from "./data-tab";

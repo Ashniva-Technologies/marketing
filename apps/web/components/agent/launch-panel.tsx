@@ -67,7 +67,7 @@ export function LaunchPanel({
               {r.message && <p className="text-[0.8125rem] text-muted-foreground">{r.message}</p>}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 <Link href={builderHref(workspaceId, r.draftId)} className="inline-flex items-center gap-1 text-xs font-semibold text-primary-ink hover:underline">
-                  Builder mein kholo <ExternalLink className="size-3" aria-hidden />
+                  Open in builder <ExternalLink className="size-3" aria-hidden />
                 </Link>
                 {!r.ok && canEdit && !launching && (
                   <Button size="xs" variant="outline" className="rounded-full" disabled={pending} onClick={() => onLaunch([r.draftId])}>

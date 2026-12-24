@@ -35,9 +35,9 @@ describe("AgentChat", () => {
   it("puts the text back when sending fails", async () => {
     const { user } = renderChat({ onSend: vi.fn().mockRejectedValue(new Error("nope")) });
     const box = screen.getByRole("textbox", { name: "Tell Ashniva" });
-    await user.type(box, "Meta par leads");
+    await user.type(box, "Leads on Meta");
     await user.click(screen.getByRole("button", { name: "Send" }));
-    await waitFor(() => expect(box).toHaveValue("Meta par leads"));
+    await waitFor(() => expect(box).toHaveValue("Leads on Meta"));
   });
 
   it("mic is a disabled Phase 2 placeholder", () => {
@@ -46,54 +46,54 @@ describe("AgentChat", () => {
   });
 
   it("shows the pending message and typing dots while waiting", () => {
-    renderChat({ pendingAction: "start", pendingText: "Diwali offer chalana hai" });
-    expect(screen.getByText("Diwali offer chalana hai")).toBeInTheDocument();
+    renderChat({ pendingAction: "start", pendingText: "I want to run a Diwali offer" });
+    expect(screen.getByText("I want to run a Diwali offer")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Thinking…");
   });
 
   it("answers Ashniva's latest questions with chips", async () => {
     const onAnswer = vi.fn();
-    const run = makeRun({ messages: [makeMessage({ kind: "questions", text: "Bas 2 chhote sawaal:", data: makeQuestions() })] });
+    const run = makeRun({ messages: [makeMessage({ kind: "questions", text: "Just 2 quick questions:", data: makeQuestions() })] });
     const { user } = renderChat({ run, onAnswer });
-    await user.click(screen.getByRole("button", { name: "Platform ka lead form" }));
+    await user.click(screen.getByRole("button", { name: "Lead form on the platform" }));
     await user.click(screen.getByRole("button", { name: "25–45" }));
     await user.click(screen.getByRole("button", { name: "Send answers" }));
     expect(onAnswer).toHaveBeenCalledWith({ answers: { q_dest: "LEAD_FORM", q_age: ["25-45"] } });
   });
 
   it("plan message: approve and change budget; nothing without permission", async () => {
-    const run = makeRun({ status: "PLANNED", plan: makePlan(), messages: [makeMessage({ kind: "plan", text: "Plan ready hai, daayen dekho." })] });
+    const run = makeRun({ status: "PLANNED", plan: makePlan(), messages: [makeMessage({ kind: "plan", text: "The plan is ready, see it on the right." })] });
     const { user, h, unmount } = renderChat({ run });
-    await user.click(screen.getByRole("button", { name: "Theek hai, banao" }));
+    await user.click(screen.getByRole("button", { name: "Looks good, build it" }));
     expect(h.onApprovePlan).toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: /Budget badlo/ }));
+    await user.click(screen.getByRole("button", { name: /Change budget/ }));
     expect(h.onEditPlan).toHaveBeenCalled();
     unmount();
     renderChat({ run, canEdit: false });
-    expect(screen.queryByRole("button", { name: "Theek hai, banao" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Looks good, build it" })).not.toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Tell Ashniva" })).toBeDisabled();
   });
 
   it("compact mode links to the full board", () => {
-    const run = makeRun({ status: "REVIEW", messages: [makeMessage({ kind: "review", text: "Ho gaya! Review karo." })] });
+    const run = makeRun({ status: "REVIEW", messages: [makeMessage({ kind: "review", text: "Done! Please review." })] });
     renderChat({ run, compact: true, boardHref: "/w/ws_1/agent?run=run_1" });
-    expect(screen.getByRole("link", { name: /Review board kholo/ })).toHaveAttribute("href", "/w/ws_1/agent?run=run_1");
+    expect(screen.getByRole("link", { name: /Open the review board/ })).toHaveAttribute("href", "/w/ws_1/agent?run=run_1");
     expect(screen.getByRole("textbox", { name: "Tell Ashniva" })).toBeDisabled();
   });
 
   it("offers a gentle retry when the run failed", async () => {
     const onRetry = vi.fn();
-    const run = makeRun({ status: "FAILED", plan: makePlan(), error: "Meta ne token reject kiya" });
+    const run = makeRun({ status: "FAILED", plan: makePlan(), error: "Meta rejected the token" });
     const { user } = renderChat({ run, onRetry });
-    expect(screen.getByText("Meta ne token reject kiya")).toBeInTheDocument();
+    expect(screen.getByText("Meta rejected the token")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Fix it for me/ }));
     expect(onRetry).toHaveBeenCalled();
   });
 
   it("types out Ashniva's newest line, with the full text for screen readers", () => {
-    const run = makeRun({ messages: [makeMessage({ text: "Plan ready hai!", createdAt: new Date().toISOString() })] });
+    const run = makeRun({ messages: [makeMessage({ text: "The plan is ready!", createdAt: new Date().toISOString() })] });
     const { container } = renderChat({ run });
     expect(container.querySelector(".sr-only:not(:empty)")).not.toBeNull();
-    expect(screen.getAllByText("Plan ready hai!").some((el) => el.classList.contains("sr-only"))).toBe(true);
+    expect(screen.getAllByText("The plan is ready!").some((el) => el.classList.contains("sr-only"))).toBe(true);
   });
 });

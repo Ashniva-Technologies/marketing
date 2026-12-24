@@ -5,7 +5,7 @@
  */
 import { z } from "zod";
 import type { ClientUpdateFacts, ClientUpdateLanguage } from "./client-updates";
-import { CLIENT_UPDATE_LANGUAGE_KEYS } from "./client-updates";
+import { clientUpdateLanguageSchema } from "./client-updates";
 import type { Platform } from "./platforms";
 
 export const DECK_KINDS = [
@@ -20,7 +20,7 @@ export const deckCreateSchema = z.object({
   kind: z.enum(["monthly", "quarterly"]),
   /** Any day inside the month / quarter to review; default: the last full one */
   periodOf: z.iso.date().optional(),
-  language: z.enum(CLIENT_UPDATE_LANGUAGE_KEYS).default("en"),
+  language: clientUpdateLanguageSchema.default("en"),
 });
 
 export const deckUpdateSchema = z.object({ sharedInPortal: z.boolean() });

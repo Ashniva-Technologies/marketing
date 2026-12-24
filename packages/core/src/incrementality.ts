@@ -22,6 +22,7 @@ import {
   type LiftMetric,
   type RegionLevel,
   type RegionOptionsDTO,
+  isQualifiedStage,
 } from "@ashniva/shared";
 import { audit } from "./audit";
 import { campaignWithConnection, changeCampaignStatus, type Actor } from "./campaign-actions";
@@ -35,7 +36,7 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 
 function leadAmount(metric: LiftMetric, l: { status: string; value: Prisma.Decimal | null }): number {
   if (metric === "leads") return 1;
-  if (metric === "qualified") return l.status === "QUALIFIED" || l.status === "WON" ? 1 : 0;
+  if (metric === "qualified") return isQualifiedStage(l.status) ? 1 : 0;
   if (metric === "won") return l.status === "WON" ? 1 : 0;
   return l.status === "WON" && l.value != null ? num(l.value) : 0;
 }

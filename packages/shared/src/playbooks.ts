@@ -9,7 +9,7 @@
  */
 import { z } from "zod";
 import { builderSpec, newDraft, type BuilderDraft } from "./builder/index";
-import { CLIENT_MILESTONE_KEYS, CLIENT_UPDATE_CHANNELS, CLIENT_UPDATE_FREQUENCIES, CLIENT_UPDATE_LANGUAGE_KEYS, CLIENT_UPDATE_REVIEW_MODES } from "./client-updates";
+import { CLIENT_MILESTONE_KEYS, CLIENT_UPDATE_CHANNELS, CLIENT_UPDATE_FREQUENCIES, CLIENT_UPDATE_REVIEW_MODES, clientUpdateLanguageSchema } from "./client-updates";
 import { ONBOARDING_STEP_KEYS } from "./client-onboarding";
 import { DEFAULT_CONVERSION_MAPPINGS, type ConversionMappings } from "./conversions";
 import { LEAD_STATUSES } from "./dto";
@@ -287,7 +287,7 @@ export const playbookClientUpdatesSchema = z.object({
   dayOfMonth: z.number().int().min(1).max(28),
   hour: z.number().int().min(0).max(23),
   minute: z.union([z.literal(0), z.literal(15), z.literal(30), z.literal(45)]),
-  language: z.enum(CLIENT_UPDATE_LANGUAGE_KEYS),
+  language: clientUpdateLanguageSchema,
   reviewMode: z.enum(CLIENT_UPDATE_REVIEW_MODES),
   channels: z.array(z.enum(CLIENT_UPDATE_CHANNELS)).max(2),
   milestones: z.array(z.enum(CLIENT_MILESTONE_KEYS)).max(CLIENT_MILESTONE_KEYS.length),

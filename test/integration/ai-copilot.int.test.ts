@@ -263,7 +263,7 @@ describe("POST /copilot/ask", () => {
     const { prompts } = scripted([
       step({ toolCalls: [{ tool: "ad_metrics", args: JSON.stringify({ groupBy: "platform" }) }, { tool: "recent_leads", args: "{}" }] }),
       step({
-        answer: "Is hafte Meta ka CPL ₹1,000 se ₹2,100 ho gaya kyunki CTR aadha ho gaya.",
+        answer: "Meta's CPL went from ₹1,000 to ₹2,100 this week because the click rate halved.",
         highlights: [{ label: "Meta CPL", value: "₹2,100 (+110%)" }],
         chartFrom: "r1",
         actions: [
@@ -288,6 +288,8 @@ describe("POST /copilot/ask", () => {
     // The second round saw the tool results; no prompt ever carried contact details or B's data.
     expect(prompts).toHaveLength(2);
     expect(prompts[1]).toContain("[r1] ad_metrics");
+    // Asked in Hinglish, told to answer in English.
+    expect(prompts[0]).toContain("Always answer in plain English");
     for (const p of prompts) for (const s of [...PII, ...B_SECRETS]) expect(p).not.toContain(s);
 
     const ledger = await prisma.aiTokenLedger.findMany({ where: { orgId: w.a.orgId, feature: "copilot.chat" } });
@@ -485,6 +487,7 @@ describe("plan, tokens and limits", () => {
     expect(help.body.answer).toMatchObject({ from: "help", content: expect.stringContaining("Settings → Team") });
     const unknown = await owner.post(api("/copilot/ask")).send({ message: "monsoon offer kab chalana chahiye" });
     expect(unknown.body.answer.from).toBe("none");
+    expect(unknown.body.answer.content).toMatch(/^I don't know this one yet/);
     expect((await owner.get(api("/copilot/memory"))).body).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "waiting", question: "monsoon offer kab chalana chahiye" })]));
   });
 
@@ -529,13 +532,26 @@ describe("plan, tokens and limits", () => {
     expect((await ask("offer copy tips")).content).toBe("Ten words at most.");
   });
 
+  it("doesn't repeat an AI answer saved in Hinglish: the AI answers again, in English", async () => {
+    const { fn } = scripted([step({ answer: "Keep offers short." })]);
+    await prisma.agentMemory.deleteMany();
+    await prisma.aiMessage.deleteMany();
+    await prisma.agentMemory.create({ data: { orgId: w.a.orgId, workspaceId: w.a.workspaceId, question: "offer copy tips batao", answer: "Offer chhota rakho kyunki log zyada nahi padhte hain.", source: "AI", audience: "MANAGER" } });
+    const owner = await as(w.a.manager);
+    const ask = async () => (await owner.post(api("/copilot/ask")).send({ message: "offer copy tips batao" })).body.answer;
+    expect((await ask()).content).toBe("Keep offers short.");
+    expect(await ask()).toMatchObject({ from: "memory", content: "Keep offers short." });
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(await prisma.agentMemory.count({ where: { workspaceId: w.a.workspaceId } })).toBe(1);
+  });
+
   it("answers app questions for the person's own role", async () => {
     await prisma.agentMemory.deleteMany();
     await prisma.aiMessage.deleteMany();
     const { fn, prompts } = scripted([step({ answer: "Sure." })]);
     const ask = async (who: { id: string }, message: string) => (await (await as(who)).post(api("/copilot/ask")).send({ message })).body.answer.content as string;
     expect(await ask(w.a.owner, "team member kaise add karu")).toContain("Settings → Team");
-    expect(await ask(w.a.analyst, "team member kaise add karu")).toContain("role (Analyst) me available nahi");
+    expect(await ask(w.a.analyst, "team member kaise add karu")).toContain("Your role (Analyst) can't do this");
     expect(await ask(w.a.client, "Client billing kya hai")).toContain("role (Client)");
     expect(fn).not.toHaveBeenCalled();
     await ask(w.a.analyst, "monsoon offer ideas batao");

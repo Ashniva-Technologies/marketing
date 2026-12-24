@@ -61,19 +61,16 @@ describe("the week's numbers", () => {
     const s = await collectSiteWeek(site, "2026-11-30", "INR");
     expect(s).toMatchObject({ visitors: 4, leads: 1, qualified: 1, whatsappTaps: 1 });
     expect(s.forms[0]).toMatchObject({ form: "Enquiry", starts: 4, sent: 1, stoppedAt: "Budget" });
-    const prompt = summaryPrompt(s, "en");
+    const prompt = summaryPrompt(s);
     for (const secret of ["Priya", "Secretname", "priya.secret", "9812345678"]) expect(prompt).not.toContain(secret);
   });
 
-  it("writes rule-based lines in English or Hinglish, ending with the one fix", async () => {
+  it("writes rule-based lines in English, ending with the one fix", async () => {
     const site = await prisma.siteProperty.findUniqueOrThrow({ where: { id: propertyId } });
     const s = await collectSiteWeek(site, "2026-11-30", "INR");
-    const en = ruleBasedSummary(s, "en");
+    const en = ruleBasedSummary(s);
     expect(en[0]).toContain("4 visitors");
     expect(en.at(-1)).toMatch(/^Fix first: shorten the form on \/contact/);
-    const hi = ruleBasedSummary(s, "hi");
-    expect(hi[0]).toContain("visitors aaye");
-    expect(hi.at(-1)).toMatch(/^Sabse pehle/);
   });
 });
 
@@ -115,17 +112,20 @@ describe("siteWeeklySummary", () => {
     expect(row.lines.length).toBeGreaterThanOrEqual(3);
   });
 
-  it("rewrites on a language change, and limits regeneration", async () => {
+  it("rewrites a summary saved in Hinglish in English, and limits regeneration", async () => {
     const ai = aiAnswer({ happened: "a", why: "b", extra: "", fix: "c" });
     setSiteSummaryAi(ai);
     await siteWeeklySummary(propertyId, { now: MONDAY_9 });
     await expect(siteWeeklySummary(propertyId, { now: new Date(MONDAY_9.getTime() + 10_000), regenerate: true })).rejects.toBeInstanceOf(SummaryRateLimitError);
 
+    // A site and a cached row from when "hi" meant Hinglish: rewritten in English, not counted as a regeneration.
     await prisma.siteProperty.update({ where: { id: propertyId }, data: { summaryLanguage: "hi" } });
-    const hi = await siteWeeklySummary(propertyId, { now: new Date(MONDAY_9.getTime() + 20_000) });
-    expect(hi.language).toBe("hi");
-    expect(ai.mock.calls[1]![0].prompt).toContain("Hinglish");
-    expect(hi.regenCount).toBe(0);
+    await prisma.siteAiSummary.updateMany({ where: { propertyId }, data: { language: "hi", lines: ["Pichle hafte 4 visitors aaye."] } });
+    const row = await siteWeeklySummary(propertyId, { now: new Date(MONDAY_9.getTime() + 20_000) });
+    expect(row).toMatchObject({ language: "en", lines: ["a", "b", "c"], regenCount: 0 });
+    expect(ai).toHaveBeenCalledTimes(2);
+    expect(`${ai.mock.calls[1]![0].system}${ai.mock.calls[1]![0].prompt}`).toContain("Write in plain English");
+    expect(`${ai.mock.calls[1]![0].system}${ai.mock.calls[1]![0].prompt}`).not.toContain("Hinglish");
 
     let t = MONDAY_9.getTime() + 20_000;
     for (let i = 0; i < 5; i++) {

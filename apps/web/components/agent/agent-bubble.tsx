@@ -35,7 +35,7 @@ function writeRun(ws: string, id: string | null) {
 
 /**
  * Floating Ashniva bubble (bottom-right) on every workspace page except the full agent page. Opens a right sheet with
- * a compact chat; the run carries over to the full page through "Poora page".
+ * a compact chat; the run carries over to the full page through "Full page".
  */
 export function AgentBubble() {
   const { workspace, can } = useWorkspace();
@@ -103,11 +103,11 @@ function BubbleChat({ onNavigate }: { onNavigate: () => void }) {
         <SheetDescription>Tell me what to run and Ashniva will build the campaign on Meta and Google. Nothing goes live without your approval.</SheetDescription>
         <div className="mt-1.5 flex items-center gap-1.5 pr-8">
           <Button size="xs" variant="outline" onClick={() => setRunId(null)} disabled={!runId}>
-            <MessageSquarePlus /> Naya
+            <MessageSquarePlus /> New
           </Button>
           <Button size="xs" variant="ghost" asChild>
             <Link href={full}>
-              <Maximize2 /> Poora page
+              <Maximize2 /> Full page
             </Link>
           </Button>
         </div>

@@ -1,5 +1,5 @@
 /**
- * The client-facing change log ("What we changed" / "Humne kya badla").
+ * The client-facing change log ("What we changed").
  *
  *  - Entries are pulled from the activity log (budget changes, pauses, new campaigns, ad swaps, location changes —
  *    automated ones keep the automation's name) and from approvals the client approved. Each source row becomes one

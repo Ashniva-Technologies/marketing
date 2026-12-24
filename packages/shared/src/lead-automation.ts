@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 import type { LeadStatus } from "./dto";
-import { callingCodeOfDefaults, countryCallingCodeOf, NO_COUNTRY, parsePhone, phoneRegionTerms, type PhoneDefaults } from "./phone";
+import { STATUS_MODELS } from "./lead-status-model";import { callingCodeOfDefaults, countryCallingCodeOf, NO_COUNTRY, parsePhone, phoneRegionTerms, type PhoneDefaults } from "./phone";
 
 // ───────── Fake / spam lead detection ─────────
 
@@ -140,6 +140,8 @@ export interface QualityContext {
   repeatWindowHours?: number;
   /** Why the matched site visit looked automated, if it did */
   botSignal?: string | null;
+  /** Read from the client's own CRM, which keeps the phone and email to itself: missing contact details say nothing about the lead */
+  contactInCrm?: boolean;
 }
 
 export interface QualityVerdict {
@@ -170,7 +172,7 @@ export function scoreLeadQuality(lead: QualityInput, ctx: QualityContext): Quali
     if (phone.test) add(50, "Phone number looks made up (repeated or running digits)");
     else if (!phone.valid) add(35, phone.reason ?? "Phone number isn't valid");
   }
-  if (!email && !phone) add(30, "No email or phone to follow up on");
+  if (!email && !phone && !ctx.contactInCrm) add(30, "No email or phone to follow up on");
 
   if (isTestValue(lead.name)) add(45, "Name is a test value");
   else if (isGibberishName(lead.name)) add(30, "Name looks like random typing");
@@ -316,6 +318,8 @@ export const leadSettingsSchema = z
     emailBody: z.string().trim().max(3000, "Keep the message under 3,000 characters.").nullable(),
     duplicateWindowHours: z.number().int().min(1, "Use at least 1 hour.").max(720, "Use at most 30 days (720 hours)."),
     spamSignal: z.boolean(),
+    /** SIMPLE keeps the five-stage workflow; SALES_OPS shows sales / operation statuses, lost reasons and service status. Left out = unchanged. */
+    statusModel: z.enum(STATUS_MODELS).optional(),
     /** The WhatsApp number instant replies use for a campaign's leads (else the routing rule's, else the default) */
     whatsappCampaignNumbers: z
       .array(z.object({ campaignId: z.string().trim().min(1).max(50), accountId: z.string().trim().min(1).max(50) }).strict())
@@ -343,6 +347,7 @@ export const DEFAULT_LEAD_SETTINGS: LeadSettingsDTO = {
   emailBody: null,
   duplicateWindowHours: 24,
   spamSignal: false,
+  statusModel: "SIMPLE",
   whatsappCampaignNumbers: [],
 };
 

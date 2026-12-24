@@ -544,6 +544,18 @@ export interface LeadQuery {
   quality?: "VALID" | "SUSPICIOUS" | "SPAM" | "all";
   /** A member's user id, or "unassigned" */
   assignee?: string;
+  /** Sales / operation status model (shared/lead-status-model.ts) */
+  salesStatus?: string;
+  opsStatus?: string;
+  /** New, Pending, Qualified, Won, Lost, Invalid, Spam, Duplicate, Nurturing ... (the stored classification) */
+  marketingClass?: string;
+  lostReason?: string;
+  lostArea?: string;
+  serviceStatus?: string;
+  /** "true" = lost with no reason recorded (the "Needs lost reason" queue) */
+  needsLostReason?: "true";
+  /** "true" = operation status Profile Unavailable */
+  opsAlert?: "true";
   search?: string;
   sort?: LeadSort;
   page?: number;
@@ -602,14 +614,112 @@ export interface LeadDTO {
   whatsappAutoReplyAt?: string | null;
   emailAutoReplyAt?: string | null;
   autoReplyError?: string | null;
+  /** Sales / operation status model. The first four are null on leads the backfill has not reached. */
+  salesStatus?: string | null;
+  opsStatus?: string | null;
+  marketingClass?: string | null;
+  opsOutcome?: string | null;
+  lostReason?: string | null;
+  lostArea?: string | null;
+  lostRemarks?: string | null;
+  /** Closed as lost by a CRM or webhook with no reason: it waits in the "Needs lost reason" queue */
+  lostReasonMissing?: boolean;
+  serviceStatus?: string | null;
+  paymentStatus?: string | null;
+  qualifiedAt?: string | null;
+  forwardedAt?: string | null;
+  bookingConfirmedAt?: string | null;
+  deployedAt?: string | null;
+  paidAt?: string | null;
+  cancelledAfterBookingAt?: string | null;
+  lostAt?: string | null;
+  bookingValue?: number | null;
+  paidAmount?: number | null;
+  refundedAmount?: number | null;
+  refundPending?: number | null;
+  /** Verified payments less refunds; Lead ROI uses it instead of the booked value */
+  netCollections?: number | null;
+  nextFollowUpAt?: string | null;
+  /** The CRM's lead number and reference ids (the CRM owns customers, patients, bookings, deployments and renewals) */
+  leadNo?: string | null;
+  customerId?: string | null;
+  patientId?: string | null;
+  bookingId?: string | null;
+  deploymentIds?: string[];
+  renewalIds?: string[];
+  invoiceNos?: string[];
+  previousLeadId?: string | null;
+  customerType?: string | null;
+  leadType?: string | null;
+  requirementType?: string | null;
+  originalSource?: string | null;
+  currentSource?: string | null;
+  /** The status word the CRM or webhook sent last, as received */
+  externalStatus?: string | null;
 }
 
-/** PATCH /leads/:leadId: set either or both; an empty note clears it. */
+/**
+ * PATCH /leads/:leadId: set any of them; an empty note clears it. The sales / operation / service / payment fields use the
+ * keys of shared/lead-status-model.ts; setting Closed Lost needs `lostReason` (422 `lost_reason_required` otherwise).
+ */
 export interface UpdateLeadInput {
   status?: LeadStatus;
   note?: string | null;
   /** What the lead is worth (>= 0); null clears it. */
   value?: number | null;
+  salesStatus?: string;
+  opsStatus?: string | null;
+  serviceStatus?: string | null;
+  paymentStatus?: string | null;
+  lostReason?: string | null;
+  lostRemarks?: string | null;
+  bookingValue?: number | null;
+  paidAmount?: number | null;
+}
+
+/** An enquiry of the same customer (same CRM customer id or phone number): GET /leads/:id/related. */
+export interface RelatedLeadDTO {
+  id: string;
+  leadNo: string | null;
+  name: string | null;
+  status: LeadStatus;
+  salesStatus: string | null;
+  opsStatus: string | null;
+  createdTime: string;
+  source: string | null;
+  /** This is the lead that came before the one being looked at */
+  isPrevious: boolean;
+}
+
+/** One follow-up on a lead (GET/POST /leads/:id/follow-ups). */
+export interface LeadFollowUpDTO {
+  id: string;
+  leadId: string;
+  dueAt: string;
+  note: string | null;
+  assignedToId: string | null;
+  assignedToName: string | null;
+  doneAt: string | null;
+  /** DONE, CANCELLED, LEAD_WON or LEAD_LOST once closed */
+  outcome: string | null;
+  overdue: boolean;
+}
+
+/** One row of a lead's status timeline (GET /leads/:id/history). */
+export interface LeadHistoryEventDTO {
+  id: string;
+  at: string;
+  /** stage, sales, ops, service, payment or lostReason */
+  field: string;
+  from: string | null;
+  to: string | null;
+  lostReason: string | null;
+  remarks: string | null;
+  /** USER, CRM, SOURCE, API, PORTAL, AI, OFFLINE_SALE, SYSTEM or BACKFILL */
+  actorKind: string;
+  /** Who or what, in words */
+  by: string | null;
+  externalStatus: string | null;
 }
 
 /** One row of the Lead ROI report: a campaign (or platform) over the date range. Money is in the workspace currency. */
@@ -620,11 +730,20 @@ export interface LeadRoiRow {
   platform: Platform | null;
   spend: number;
   leads: number;
+  /** Leads without Invalid, Duplicate and Spam; equals `leads` outside the sales / operation statuses */
+  genuine?: number;
   qualified: number;
   won: number;
-  /** Sum of the values of won leads */
+  /** Net collections (payments less refunds) of every lead whose CRM reports them; the booked value of won leads otherwise */
   revenue: number;
-  /** Won leads that have no value yet */
+  /** Payments received before refunds, and refunds paid back: only of leads whose CRM reports net collections */
+  grossCollections?: number;
+  refunded?: number;
+  /** The part of `revenue` that is only a booked value: won leads whose CRM reports no payments */
+  bookedRevenue?: number;
+  /** refunded / grossCollections, in %; null with no payments */
+  refundRatePct?: number | null;
+  /** Won leads with neither a value nor net collections yet */
   wonWithoutValue: number;
   costPerLead: number | null;
   costPerQualified: number | null;
@@ -649,6 +768,37 @@ export interface LeadRoiResponse {
   wonWithoutValue: number;
   /** Money the CRM reports as received from these leads, whatever their status */
   received: number;
+  /** "net": at least one lead has net collections, so ROAS is the Net Collection ROAS; "value": booked values of won leads */
+  revenueBasis?: "net" | "value";
+  /** "genuine": cost per lead is worked out on genuine leads (no Invalid, Duplicate or Spam); "all" otherwise */
+  leadsBasis?: "all" | "genuine";
+  /** Only workspaces on the sales / operation statuses */
+  statusReport?: LeadStatusReport;
+}
+
+/** The sales / operation report (workspaces on the SALES_OPS statuses): funnel, lost leads, time in stage, alerts. */
+export interface LeadStatusReport {
+  funnel: {
+    leads: number;
+    /** Leads that are not Invalid, Duplicate or Spam */
+    genuine: number;
+    qualified: number;
+    forwarded: number;
+    booked: number;
+    /** Booked and not cancelled before the service started */
+    netBooked: number;
+    cancelledAfterBooking: number;
+    deployed: number;
+    paid: number;
+  };
+  lost: { total: number; /** Lost with no reason given (the CRM's close) */ noReason: number };
+  lostByArea: { area: string; label: string; count: number }[];
+  lostByReason: { reason: string | null; label: string; area: string; count: number }[];
+  /** Average time between steps; null with no data */
+  timeInStage: { hoursToQualify: number | null; hoursToForward: number | null; daysToBooking: number | null; daysToDeploy: number | null; daysToPaid: number | null };
+  opsAlerts: number;
+  bookingValue: number;
+  paidAmount: number;
 }
 
 /** One choice of a lead filter (ad set, ad, form) with how many leads it has in the current filter. */
@@ -683,6 +833,13 @@ export interface LeadsResponse {
    * so the status tabs keep their numbers while one is chosen.
    */
   byStatus: { status: LeadStatus; count: number }[];
+  /** The workspace's status model; the sales / operation fields below are meaningful for SALES_OPS */
+  statusModel?: "SIMPLE" | "SALES_OPS";
+  bySales?: { salesStatus: string; count: number }[];
+  byOps?: { opsStatus: string; count: number }[];
+  /** Lost with no reason recorded, and leads sitting at Profile Unavailable (counted with the other filters) */
+  needsLostReason?: number;
+  opsAlerts?: number;
   bySource: { source: string; count: number }[];
   /** How many leads each platform contributed in this response's filter. */
   byPlatform: { platform: LeadPlatform; count: number }[];

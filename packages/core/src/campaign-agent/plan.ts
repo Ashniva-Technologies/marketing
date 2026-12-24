@@ -198,20 +198,19 @@ export interface PlanInput {
   brief: AgentBrief;
   rawText: string;
   defaultPlatforms: AgentPlatform[];
-  language: "en" | "hi" | "hinglish";
   /** Shares chosen by the person (sum 1); otherwise split from history. */
   shares?: Partial<Record<AgentPlatform, number>>;
   now?: Date;
 }
 
 export const planAiSchema = z.object({
-  summary: z.string().describe("Two or three short sentences for the advertiser explaining the plan, in their language and script"),
+  summary: z.string().describe("Two or three short sentences for the advertiser explaining the plan, in plain English"),
   themes: z.array(z.string()).describe("1 to 3 Google Search ad group themes (what people search for), 2-5 words each; empty if Google isn't in the plan"),
-  reasons: z.array(z.object({ platform: z.enum(AGENT_PLATFORMS), reason: z.string().describe("One short sentence: why this platform and share") })),
+  reasons: z.array(z.object({ platform: z.enum(AGENT_PLATFORMS), reason: z.string().describe("One short sentence in English: why this platform and share") })),
 });
 
 const PLAN_SYSTEM =
-  "You are Ashniva, a friendly performance-marketing planner for Indian businesses. Explain a campaign plan in plain words the advertiser understands, and suggest Google Search ad group themes that match how customers search. Write in the language and script of the brief (Hinglish = Roman Hindi mixed with English). Do not promise results.";
+  "You are Ashniva, a friendly performance-marketing planner for Indian businesses. Explain a campaign plan in plain words the advertiser understands, and suggest Google Search ad group themes that match how customers search. Always write in natural English, even when the brief is in Hindi or Hinglish. Do not promise results.";
 
 export interface PlanResult {
   plan: AgentPlan;
@@ -347,7 +346,6 @@ export async function planCampaign(caller: AiCaller, ai: AiJsonCall | null, inpu
       `Brief: ${JSON.stringify({ goal, product: brief.product, offer: brief.offer, locations: placeNames, audience: { ageMin: brief.ageMin, ageMax: brief.ageMax, gender: brief.gender, interests: brief.interests }, website: brief.websiteUrl })}`,
       `Plan: ${eligible.map((p) => `${PLATFORM_INFO[p].name} ${formatMoney(amounts[p] ?? 0, currency)} ${period === "DAILY" ? "a day" : "in total"}${cpr[p] ? ` (cost per result ${formatMoney(cpr[p]!, currency)} last 90 days)` : " (no history)"}`).join("; ")}.`,
       skipped.length ? `Left out: ${skipped.map((s) => `${s.platform}: ${s.reason}`).join(" ")}` : null,
-      `Language of the advertiser: ${input.language === "en" ? "English" : input.language === "hi" ? "Hindi (Devanagari)" : "Hinglish (Roman Hindi)"}.`,
       eligible.includes("GOOGLE") ? "Suggest 1 to 3 Google Search ad group themes." : "Google isn't in the plan: return an empty themes list.",
     ]
       .filter(Boolean)

@@ -46,7 +46,7 @@ const {
 const { queueDueExports, runDataExport } = await import("@ashniva/core");
 const { runDueOptimizers, runDueGeoTests } = await import("@ashniva/core");
 const { crmTick, pullTick, writeBackLead, runCrmSync, scoreNewLeads, retrainAllModels } = await import("@ashniva/core");
-const { checkLeadSla } = await import("@ashniva/core");
+const { checkLeadSla, sendFollowUpReminders } = await import("@ashniva/core");
 const { syncDueShopifyStores, runHooksTick } = await import("@ashniva/core");
 const { processCallAi, sweepCallAi } = await import("@ashniva/core"); // Call tracking
 const { clientUpdatesTick } = await import("@ashniva/core"); // Client updates
@@ -239,7 +239,10 @@ const automationWorker = new Worker(
         // Speed to lead: alerts for new leads nobody has contacted within the workspace's SLA steps.
         const run = await checkLeadSla(now);
         if (run.alerts) log(`lead SLA: ${run.alerts} alerts`);
-        return run;
+        // Follow-ups that fell due since the last tick: one reminder each.
+        const reminders = await sendFollowUpReminders(now);
+        if (reminders.sent) log(`follow-ups: ${reminders.sent} reminders`);
+        return { ...run, reminders: reminders.sent };
       }
       case "crm-tick": {
         // Two-way CRM sync: push new leads every 5 minutes; pull CRM changes every 15 (sooner after a CRM webhook).

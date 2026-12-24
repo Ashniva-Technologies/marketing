@@ -1,40 +1,40 @@
-# Ashniva Ads: Feature Guide (kaise kaam karta hai, kaise use karein)
+# Ashniva Ads: Feature Guide (how it works, how to use it)
 
-Ye guide har screen aur har feature ke liye batati hai: wo kya hai, menu me kahan milta hai, kaun use kar sakta hai, step by step kaise use karein, screen ke har button/tab/field ka kya kaam hai, aur aam dikkatein kya hain.
+For every screen and every feature, this guide tells you: what it is, where to find it in the menu, who can use it, how to use it step by step, what each button/tab/field on the screen does, and what the common problems are.
 
-Screen ke naam, button, tab aur field ke label app ke jaise hi (English me, **bold**) likhe hain, taaki seedha dhoondh sakein. Ye guide code padhkar likhi gayi hai, isliye plan ke naam aur limits ke exact numbers ke liye app me Settings → Plan & billing dekhein.
+Screen names and the labels of buttons, tabs and fields are written exactly as in the app (in English, **bold**), so you can find them directly. This guide was written by reading the code, so for plan names and exact limit numbers, see Settings → Plan & billing in the app.
 
-**Aakhri update:** 18 Dec 2026, branch `feature/dashboards`. Purani guides: `docs/FEATURES.md` (product owner ke liye, phase-wise), `docs/TESTER-GUIDE.md` (tester ke liye checklist).
+**Last updated:** 18 Dec 2026, branch `feature/dashboards`. Older guides: `docs/FEATURES.md` (for the product owner, phase-wise), `docs/TESTER-GUIDE.md` (checklist for the tester).
 
-## Kaise padhein
-- **Naya user:** Bhaag 1 se shuru karein (account, roles, Settings).
-- **Ads chalane wale:** Bhaag 2 aur 3.
-- **Agency / client ke saath kaam:** Bhaag 4.
-- Kaun kya kar sakta hai, ye har feature me "Kaun use kar sakta hai" me likha hai. Roles: **OWNER**, **ADMIN**, **MANAGER**, **ANALYST**, **CLIENT**.
-- Har bhaag ke aakhir me nahi, is file ke ant me "Dhyan dene wali baatein" hain: jo code padhte waqt ajeeb ya adhoori lagi.
+## How to read
+- **New user:** start with Part 1 (account, roles, Settings).
+- **People who run ads:** Parts 2 and 3.
+- **Work with an agency / clients:** Part 4.
+- Who can do what is written under "Who can use it" in each feature. Roles: **OWNER**, **ADMIN**, **MANAGER**, **ANALYST**, **CLIENT**.
+- Not at the end of each Part: the "Things to note" are at the end of this file. They are things that looked odd or incomplete while reading the code.
 
-## Fehrist
+## Contents
 
 
-**Bhaag 1: Shuruaat, roles, Settings, Overview, Ask AI aur Agent**
+**Part 1: Getting started, roles, Settings, Overview, Ask AI and Agent**
 
-- [Account banana (Sign up)](#account-banana-sign-up)
-- [Email verify karna](#email-verify-karna)
+- [Create an account (Sign up)](#create-an-account-sign-up)
+- [Verify your email](#verify-your-email)
 - [Login](#login)
-- [Forgot password / Reset password](#forgot-password-reset-password)
-- [Set password (admin ne account banaya ho)](#set-password-admin-ne-account-banaya-ho)
-- [Invite link se team mein judna](#invite-link-se-team-mein-judna)
-- [Organization vs Workspace, aur switch karna](#organization-vs-workspace-aur-switch-karna)
-- [Roles aur kaun kya kar sakta hai](#roles-aur-kaun-kya-kar-sakta-hai)
+- [Forgot password / Reset password](#forgot-password--reset-password)
+- [Set password (when an admin created the account)](#set-password-when-an-admin-created-the-account)
+- [Join a team from an invite link](#join-a-team-from-an-invite-link)
+- [Organization vs Workspace, and switching](#organization-vs-workspace-and-switching)
+- [Roles and who can do what](#roles-and-who-can-do-what)
 - [App shell: sidebar, breadcrumb, header](#app-shell-sidebar-breadcrumb-header)
 - [Overview](#overview)
-- [Settings (saare tabs)](#settings-saare-tabs)
-- [/billing page: Client billing (agency apne client ko invoice karti hai)](#billing-page-client-billing-agency-apne-client-ko-invoice-karti-hai)
+- [Settings (all tabs)](#settings-all-tabs)
+- [/billing page: Client billing (the agency sends invoices to its client)](#billing-page-client-billing-the-agency-sends-invoices-to-its-client)
 - [Ask AI (AI copilot)](#ask-ai-ai-copilot)
 - [AI Campaign Agent (Ashniva)](#ai-campaign-agent-ashniva)
 - [Activity log](#activity-log)
 
-**Bhaag 2: Ads: Integrations, Campaigns, Creatives, Automations, Spend, Conversions**
+**Part 2: Ads: Integrations, Campaigns, Creatives, Automations, Spend, Conversions**
 
 - [Integrations](#integrations)
 - [Campaigns (list)](#campaigns-list)
@@ -44,2589 +44,2589 @@ Screen ke naam, button, tab aur field ke label app ke jaise hi (English me, **bo
 - [Creatives](#creatives)
 - [Creative insights](#creative-insights)
 - [Automations (rules list)](#automations-rules-list)
-- [New rule / Rule detail (rule editor)](#new-rule-rule-detail-rule-editor)
+- [New rule / Rule detail (rule editor)](#new-rule--rule-detail-rule-editor)
 - [Budget optimizer](#budget-optimizer)
 - [Alerts](#alerts)
-- [Spend & billing](#spend-billing)
+- [Spend & billing](#spend--billing)
 - [Conversions (Conversions API)](#conversions-conversions-api)
 - [Offline sales](#offline-sales)
-- [LTV & true ROAS](#ltv-true-roas)
-- [Links & QR codes](#links-qr-codes)
+- [LTV & true ROAS](#ltv--true-roas)
+- [Links & QR codes](#links--qr-codes)
 - [What we changed (Changes log)](#what-we-changed-changes-log)
 
-**Bhaag 3: Leads, Site analytics, Landing pages, Reports, Dashboards**
+**Part 3: Leads, Site analytics, Landing pages, Reports, Dashboards**
 
 - [Leads (platform gallery)](#leads-platform-gallery)
 - [Meta leads (platform page)](#meta-leads-platform-page)
-- [CRM & website leads](#crm-website-leads)
+- [CRM & website leads](#crm--website-leads)
 - [Lead details sheet](#lead-details-sheet)
 - [Lead export (Export CSV)](#lead-export-export-csv)
-- [Leads → Routing and speed to lead](#leads-routing-and-speed-to-lead)
+- [Leads → Routing and speed to lead](#leads--routing-and-speed-to-lead)
 - [Speed to lead (report section)](#speed-to-lead-report-section)
-- [Lead scoring aur spam detection](#lead-scoring-aur-spam-detection)
-- [Leads → WhatsApp inbox](#leads-whatsapp-inbox)
-- [Leads → Calls (call tracking)](#leads-calls-call-tracking)
+- [Lead scoring and spam detection](#lead-scoring-and-spam-detection)
+- [Leads → WhatsApp inbox](#leads--whatsapp-inbox)
+- [Leads → Calls (call tracking)](#leads--calls-call-tracking)
 - [Site analytics](#site-analytics)
 - [Public client link (/share/[token])](#public-client-link-sharetoken)
 - [Landing pages](#landing-pages)
 - [Reports (list)](#reports-list)
-- [Reports → New report aur Report detail (editor)](#reports-new-report-aur-report-detail-editor)
-- [Reports → Scheduling (Email this report)](#reports-scheduling-email-this-report)
-- [Reports → Sharing (live link)](#reports-sharing-live-link)
+- [Reports → New report and Report detail (editor)](#reports--new-report-and-report-detail-editor)
+- [Reports → Scheduling (Email this report)](#reports--scheduling-email-this-report)
+- [Reports → Sharing (live link)](#reports--sharing-live-link)
 - [Public report link (/r/[token])](#public-report-link-rtoken)
-- [Reports → Why did this change?](#reports-why-did-this-change)
-- [Reports → Search & GA4](#reports-search-ga4)
-- [Reports → Marketing mix model (MMM)](#reports-marketing-mix-model-mmm)
-- [Reports → Incrementality](#reports-incrementality)
+- [Reports → Why did this change?](#reports--why-did-this-change)
+- [Reports → Search & GA4](#reports--search--ga4)
+- [Reports → Marketing mix model (MMM)](#reports--marketing-mix-model-mmm)
+- [Reports → Incrementality](#reports--incrementality)
 - [Dashboards (list)](#dashboards-list)
-- [Dashboards → Viewer](#dashboards-viewer)
-- [Dashboards → Edit / Builder](#dashboards-edit-builder)
-- [Dashboards → Sharing aur Email schedule](#dashboards-sharing-aur-email-schedule)
-- [Public dashboard links (/d/[token] aur /embed/[token])](#public-dashboard-links-dtoken-aur-embedtoken)
+- [Dashboards → Viewer](#dashboards--viewer)
+- [Dashboards → Edit / Builder](#dashboards--edit--builder)
+- [Dashboards → Sharing and Email schedule](#dashboards--sharing-and-email-schedule)
+- [Public dashboard links (/d/[token] and /embed/[token])](#public-dashboard-links-dtoken-and-embedtoken)
 
-**Bhaag 4: Client work, Client portal aur Platform admin**
+**Part 4: Client work, Client portal and Platform admin**
 
 - [Client approvals](#client-approvals)
 - [Tasks](#tasks)
-- [Time log (aur costs)](#time-log-aur-costs)
+- [Time log (and costs)](#time-log-and-costs)
 - [Meeting decks](#meeting-decks)
 - [Media plan](#media-plan)
 - [Playbooks](#playbooks)
 - [Client health](#client-health)
 - [Team workload](#team-workload)
-- [Client onboarding (agency ki taraf)](#client-onboarding-agency-ki-taraf)
-- [Client onboarding page (client ke liye): `/onboard/<token>`](#client-onboarding-page-client-ke-liye-onboardtoken)
-- [Client updates aur feedback links](#client-updates-aur-feedback-links)
-- [Client portal (client jaisa dekhta hai)](#client-portal-client-jaisa-dekhta-hai)
-- [Sirf platform owner ke liye: Platform admin (`/admin`)](#sirf-platform-owner-ke-liye-platform-admin-admin)
+- [Client onboarding (agency side)](#client-onboarding-agency-side)
+- [Client onboarding page (for the client): `/onboard/<token>`](#client-onboarding-page-for-the-client-onboardtoken)
+- [Client updates and feedback links](#client-updates-and-feedback-links)
+- [Client portal (as the client sees it)](#client-portal-as-the-client-sees-it)
+- [Only for the platform owner: Platform admin (`/admin`)](#for-the-platform-owner-only-platform-admin-admin)
 
-- [Dhyan dene wali baatein (open doubts)](#dhyan-dene-wali-baatein-open-doubts)
+- [Things to note (open doubts)](#things-to-note-open-doubts)
 
 
 
-# Bhaag 1: Shuruaat, roles, Settings, Overview, Ask AI aur Agent
-Is part mein wo sab hai jo koi bhi naya user sabse pehle dekhta hai: account banana, login, team, roles, sidebar, Settings ke saare tabs, aur AI wale features.
-
----
-
-## Account banana (Sign up)
-
-**Kya hai:** Naya account aur naya organization ek saath banta hai.
-**Kahan milta hai:** `/signup` (login page par **Create an account** link se).
-**Kaun use kar sakta hai:** Koi bhi. Sign up karne wala us organization ka **Owner** ban jata hai.
-**Kaise use karein:**
-1. `/signup` kholo.
-2. **Full name**, **Company**, **Work email**, **Password** bharo. Password kam se kam 8 characters, ek letter aur ek number.
-3. **Create account** dabao.
-4. App seedha workspace ke **Overview** par khulta hai (URL mein `?welcome=1` lagta hai).
-5. Email par **Verify email** link aata hai (24 ghante valid). Usse kholo.
-
-**Screen par kya hai:**
-
-| Button / field | Kya karta hai |
-|---|---|
-| **Full name** | Aapka naam (min 2 letters). |
-| **Company** | Organization ka naam. Pehla workspace bhi isi naam se banta hai. |
-| **Work email** | Login email. Chhote letters mein save hoti hai. |
-| **Password** | Min 8 characters, letter + number. Aankh wala icon password dikhata/chhupata hai. |
-| **Create account** | Account banata hai aur login kara deta hai. |
-| **Terms**, **Privacy Policy** links | Legal pages kholte hain. |
-| **Sign in** link | Login page par le jata hai. |
-
-**Dhyan rakhein:**
-- Sign up ke baad **plan nahi hota**. Workspace **read-only** rehta hai jab tak Owner **Settings → Plan & billing** se plan na chune. Upar ek banner dikhta hai: "Choose a plan to use this workspace." (sirf Owner ko **View plans →** link dikhta hai).
-- Email verify hone tak **teammates ko invite nahi** kar sakte.
-- Ek email se ek hi account. Dobara sign up karoge to "An account with this email already exists. Try signing in instead."
-
-**Aam dikkatein:**
-- "Too many attempts. Please wait a few minutes and try again." → Login/sign up/reset par 15 minute mein 20 try ki limit hai. Thoda ruko.
-- Password reject ho raha hai → letter aur number dono chahiye, aur 8+ characters.
+# Part 1: Getting started, roles, Settings, Overview, Ask AI and Agent
+This part has everything that any new user sees first: creating an account, login, team, roles, sidebar, all the Settings tabs, and the AI features.
 
 ---
 
-## Email verify karna
+## Create an account (Sign up)
 
-**Kya hai:** Email address ka proof. Iske bina invite nahi bhej sakte.
-**Kahan milta hai:** Email ka link → `/verify-email?token=...`. App ke upar bhi ek banner aata hai.
-**Kaun use kar sakta hai:** Har user jiska email verify nahi hua.
-**Kaise use karein:**
-1. Email mein **Verify email** button dabao.
-2. Page "Verifying your email…" dikhata hai, phir **Email verified** aur **Continue** button.
-3. **Continue** → app khulta hai.
+**What it is:** A new account and a new organization are created together.
+**Where to find it:** `/signup` (from the **Create an account** link on the login page).
+**Who can use it:** Anyone. The person who signs up becomes the **Owner** of that organization.
+**How to use it:**
+1. Open `/signup`.
+2. Fill in **Full name**, **Company**, **Work email**, **Password**. The password needs at least 8 characters, one letter and one number.
+3. Press **Create account**.
+4. The app opens straight on the workspace **Overview** (the URL gets `?welcome=1`).
+5. A **Verify email** link arrives by email (valid for 24 hours). Open it.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| Banner **Verify your email address.** | App ke upar tab tak dikhta hai jab tak verify na ho. |
-| Banner **Resend link** | Nayi verification email bhejta hai. |
-| **Continue** / **Go to the app** | `/app` par bhejta hai. |
+| **Full name** | Your name (min 2 letters). |
+| **Company** | Name of the organization. The first workspace also gets this name. |
+| **Work email** | Login email. It is saved in lowercase. |
+| **Password** | Min 8 characters, letter + number. The eye icon shows/hides the password. |
+| **Create account** | Creates the account and logs you in. |
+| **Terms**, **Privacy Policy** links | Open the legal pages. |
+| **Sign in** link | Takes you to the login page. |
 
-**Dhyan rakhein:** Link ek hi baar chalta hai aur 24 ghante tak valid hai. Resend ke beech 1 minute ka gap chahiye ("We just sent a link. Please wait a minute before asking for another.").
+**Note:**
+- After sign up there is **no plan**. The workspace stays **read-only** until the Owner chooses a plan from **Settings → Plan & billing**. A banner shows at the top: "Choose a plan to use this workspace." (only the Owner sees the **View plans →** link).
+- You **cannot invite teammates** until your email is verified.
+- One account per email. If you sign up again you get "An account with this email already exists. Try signing in instead."
 
-**Aam dikkatein:**
-- **Link not valid** ("This verification link is invalid or has expired. Sign in and send yourself a new one.") → Login karo, banner ka **Resend link** dabao.
-- Link kholne par "This verification link is missing its token." → poora link copy nahi hua; email se dobara kholo.
+**Common problems:**
+- "Too many attempts. Please wait a few minutes and try again." → Login/sign up/reset have a limit of 20 tries in 15 minutes. Wait a little.
+- Password is rejected → it needs both a letter and a number, and 8+ characters.
+
+---
+
+## Verify your email
+
+**What it is:** Proof of your email address. Without it you cannot send invites.
+**Where to find it:** The link in the email → `/verify-email?token=...`. A banner also shows at the top of the app.
+**Who can use it:** Every user whose email is not verified.
+**How to use it:**
+1. Press the **Verify email** button in the email.
+2. The page shows "Verifying your email…", then **Email verified** and a **Continue** button.
+3. **Continue** → the app opens.
+
+**What is on the screen:**
+
+| Button / field | What it does |
+|---|---|
+| Banner **Verify your email address.** | Shows at the top of the app until you verify. |
+| Banner **Resend link** | Sends a new verification email. |
+| **Continue** / **Go to the app** | Sends you to `/app`. |
+
+**Note:** The link works only once and is valid for 24 hours. You need a 1 minute gap between resends ("We just sent a link. Please wait a minute before asking for another.").
+
+**Common problems:**
+- **Link not valid** ("This verification link is invalid or has expired. Sign in and send yourself a new one.") → Log in, then press **Resend link** on the banner.
+- Opening the link shows "This verification link is missing its token." → the full link was not copied; open it again from the email.
 
 ---
 
 ## Login
 
-**Kya hai:** Email aur password se sign in.
-**Kahan milta hai:** `/login`.
-**Kaun use kar sakta hai:** Saare team users (Owner, Admin, Manager, Analyst, Client). Agency ke clients ka alag **client portal** login hota hai (`/portal/login`), woh Part ke portal section mein aata hai.
-**Kaise use karein:**
-1. `/login` kholo → **Work email** aur **Password** bharo → **Sign in**.
-2. Agar pehle se login ho to form skip ho jata hai aur seedha app khulta hai.
-3. Kisi link se aaye ho (jaise invite) to login ke baad wahi page khulta hai (`?next=`). Sirf same-site links allowed hain.
+**What it is:** Sign in with email and password.
+**Where to find it:** `/login`.
+**Who can use it:** All team users (Owner, Admin, Manager, Analyst, Client). The agency's clients have a separate **client portal** login (`/portal/login`); it is covered in the portal section of the Part.
+**How to use it:**
+1. Open `/login` → fill in **Work email** and **Password** → **Sign in**.
+2. If you are already logged in, the form is skipped and the app opens straight away.
+3. If you came from a link (such as an invite), the same page opens after login (`?next=`). Only same-site links are allowed.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| **Work email** | Aapki email. |
-| **Password** + aankh icon | Password. Icon se dikhao/chhupao. |
-| **Forgot password?** | Reset page par le jata hai. |
+| **Work email** | Your email. |
+| **Password** + eye icon | Password. Use the icon to show/hide it. |
+| **Forgot password?** | Takes you to the reset page. |
 | **Sign in** | Login. |
 | **Create an account** | Sign up page. |
-| Lal alert "Your session ended. Please sign in again." | Session khatam ho gaya; dobara login karo. |
+| Red alert "Your session ended. Please sign in again." | The session has ended; log in again. |
 
-**Aam dikkatein:**
-- "Incorrect email or password." → Dono mein se kuch galat. App yeh nahi batata ki email exist karta hai ya nahi (security).
-- Bar bar logout → "Your session ended" dikhe to bas dobara sign in karo.
+**Common problems:**
+- "Incorrect email or password." → One of the two is wrong. The app does not say whether the email exists (security).
+- Logged out again and again → if you see "Your session ended", just sign in again.
 
 ---
 
 ## Forgot password / Reset password
 
-**Kya hai:** Bhoola hua password email link se badalna.
-**Kahan milta hai:** `/forgot-password` aur email ka link `/reset-password?token=...`.
-**Kaun use kar sakta hai:** Koi bhi jiske paas account hai.
-**Kaise use karein:**
-1. Login page par **Forgot password?** dabao.
-2. **Work email** bharo → **Send reset link**.
-3. "Check your email" screen aati hai. (Email ho ya na ho, wahi message aata hai.)
-4. Email mein **Reset password** dabao (link **1 ghante** chalta hai).
-5. **New password** aur **Confirm password** bharo → **Update password**.
-6. "Password updated" aata hai. **Sign in** dabao.
+**What it is:** Change a forgotten password with an email link.
+**Where to find it:** `/forgot-password` and the link in the email, `/reset-password?token=...`.
+**Who can use it:** Anyone who has an account.
+**How to use it:**
+1. Press **Forgot password?** on the login page.
+2. Fill in **Work email** → **Send reset link**.
+3. The "Check your email" screen appears. (The same message appears whether the email exists or not.)
+4. Press **Reset password** in the email (the link works for **1 hour**).
+5. Fill in **New password** and **Confirm password** → **Update password**.
+6. "Password updated" appears. Press **Sign in**.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| **Back to sign in** | Login par wapas. |
-| **Send reset link** | Reset email bhejta hai. |
-| **New password** / **Confirm password** | Naya password (8+, letter + number). Dono same hone chahiye ("Passwords don't match"). |
-| **Update password** | Password badalta hai. Token na ho to disabled. |
-| **Request a new link** | Link kharab ho to forgot-password par bhejta hai. |
+| **Back to sign in** | Back to login. |
+| **Send reset link** | Sends the reset email. |
+| **New password** / **Confirm password** | The new password (8+, letter + number). Both must be the same ("Passwords don't match"). |
+| **Update password** | Changes the password. Disabled if there is no token. |
+| **Request a new link** | If the link is bad, sends you to forgot-password. |
 
-**Dhyan rakhein:** Password badalte hi aap **har device se sign out** ho jate ho. Purane saare reset links bhi band ho jate hain.
+**Note:** As soon as you change the password, you are **signed out of every device**. All old reset links also stop working.
 
-**Aam dikkatein:**
-- "This reset link is invalid or has expired. Please request a new one." → Link 1 ghante se purana ya pehle use ho chuka. Naya mangao.
-- Email nahi aaya → Spam folder dekho; email galat ho to bhi wahi message dikhta hai.
-
----
-
-## Set password (admin ne account banaya ho)
-
-**Kya hai:** Jab platform admin aapke liye account banata hai, aapko "set password" link milta hai.
-**Kahan milta hai:** `/set-password?token=...` (email se).
-**Kaun use kar sakta hai:** Jinke liye admin ne account banaya.
-**Kaise use karein:** Link kholo → **New password** + **Confirm password** → **Set password** → "You're all set" → **Sign in**.
-**Dhyan rakhein:** Yeh page reset page jaisa hi hai (wahi token system). Password set karte hi email bhi verify ho jata hai.
-**Aam dikkatein:** "This link is missing its token." → Poora link kholo, ya platform admin se naya link maango.
+**Common problems:**
+- "This reset link is invalid or has expired. Please request a new one." → The link is more than 1 hour old or was already used. Ask for a new one.
+- The email did not arrive → check the Spam folder; the same message shows even if the email is wrong.
 
 ---
 
-## Invite link se team mein judna
+## Set password (when an admin created the account)
 
-**Kya hai:** Owner/Admin aapko email se invite karta hai; aap link se organization join karte ho.
-**Kahan milta hai:** `/invite/<token>` (email ka link).
-**Kaun use kar sakta hai:** Jise invite bheja gaya. Invite **7 din** mein expire hota hai.
-**Kaise use karein:**
-1. Email ka link kholo. Heading: "Join <organization>" aur kisne kis role par invite kiya woh likha dikhta hai.
-2. **Naya user ho:** **Full name** aur **Create a password** bharo → **Create account & join**. Email field fixed hai (badal nahi sakte). Email apne aap verify ho jati hai.
-3. **Account pehle se hai:** pehle usi email se login karo, phir **Accept invitation** dabao. Alag email se login ho to "Sign in as <email> to accept this invitation." aata hai.
-4. Join hone ke baad `/app` khulta hai.
+**What it is:** When a platform admin creates an account for you, you get a "set password" link.
+**Where to find it:** `/set-password?token=...` (from the email).
+**Who can use it:** People whose account was created by an admin.
+**How to use it:** Open the link → **New password** + **Confirm password** → **Set password** → "You're all set" → **Sign in**.
+**Note:** This page is like the reset page (same token system). Setting the password also verifies the email.
+**Common problems:** "This link is missing its token." → Open the full link, or ask the platform admin for a new link.
 
-**Screen par kya hai:**
+---
 
-| Button / field | Kya karta hai |
+## Join a team from an invite link
+
+**What it is:** The Owner/Admin invites you by email; you join the organization from the link.
+**Where to find it:** `/invite/<token>` (the link in the email).
+**Who can use it:** The person the invite was sent to. An invite expires in **7 days**.
+**How to use it:**
+1. Open the link in the email. The heading is "Join <organization>", and it shows who invited you and with which role.
+2. **If you are a new user:** fill in **Full name** and **Create a password** → **Create account & join**. The email field is fixed (you cannot change it). The email is verified automatically.
+3. **If you already have an account:** first log in with the same email, then press **Accept invitation**. If you are logged in with a different email you get "Sign in as <email> to accept this invitation."
+4. After you join, `/app` opens.
+
+**What is on the screen:**
+
+| Button / field | What it does |
 |---|---|
-| **Email** (disabled) | Invite jis email par gaya. |
-| **Full name** | Naya account ka naam. |
-| **Create a password** | Naya password. |
-| **Create account & join** | Account banata hai + join karata hai. |
-| **Accept invitation** | Existing account se join. |
-| **Sign in** (error mein) | Login par bhejta hai aur wapas invite par laata hai. |
-| **Go to sign in** | Invalid invite par. |
+| **Email** (disabled) | The email the invite was sent to. |
+| **Full name** | Name for the new account. |
+| **Create a password** | The new password. |
+| **Create account & join** | Creates the account + joins you. |
+| **Accept invitation** | Join with an existing account. |
+| **Sign in** (in an error) | Sends you to login and brings you back to the invite. |
+| **Go to sign in** | On an invalid invite. |
 
-**Aam dikkatein:**
-- "This invitation isn't valid" → Expire ho gaya ya pehle use ho chuka. Admin se naya invite maango (Settings → Team → **Resend**).
-- Invite ke baad kuch dikhta nahi ("No workspace access yet") → Aapko koi workspace assign nahi hua. Admin se **Workspace access** maango.
+**Common problems:**
+- "This invitation isn't valid" → It expired or was already used. Ask the admin for a new invite (Settings → Team → **Resend**).
+- You see nothing after the invite ("No workspace access yet") → No workspace has been assigned to you. Ask the admin for **Workspace access**.
 
 ---
 
-## Organization vs Workspace, aur switch karna
+## Organization vs Workspace, and switching
 
-**Kya hai:**
-- **Organization** = aapki company/agency. Billing, team, integrations, branding sab iske hain.
-- **Workspace** = ek brand ya ek client. Har workspace ke apne ad accounts, campaigns, dashboards aur access list hote hain.
-- Ek user ek se zyada organizations ka member ho sakta hai.
+**What it is:**
+- **Organization** = your company/agency. Billing, team, integrations and branding belong to it.
+- **Workspace** = one brand or one client. Each workspace has its own ad accounts, campaigns, dashboards and access list.
+- One user can be a member of more than one organization.
 
-**Kahan milta hai:** Sidebar ke sabse upar workspace ka naam (neeche organization ka naam) — us par click karo. URL: `/w/<workspace>/...`.
-**Kaun use kar sakta hai:** Sab. Lekin dikhte sirf wahi workspaces hain jinka access mile (Owner/Admin ko saare, baaki ko assigned).
-**Kaise use karein:**
-1. Sidebar ke workspace button par click karo.
-2. List mein organization ke naam ke neeche uske workspaces hain. Jis par jana hai use dabao → woh workspace ka **Overview** khulta hai. Abhi wala tick (✓) se dikhta hai.
-3. Agar workspaces dusre organization ke bhi hain to unka alag heading dikhta hai; wahi se org switch hota hai.
-4. Naya workspace: list ke neeche **New workspace** (sirf jinke paas `workspaces:manage` hai: Owner/Admin).
+**Where to find it:** The workspace name at the very top of the sidebar (organization name below it). Click it. URL: `/w/<workspace>/...`.
+**Who can use it:** Everyone. But you only see the workspaces you have access to (all for Owner/Admin, assigned ones for others).
+**How to use it:**
+1. Click the workspace button in the sidebar.
+2. The list shows each organization name with its workspaces below it. Press the one you want → that workspace's **Overview** opens. The current one is marked with a tick (✓).
+3. If there are workspaces from another organization too, they show under a separate heading; you switch org from there.
+4. New workspace: **New workspace** at the bottom of the list (only for those with `workspaces:manage`: Owner/Admin).
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| Workspace switcher (sidebar top) | Workspace/org badalne ki list kholta hai. |
-| **New workspace** | Settings → Workspaces ka naya workspace dialog kholta hai. Plan limit puri ho to "Plan limit reached. View plans" dikhta hai aur **Plan & billing** par le jata hai. |
-| `Ctrl/Cmd + K` → **Switch workspace** | Search se bhi switch kar sakte ho (jab 2 se zyada workspaces hon). |
+| Workspace switcher (sidebar top) | Opens the list to change workspace/org. |
+| **New workspace** | Opens the new workspace dialog in Settings → Workspaces. If the plan limit is full, it shows "Plan limit reached. View plans" and takes you to **Plan & billing**. |
+| `Ctrl/Cmd + K` → **Switch workspace** | You can also switch from search (when there are 2 or more workspaces). |
 
-**Dhyan rakhein:**
-- App yaad rakhta hai aapka aakhri workspace; login ke baad `/app` wahi kholta hai.
-- Notifications (bell) **organization** ke hote hain, workspace ke nahi.
-- Agar kisi ko koi organization hi nahi hai to `/app` par "You're not part of an organization" aata hai: **Organization name** bharo → **Create organization** (ya kisi se invite maango). Organization hai par workspace nahi to "No workspace access yet" aata hai.
-- Workspace nahi mile to "Workspace not found" ("It may have been archived, or you no longer have access to it.") aur **Go to my workspace** button.
+**Note:**
+- The app remembers your last workspace; after login, `/app` opens it.
+- Notifications (bell) belong to the **organization**, not the workspace.
+- If someone has no organization at all, `/app` shows "You're not part of an organization": fill in **Organization name** → **Create organization** (or ask someone for an invite). If there is an organization but no workspace, "No workspace access yet" shows.
+- If a workspace is not found you see "Workspace not found" ("It may have been archived, or you no longer have access to it.") and a **Go to my workspace** button.
 
-**Aam dikkatein:**
-- Switcher mein workspace nahi dikhta → Aapko uska access nahi mila (Settings → Team → **Workspace access…**) ya woh archive ho gaya.
-- **New workspace** disabled/limit → Plan ka workspace limit pura (Starter: 1, Growth: 5, Agency: unlimited).
+**Common problems:**
+- The workspace does not show in the switcher → You have not been given access to it (Settings → Team → **Workspace access…**) or it was archived.
+- **New workspace** disabled/limit → The plan's workspace limit is full (Starter: 1, Growth: 5, Agency: unlimited).
 
 ---
 
-## Roles aur kaun kya kar sakta hai
+## Roles and who can do what
 
-**Kya hai:** 5 roles: **Owner**, **Admin**, **Manager**, **Analyst**, **Client**. Role organization par lagta hai. Owner aur Admin ko **saare workspaces** dikhte hain; baaki sirf **assigned workspaces**.
+**What it is:** 5 roles: **Owner**, **Admin**, **Manager**, **Analyst**, **Client**. A role applies to the organization. Owner and Admin see **all workspaces**; others see only **assigned workspaces**.
 
-Role ki short description (app mein jo likha hai):
+Short description of each role (as written in the app):
 - **Owner:** Full access including billing and deleting the organization.
 - **Admin:** Manage team, integrations, workspaces and all campaigns.
 - **Manager:** Create and edit campaigns in assigned workspaces.
 - **Analyst:** View data and build reports. Cannot change campaigns.
 - **Client:** Read-only access to assigned workspaces.
 
-**Permission table** (✓ = kar sakta hai). Source: `packages/shared/src/roles.ts`.
+**Permission table** (✓ = can do it). Source: `packages/shared/src/roles.ts`.
 
-| Kaam (permission) | Owner | Admin | Manager | Analyst | Client |
+| Task (permission) | Owner | Admin | Manager | Analyst | Client |
 |---|:-:|:-:|:-:|:-:|:-:|
-| Data dekhna (`data:view`) | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Campaigns banana/badalna, AI Campaign Agent, Ad formats, Time log (`campaigns:edit`) | ✓ | ✓ | ✓ | - | - |
-| Leads ko status/notes dena (`leads:manage`) | ✓ | ✓ | ✓ | - | - |
-| Leads CSV download (`leads:export`) | ✓ | ✓ | ✓ | - | - |
+| View data (`data:view`) | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Create/edit campaigns, AI Campaign Agent, Ad formats, Time log (`campaigns:edit`) | ✓ | ✓ | ✓ | - | - |
+| Set status/notes on leads (`leads:manage`) | ✓ | ✓ | ✓ | - | - |
+| Download leads CSV (`leads:export`) | ✓ | ✓ | ✓ | - | - |
 | Tasks board (`tasks:manage`) | ✓ | ✓ | ✓ | ✓ | - |
-| Client ko approval bhejna (`approvals:send`) | ✓ | ✓ | ✓ | - | - |
-| Client approval ke bina launch (`approvals:override`) | ✓ | ✓ | - | - | - |
+| Send approvals to the client (`approvals:send`) | ✓ | ✓ | ✓ | - | - |
+| Launch without client approval (`approvals:override`) | ✓ | ✓ | - | - | - |
 | Client health, feedback, decks (`client_health:view`) | ✓ | ✓ | ✓ | - | - |
-| Dashboards banana/edit (`dashboards:edit`) | ✓ | ✓ | ✓ | ✓ | - |
-| Dashboards bahar share (public link, embed, email) (`dashboards:share`) | ✓ | ✓ | ✓ | - | - |
-| Workspaces banana/edit/archive, Client onboarding, Playbooks (`workspaces:manage`) | ✓ | ✓ | - | - | - |
-| Integrations connect (`integrations:manage`) | ✓ | ✓ | - | - | - |
-| Team invite/role badalna (`members:manage`) | ✓ | ✓ | - | - | - |
-| Org naam, Branding, Client portal, Slack & webhooks, Developer API (`org:update`) | ✓ | ✓ | - | - | - |
+| Create/edit dashboards (`dashboards:edit`) | ✓ | ✓ | ✓ | ✓ | - |
+| Share dashboards outside (public link, embed, email) (`dashboards:share`) | ✓ | ✓ | ✓ | - | - |
+| Create/edit/archive workspaces, Client onboarding, Playbooks (`workspaces:manage`) | ✓ | ✓ | - | - | - |
+| Connect integrations (`integrations:manage`) | ✓ | ✓ | - | - | - |
+| Invite team/change roles (`members:manage`) | ✓ | ✓ | - | - | - |
+| Org name, Branding, Client portal, Slack & webhooks, Developer API (`org:update`) | ✓ | ✓ | - | - | - |
 | Activity log (`audit:view`) | ✓ | ✓ | - | - | - |
 | Client billing: invoices, fees, payments, profit (`client_billing:manage`) | ✓ | ✓ | - | - | - |
-| Plan & billing, AI tokens kharidna (`billing:manage`) | ✓ | - | - | - | - |
+| Plan & billing, buy AI tokens (`billing:manage`) | ✓ | - | - | - | - |
 | Organization delete, ownership transfer (`org:delete`) | ✓ | - | - | - | - |
 
-**Team ke niyam (app mein enforced):**
-- Owner ka role koi nahi badal sakta ya hata sakta.
-- Admin ka role/access sirf Owner badal sakta hai. Admin sirf Manager/Analyst/Client ko manage kar sakta hai.
-- Apna role khud nahi badal sakte ("You can't change your own role.").
-- Client ko Owner nahi bana sakte; pehle Admin banao.
-- Owner organization chhod nahi sakta ("Owners can't leave. Make someone else the owner on the Team page first.").
+**Team rules (enforced in the app):**
+- Nobody can change or remove the Owner's role.
+- Only the Owner can change an Admin's role/access. An Admin can only manage Manager/Analyst/Client.
+- You cannot change your own role ("You can't change your own role.").
+- You cannot make a Client the Owner; first make them Admin.
+- The Owner cannot leave the organization ("Owners can't leave. Make someone else the owner on the Team page first.").
 
-**Aam dikkatein:**
-- Sidebar mein koi menu nahi dikh raha → Aapke role ke paas uski permission nahi. Menu us role ke hisaab se chhupa diya jata hai.
-- Manager ko Plan & billing nahi dikhta → By design, sirf Owner.
+**Common problems:**
+- A menu does not show in the sidebar → Your role does not have its permission. The menu is hidden for that role.
+- A Manager cannot see Plan & billing → By design, Owner only.
 
 ---
 
 ## App shell: sidebar, breadcrumb, header
 
-**Kya hai:** Har workspace page ka common frame: left sidebar, upar header (breadcrumb, search, Ask AI, bell), neeche page.
-**Kahan milta hai:** Har `/w/<workspace>/...` page.
-**Kaun use kar sakta hai:** Sab; menu items role/permission ke hisaab se dikhte hain.
+**What it is:** The common frame of every workspace page: left sidebar, header on top (breadcrumb, search, Ask AI, bell), page below.
+**Where to find it:** Every `/w/<workspace>/...` page.
+**Who can use it:** Everyone; menu items show according to role/permission.
 
-**Sidebar ke groups aur items** (jo permission ki shart hai woh bracket mein):
+**Sidebar groups and items** (the permission needed is in brackets):
 
 | Group | Items |
 |---|---|
 | **Analyze** | **Overview**, **Site analytics** (data:view), **Dashboards** (data:view), **Reports**, **LTV & true ROAS** (data:view), **Creative insights** (data:view), **Offline sales** (data:view), **Alerts** |
 | **Manage** | **Campaigns**, **AI Campaign Agent** (campaigns:edit), **Ad formats** (campaigns:edit), **Leads**, **Landing pages** (data:view), **Links & QR codes** (data:view), **Conversions**, **Creatives**, **Spend & billing**, **Automations**, **Client onboarding** (workspaces:manage) |
 | **Client work** | **Tasks** (tasks:manage), **Client approvals** (tasks:manage), **Client billing** (client_billing:manage), **Time log** (campaigns:edit), **Client health** (client_health:view), **What we changed** (tasks:manage), **Meeting decks** (client_health:view), **Media plan** (data:view), **Playbooks** (workspaces:manage), **Team workload** (tasks:manage) |
-| **Setup** | **Integrations**, **Activity log** (sirf audit:view: Owner/Admin) |
-| **Platform** | **Platform admin** (sirf platform super admin) |
-| Sabse neeche | **Settings** |
+| **Setup** | **Integrations**, **Activity log** (only audit:view: Owner/Admin) |
+| **Platform** | **Platform admin** (only platform super admin) |
+| At the very bottom | **Settings** |
 
-**Sidebar ka footer:**
-- **Free trial** card (sirf TRIAL plan par, jab sidebar khula ho): "N days left" aur **View plans**.
-- **User menu** (aapka naam/email): **Profile** (Settings → Your profile), **Platform admin** (sirf super admin), **Appearance** → **Light** / **Dark** / **System**, **Sign out**.
+**Sidebar footer:**
+- **Free trial** card (only on the TRIAL plan, when the sidebar is open): "N days left" and **View plans**.
+- **User menu** (your name/email): **Profile** (Settings → Your profile), **Platform admin** (super admin only), **Appearance** → **Light** / **Dark** / **System**, **Sign out**.
 
-**Header (upar):**
+**Header (top):**
 
-| Hissa | Kya karta hai |
+| Part | What it does |
 |---|---|
-| Sidebar toggle (hamburger) | Sidebar kholta/band karta hai (phone par drawer). |
-| Breadcrumb | `Organization / Workspace / Page` (Settings mein `Settings / <tab>` bhi). Page ke naam par click karne se us section ka mukhya page khulta hai. Phone par chhota ho jata hai. |
-| **Search…** (`Ctrl K` / `⌘K`) | Command menu (neeche). |
-| **Ask AI** (sparkles) | AI copilot panel (neeche, Ask AI section). Chhoti screen par sirf icon. |
-| Bell | Notifications (neeche). |
-| Floating Ashniva bubble (neeche-right) | AI Campaign Agent ka chhota chat. Sirf `campaigns:edit` wale ko, aur agent page par chhup jata hai. |
+| Sidebar toggle (hamburger) | Opens/closes the sidebar (a drawer on a phone). |
+| Breadcrumb | `Organization / Workspace / Page` (in Settings also `Settings / <tab>`). Clicking the page name opens the main page of that section. It becomes shorter on a phone. |
+| **Search…** (`Ctrl K` / `⌘K`) | Command menu (below). |
+| **Ask AI** (sparkles) | AI copilot panel (see the Ask AI section below). Only the icon on a small screen. |
+| Bell | Notifications (below). |
+| Floating Ashniva bubble (bottom right) | A small chat of the AI Campaign Agent. Only for those with `campaigns:edit`, and it hides on the agent page. |
 
-**Upar ke banners:**
-- **Verify your email address.** + **Resend link** (jab tak email verify na ho).
-- Peela banner jab organization **locked** ho: "Your free trial has ended." / "Choose a plan to use this workspace." / "Your subscription is inactive." + "Your data is safe and read-only until you choose a plan." Owner ko **View plans →**. (Plan & billing page par yeh banner nahi dikhta.)
+**Banners at the top:**
+- **Verify your email address.** + **Resend link** (until the email is verified).
+- A yellow banner when the organization is **locked**: "Your free trial has ended." / "Choose a plan to use this workspace." / "Your subscription is inactive." + "Your data is safe and read-only until you choose a plan." The Owner gets **View plans →**. (This banner does not show on the Plan & billing page.)
 
-**Dhyan rakhein:** Locked organization mein data dikhta hai par badlav (write) nahi hote.
+**Note:** In a locked organization you can see data but you cannot make changes (writes).
 
 ### Search (Command menu) `Ctrl K` / `⌘K`
-1. `Ctrl K` (Mac par `⌘K`) dabao, ya header ka **Search…** button.
-2. Type karo, arrow keys se chuno, **Enter** dabao. Dobara `Ctrl K` dabane se band.
-3. Groups: **Pages** (Overview, Reports, Campaigns, Ad formats [campaigns:edit], Leads, Spend & billing, Automations, Integrations, Activity log [audit:view], Team members, Settings, Platform admin [super admin]); **Dashboards** (plan mein dashboards ho to: **New dashboard**, **Open dashboard…**, aur dashboards ki list); **Campaigns** (pehle 50 campaigns); **Switch workspace** (2+ workspaces par); **Preferences** → **Switch to light/dark mode**.
-4. Kuch na mile to "No results found."
+1. Press `Ctrl K` (`⌘K` on Mac), or the **Search…** button in the header.
+2. Type, choose with the arrow keys, press **Enter**. Press `Ctrl K` again to close.
+3. Groups: **Pages** (Overview, Reports, Campaigns, Ad formats [campaigns:edit], Leads, Spend & billing, Automations, Integrations, Activity log [audit:view], Team members, Settings, Platform admin [super admin]); **Dashboards** (if the plan has dashboards: **New dashboard**, **Open dashboard…**, and the list of dashboards); **Campaigns** (the first 50 campaigns); **Switch workspace** (with 2+ workspaces); **Preferences** → **Switch to light/dark mode**.
+4. If nothing matches, "No results found."
 
 ### Date range picker
-**Kahan milta hai:** Overview, aur kai aur pages (Reports, Campaigns, Site analytics wagairah) ke upar-right mein, calendar icon wala button (jaise "Last 30 days · 20 Nov – 18 Dec 2026").
-**Kaise use karein:**
-1. Button dabao.
-2. **Left list se preset:** **Today**, **Last 7 days**, **Last 14 days**, **Last 30 days**, **Last 90 days**, **Month to date**, **Last month**.
-3. **Ya custom:** calendar par pehle start din dabao, phir end din dabao. Neeche "pick an end date, or apply this day" dikhta hai. **Apply** dabao. (Ek din ka range ke liye wahi din ek baar dabake **Apply**.)
-4. Aaj ke baad ki dates disabled hain.
-**Dhyan rakhein:** Choice **browser mein yaad** rehti hai (har browser ki apni). Dusre device par default hi dikhega.
+**Where to find it:** At the top right of Overview and several other pages (Reports, Campaigns, Site analytics and so on), a button with a calendar icon (such as "Last 30 days · 20 Nov – 18 Dec 2026").
+**How to use it:**
+1. Press the button.
+2. **Preset from the left list:** **Today**, **Last 7 days**, **Last 14 days**, **Last 30 days**, **Last 90 days**, **Month to date**, **Last month**.
+3. **Or custom:** press the start day on the calendar first, then the end day. Below it shows "pick an end date, or apply this day". Press **Apply**. (For a one day range, press that day once and press **Apply**.)
+4. Dates after today are disabled.
+**Note:** Your choice is **remembered in the browser** (each browser has its own). Another device will show the default.
 
 ### Notifications bell
-**Kaise use karein:**
-1. Bell dabao. Lal number = unread (9 se zyada par "9+").
-2. Kisi notification par click → woh read ho jata hai aur uska link khulta hai.
-3. **Mark all read** sab read kar deta hai (sirf tab dikhta hai jab unread hon).
-4. Neeche **See all alerts for this workspace** → Alerts page.
-**Dhyan rakhein:** Khali ho to "You're all caught up". Notifications poore organization ke hain. Kaun si alerts email par aayein, yeh **Settings → Notifications** mein tay hota hai.
+**How to use it:**
+1. Press the bell. The red number = unread (above 9 it shows "9+").
+2. Click a notification → it is marked read and its link opens.
+3. **Mark all read** marks all as read (shows only when there are unread ones).
+4. At the bottom, **See all alerts for this workspace** → Alerts page.
+**Note:** When empty it shows "You're all caught up". Notifications are for the whole organization. Which alerts come by email is set in **Settings → Notifications**.
 
-### Phone par install karna (PWA)
-**Kya hai:** App ko phone/computer par app jaisa install kar sakte ho (naam "Ashniva Ads", `/app` se khulta hai).
-**Kaise use karein:** App mein koi alag "Install" button **nahi** hai; browser ka apna option use hota hai:
+### Install on a phone (PWA)
+**What it is:** You can install the app on a phone/computer like an app (name "Ashniva Ads", it opens from `/app`).
+**How to use it:** There is **no** separate "Install" button in the app; you use the browser's own option:
 1. **Android Chrome:** menu (⋮) → **Install app** / **Add to Home screen**.
 2. **iPhone/iPad Safari:** Share → **Add to Home Screen**.
-3. **Desktop Chrome/Edge:** address bar ka install icon.
-**Dhyan rakhein:**
-- Installable/offline page sirf **production** build mein chalta hai.
-- Offline hone par pages nahi khulte; sirf ek offline page dikhta hai (data kabhi cache nahi hota).
-- iPhone par push notification tabhi chalega jab app Home Screen se khula ho.
-**Aam dikkatein:** Install option nahi dikh raha → site HTTPS par ho aur browser latest ho; iPhone par sirf Safari se.
+3. **Desktop Chrome/Edge:** the install icon in the address bar.
+**Note:**
+- The installable/offline page works only in a **production** build.
+- When offline, pages do not open; only an offline page shows (data is never cached).
+- On iPhone, push notifications work only when the app is opened from the Home Screen.
+**Common problems:** The install option does not show → the site must be on HTTPS and the browser up to date; on iPhone only from Safari.
 
 ---
 
 ## Overview
 
-**Kya hai:** Workspace ke saare connected ad accounts ka ek page mein summary: kharcha, ROAS, conversions, chart, platform-wise aur top campaigns.
-**Kahan milta hai:** Analyze → **Overview** (`/w/<workspace>/overview`). Login ke baad default page.
-**Kaun use kar sakta hai:** Sab roles.
-**Kaise use karein:**
-1. **Overview** kholo. Upar-right se **date range** chuno.
-2. Kuch ad account connected nahi ho to **Get started** screen dikhti hai (neeche dekho).
-3. Connected ho to upar se neeche: **What to do today**, **Finish setting up**, 8 KPI cards, **Profit after ads**, **Performance** chart, **Spend by platform** + **Top campaigns**, **AI insights**.
+**What it is:** A one page summary of all connected ad accounts of the workspace: spend, ROAS, conversions, chart, by platform and top campaigns.
+**Where to find it:** Analyze → **Overview** (`/w/<workspace>/overview`). The default page after login.
+**Who can use it:** All roles.
+**How to use it:**
+1. Open **Overview**. Choose the **date range** at the top right.
+2. If no ad account is connected, the **Get started** screen shows (see below).
+3. If connected, from top to bottom: **What to do today**, **Finish setting up**, 8 KPI cards, **Profit after ads**, **Performance** chart, **Spend by platform** + **Top campaigns**, **AI insights**.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Hissa | Kya karta hai |
+| Part | What it does |
 |---|---|
-| **Synced <time> ago** (hara dot) | Aakhri sync ka samay. |
-| **N integration(s) need(s) attention** (peela) | Kisi platform ka login/sync kharab. Click → **Integrations**. |
-| **Date range** | Poore page ka period (upar dekho). |
-| **What to do today** | Sabse zaroori kaam, urgent pehle. Types: delivery issue, bina conversion ke kharcha, paisa jalane wale campaign, connection issue, suggestions. **Pause** (sirf `campaigns:edit`) campaign turant pause karta hai ("Campaign paused"); **Open** us item ke page par le jata hai. Sab theek ho to "N campaigns are running and none is losing money, stuck or rejected." Kuch na ho to card chhup jata hai. |
-| **Finish setting up** (x of y done) | Checklist: **Connect an ad platform**, **Get your first campaign in** (**Create a campaign**), **Set up an automation rule** (**Browse rules**), **Send alerts to Slack or a webhook** (**Add a channel**, sirf org:update). X (**Hide this checklist**) se chhupta hai (browser mein yaad rehta hai). Sab ho jaye to apne aap hat jata hai. |
-| 8 KPI cards | **spend**, **conversionValue** (revenue), **roas**, **conversions**, **cpa**, **ctr**, **cpc**, **impressions**; pichhle period se tulna aur chhota chart. Har card par hover karke matlab dikhta hai. |
-| **Profit after ads** | Margin set ho to profit aur break-even ROAS. Margin set na ho to "See real profit, not just ROAS" + **Add margin** (sirf workspaces:manage; Settings → General par le jata hai). Revenue track na ho to "No revenue was tracked in this period...". |
+| **Synced <time> ago** (green dot) | Time of the last sync. |
+| **N integration(s) need(s) attention** (yellow) | The login/sync of a platform is broken. Click → **Integrations**. |
+| **Date range** | The period of the whole page (see above). |
+| **What to do today** | The most important tasks, urgent ones first. Types: delivery issue, spend with no conversions, campaigns that are burning money, connection issue, suggestions. **Pause** (only `campaigns:edit`) pauses the campaign at once ("Campaign paused"); **Open** takes you to the page of that item. If all is fine, "N campaigns are running and none is losing money, stuck or rejected." If there is nothing, the card is hidden. |
+| **Finish setting up** (x of y done) | Checklist: **Connect an ad platform**, **Get your first campaign in** (**Create a campaign**), **Set up an automation rule** (**Browse rules**), **Send alerts to Slack or a webhook** (**Add a channel**, only org:update). It is hidden with X (**Hide this checklist**) (remembered in the browser). It goes away by itself when everything is done. |
+| 8 KPI cards | **spend**, **conversionValue** (revenue), **roas**, **conversions**, **cpa**, **ctr**, **cpc**, **impressions**; comparison with the previous period and a small chart. Hover over each card to see its meaning. |
+| **Profit after ads** | If a margin is set, profit and break-even ROAS. If no margin is set, "See real profit, not just ROAS" + **Add margin** (only workspaces:manage; takes you to Settings → General). If revenue is not tracked, "No revenue was tracked in this period...". |
 | **Performance** | Daily chart. Views: **Spend & revenue**, **Conversions**, **Clicks**, **Cost / conv.** |
-| **Spend by platform** | Platform | Spend | ROAS ki list; zyada ho to **+ N more platforms** / **Show fewer**. |
-| **Top campaigns** | Spend ke hisaab se top 6: Campaign, Status, Spend, ROAS. Click se campaign khulta hai. |
-| **AI insights** | **Analyse performance** (pichhle 30 din ka AI analysis; AI tokens lagte hain) / **Refresh**. Tokens na hon to **Buy AI tokens**. Sirf `campaigns:edit` aur jab AI available ho. Neeche "AI-generated... Double-check before making large budget changes." |
+| **Spend by platform** | A list of Platform | Spend | ROAS; if there are more, **+ N more platforms** / **Show fewer**. |
+| **Top campaigns** | Top 6 by spend: Campaign, Status, Spend, ROAS. Click to open the campaign. |
+| **AI insights** | **Analyse performance** (AI analysis of the last 30 days; uses AI tokens) / **Refresh**. If there are no tokens, **Buy AI tokens**. Only `campaigns:edit` and when AI is available. Below it: "AI-generated... Double-check before making large budget changes." |
 
-**Get started screen (jab ad account nahi):** "Let's bring your ads into one place" aur steps:
-1. **Choose a plan** / **View plans** (sirf jab org locked).
+**Get started screen (when there is no ad account):** "Let's bring your ads into one place" and steps:
+1. **Choose a plan** / **View plans** (only when the org is locked).
 2. **Connect an ad platform** → **Connect platform** / **See platforms** (integrations:manage).
 3. **Invite your team** → **Invite people** (members:manage).
-4. **Explore with sample data** → **Load sample data** (integrations:manage): "Sample data is loading", dashboard kuch second mein bharta hai.
+4. **Explore with sample data** → **Load sample data** (integrations:manage): "Sample data is loading", the dashboard fills in a few seconds.
 
-**Dhyan rakhein:**
-- Numbers platform ke apne conversion tracking par based hain, isliye platform ke Ads Manager se thoda alag ho sakte hain.
-- Multi-currency ho to ek note (FX note) dikhta hai.
-- Hidden/unsupported platforms list mein nahi aate.
+**Note:**
+- The numbers are based on each platform's own conversion tracking, so they can differ a little from the platform's Ads Manager.
+- If there are multiple currencies, a note (FX note) shows.
+- Hidden/unsupported platforms do not appear in the list.
 
-**Aam dikkatein:**
-- Sab zero → Sync abhi hua nahi, ya date range galat. **Integrations** mein status dekho.
-- **AI insights** nahi dikh raha → AI band hai, ya aapke paas `campaigns:edit` nahi.
-- **Profit** card "Add margin" bol raha → **Settings → General → Profit margin** bharo.
+**Common problems:**
+- All zero → The sync has not happened yet, or the date range is wrong. Check the status in **Integrations**.
+- **AI insights** does not show → AI is off, or you do not have `campaigns:edit`.
+- The **Profit** card says "Add margin" → fill in **Settings → General → Profit margin**.
 
 ---
 
-## Settings (saare tabs)
+## Settings (all tabs)
 
-**Kahan milta hai:** Sidebar neeche **Settings** (`/w/<workspace>/settings`). Seedha **General** khulta hai. Left menu (phone par upar scroll hone wali strip) mein tabs.
+**Where to find it:** **Settings** at the bottom of the sidebar (`/w/<workspace>/settings`). **General** opens directly. Tabs are in the left menu (on a phone, a scrolling strip at the top).
 
-**Kaun-sa tab kise dikhta hai:**
+**Who sees which tab:**
 
-| Tab | Kise dikhta hai | Aur kya chahiye |
+| Tab | Who sees it | What else is needed |
 |---|---|---|
-| **General** | Sab | Edit ke liye alag permissions (neeche) |
-| **Workspaces** | Sab | Banana/edit/archive: workspaces:manage |
-| **Team** | Client ko chhodkar sab | Invite/manage: members:manage |
-| **Branding** | org:update (Owner, Admin) | Plan: white-label (Agency; Trial mein bhi) |
+| **General** | Everyone | Editing needs separate permissions (below) |
+| **Workspaces** | Everyone | Create/edit/archive: workspaces:manage |
+| **Team** | Everyone except Client | Invite/manage: members:manage |
+| **Branding** | org:update (Owner, Admin) | Plan: white-label (Agency; also in Trial) |
 | **Client portal** | org:update | Plan: white-label |
 | **Client updates** | campaigns:edit (Owner, Admin, Manager) | Plan: scheduled reports (Growth+) |
 | **Slack & webhooks** | org:update | - |
-| **Developer API** | org:update | Plan: public API (Agency; Trial mein bhi) |
-| **Plan & billing** | billing:manage (sirf Owner) | - |
-| **AI tokens** | Client ko chhodkar sab | Kharidna: sirf Owner |
-| **Your profile** | Sab | - |
-| **Notifications** | Sab | - |
+| **Developer API** | org:update | Plan: public API (Agency; also in Trial) |
+| **Plan & billing** | billing:manage (Owner only) | - |
+| **AI tokens** | Everyone except Client | Buying: Owner only |
+| **Your profile** | Everyone | - |
+| **Notifications** | Everyone | - |
 
-Agar kisi page par aap seedha URL se pahunch gaye par permission nahi hai to "NoAccess" message aata hai. Plan mein feature na ho to **upgrade card** dikhta hai.
+If you reach a page directly by URL but do not have permission, a "NoAccess" message shows. If the plan does not have the feature, an **upgrade card** shows.
 
 ### Settings → General
 
-**Kya hai:** Organization ka naam, current workspace ke reporting settings, profit margin, daily/weekly summary, unusual spend alerts, organization chhodna/delete karna.
-**Kaun use kar sakta hai:** Sab dekh sakte hain. Edit: organization naam = org:update; workspace/margin/summary/alerts = workspaces:manage; delete = Owner.
-**Kaise use karein:**
-1. **Organization** card: **Organization name** badlo → **Save** (jab tak badla na ho Save disabled). Naam saare workspaces mein badal jata hai.
-2. **This workspace** card: **Workspace name**, **Reporting currency**, **Timezone** badlo → **Save workspace**.
-3. **Profit margin**: **Margin (%)** mein 1 se 100 ke beech number (jaise 40) → **Save**. Khali chhodne se profit band.
-4. **Morning summaries** aur **Unusual spend alerts** ke switch dabane se turant save hota hai ("Saved").
+**What it is:** Organization name, reporting settings of the current workspace, profit margin, daily/weekly summary, unusual spend alerts, leaving/deleting the organization.
+**Who can use it:** Everyone can view. Editing: organization name = org:update; workspace/margin/summary/alerts = workspaces:manage; delete = Owner.
+**How to use it:**
+1. **Organization** card: change **Organization name** → **Save** (Save is disabled until you change it). The name changes in all workspaces.
+2. **This workspace** card: change **Workspace name**, **Reporting currency**, **Timezone** → **Save workspace**.
+3. **Profit margin**: a number between 1 and 100 in **Margin (%)** (such as 40) → **Save**. Leaving it empty turns profit off.
+4. The **Morning summaries** and **Unusual spend alerts** switches save as soon as you press them ("Saved").
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| **Organization name** | Poore organization ka naam. |
-| **Organization ID** + copy icon | Support ko dene ke liye ID copy. |
-| **Save** | Organization naam save. |
-| **Workspace name** | Usually brand ya client ka naam. |
-| **Reporting currency** | Is workspace ke totals isi currency mein dikhte hain. |
-| **Timezone** | Daily cut-off, summaries ka time isi se. |
-| **Save workspace** | Workspace settings save. |
-| **Margin (%)** | Product kharch ke baad bacha hua hissa. Hint: ₹1,000 mein bikta hai, ₹600 lagta hai → margin 40%. |
-| **Daily summary** switch | Roz subah 9:00 (workspace time): kal ka spend, conversions, ROAS, best campaign, ek jo dekhne layak. |
-| **Weekly summary** switch | Somvar 9:00 par pichhla hafta vs usse pehle wala; us din daily ki jagah yahi aata hai. |
-| **Alert me about unusual spend** switch | Is workspace ke campaigns/websites ke liye unusual alerts on/off. |
-| **Spend jump** | **Sensitive** (1.5x), **Normal** (2x), **Relaxed** (3x) recent daily average ka. |
-| **Spending without conversions** | "After N days in a row" ke baad alert. |
-| **Ownership** (Owner ko) | **Transfer ownership on the Team page** link. |
-| **Leave <org>** (Owner ke alawa) | Confirm dialog: **Stay** / **Leave**. Turant access chala jata hai. |
-| **Delete organization** (sirf Owner) | Dialog mein organization ka naam type karo → **Delete organization**. Saare workspaces, data, subscription sab hat jata hai; wapas nahi aata. |
+| **Organization name** | Name of the whole organization. |
+| **Organization ID** + copy icon | Copy the ID to give to support. |
+| **Save** | Saves the organization name. |
+| **Workspace name** | Usually the name of the brand or client. |
+| **Reporting currency** | Totals of this workspace show in this currency. |
+| **Timezone** | Sets the daily cut-off and the time of summaries. |
+| **Save workspace** | Saves the workspace settings. |
+| **Margin (%)** | The part left after product cost. Hint: sells for ₹1,000, costs ₹600 → margin 40%. |
+| **Daily summary** switch | Every morning at 9:00 (workspace time): yesterday's spend, conversions, ROAS, best campaign, and one worth a look. |
+| **Weekly summary** switch | On Monday at 9:00, last week compared with the week before; on that day this comes instead of the daily one. |
+| **Alert me about unusual spend** switch | Unusual alerts on/off for the campaigns/websites of this workspace. |
+| **Spend jump** | **Sensitive** (1.5x), **Normal** (2x), **Relaxed** (3x) of the recent daily average. |
+| **Spending without conversions** | Alert after "After N days in a row". |
+| **Ownership** (for the Owner) | **Transfer ownership on the Team page** link. |
+| **Leave <org>** (everyone except the Owner) | Confirm dialog: **Stay** / **Leave**. Access is removed at once. |
+| **Delete organization** (Owner only) | Type the organization name in the dialog → **Delete organization**. All workspaces, data and the subscription are removed; it cannot be brought back. |
 
-**Dhyan rakhein:**
-- Morning summaries Owner/Admin/Manager ko email + Slack/webhook par jaate hain. Jis din/hafte spend nahi hota uska summary nahi bhejte. Har banda apni email **Notifications** mein band kar sakta hai.
-- Unusual alerts ek campaign ko uske page se ya alert se bhi mute kar sakte ho.
-- Unsaved badlav ke saath page chhodo to browser chetavni deta hai.
+**Note:**
+- Morning summaries go to Owner/Admin/Manager by email + Slack/webhook. No summary is sent for a day/week with no spend. Each person can turn off their email in **Notifications**.
+- You can also mute unusual alerts for one campaign from its page or from the alert.
+- If you leave the page with unsaved changes, the browser warns you.
 
-**Aam dikkatein:**
-- Fields grey/disabled → Aapke paas us card ki permission nahi.
-- Delete button disabled → Naam bilkul wahi type karna hai jaisa dikha raha hai.
-- **Billing** cancel nahi ho raha delete par → "online billing is offline. Contact support".
+**Common problems:**
+- Fields are grey/disabled → You do not have permission for that card.
+- The delete button is disabled → You must type the name exactly as shown.
+- **Billing** does not cancel on delete → "online billing is offline. Contact support".
 
 ### Settings → Workspaces
 
-**Kya hai:** Organization ke saare workspaces ki list, naya banana, edit, archive, restore.
-**Kaun use kar sakta hai:** Sab list dekhte hain; baaki sab kaam workspaces:manage (Owner, Admin).
-**Kaise use karein:**
-1. **New workspace** dabao → **Workspace name**, **Reporting currency**, **Timezone** → **Create workspace**. Toast mein **Open**.
-2. Kisi row ke **⋯ (Workspace actions)** → **Edit** (naam/currency/timezone → **Save changes**) ya **Archive**.
-3. **Archive:** dialog batata hai ki ad accounts unassigned ho jaate hain, rules pause, scheduled reports band, shared report links band; campaign history bachi rehti hai. **Archive** dabao.
-4. Archive kiye hue neeche **Archived workspaces** mein dikhte hain → **Restore**. Restore par rules paused rehte hain aur report schedules band; ad accounts dobara assign karo.
+**What it is:** List of all workspaces of the organization; create, edit, archive, restore.
+**Who can use it:** Everyone sees the list; all other actions need workspaces:manage (Owner, Admin).
+**How to use it:**
+1. Press **New workspace** → **Workspace name**, **Reporting currency**, **Timezone** → **Create workspace**. The toast has **Open**.
+2. On a row, **⋯ (Workspace actions)** → **Edit** (name/currency/timezone → **Save changes**) or **Archive**.
+3. **Archive:** the dialog says that ad accounts become unassigned, rules pause, scheduled reports stop, shared report links stop; campaign history is kept. Press **Archive**.
+4. Archived ones show below under **Archived workspaces** → **Restore**. After restore, rules stay paused and report schedules stay off; assign the ad accounts again.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| Workspace naam (link) | Us workspace ka Overview. |
-| **Current** badge | Abhi aap isi mein ho. |
+| Workspace name (link) | The Overview of that workspace. |
+| **Current** badge | You are in this one now. |
 | Row detail | "N ad accounts · currency · created <date>". |
-| **Upgrade plan** | Limit puri ho aur Owner ho to. |
-| **New workspace** | Limit puri ho to disabled (tooltip mein plan ka limit). |
-| **Archive** | Aakhri bacha workspace ho to disabled "(your only workspace)". |
+| **Upgrade plan** | When the limit is full and you are the Owner. |
+| **New workspace** | Disabled when the limit is full (the tooltip shows the plan limit). |
+| **Archive** | Disabled "(your only workspace)" if it is the last one left. |
 
-**Dhyan rakhein:** Plan limit: Starter 1, Growth 5, Agency unlimited, Trial 5. Archived workspace bhi plan limit mein tab gina jata hai jab restore karo.
-**Aam dikkatein:** "You need at least one workspace." → Aakhri workspace archive nahi hota. **New workspace** disabled → plan upgrade karo (Owner).
+**Note:** Plan limit: Starter 1, Growth 5, Agency unlimited, Trial 5. An archived workspace is counted in the plan limit again when you restore it.
+**Common problems:** "You need at least one workspace." → The last workspace cannot be archived. **New workspace** disabled → upgrade the plan (Owner).
 
 ### Settings → Team
 
-**Kya hai:** Members, pending invites, roles aur workspace access.
-**Kaun use kar sakta hai:** Client ko chhodkar sab list dekh sakte hain. Invite/role/remove: members:manage (Owner, Admin). Admin sirf Manager/Analyst/Client ko manage kar sakta hai; Owner sabko (Owner ke alawa).
-**Kaise use karein:**
-1. **Invite** dabao → **Email**, **Role**, aur (Owner/Admin ke alawa roles ke liye) **Workspace access** checklist → **Send invitation**. Email par link jaata hai (7 din valid).
-2. Member ke **⋯ (Manage <name>)** se role badlo, **Workspace access…**, **Make owner…**, ya **Remove from organization**.
-3. Manager/Analyst/Client banate waqt kam se kam ek workspace chunna zaroori hai (dialog: **Change role** / **Save access**).
-4. **Pending invitations** mein **Resend** ya **Revoke**.
+**What it is:** Members, pending invites, roles and workspace access.
+**Who can use it:** Everyone except Client can see the list. Invite/role/remove: members:manage (Owner, Admin). Admin can only manage Manager/Analyst/Client; Owner can manage everyone (except the Owner).
+**How to use it:**
+1. Press **Invite** → **Email**, **Role**, and (for roles other than Owner/Admin) the **Workspace access** checklist → **Send invitation**. A link goes by email (valid for 7 days).
+2. From a member's **⋯ (Manage <name>)**, change the role, **Workspace access…**, **Make owner…**, or **Remove from organization**.
+3. When you set someone as Manager/Analyst/Client, you must choose at least one workspace (dialog: **Change role** / **Save access**).
+4. In **Pending invitations**, **Resend** or **Revoke**.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
 | **Invite** | Invite dialog. |
-| **Email** / **Role** / **Workspace access** | Invite ki details. Role dropdown mein Owner nahi hai. Admin role ko workspaces chunne nahi padte (sab dikhte hain). |
-| **Send invitation** | Invite email bhejta hai ("Invitation sent to ..."). |
+| **Email** / **Role** / **Workspace access** | Invite details. The Role dropdown has no Owner. You do not have to choose workspaces for the Admin role (they see all). |
+| **Send invitation** | Sends the invite email ("Invitation sent to ..."). |
 | Role badge | Owner (crown), Admin, Manager, Analyst, Client. |
-| **Role** (menu ke andar) | Radio list: Owner ke alawa 4 roles, har ek ka description. |
-| **Workspace access…** | Scoped roles ke liye workspaces ki list badalna. |
-| **Make owner…** (sirf Owner, Client ke alawa ko) | Ownership transfer; aap Admin ban jaate ho; khud undo nahi kar sakte. |
-| **Remove from organization** | Turant access hata deta hai; baad mein dobara invite kar sakte ho. |
-| **Resend** / **Revoke** | Invite dubara bhejna / link band karna. |
-| **Roles at a glance** | Paanchon roles ka chhota description. |
+| **Role** (inside the menu) | Radio list: 4 roles other than Owner, each with a description. |
+| **Workspace access…** | Change the list of workspaces for scoped roles. |
+| **Make owner…** (Owner only, for anyone except a Client) | Ownership transfer; you become Admin; you cannot undo it yourself. |
+| **Remove from organization** | Removes access at once; you can invite them again later. |
+| **Resend** / **Revoke** | Send the invite again / turn off the link. |
+| **Roles at a glance** | Short description of all five roles. |
 
-**Dhyan rakhein:**
-- **Email verify** hone se pehle invite nahi jaata: "Verify your email address first...".
-- Plan ka member limit (Starter 2, Growth 10, Agency unlimited). Pending invites bhi gine jaate hain.
-- Wahi email dobara invite karne par purana pending invite replace hota hai.
-- Jo email already member hai: "<email> is already a member of this organization."
-- Client role wale users agency ke **client portal** (Settings → Client portal) ke liye bhi yahin se invite hote hain.
+**Note:**
+- No invite is sent until your **email is verified**: "Verify your email address first...".
+- The plan has a member limit (Starter 2, Growth 10, Agency unlimited). Pending invites are counted too.
+- Inviting the same email again replaces the old pending invite.
+- For an email that is already a member: "<email> is already a member of this organization."
+- Users with the Client role are also invited from here for the agency's **client portal** (Settings → Client portal).
 
-**Aam dikkatein:**
-- Invite email nahi pahunchi → Spam dekho; **Resend** karo.
-- "Choose at least one workspace." → Manager/Analyst/Client ke liye zaroori.
-- Role dropdown nahi khul raha → Aap apna khud ka row dekh rahe ho, ya target Owner/Admin hai (aap Admin ho).
+**Common problems:**
+- The invite email did not arrive → check Spam; press **Resend**.
+- "Choose at least one workspace." → Required for Manager/Analyst/Client.
+- The role dropdown does not open → You are looking at your own row, or the target is Owner/Admin (and you are Admin).
 
 ### Settings → Branding
 
-**Kya hai:** Agency ka logo, naam, rang aur footer jo PDF reports, scheduled report emails aur shared report links par dikhta hai (white-label).
-**Kaun use kar sakta hai:** org:update (Owner/Admin). Plan mein **White-label branding** chahiye (Agency ya Trial); warna upgrade card dikhta hai.
-**Kaise use karein:**
-1. **Upload logo** (ya **Replace**) → PNG/JPG, 2 MB se kam. Wide logo, transparent background best.
-2. **Display name**, **Brand colour** (color box ya hex jaise `#3b5bdb`), **Report footer** bharo.
-3. **Save branding**. Neeche **Preview** mein PDF ka upar ka hissa dikhta hai.
+**What it is:** The agency's logo, name, colour and footer that show on PDF reports, scheduled report emails and shared report links (white-label).
+**Who can use it:** org:update (Owner/Admin). The plan needs **White-label branding** (Agency or Trial); otherwise an upgrade card shows.
+**How to use it:**
+1. **Upload logo** (or **Replace**) → PNG/JPG, under 2 MB. A wide logo with a transparent background is best.
+2. Fill in **Display name**, **Brand colour** (color box or a hex such as `#3b5bdb`), **Report footer**.
+3. **Save branding**. The **Preview** below shows the top part of the PDF.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| **Upload logo** / **Replace** | Logo upload (PNG ya JPG, <2 MB). |
-| **Remove** | Logo hatata hai. |
-| **Display name** | Logo na ho to naam dikhta hai, aur email sender name. Khali = organization name (max 80). |
-| **Brand colour** | Hex colour. Galat ho to "Use a hex colour like #3b5bdb" aur **Save branding** disabled. |
-| **Report footer** | Contact ya confidentiality note (max 200). Khali = "Prepared by <naam>". |
+| **Upload logo** / **Replace** | Upload the logo (PNG or JPG, <2 MB). |
+| **Remove** | Removes the logo. |
+| **Display name** | The name shows when there is no logo, and as the email sender name. Empty = organization name (max 80). |
+| **Brand colour** | Hex colour. If wrong, "Use a hex colour like #3b5bdb" and **Save branding** is disabled. |
+| **Report footer** | Contact or confidentiality note (max 200). Empty = "Prepared by <name>". |
 | **Save branding** | Save ("Applied to new reports, emails and shared links."). |
 
-**Dhyan rakhein:** Purani bani hui reports par nahi, naye reports/emails/links par lagta hai.
-**Aam dikkatein:** "Logos must be PNG or JPG." / "That logo is over 2 MB." → Chhota PNG/JPG banao.
+**Note:** It applies to new reports/emails/links, not to reports already made.
+**Common problems:** "Logos must be PNG or JPG." / "That logo is over 2 MB." → Make a smaller PNG/JPG.
 
 ### Settings → Client portal
 
-**Kya hai:** Agency ka apna branded portal, apne domain par, jahan clients sirf wohi numbers dekhte hain jo aap chuno.
-**Kaun use kar sakta hai:** org:update + white-label plan.
-**Kaise use karein:**
-1. **Client portal** card mein **Portal is on** switch chalu karo.
-2. **App name**, **Email sender name**, **Support email**, **Support link**, **Accent colour**, aur **Icon** (square PNG/JPG, 512x512, 512 KB tak) bharo. **Save portal settings**.
-3. Login tareeqe: **Sign in with password** aur/ya **Sign in with an emailed link** (checkboxes).
-4. **Custom domains** mein subdomain jaise `reports.youragency.com` daalo → **Add domain**. Dikhaye gaye DNS records (**TXT name**, **TXT value**, **CNAME**) apne DNS provider mein lagao → **Check DNS**. Verify hone par **Verified** badge. Max 5 domains.
-5. **What each client sees:** workspace ka switch on karo, phir jo cards dikhane hain unhe tick karo.
-6. **Who can sign in:** clients ki list; **Send sign-in link** se unhe email bhejo.
+**What it is:** The agency's own branded portal, on its own domain, where clients see only the numbers you choose.
+**Who can use it:** org:update + white-label plan.
+**How to use it:**
+1. In the **Client portal** card, turn on the **Portal is on** switch.
+2. Fill in **App name**, **Email sender name**, **Support email**, **Support link**, **Accent colour**, and **Icon** (square PNG/JPG, 512x512, up to 512 KB). **Save portal settings**.
+3. Login methods: **Sign in with password** and/or **Sign in with an emailed link** (checkboxes).
+4. In **Custom domains**, enter a subdomain such as `reports.youragency.com` → **Add domain**. Put the DNS records shown (**TXT name**, **TXT value**, **CNAME**) into your DNS provider → **Check DNS**. Once verified you get a **Verified** badge. Max 5 domains.
+5. **What each client sees:** turn on the workspace switch, then tick the cards you want to show.
+6. **Who can sign in:** list of clients; send them an email with **Send sign-in link**.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| **Portal is on** | Off karne par domain par "This portal isn't available". |
-| **App name** / **Email sender name** | Tab title, installed app, emails mein naam. Khali = brand name. |
-| **Support email** / **Support link** | Client ko madad ke liye dikhte hain. |
-| **Accent colour** | Optional dusra rang (hex). |
+| **Portal is on** | When off, the domain shows "This portal isn't available". |
+| **App name** / **Email sender name** | Name in the tab title, installed app and emails. Empty = brand name. |
+| **Support email** / **Support link** | Shown to the client for help. |
+| **Accent colour** | An optional second colour (hex). |
 | **Icon (favicon and installed app)** | **Upload** / **Replace**. |
-| **Sign in with password** / **Sign in with an emailed link** | Clients ka login tareeqa. |
-| **Hide "Powered by Ashniva Ads"** | Sirf Agency plan par (warna "Agency plan" badge, disabled). |
-| **Add domain** | Naya custom domain. |
-| **Check DNS** | DNS check; fail par red error. |
-| Trash icon | Domain hatata hai. |
-| Workspace switch | Us workspace ko portal mein dikhana. |
-| Cards (tick) | **Ad spend**, **Leads**, **Cost per lead**, **Lead ROI**, **Website summary**, **Website reports**, **Lead feedback** (naya workspace add hone par default: spend, leads, cost per lead, lead ROI, website summary). |
-| **Send sign-in link** | Client ko login link. Tabhi chalega jab ek domain verified ho, portal on ho aur "emailed link" allowed ho. |
+| **Sign in with password** / **Sign in with an emailed link** | How clients log in. |
+| **Hide "Powered by Ashniva Ads"** | Only on the Agency plan (otherwise an "Agency plan" badge, disabled). |
+| **Add domain** | A new custom domain. |
+| **Check DNS** | DNS check; a red error if it fails. |
+| Trash icon | Removes the domain. |
+| Workspace switch | Shows that workspace in the portal. |
+| Cards (tick) | **Ad spend**, **Leads**, **Cost per lead**, **Lead ROI**, **Website summary**, **Website reports**, **Lead feedback** (default when a new workspace is added: spend, leads, cost per lead, lead ROI, website summary). |
+| **Send sign-in link** | A login link to the client. It works only when one domain is verified, the portal is on and "emailed link" is allowed. |
 
-**Dhyan rakhein:**
-- Client sirf wohi workspaces dekhta hai jinme use **Client** role se assign kiya ho (Settings → Team).
-- HTTPS/server setup alag hota hai (domain verify hone ke baad bhi server side par kaam chahiye).
-- **Lead feedback** card mein client leads ko good/bad mark aur comment karta hai; naam/contact chhupe rehte hain.
-**Aam dikkatein:** **Check DNS** fail → TXT aur CNAME dono lage hone chahiye; DNS phailne mein samay lagta hai. **Send sign-in link** disabled → upar ki teeno shartein dekho.
+**Note:**
+- A client sees only the workspaces where they are assigned with the **Client** role (Settings → Team).
+- The HTTPS/server setup is separate (even after the domain is verified, work is needed on the server side).
+- On the **Lead feedback** card the client marks leads good/bad and comments; name/contact stay hidden.
+**Common problems:** **Check DNS** fails → both TXT and CNAME must be set; DNS takes time to spread. **Send sign-in link** disabled → check the three conditions above.
 
 ### Settings → Client updates
 
-**Kya hai:** Client ko weekly/fortnightly/monthly short update (email + WhatsApp) jo asli numbers se likha jaata hai; milestone alerts; monthly goals; history.
-**Kaun use kar sakta hai:** campaigns:edit. Schedule wale feature ke liye plan mein **scheduled reports** chahiye (Growth/Agency/Trial); warna upgrade card, par **Monthly goals** tab bhi dikhta hai.
-**Kaise use karein:**
-1. **Client updates** card: **Send updates on a schedule** on karo.
-2. **Contacts** (max 10): **Name**, **Email**, **WhatsApp** (jaise +91 98765 43210); har contact ko email ya WhatsApp chahiye. Suggest button se pehle se maloom emails bhar sakte ho.
-3. **Channels:** **Email** aur/ya **WhatsApp**. Email ke saath **Attach a PDF report (optional)** chun sakte ho.
-4. WhatsApp ho to: **Send from** (number), **Template name**, **Template language**. Neeche "The template to create in WhatsApp Manager" khulta hai (Utility category ka template Meta mein banao).
-5. **Schedule and language:** **Weekly** / **Every 2 weeks** / **Monthly**; din (**Day** ya **Day of the month**), **Time** (15 minute ke steps), **Language** (English, Hindi, Hinglish).
-6. **Before it goes out:** **Review first** (aap edit karke bhejte ho) ya **Send automatically**.
-7. **Milestone alerts:** **Campaign went live**, **80% of the monthly budget spent**, **Goal reached**, **Big sale or lead spike**. Turant jaate hain (review nahi), har event ek baar, din mein max 3, 2 ghante ke gap se, subah 9 se raat 9 ke beech.
-8. **Save client updates** dabao.
-9. **Preview and test:** **Preview** (save kiye settings se update dekho), **Send a test to me** (email aapko; WhatsApp ke liye **Test WhatsApp number (optional)**), **Write one now for review**.
-10. **Waiting for your review** card (jab update ready ho): **Email subject**, **Update** (3 paragraph; khali line se alag) edit karo → **Send to client** (min 10 characters) ya **Discard**.
-11. **Monthly goals:** **Leads**, **Cost per lead**, **ROAS**, **Revenue**, **Spend budget** → **Save goals**. Khali = skip. Progress client update aur portal mein dikhta hai.
-12. **History:** har update/alert/test ka status: **Sent**, **Partly sent**, **Failed**, **Discarded**, **Sending**. WhatsApp ke tick: Sent, Delivered, Read, Failed.
+**What it is:** A short weekly/fortnightly/monthly update to the client (email + WhatsApp) written from real numbers; milestone alerts; monthly goals; history.
+**Who can use it:** campaigns:edit. The schedule feature needs **scheduled reports** in the plan (Growth/Agency/Trial); otherwise an upgrade card, but the **Monthly goals** tab still shows.
+**How to use it:**
+1. **Client updates** card: turn on **Send updates on a schedule**.
+2. **Contacts** (max 10): **Name**, **Email**, **WhatsApp** (such as +91 98765 43210); each contact needs an email or WhatsApp. The suggest button fills in emails already known.
+3. **Channels:** **Email** and/or **WhatsApp**. With Email you can choose **Attach a PDF report (optional)**.
+4. For WhatsApp: **Send from** (number), **Template name**, **Template language**. Below, "The template to create in WhatsApp Manager" opens (create a Utility category template in Meta).
+5. **Schedule and language:** **Weekly** / **Every 2 weeks** / **Monthly**; day (**Day** or **Day of the month**), **Time** (15 minute steps), **Language** (English, Hindi).
+6. **Before it goes out:** **Review first** (you edit and send) or **Send automatically**.
+7. **Milestone alerts:** **Campaign went live**, **80% of the monthly budget spent**, **Goal reached**, **Big sale or lead spike**. They go at once (no review), once per event, max 3 a day, 2 hours apart, between 9 in the morning and 9 at night.
+8. Press **Save client updates**.
+9. **Preview and test:** **Preview** (see the update from the saved settings), **Send a test to me** (email to you; for WhatsApp **Test WhatsApp number (optional)**), **Write one now for review**.
+10. **Waiting for your review** card (when an update is ready): edit **Email subject**, **Update** (3 paragraphs; separated by a blank line) → **Send to client** (min 10 characters) or **Discard**.
+11. **Monthly goals:** **Leads**, **Cost per lead**, **ROAS**, **Revenue**, **Spend budget** → **Save goals**. Empty = skip. Progress shows in the client update and the portal.
+12. **History:** status of each update/alert/test: **Sent**, **Partly sent**, **Failed**, **Discarded**, **Sending**. WhatsApp ticks: Sent, Delivered, Read, Failed.
 
-**Dhyan rakhein:**
-- Numbers app nikalta hai; AI sirf shabd likhta hai. Agar AI koi number banaye to pakda jaata hai aur plain template lag jata hai. AI tokens lagte hain (~2,500 per update).
-- Har update mein ek link jaata hai (portal, shared report ya website share link). Koi link nahi ho to WhatsApp update nahi ja sakta.
-- WhatsApp ke liye **Leads → Routing → WhatsApp Business numbers** mein number jodna padta hai.
-- Goal pichhle mahine se aage badh jata hai ("Carried over from ...").
-**Aam dikkatein:** "No WhatsApp number is connected." → Pehle number jodo. Update ja nahi raha → **History** mein error dekho (email/number galat?).
+**Note:**
+- The app works out the numbers; AI only writes the words. If the AI invents a number, it is caught and a plain template is used. Uses AI tokens (~2,500 per update).
+- Every update carries one link (portal, shared report or website share link). If there is no link, a WhatsApp update cannot be sent.
+- For WhatsApp you have to add the number in **Leads → Routing → WhatsApp Business numbers**.
+- A goal carries forward from last month ("Carried over from ...").
+**Common problems:** "No WhatsApp number is connected." → Add a number first. An update is not going → see the error in **History** (wrong email/number?).
 
 ### Settings → Slack & webhooks
 
-**Kya hai:** Alerts (automation rules, unusual spend, sync failure, budgets, billing) ko Slack, WhatsApp ya apne server par bhejna, bell ke saath.
-**Kaun use kar sakta hai:** org:update.
-**Kaise use karein:**
-1. **Add channel** dabao.
-2. Type chuno: **Slack**, **Webhook**, ya **WhatsApp**.
-3. **Slack:** agar server par Slack app set hai to **Add to Slack** dabao (Slack ke page par workspace/channel chuno). Ya Slack ka incoming webhook URL paste karo.
-4. **Webhook:** apna URL daalo. Hum JSON POST karte hain aur sign karte hain. Pehli baar **signing secret** dikhta hai (`X-Ashniva-Signature`, sha256 of timestamp.body); **sirf ek baar** dikhta hai, copy karke **Done**.
-5. **WhatsApp:** **Phone number ID**, **Access token** (encrypted store, dobara nahi dikhta), **Send alerts to** (max 5 numbers, country code ke saath), **Template name** (body mein ek variable, jaise "Ashniva alert: {{1}}"), **Language**.
-6. **Name** (min 2 letters, jaise #ads-alerts).
-7. **Which workspaces:** "All workspaces and organization-wide alerts" ya sirf kuch workspaces. **Which alerts:** "All alerts" ya chuni hui groups.
-8. **Add channel** dabao. "Channel added. Send a test to check it."
+**What it is:** Sends alerts (automation rules, unusual spend, sync failure, budgets, billing) to Slack, WhatsApp or your own server, along with the bell.
+**Who can use it:** org:update.
+**How to use it:**
+1. Press **Add channel**.
+2. Choose the type: **Slack**, **Webhook**, or **WhatsApp**.
+3. **Slack:** if the Slack app is set up on the server, press **Add to Slack** (choose the workspace/channel on Slack's page). Or paste a Slack incoming webhook URL.
+4. **Webhook:** enter your URL. We POST JSON and sign it. The first time, the **signing secret** shows (`X-Ashniva-Signature`, sha256 of timestamp.body); it shows **only once**, copy it and press **Done**.
+5. **WhatsApp:** **Phone number ID**, **Access token** (encrypted store, not shown again), **Send alerts to** (max 5 numbers, with country code), **Template name** (one variable in the body, such as "Ashniva alert: {{1}}"), **Language**.
+6. **Name** (min 2 letters, such as #ads-alerts).
+7. **Which workspaces:** "All workspaces and organization-wide alerts" or only some workspaces. **Which alerts:** "All alerts" or chosen groups.
+8. Press **Add channel**. "Channel added. Send a test to check it."
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| **Edit** | Naam/scope/alerts badalna (URL nahi badalta; URL badalna ho to remove karke naya jodo). |
-| **Send test** | Test alert bhejta hai ("Test alert sent"). |
+| **Edit** | Change name/scope/alerts (the URL does not change; to change the URL, remove it and add a new one). |
+| **Send test** | Sends a test alert ("Test alert sent"). |
 | Switch | Channel on/off. |
-| **Remove** | Channel hata deta hai (confirm nahi puchta). |
-| Badges | **Slack** / **Webhook** / **WhatsApp**, aur **Signed**. |
-| Row ki line | URL ka chhota hissa · scope · "last sent ..." ya "nothing sent yet" · aakhri error (lal). |
+| **Remove** | Removes the channel (does not ask to confirm). |
+| Badges | **Slack** / **Webhook** / **WhatsApp**, and **Signed**. |
+| Row line | A short part of the URL · scope · "last sent ..." or "nothing sent yet" · last error (red). |
 
-**Alert groups jo chun sakte ho:** **Automation rules**, **Unusual spend or tracking**, **Sync and connections**, **Spend and billing**, **Ads rejected or not delivering**, **Daily and weekly summaries**, **Conversions API**, **Account**, **Website problems**, **Client feedback on leads**, **Weekly website summary***, **Speed to lead***, **Tired ads (creative fatigue)**, **Client approvals, requests and tasks***. (* = sirf un channels ko jaate hain jinhone tick kiya.)
+**Alert groups you can choose:** **Automation rules**, **Unusual spend or tracking**, **Sync and connections**, **Spend and billing**, **Ads rejected or not delivering**, **Daily and weekly summaries**, **Conversions API**, **Account**, **Website problems**, **Client feedback on leads**, **Weekly website summary***, **Speed to lead***, **Tired ads (creative fatigue)**, **Client approvals, requests and tasks***. (* = go only to channels that ticked them.)
 
-**Dhyan rakhein:** Agar "All workspaces" ya "All alerts" par kai workspaces hon to peeli chetavni aati hai ki sab workspaces ke campaign naam aur spend is channel par jayenge. Client-facing channel ke liye sirf us client ka workspace chuno.
-**Aam dikkatein:** Add button disabled → URL/WhatsApp ki details poori nahi, ya kam se kam ek workspace nahi chuna. Test fail → URL galat ya server band; row ki lal line mein wajah dikhti hai.
+**Note:** If there are several workspaces with "All workspaces" or "All alerts", a yellow warning says that campaign names and spend of all workspaces will go to this channel. For a client-facing channel, choose only that client's workspace.
+**Common problems:** Add button disabled → the URL/WhatsApp details are incomplete, or not even one workspace is chosen. Test fails → the URL is wrong or the server is down; the red line on the row shows the reason.
 
 ### Settings → Developer API
 
-**Kya hai:** Apne tools (Looker Studio, Power BI, scripts) ko data padhne ke liye API keys. Yeh Meta/Google connect karne ke liye nahi hain (woh **Integrations** se hota hai).
-**Kaun use kar sakta hai:** org:update, aur plan mein **Public API** (Agency ya Trial); warna upgrade card.
-**Kaise use karein:**
-1. **New key** dabao.
-2. **Name** (min 2 letters) daalo, jaise "Looker Studio" → **Create key**.
-3. Poori key **sirf ek baar** dikhti hai. Copy icon se copy karke safe jagah rakho → **Done**.
-4. **API reference** link se docs (`/docs/api`) khulte hain.
-5. Key hatani ho to row ka **Revoke**.
+**What it is:** API keys for your own tools (Looker Studio, Power BI, scripts) to read data. These are not for connecting Meta/Google (that is done from **Integrations**).
+**Who can use it:** org:update, and **Public API** in the plan (Agency or Trial); otherwise an upgrade card.
+**How to use it:**
+1. Press **New key**.
+2. Enter **Name** (min 2 letters), such as "Looker Studio" → **Create key**.
+3. The full key shows **only once**. Copy it with the copy icon and keep it somewhere safe → **Done**.
+4. The **API reference** link opens the docs (`/docs/api`).
+5. To remove a key, use **Revoke** on its row.
 
-**Screen par kya hai:** Har key ki row mein naam, prefix (`xxxx…`), "created <time> by <naam>", "last used ..." ya "never used". Keys poore organization ke saare workspaces ka **read-only** data dekh sakti hain.
-**Dhyan rakhein:** Key kho gayi to wapas nahi dikhegi; Revoke karke nayi banao. Revoke karne par confirm nahi puchta.
-**Aam dikkatein:** Tab hi nahi dikh raha → Owner/Admin hona chahiye.
+**What is on the screen:** Each key row has name, prefix (`xxxx…`), "created <time> by <name>", "last used ..." or "never used". Keys can see **read-only** data of all workspaces of the whole organization.
+**Note:** A lost key is not shown again; Revoke it and make a new one. Revoke does not ask to confirm.
+**Common problems:** The tab does not show → you must be Owner/Admin.
 
 ### Settings → Plan & billing
 
-**Kya hai:** Aapke organization ka plan, usage, aur plan badalna (Razorpay). Yeh product ka apna plan hai; apne clients ko invoice karna **Client billing** page hai (neeche).
-**Kaun use kar sakta hai:** Sirf Owner.
-**Kaise use karein:**
-1. Upar ka card: plan ka naam + status badge (**Locked**/**Trial**/**Active**/**Payment due**/**Cancelled**/**Expired**) aur renew/trial date.
-2. Neeche 3 meters: **Workspaces**, **Connected ad accounts**, **Team members (incl. invites)** (used / limit).
-3. Plan cards: **Starter** (₹2,999/month), **Growth** (₹7,999/month, "Popular"), **Agency** (₹19,999/month), har ek + 18% GST (platform ki setting se badal sakta hai). **Choose <plan>** dabao → Razorpay payment window → payment ke baad "You're on the <plan> plan".
-4. Subscription band karne: **Cancel subscription** → confirm. Billing period ke aakhir tak access rehta hai, phir data read-only.
+**What it is:** Your organization's plan, usage, and changing the plan (Razorpay). This is the product's own plan; invoicing your own clients is the **Client billing** page (below).
+**Who can use it:** Owner only.
+**How to use it:**
+1. The top card: plan name + status badge (**Locked**/**Trial**/**Active**/**Payment due**/**Cancelled**/**Expired**) and renew/trial date.
+2. Below, 3 meters: **Workspaces**, **Connected ad accounts**, **Team members (incl. invites)** (used / limit).
+3. Plan cards: **Starter** (₹2,999/month), **Growth** (₹7,999/month, "Popular"), **Agency** (₹19,999/month), each + 18% GST (can change from the platform's setting). Press **Choose <plan>** → Razorpay payment window → after payment, "You're on the <plan> plan".
+4. To stop the subscription: **Cancel subscription** → confirm. Access stays until the end of the billing period, then data is read-only.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| **Choose <plan>** / **Switch plan** | Checkout kholta hai (jab online checkout on ho). |
-| **Your plan** | Aapka current plan (disabled). |
-| **Talk to sales** / **Contact us to switch** | Email draft kholta hai (checkout band ho, ya active subscription mein plan badalna ho). |
-| **Cancel subscription** | Sirf Owner, aur active Razorpay subscription ho to. |
+| **Choose <plan>** / **Switch plan** | Opens checkout (when online checkout is on). |
+| **Your plan** | Your current plan (disabled). |
+| **Talk to sales** / **Contact us to switch** | Opens an email draft (when checkout is off, or to change plan during an active subscription). |
+| **Cancel subscription** | Owner only, and when there is an active Razorpay subscription. |
 | Progress bar (trial) | "N of 14 days left". |
 
-**Dhyan rakhein:**
-- Plan limits aur features: **Starter**: 1 workspace, 3 ad accounts, 2 members, campaign builder, AI assistant (token packs). **Growth**: 5 workspaces, 15 ad accounts, 10 members, scheduled reports, automation rules, AI assistant, Meta Conversions API, dashboards (10 per workspace). **Agency**: unlimited, white-label, Public API, dashboards (50 per workspace), priority support. **Free trial**: sab features, 5/15/10 limits.
-- Payment methods/Razorpay keys platform ke hain; agar "Online checkout isn't enabled on this server yet" dikhe to team invoice se plan lagati hai.
-- Naya sign up bina trial ke "No plan / Locked" dikhta hai.
-**Aam dikkatein:** "Couldn't load the payment window..." → Internet/ad-blocker dekho. Admin ko yeh tab nahi dikhta (sirf Owner).
+**Note:**
+- Plan limits and features: **Starter**: 1 workspace, 3 ad accounts, 2 members, campaign builder, AI assistant (token packs). **Growth**: 5 workspaces, 15 ad accounts, 10 members, scheduled reports, automation rules, AI assistant, Meta Conversions API, dashboards (10 per workspace). **Agency**: unlimited, white-label, Public API, dashboards (50 per workspace), priority support. **Free trial**: all features, 5/15/10 limits.
+- Payment methods/Razorpay keys belong to the platform; if you see "Online checkout isn't enabled on this server yet", the team applies the plan by invoice.
+- A new sign up without a trial shows "No plan / Locked".
+**Common problems:** "Couldn't load the payment window..." → Check the internet/ad-blocker. An Admin does not see this tab (Owner only).
 
 ### Settings → AI tokens
 
-**Kya hai:** Organization ka AI token balance (saare workspaces mein share), token packs kharidna, kis kaam par kitne token lagte hain, **What Ask AI remembers**, aur token history.
-**Kaun use kar sakta hai:** Client ko chhodkar sab dekh sakte hain. Pack kharidna sirf Owner (baaki ko "Only owners can buy"). Memory edit/delete: campaigns:edit.
-**Kaise use karein:**
-1. Upar 3 numbers: **AI tokens left** ("About N ad fills"), **Used this month**, **Purchased**.
-2. **Buy AI tokens:** packs — **Starter** 5 lakh tokens ₹499, **Growth** 20 lakh ₹1,499 (Most popular), **Scale** 1 crore ₹5,999 (+ GST). **Buy pack** → Razorpay. Tokens expire nahi hote.
-3. **What uses tokens:** har AI kaam ka typical kharch (jaise Ask AI question ~6,000, Workspace insights ~6,000, Fill an ad from a brief ~3,000, Client update ~2,500, Campaign agent build ~6,000).
-4. **What Ask AI remembers:** neeche dekho.
-5. **Token history:** aakhri 100 changes: **Free tokens**, **Token pack**, **AI usage**, **Adjustment**.
+**What it is:** The organization's AI token balance (shared by all workspaces), buying token packs, how many tokens each task uses, **What Ask AI remembers**, and token history.
+**Who can use it:** Everyone except Client can view. Only the Owner buys packs (others get "Only owners can buy"). Memory edit/delete: campaigns:edit.
+**How to use it:**
+1. 3 numbers at the top: **AI tokens left** ("About N ad fills"), **Used this month**, **Purchased**.
+2. **Buy AI tokens:** packs: **Starter** 5 lakh tokens ₹499, **Growth** 20 lakh ₹1,499 (Most popular), **Scale** 1 crore ₹5,999 (+ GST). **Buy pack** → Razorpay. Tokens do not expire.
+3. **What uses tokens:** the typical cost of each AI task (such as Ask AI question ~6,000, Workspace insights ~6,000, Fill an ad from a brief ~3,000, Client update ~2,500, Campaign agent build ~6,000).
+4. **What Ask AI remembers:** see below.
+5. **Token history:** the last 100 changes: **Free tokens**, **Token pack**, **AI usage**, **Adjustment**.
 
 **What Ask AI remembers (memory card):**
 
-| Button / label | Kya karta hai |
+| Button / label | What it does |
 |---|---|
-| Question + jawab | Jo sawaal Ask AI ne yaad kiya aur uska jawab. |
-| Badge **Saved answer** | Likha hua jawab (free). |
-| Badge **Fresh numbers** | Sawaal yaad hai, par numbers har baar naye padhe jaate hain (free). |
-| Badge **Needs an answer** | Sawaal note hua par jawab nahi hai (AI band tha). Upar sort hote hain. |
-| "Used N times" | Kitni baar yeh jawab diya gaya. |
-| Pencil (**Edit answer**) | Jawab likho/sudharo → **Save** / **Cancel** (max 2,500 characters). |
-| Trash (**Forget**) | Yaad hata deta hai ("Forgotten"). |
-| "Nothing remembered yet" | Abhi kuch seekha nahi. |
+| Question + answer | A question Ask AI remembered and its answer. |
+| Badge **Saved answer** | A written answer (free). |
+| Badge **Fresh numbers** | The question is remembered, but numbers are read fresh each time (free). |
+| Badge **Needs an answer** | The question was noted but there is no answer (AI was off). These sort to the top. |
+| "Used N times" | How many times this answer was given. |
+| Pencil (**Edit answer**) | Write/fix the answer → **Save** / **Cancel** (max 2,500 characters). |
+| Trash (**Forget**) | Removes the memory ("Forgotten"). |
+| "Nothing remembered yet" | Nothing learned yet. |
 
-**Dhyan rakhein:**
-- Yeh card tabhi dikhta hai jab plan mein AI assistant ho.
-- Memory har workspace ki alag hai. Jawab us role tak ke log dekhte hain jis role ne seekha tha (Client < Analyst < Manager < Admin < Owner); upar wale ka seekha neeche wale ko nahi dikhta.
-- Phone number ya email jaisi cheez wale sawaal yaad nahi rakhe jaate.
-- "AI isn't switched on for this deployment yet" dikhe to AI key platform par nahi lagi; tokens safe hain.
-**Aam dikkatein:** Balance kam ho to AI buttons ki jagah **Buy AI tokens** dikhta hai. Pack kharidne ke baad balance na badle → page refresh karo; na ho to Razorpay receipt ke saath support se baat karo.
+**Note:**
+- This card shows only when the plan has the AI assistant.
+- Memory is separate for each workspace. An answer is seen by people up to the role that taught it (Client < Analyst < Manager < Admin < Owner); what a higher role taught is not shown to a lower one.
+- Questions that contain things like phone numbers or emails are not remembered.
+- If you see "AI isn't switched on for this deployment yet", the AI key is not set on the platform; tokens are safe.
+**Common problems:** When the balance is low, **Buy AI tokens** shows in place of the AI buttons. The balance does not change after buying a pack → refresh the page; if it still does not, talk to support with the Razorpay receipt.
 
 ### Settings → Your profile
 
-**Kya hai:** Aapka naam aur password.
-**Kaun use kar sakta hai:** Sab.
-**Kaise use karein:**
-1. **Full name** badlo → **Save**.
+**What it is:** Your name and password.
+**Who can use it:** Everyone.
+**How to use it:**
+1. Change **Full name** → **Save**.
 2. Password: **Current password** + **New password** (8+, letter + number) → **Change password**.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| **Full name** | Teammates ko dikhne wala naam. |
-| **Email** (disabled) | Aapka login; badalne ke liye support se contact karo. |
-| **Change password** | Password badalta hai; baaki sab devices se sign out ho jaate ho; pending reset links bhi band. |
+| **Full name** | The name teammates see. |
+| **Email** (disabled) | Your login; contact support to change it. |
+| **Change password** | Changes the password; you are signed out of all other devices; pending reset links also stop working. |
 
-**Aam dikkatein:** "Current password is incorrect." → Purana password sahi daalo.
+**Common problems:** "Current password is incorrect." → Enter the old password correctly.
 
 ### Settings → Notifications
 
-**Kya hai:** Kaun si emails aapko aaye, aur phone/computer par push notifications.
-**Kaun use kar sakta hai:** Sab. Yeh settings aapke saare organizations par lagti hain.
-**Kaise use karein:**
-1. **Email notifications:** har switch ek email type ka: **Automation rule alerts**, **Scheduled report copies**, **Low AI token balance**, **Sync failures**, **Spend and billing alerts**, **Unusual spend or tracking**, **Ads rejected or not delivering**, **Daily and weekly summaries**, **Client approvals, requests and tasks**. Switch dabate hi save ("Email turned on/off").
-2. **Low AI token balance** aur **Sync failures** sirf Owner/Admin ko jaati hain; baaki roles ko "You don't currently receive these in this organization." likha dikhta hai.
-3. **Push notifications:** **Turn on for this device** dabao → browser permission **Allow**. Phir jo alert types chahiye unke switch: **New lead**, **Lead assigned to you**, **Lead not followed up in time**, **Ads paused**, **Budget alerts**, **Unusual spend**, **Client approvals and tasks**.
-4. **Send a test** se test push. **Turn off on this device** se band. **Your devices** list mein dustbin se kisi device ko hatao.
+**What it is:** Which emails you get, and push notifications on your phone/computer.
+**Who can use it:** Everyone. These settings apply to all your organizations.
+**How to use it:**
+1. **Email notifications:** each switch is one email type: **Automation rule alerts**, **Scheduled report copies**, **Low AI token balance**, **Sync failures**, **Spend and billing alerts**, **Unusual spend or tracking**, **Ads rejected or not delivering**, **Daily and weekly summaries**, **Client approvals, requests and tasks**. It saves as soon as you press the switch ("Email turned on/off").
+2. **Low AI token balance** and **Sync failures** go only to Owner/Admin; other roles see "You don't currently receive these in this organization."
+3. **Push notifications:** press **Turn on for this device** → browser permission **Allow**. Then turn on the switches for the alert types you want: **New lead**, **Lead assigned to you**, **Lead not followed up in time**, **Ads paused**, **Budget alerts**, **Unusual spend**, **Client approvals and tasks**.
+4. **Send a test** sends a test push. **Turn off on this device** turns it off. In the **Your devices** list, remove a device with the bin icon.
 
-**Dhyan rakhein:** In-app bell mein alert hamesha dikhta hai chahe email band ho. iPhone/iPad par pehle Share → **Add to Home Screen**, wahan se app kholo, tab push on hota hai. Server par push keys na hon to "Push isn't set up on this server yet (VAPID keys are missing). Ask your administrator."
-**Aam dikkatein:** Push on nahi ho raha → browser notifications block hain (browser site settings mein allow karo) ya browser support nahi karta.
+**Note:** The alert always shows in the in-app bell even if email is off. On iPhone/iPad first do Share → **Add to Home Screen** and open the app from there, then push turns on. If there are no push keys on the server: "Push isn't set up on this server yet (VAPID keys are missing). Ask your administrator."
+**Common problems:** Push does not turn on → browser notifications are blocked (allow them in the browser site settings) or the browser does not support it.
 
 ---
 
-## /billing page: Client billing (agency apne client ko invoice karti hai)
+## /billing page: Client billing (the agency sends invoices to its client)
 
-**Kya hai:** Agency apne **client** ko GST-ready invoice banati hai: fees, invoices, payments (jo aap khud record karte ho), time aur costs, profit. Ashniva se koi paisa collect/charge nahi hota ("Payments go straight to your account; nothing is charged through Ashniva.").
-**Kahan milta hai:** Client work → **Client billing** (`/w/<workspace>/billing`). Har workspace ek client maana jata hai. Product ka apna plan **Settings → Plan & billing** hai (alag).
-**Kaun use kar sakta hai:** `client_billing:manage` (Owner, Admin). Baaki ko "NoAccess".
-**Kaise use karein (pehli baar):**
-1. **Agency details** tab mein apna legal naam, GSTIN, address, state, invoice prefix, bank/UPI bharo → **Save agency details**. Jab tak yeh adhoora ho, invoice draft ban sakta hai par **issue** nahi (peeli patti).
-2. **Setup & fees** tab mein client ka **Legal name**, GSTIN, address, state, **Billing emails**, payment terms bharo → **Save billing details**.
-3. Wahi tab mein **Fees** card (save ke baad dikhta hai) → **Add fee**.
-4. **Invoices** tab → **New invoice** → draft banao, edit karo, **Issue invoice**.
-5. Paisa aane par invoice kholkar **Payments** mein **Record**.
+**What it is:** The agency makes GST-ready invoices for its **client**: fees, invoices, payments (which you record yourself), time and costs, profit. No money is collected or charged through Ashniva ("Payments go straight to your account; nothing is charged through Ashniva.").
+**Where to find it:** Client work → **Client billing** (`/w/<workspace>/billing`). Each workspace counts as one client. The product's own plan is in **Settings → Plan & billing** (separate).
+**Who can use it:** `client_billing:manage` (Owner, Admin). Others get "NoAccess".
+**How to use it (first time):**
+1. In the **Agency details** tab, fill in your legal name, GSTIN, address, state, invoice prefix, bank/UPI → **Save agency details**. Until this is complete, an invoice draft can be made but **not issued** (yellow strip).
+2. In the **Setup & fees** tab, fill in the client's **Legal name**, GSTIN, address, state, **Billing emails**, payment terms → **Save billing details**.
+3. In the same tab, the **Fees** card (shows after saving) → **Add fee**.
+4. **Invoices** tab → **New invoice** → make a draft, edit it, **Issue invoice**.
+5. When money comes in, open the invoice and **Record** it in **Payments**.
 
-**Upar ke 3 totals:** **Outstanding** (issued, abhi tak unpaid), **Overdue** (due date nikal gayi), **Received this financial year** (1 April se payments + TDS).
+**The 3 totals at the top:** **Outstanding** (issued, not yet paid), **Overdue** (due date passed), **Received this financial year** (payments + TDS from 1 April).
 
-**Tabs:** **Invoices**, **Setup & fees**, **Time & costs**, **Profit**, **All clients**, **Agency details**. Tab URL mein `?tab=` se yaad rehta hai.
+**Tabs:** **Invoices**, **Setup & fees**, **Time & costs**, **Profit**, **All clients**, **Agency details**. The tab is remembered in the URL with `?tab=`.
 
 ### Tab: Invoices
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| **New invoice** (menu) | **Draft for <pichhla mahina> from fees**, **Draft for <is mahine> from fees**, ya **Blank invoice**. Client ke billing details save hone se pehle disabled. |
-| Table | **Number**, **Period**, **Issued**, **Due**, **Total**, **Balance**, **Status**. Row par click se invoice side panel khulta hai. "auto" = apne aap bana draft. |
+| **New invoice** (menu) | **Draft for <last month> from fees**, **Draft for <this month> from fees**, or **Blank invoice**. Disabled until the client's billing details are saved. |
+| Table | **Number**, **Period**, **Issued**, **Due**, **Total**, **Balance**, **Status**. Clicking a row opens the invoice side panel. "auto" = a draft made automatically. |
 | Status badges | **Draft**, **Issued**, **Partly paid**, **Paid**, **Overdue**, **Void**. |
 
-**Draft invoice ke andar:**
+**Inside a draft invoice:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
 | Lines table | **Description**, **SAC**, **Quantity**, **Rate**, **GST** (checkbox: "Charge GST on this line"), **Amount**, line remove icon. |
-| **Add line** | Nayi custom line. |
-| **Notes on the invoice** | Khali = agency ka default note. |
-| **Save draft** | Draft save. |
-| **Rebuild from fees** | Fees aur latest spend se dobara banata hai (jab invoice ka period ho). |
-| **Preview PDF** | PDF dekho. |
-| **Delete draft** | Draft delete (browser confirm). |
-| **Issue** card: **Invoice date**, **Email it to the client** switch, **Issue invoice** | Issue karne par agle number milta hai (financial year ke hisaab se, April se restart) aur invoice **lock** ho jata hai. Galti ho to **credit note** se sudharo. |
+| **Add line** | A new custom line. |
+| **Notes on the invoice** | Empty = the agency's default note. |
+| **Save draft** | Saves the draft. |
+| **Rebuild from fees** | Builds it again from the fees and latest spend (when the invoice has a period). |
+| **Preview PDF** | View the PDF. |
+| **Delete draft** | Delete the draft (browser confirm). |
+| **Issue** card: **Invoice date**, **Email it to the client** switch, **Issue invoice** | Issuing gives the next number (by financial year, restarting from April) and the invoice is **locked**. Fix mistakes with a **credit note**. |
 
-**Issued invoice ke andar:** **Download PDF**, **Email to client**, **Share on WhatsApp**, **Copy message**; **Payments** (**Amount received**, **TDS deducted**, **Date**, **Mode** [UPI, Bank transfer (NEFT/RTGS/IMPS), Cheque, Cash, Card, Other], **Reference (UTR, cheque no.)**, **Record**); **Credit notes** (**Credit note** button: **Reason**, **Line**, **Amount before GST**); **Payment reminders by email** switch; **Void invoice** (sirf jab koi payment/credit note na ho; reason poochta hai).
+**Inside an issued invoice:** **Download PDF**, **Email to client**, **Share on WhatsApp**, **Copy message**; **Payments** (**Amount received**, **TDS deducted**, **Date**, **Mode** [UPI, Bank transfer (NEFT/RTGS/IMPS), Cheque, Cash, Card, Other], **Reference (UTR, cheque no.)**, **Record**); **Credit notes** (**Credit note** button: **Reason**, **Line**, **Amount before GST**); **Payment reminders by email** switch; **Void invoice** (only when there is no payment/credit note; asks for a reason).
 
 ### Tab: Setup & fees
 
 **Client's billing details** form:
 
-| Field | Kya hai |
+| Field | What it is |
 |---|---|
-| **Legal name**, **Address**, **Address line 2**, **City**, **State**, **PIN code**, **Country** | Invoice par client ka pata. State se GST tay hota hai. |
-| **GSTIN (if registered)** | Galat format par turant error. |
+| **Legal name**, **Address**, **Address line 2**, **City**, **State**, **PIN code**, **Country** | The client's address on the invoice. The state decides the GST. |
+| **GSTIN (if registered)** | Error at once if the format is wrong. |
 | **Tax** | **GST (India)**, **Export of services under LUT (no GST)**, **No GST (agency not registered)**. |
 | **Invoice currency** | 3-letter code (INR, USD). |
-| **Billing emails** | Invoice aur reminders yahin jaate hain (comma se alag). |
-| **Contact name**, **Contact phone** | Sampark. |
+| **Billing emails** | Invoices and reminders go here (separated by commas). |
+| **Contact name**, **Contact phone** | Contact details. |
 | **Payment terms (days)** | Default 15. |
-| **Draft day of the month** | Pichhle mahine ka invoice is din draft hota hai (1 se 28). |
-| Switches: **Draft monthly**, **Payment reminders**, **Show invoices in the client portal** | Auto draft, reminder emails, client portal mein invoice dikhana. |
+| **Draft day of the month** | Last month's invoice is drafted on this day (1 to 28). |
+| Switches: **Draft monthly**, **Payment reminders**, **Show invoices in the client portal** | Auto draft, reminder emails, showing invoices in the client portal. |
 | **Save billing details** | Save. |
 
-**Fees** card (**Add fee**; edit/remove icons): fee types — **Monthly retainer**, **% of ad spend** (min/max ke saath), **Performance fee** (per **qualified lead** ya **sale**), **One-time item**, **Ad spend pass-through**. Dialog fields: **Type**, **Line on the invoice**, amount/percent, **Starts/Ends (optional)** ya **Bill on**, **SAC (optional)**, switches **Pro-rate a partial month (by days active)**, **Charge GST on it**, **On**. Fee badalne se sirf naye ya rebuild kiye drafts badalte hain; issued invoice kabhi nahi.
+**Fees** card (**Add fee**; edit/remove icons): fee types: **Monthly retainer**, **% of ad spend** (with min/max), **Performance fee** (per **qualified lead** or **sale**), **One-time item**, **Ad spend pass-through**. Dialog fields: **Type**, **Line on the invoice**, amount/percent, **Starts/Ends (optional)** or **Bill on**, **SAC (optional)**, switches **Pro-rate a partial month (by days active)**, **Charge GST on it**, **On**. Changing a fee changes only new or rebuilt drafts; never an issued invoice.
 
 ### Tab: Time & costs
-- **Time**: **Since** filter, **Who** (Me ya team ka koi), **Date**, **Hours**, **What for (optional)**, log button; entries remove icon se hatti hain. Yeh Client work → **Time log** jaisa hi hai.
-- **Other costs**: **Kind** (**Tools & software**, **Freelancer / outsourced**, **Platform / card / forex fees**, **Other**), **Description**, **Amount**, **Month** (ya recurring switch par **From month** + **Until (optional)**), add button. Cost remove icon se.
+- **Time**: **Since** filter, **Who** (Me or someone in the team), **Date**, **Hours**, **What for (optional)**, log button; entries are removed with the remove icon. It is the same as Client work → **Time log**.
+- **Other costs**: **Kind** (**Tools & software**, **Freelancer / outsourced**, **Platform / card / forex fees**, **Other**), **Description**, **Amount**, **Month** (or with the recurring switch, **From month** + **Until (optional)**), add button. A cost is removed with the remove icon.
 
 ### Tab: Profit
-Is client ka profit: **Fees invoiced** (GST aur pass-through spend ke bina), **Costs**, **Margin**, **Collected**; neeche **By month** table (Fees invoiced, Collected, Team time, Other costs, Margin, Margin %) aur **Period** dropdown.
+The profit from this client: **Fees invoiced** (without GST and pass-through spend), **Costs**, **Margin**, **Collected**; below, a **By month** table (Fees invoiced, Collected, Team time, Other costs, Margin, Margin %) and a **Period** dropdown.
 
 ### Tab: All clients
-**Profit by client:** sab clients ka margin, best pehle. Columns: **Client**, **Fees invoiced**, **Collected**, **Team time**, **Other costs**, **Margin**, **Margin %**, **Outstanding**. Khali ho to "Nothing to compare yet".
+**Profit by client:** margin of all clients, best first. Columns: **Client**, **Fees invoiced**, **Collected**, **Team time**, **Other costs**, **Margin**, **Margin %**, **Outstanding**. When empty, "Nothing to compare yet".
 
 ### Tab: Agency details
-**Your agency's billing details** (sab clients par lagta hai): **Legal name**, **GSTIN**, **PAN**, address, state, **Billing email**, **Phone**, **Invoice number prefix** (jaise `INV/26-27/0001`), **Credit note prefix**, **SAC** (998361 = advertising services, GST 18%), **GST rate %**, **LUT number**, **Currency for costs and profit**, **Round invoice totals to the nearest rupee**, **UPI ID**, bank details (**Account name**, **Account number**, IFSC, bank name, branch, SWIFT; encrypted, account number dobara nahi dikhta; **Remove** se hatao), **Default note on invoices**, **Terms**, **Email payment reminders** + **Reminder days** (-3 = 3 din pehle, 7 = 1 hafta late). **Save agency details**. Neeche **Team hourly cost** (har member ka ghante ka kharch) jo profit nikalne mein lagta hai; naye rates sirf aage ke time par.
+**Your agency's billing details** (applies to all clients): **Legal name**, **GSTIN**, **PAN**, address, state, **Billing email**, **Phone**, **Invoice number prefix** (such as `INV/26-27/0001`), **Credit note prefix**, **SAC** (998361 = advertising services, GST 18%), **GST rate %**, **LUT number**, **Currency for costs and profit**, **Round invoice totals to the nearest rupee**, **UPI ID**, bank details (**Account name**, **Account number**, IFSC, bank name, branch, SWIFT; encrypted, the account number is not shown again; remove with **Remove**), **Default note on invoices**, **Terms**, **Email payment reminders** + **Reminder days** (-3 = 3 days before, 7 = 1 week late). **Save agency details**. Below, **Team hourly cost** (each member's cost per hour), used to work out profit; new rates apply only to later time.
 
-**Dhyan rakhein:**
-- Issued invoice kabhi edit nahi hota: sirf credit note ya void.
-- Pass-through spend GST ke bina hota hai (agent ki tarah), usually "Charge GST" off.
-- Performance fee mein "spam" lead kabhi nahi gina jata.
-**Aam dikkatein:** **New invoice** disabled → Pehle **Setup & fees** mein billing details save karo. **Issue invoice** ki jagah peeli list → **Agency details** poore karo. Email nahi gayi ("Not emailed: ...") → client ki **Billing emails** daalo.
+**Note:**
+- An issued invoice is never edited: only a credit note or void.
+- Pass-through spend has no GST (as an agent), usually "Charge GST" is off.
+- A "spam" lead is never counted in the performance fee.
+**Common problems:** **New invoice** disabled → First save the billing details in **Setup & fees**. A yellow list instead of **Issue invoice** → complete **Agency details**. The email did not go ("Not emailed: ...") → enter the client's **Billing emails**.
 
 ---
 
 ## Ask AI (AI copilot)
 
-**Kya hai:** Ek chat jisme aap workspace ke numbers ke baare mein English ya Hinglish mein sawaal puchte ho. Yeh sirf data **padhta** hai; koi badlav aapke approval ke baad hi hota hai. Yeh app ka madad (help) bhi deta hai ("kahan hai X").
-**Kahan milta hai:** Header ke **Ask AI** (sparkles) button se right panel khulta hai. Title: **AI copilot**.
-**Kaun use kar sakta hai:** `data:view` (sab roles). Plan mein **AI assistant** chahiye (Starter, Growth, Agency, Trial sab mein hai) aur organization locked na ho. Sujhaye gaye kaam (action) approve karne ke liye `campaigns:edit` + plan mein **Automation rules**.
-**Kaise use karein:**
-1. **Ask AI** dabao.
-2. **Try asking** mein se koi example dabao, ya neeche box mein sawaal likho (max 1,000 characters). **Enter** = bhejo, **Shift+Enter** = nayi line.
-3. Jawab mein text, **highlights** (chhote numbers), chart aur kabhi **Suggested — needs your approval** wale actions aate hain.
-4. Action par **Create alert** ya **Send for approval** dabao. Approval ke baad woh **Automations** mein "Waiting in Automations" ya "Alert created" ban jaata hai. Jinke paas permission nahi unko "A manager can approve this" dikhta hai.
-5. **New chat** naya chat shuru karta hai. **History** purane chats (sirf aapke, private); dustbin se delete.
+**What it is:** A chat where you ask questions about the workspace's numbers in English or Hinglish. It only **reads** data; any change happens only after your approval. It also gives help with the app ("where is X").
+**Where to find it:** The **Ask AI** (sparkles) button in the header opens a right panel. Title: **AI copilot**.
+**Who can use it:** `data:view` (all roles). The plan needs **AI assistant** (it is in Starter, Growth, Agency and Trial) and the organization must not be locked. To approve suggested actions, you need `campaigns:edit` + **Automation rules** in the plan.
+**How to use it:**
+1. Press **Ask AI**.
+2. Press an example from **Try asking**, or write your question in the box below (max 1,000 characters). **Enter** = send, **Shift+Enter** = new line.
+3. The answer has text, **highlights** (small numbers), a chart and sometimes actions marked **Suggested — needs your approval**.
+4. On an action, press **Create alert** or **Send for approval**. After approval it becomes "Waiting in Automations" or "Alert created" in **Automations**. People without permission see "A manager can approve this".
+5. **New chat** starts a new chat. **History** has old chats (only yours, private); delete with the bin icon.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| **New chat** | Naya chat (jab chat mein kuch ho tab enabled). |
-| **History** | Purane chats ki list; kholne ke liye click, **Delete chat** dustbin. "No earlier chats yet. They're private to you." |
-| "N questions left today" | Aapki limit (neeche). |
-| **Try asking** | Examples: "Is hafte Meta ka CPL kyon badha?", "Which campaigns brought the most qualified leads last 30 days?", "Kaunse ads thak gaye hain (fatigued)?", "Website par log form kahan chhod rahe hain?", "Are my conversions reaching Meta and Google?" |
-| **What it can read for you** | Chips: **Campaigns**, **Ad metrics**, **Lead counts**, **Recent leads** (leads:manage), **Lead ROI**, **Website analytics**, **Conversions status**, **Alerts**, **Tired ads**, **What works in creatives**, **Competitor ads**, **Why a KPI changed**. Aapke role ke hisaab se kam-zyada. |
-| **Your question** box + **Send** | Sawaal bhejna. |
-| **Did you mean:** chips | Milte-julte sawaal; click karne se wahi puch leta hai. |
-| "From memory" / "From app help" · "free, no AI tokens" | Jawab yaad se ya built-in help se aaya, token nahi laga. |
-| **Didn't help, ask AI** | Yaad kiya hua jawab hata kar AI se naya jawab mangta hai. |
-| Neeche line | "New questions use AI tokens; remembered ones are free. Answers can be wrong — check before acting." AI band ho to "AI is off: you get remembered answers and app help only." |
+| **New chat** | A new chat (enabled when the chat has something in it). |
+| **History** | List of old chats; click to open, **Delete chat** bin. "No earlier chats yet. They're private to you." |
+| "N questions left today" | Your limit (below). |
+| **Try asking** | Examples: "Why did Meta's CPL go up this week?", "Which campaigns brought the most qualified leads last 30 days?", "Which ads are getting tired (fatigued)?", "Where do people give up on my website's forms?", "Are my conversions reaching Meta and Google?" |
+| **What it can read for you** | Chips: **Campaigns**, **Ad metrics**, **Lead counts**, **Recent leads** (leads:manage), **Lead ROI**, **Website analytics**, **Conversions status**, **Alerts**, **Tired ads**, **What works in creatives**, **Competitor ads**, **Why a KPI changed**. More or fewer depending on your role. |
+| **Your question** box + **Send** | Send a question. |
+| **Did you mean:** chips | Similar questions; click one to ask it. |
+| "From memory" / "From app help" · "free, no AI tokens" | The answer came from memory or built-in help, no tokens used. |
+| **Didn't help, ask AI** | Removes the remembered answer and asks the AI for a new one. |
+| Bottom line | "New questions use AI tokens; remembered ones are free. Answers can be wrong — check before acting." When AI is off, "AI is off: you get remembered answers and app help only." |
 
-**Memory aur "learn" kaise kaam karta hai:**
-1. Aap sawaal puchte ho. App pehle **memory** aur built-in **app help** dekhta hai. Mil gaya to turant aur **free** jawab (token nahi lagte).
-2. Nahi mila to **AI** jawab banata hai (tokens lagte hain, ~6,000 per sawaal). Jawab ke baad app use **seekh** leta hai:
-   - Agar jawab numbers ka tha, to sirf "kaun sa data padhna hai" yaad hota hai (numbers nahi). Agli baar numbers **taaze** padhe jaate hain, free.
-   - Agar jawab data ke bina tha, to likha hua jawab yaad hota hai.
-3. Agar AI bilkul band/uplabdh hai: pehle built-in help se milta-julta jawab deta hai; nahi mila to sawaal **"Needs an answer"** ke taur par note kar leta hai ("I don't know this one yet... write its answer in Settings → AI tokens...").
-4. Aap ya teammate **Settings → AI tokens → What Ask AI remembers** mein jawab **edit** kar sakte ho (likha hua jawab sabse upar chalta hai), ya **Forget** se hata sakte ho. Galat seekha hua jawab chat mein **Didn't help, ask AI** se bhi hat jata hai (yeh sabko allowed hai, sirf AI-seekhe jawab ke liye).
-5. Memory **workspace-wise** hai aur role-wise: kisi ek client ka seekha doosre client ko nahi dikhta.
+**How memory and "learn" work:**
+1. You ask a question. The app first checks **memory** and the built-in **app help**. If found, the answer is instant and **free** (no tokens).
+2. If not found, **AI** writes the answer (uses tokens, ~6,000 per question). After answering, the app **learns** it:
+   - If the answer was about numbers, only "which data to read" is remembered (not the numbers). Next time the numbers are read **fresh**, free.
+   - If the answer needed no data, the written answer is remembered.
+3. If AI is off or unavailable: first it gives a similar answer from the built-in help; if none is found it notes the question as **"Needs an answer"** ("I don't know this one yet... write its answer in Settings → AI tokens...").
+4. You or a teammate can **edit** the answer in **Settings → AI tokens → What Ask AI remembers** (the written answer takes priority), or remove it with **Forget**. A wrongly learned answer is also removed with **Didn't help, ask AI** in the chat (everyone is allowed this, only for AI-learned answers).
+5. Memory is **per workspace** and per role: what was learned for one client is not shown to another client.
 
-**Dhyan rakhein:**
-- Limit: **60 sawaal per 24 ghante** (har insaan ka, saare workspaces milake) aur **10 minute mein 12**. Zyada hone par "That's a lot of questions in a few minutes. Wait a little and ask again."
-- AI jawab galat ho sakta hai; bade budget badlav se pehle khud check karo.
-- Suggested actions: pause campaign, pause ad, shift budget, create alert. Koi bhi bina aapke approval ke nahi hota.
-- Chats sirf aapke hain; organization ke baaki log nahi dekhte.
-**Aam dikkatein:**
-- "The copilot isn't available right now." + **AI settings** → reason padho: "Your plan doesn't include the AI assistant.", "Your organization is read-only until a plan is active.", "Your organization is out of AI tokens." (tokens kharido), ya 60 sawaal poore.
-- "AI isn't available on this deployment yet. Ask the platform administrator to add an AI key." → Platform admin se AI key lagwao.
-- Jawab nahi mil raha → Sawaal mein campaign ka naam / period likho; ya **New chat** karo.
+**Note:**
+- Limit: **60 questions per 24 hours** (per person, across all workspaces) and **12 in 10 minutes**. Beyond that, "That's a lot of questions in a few minutes. Wait a little and ask again."
+- An AI answer can be wrong; check it yourself before a big budget change.
+- Suggested actions: pause campaign, pause ad, shift budget, create alert. None happens without your approval.
+- Chats are only yours; others in the organization do not see them.
+**Common problems:**
+- "The copilot isn't available right now." + **AI settings** → read the reason: "Your plan doesn't include the AI assistant.", "Your organization is read-only until a plan is active.", "Your organization is out of AI tokens." (buy tokens), or the 60 questions are used up.
+- "AI isn't available on this deployment yet. Ask the platform administrator to add an AI key." → Get the Platform admin to add an AI key.
+- No good answer → Write the campaign name / period in the question; or start a **New chat**.
 
 ---
 
 ## AI Campaign Agent (Ashniva)
 
-**Kya hai:** AI jo aapke plain brief se Meta aur Google par poora campaign (campaign, ad sets, ads) draft banata hai. Kuch bhi live nahi hota jab tak aap approve na karo; sab kuch **paused** banta hai.
-**Kahan milta hai:** Manage → **AI Campaign Agent** (`/w/<workspace>/agent`). Chhota chat har page par neeche-right ke floating **Ashniva** bubble se (agent page par bubble chhup jata hai).
-**Kaun use kar sakta hai:** `campaigns:edit` (Owner, Admin, Manager) — menu aur bubble sirf inko dikhte hain. Plan mein **AI assistant** (build/rewrite ke liye) aur **Campaign builder** (build/launch ke liye) chahiye. Organization locked ho to chat band ("read-only"). View-only log purane runs dekh sakte hain agar URL se aaye.
-**Kaise use karein:**
-1. Page kholo. Chat mein likho kya chalana hai, kahan, aur budget. Example: "Diwali offer in Jaipur on Meta and Google, ₹50,000, I want leads…". Shuru karne ke 3 chips: **Get leads**, **Increase sales**, **Store visits** (text box bhar dete hain, aap aage likho). Hindi/Hinglish mein bhi likh sakte ho.
-2. **Questions:** Ashniva sirf wahi puchhta hai jo missing ho, tap-to-answer chips ke saath. Jawab chip se, ya "Or type your own answer…" se. Jab sab sawaalon ka jawab ho jaye to **Send answers**. Baaki ke liye "Answer every question".
-3. **Plan:** platform-wise budget (donut chart), har platform ka account, structure, "Kyun?" wajah, estimated results aur cost/result, AI tokens ka anuman, aur warnings ya "Not included for now" (jo platform chhoda gaya). Do raaste:
-   - **Theek hai, banao** → build shuru.
-   - **Budget badlo** → **Kul budget (<currency>)** aur har platform ka slider (jod hamesha 100%) → **Update plan** (Ashniva plan dobara banata hai) ya **Rehne do**.
-4. **Build:** progress dikhta hai ("Building…", platform-wise steps).
-5. **Review:** "Review · everything is a draft, nothing is live". Har platform ka draft: campaign ka naam, budget, issues (lal = zaroori fix, peela = warning), "Kyun?" wajah, ad groups aur ads, ad ka preview ("Preview is approximate; the platform decides the final layout."). Kisi ad par **Rewrite** (ek ad dobara likhwana). **Builder** link se normal campaign builder mein draft khulta hai.
-6. **Safety check** aur **Launch as paused:** drafts platform par paused ban jaate hain. Jin drafts mein error ho ya client approval baaki ho wo is baar nahi jaate ("Only Meta will launch; the rest after they are fixed.").
-7. **Done!** + har platform ka card: created · **Paused**/**Live**, **Builder mein kholo**, aur fail hone par **Try again**. Platform par ad review hone ke baad wahi "Turn on" dabao.
+**What it is:** AI that drafts a full campaign (campaign, ad sets, ads) on Meta and Google from your plain brief. Nothing goes live until you approve; everything is created **paused**.
+**Where to find it:** Manage → **AI Campaign Agent** (`/w/<workspace>/agent`). A small chat on every page from the floating **Ashniva** bubble at the bottom right (the bubble hides on the agent page).
+**Who can use it:** `campaigns:edit` (Owner, Admin, Manager). Only they see the menu and bubble. The plan needs **AI assistant** (for build/rewrite) and **Campaign builder** (for build/launch). If the organization is locked the chat is off ("read-only"). View-only people can see old runs if they come by URL.
+**How to use it:**
+1. Open the page. In the chat, write what you want to run, where, and the budget. Example: "Diwali offer in Jaipur on Meta and Google, ₹50,000, I want leads…". 3 chips to start: **Get leads**, **Increase sales**, **Store visits** (they fill the text box, you write on). You can also write in Hindi/Hinglish.
+2. **Questions:** Ashniva asks only what is missing, with tap-to-answer chips. Answer with a chip, or in "Or type your own answer…". When all questions are answered, **Send answers**. Until then, "Answer every question".
+3. **Plan:** budget by platform (donut chart), each platform's account, structure, a "Why?" reason, estimated results and cost/result, an estimate of AI tokens, and warnings or "Not included for now" (a platform that was left out). Two choices:
+   - **Looks good, build it** → the build starts.
+   - **Change budget** → **Total budget (<currency>)** and a slider for each platform (total is always 100%) → **Update plan** (Ashniva makes the plan again) or **Cancel**.
+4. **Build:** progress is shown ("Building…", steps for each platform).
+5. **Review:** "Review · everything is a draft, nothing is live". Each platform's draft: campaign name, budget, issues (red = must fix, yellow = warning), a "Why?" reason, ad groups and ads, the ad preview ("Preview is approximate; the platform decides the final layout."). **Rewrite** on an ad (get one ad rewritten). The **Builder** link opens the draft in the normal campaign builder.
+6. **Safety check** and **Launch as paused:** drafts are created paused on the platform. Drafts that have an error or a pending client approval do not go this time ("Only Meta will launch; the rest after they are fixed.").
+7. **Done!** + a card for each platform: created · **Paused**/**Live**, **Open in builder**, and **Try again** if it fails. After the platform reviews the ad, press "Turn on" there.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| Stepper: **Brief**, **Questions**, **Plan**, **Build**, **Review**, **Launch** | Aap kis step par ho. Atak jaye to wahi step lal dikhta hai. |
-| **Naya run** / **Naya** (bubble) | Nayi brief shuru. |
-| **Poora page** (bubble) | Chhota chat se full page par jaana (run saath jaata hai). |
-| Chat box + **Send** (arrow) | Brief/jawab bhejna. **Enter** = bhejo, **Shift+Enter** = nayi line. Mic wala button abhi band hai ("Phase 2"). |
-| **Ashniva ne brief se ye samjha** | Goal, Product, Offer, Platforms, Locations, Budget, Kab se, Kab tak, Umar, Kaun, Language, Form kahan?, Website, Tone. Peela dashed box "? to be asked" = abhi puchna baaki. |
-| **Stop this run** (**Stop run** / **Rehne do**) | Run roko; ban chuke drafts builder mein rehte hain, kuch launch nahi hota. Sirf Questions, Plan ya Review step mein. |
-| **Fix it for me** | Run fail ho jaye to dobara koshish. Status list mein "Stopped". |
-| **View or change the plan** / **Review board kholo** / **Live dekho** / **Results dekho** (bubble) | Full page par jaane ke links. |
-| **Purane runs** | Pichhle runs ki list (naam, kitni der pehle, status badge: **Questions**, **Plan ready**, **Building**, **Review**, **Launching**, **Done**, **Stopped**, **Cancelled**). Click se wahi run khulta hai (`?run=<id>`). |
-| Client approval badge | Draft par: **Client approval pending** / **Client approved** / **Client asked for changes** / **Approval cancelled**. Pending hone par woh draft launch nahi hota. |
+| Stepper: **Brief**, **Questions**, **Plan**, **Build**, **Review**, **Launch** | Which step you are on. If it gets stuck, that step shows red. |
+| **New run** / **New** (bubble) | Starts a new brief. |
+| **Full page** (bubble) | Go from the small chat to the full page (the run goes with you). |
+| Chat box + **Send** (arrow) | Send a brief/answer. **Enter** = send, **Shift+Enter** = new line. The Mic button is off for now ("Phase 2"). |
+| **What Ashniva understood from your brief** | Goal, Product, Offer, Platforms, Locations, Budget, Starts, Ends, Age, Gender, Language, Where people go, Website, Tone. A yellow dashed box "? to be asked" = still to be asked. |
+| **Stop this run** (**Stop run** / **Keep going**) | Stops the run; drafts already made stay in the builder, nothing launches. Only in the Questions, Plan or Review step. |
+| **Fix it for me** | Tries again if the run fails. "Stopped" in the status list. |
+| **View or change the plan** / **Open the review board** / **Watch live** / **See results** (bubble) | Links to the full page. |
+| **Past runs** | List of earlier runs (name, how long ago, status badge: **Questions**, **Plan ready**, **Building**, **Review**, **Launching**, **Done**, **Stopped**, **Cancelled**). Click to open that run (`?run=<id>`). |
+| Client approval badge | On a draft: **Client approval pending** / **Client approved** / **Client asked for changes** / **Approval cancelled**. While pending, that draft does not launch. |
 
-**Dhyan rakhein:**
-- Har step AI tokens leta hai (ankit: brief ~1,500, plan ~1,000, build ~6,000, plus rewrite). Plan card par "AI tokens ~N" anuman dikhta hai.
-- Safety check ki ek line "A payment method must be set on the platform" hamesha warning (peela) dikhti hai; platform par payment method khud lagana hota hai.
-- Pehle se connected ad account chahiye: **Integrations** mein Meta/Google jodo, warna platform "Not included for now" mein aata hai.
-- Forecast tab hi aata hai jab pichhla data ho; warna "Not enough data to forecast yet".
-**Aam dikkatein:**
-- Chat band ("You don't have permission to create campaigns") → `campaigns:edit` chahiye.
-- Chat band, "Ashniva is working…" → Build/launch chal raha hai; thoda ruko.
-- Error me "AI isn't available..." → AI key ya AI tokens ka masla; **Settings → AI tokens** dekho.
-- Build ke baad ek platform fail → uske card par **Try again**, ya **Builder mein kholo** se khud theek karo.
+**Note:**
+- Each step uses AI tokens (approx: brief ~1,500, plan ~1,000, build ~6,000, plus rewrite). The plan card shows an estimate "AI tokens ~N".
+- One safety check line, "A payment method must be set on the platform", always shows as a warning (yellow); you have to set the payment method on the platform yourself.
+- A connected ad account is needed first: connect Meta/Google in **Integrations**, otherwise the platform comes under "Not included for now".
+- A forecast appears only when there is past data; otherwise "Not enough data to forecast yet".
+**Common problems:**
+- Chat off ("You don't have permission to create campaigns") → you need `campaigns:edit`.
+- Chat off, "Ashniva is working…" → A build/launch is running; wait a little.
+- "AI isn't available..." in an error → a problem with the AI key or AI tokens; check **Settings → AI tokens**.
+- One platform fails after the build → **Try again** on its card, or fix it yourself with **Open in builder**.
 
 ---
 
 ## Activity log
 
-**Kya hai:** Organization mein hue har badlav ka record: kisne kya kiya aur kab.
-**Kahan milta hai:** Setup → **Activity log** (`/w/<workspace>/activity`).
-**Kaun use kar sakta hai:** `audit:view` (Owner, Admin). Baaki ko menu nahi dikhta; URL kholne par "Activity log is limited to admins".
-**Kaise use karein:**
-1. **Activity log** kholo. Records din ke hisaab se group hote hain: "Today", "Yesterday", phir "Monday, 14 December 2026".
-2. Har row: icon, **kisne** (ya "System"), **kya kiya**, **kispar**, aur dahine samay (jaise 3:45 PM).
-3. Aur purane dekhne ke liye neeche **Load more**.
+**What it is:** A record of every change in the organization: who did what and when.
+**Where to find it:** Setup → **Activity log** (`/w/<workspace>/activity`).
+**Who can use it:** `audit:view` (Owner, Admin). Others do not see the menu; opening the URL shows "Activity log is limited to admins".
+**How to use it:**
+1. Open **Activity log**. Records are grouped by day: "Today", "Yesterday", then "Monday, 14 December 2026".
+2. Each row: icon, **who** (or "System"), **what they did**, **on what**, and the time on the right (such as 3:45 PM).
+3. Press **Load more** at the bottom to see older ones.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Hissa | Kya karta hai |
+| Part | What it does |
 |---|---|
-| Din ka heading | Us din ke saare records. |
-| Row ka text | "<naam> paused / activated / changed the budget of ... / connected ... / invited ... / removed ... / created workspace ..." wagairah. |
-| Extra detail | Budget badle to "from ₹X to ₹Y"; role badle to "role manager → admin". |
-| **Load more** | Agle 50 records. |
+| Day heading | All records of that day. |
+| Row text | "<name> paused / activated / changed the budget of ... / connected ... / invited ... / removed ... / created workspace ..." and so on. |
+| Extra detail | For a budget change, "from ₹X to ₹Y"; for a role change, "role manager → admin". |
+| **Load more** | The next 50 records. |
 
-**Dhyan rakhein:**
-- Yeh poore **organization** ka log hai (sab workspaces ka), sirf is workspace ka nahi.
-- Jo action ka naam app ko nahi pata, woh raw naam (jaise `campaign.paused`) mein dikhta hai.
-- Log mein campaigns, integrations, team, workspaces, branding, API keys, billing, leads (status/note/value), rules, reports, AI tokens, alert channels, conversions settings, aadi ke badlav aate hain.
-**Aam dikkatein:** "Nothing here yet" → Abhi koi badlav record nahi hua. Koi record nahi dikh raha jo aapne kiya → Sirf wahi actions log hote hain jinke liye app mein audit lagaya gaya hai.
+**Note:**
+- This is the log of the whole **organization** (all workspaces), not only this workspace.
+- An action the app has no name for shows with its raw name (such as `campaign.paused`).
+- The log includes changes to campaigns, integrations, team, workspaces, branding, API keys, billing, leads (status/note/value), rules, reports, AI tokens, alert channels, conversions settings, and so on.
+**Common problems:** "Nothing here yet" → No change is recorded yet. Something you did does not show → only the actions that have audit added in the app are logged.
 
 ---
 
 
 
-# Bhaag 2: Ads: Integrations, Campaigns, Creatives, Automations, Spend, Conversions
-Roles ka short yaad: **Owner** aur **Admin** = `integrations:manage` + `campaigns:edit`. **Manager** = `campaigns:edit` (integrations nahi). **Analyst** aur **Client** = sirf dekh sakte hain (`data:view`). Plan table: Free trial sab kuch; Starter me sirf Campaign builder + AI assistant; Growth me Scheduled reports, Automation rules, Conversions API, Dashboards; Agency me Growth ka sab + Public API + White-label. (Plan ki list Platform admin se badal sakti hai, to default maano.)
+# Part 2: Ads: Integrations, Campaigns, Creatives, Automations, Spend, Conversions
+A short reminder of roles: **Owner** and **Admin** = `integrations:manage` + `campaigns:edit`. **Manager** = `campaigns:edit` (no integrations). **Analyst** and **Client** = view only (`data:view`). Plan table: Free trial everything; Starter only Campaign builder + AI assistant; Growth has Scheduled reports, Automation rules, Conversions API, Dashboards; Agency has all of Growth + Public API + White-label. (The plan list can be changed from Platform admin, so treat this as the default.)
 
 ---
 
 ## Integrations
 
-**Kya hai:** Yahan ad platforms connect hote hain, ad accounts workspace me assign hote hain, aur CRM / website leads, CRM sync aur Google Sheets / BigQuery export set hota hai. Sab data sync isi page se shuru hota hai.
+**What it is:** Here you connect ad platforms, assign ad accounts to workspaces, and set up CRM / website leads, CRM sync and Google Sheets / BigQuery export. All data sync starts from this page.
 
-**Kahan milta hai:** Sidebar ke neeche **Integrations** (workspace ke andar) → `/w/<workspace>/integrations`. Page upar se neeche ye sections dikhata hai: 3 step wala "How connecting works" strip, **Ad platforms**, **Connections**, **Ad accounts**, **CRM & website leads** (+ **Google Ads lead forms**), **CRM sync**, **Exports**.
+**Where to find it:** **Integrations** at the bottom of the sidebar (inside a workspace) → `/w/<workspace>/integrations`. From top to bottom the page shows these sections: the 3 step "How connecting works" strip, **Ad platforms**, **Connections**, **Ad accounts**, **CRM & website leads** (+ **Google Ads lead forms**), **CRM sync**, **Exports**.
 
-**Kaun use kar sakta hai:** Page sab dekh sakte hain. Connect / Sync now / Disconnect / account assign sirf `integrations:manage` (Owner, Admin). Baaki roles ko **Connect** button disabled dikhta hai aur CRM / Exports sections hide ho jate hain. Organization "locked" (plan active nahi) ho to **Connect** disabled hota hai aur **Choose a plan** link aata hai. **CRM & website leads** ke liye plan me Public API chahiye (Agency / Trial); **CRM sync** ke liye Conversions API (Growth+ / Trial); **Exports** ke liye Scheduled reports (Growth+ / Trial). Plan na ho to upgrade card dikhta hai.
+**Who can use it:** Everyone can see the page. Connect / Sync now / Disconnect / account assign only `integrations:manage` (Owner, Admin). Other roles see the **Connect** button disabled, and the CRM / Exports sections are hidden. If the organization is "locked" (no active plan), **Connect** is disabled and a **Choose a plan** link shows. **CRM & website leads** needs Public API in the plan (Agency / Trial); **CRM sync** needs Conversions API (Growth+ / Trial); **Exports** needs Scheduled reports (Growth+ / Trial). Without the plan an upgrade card shows.
 
-**Kaise use karein:**
+**How to use it:**
 
-*A. Normal platform connect karna (Meta, Google, LinkedIn, Microsoft, Snapchat, Pinterest, Amazon, X, Spotify, Yahoo, Reddit, Quora ...)*
-1. Integrations kholo. **Ad platforms** me platform ka card dhundo. Card ke upar badge hota hai: **Connected**, **No ad account**, **Coming soon**.
-2. **Connect** dabao. Platform ka login page khulega. Wo login use karo jisme ad accounts dikhte hain (Business Manager / MCC admin).
-3. Access allow karo. Wapas aate hi toast aata hai: **<Platform> connected** ("N ad accounts found. Your data is syncing now.").
-4. **Connections** me nayi row aati hai. **Ad accounts** me accounts dikhte hain; jo accounts is workspace ke hain wahi sync aur reports me aate hain.
-5. Doosra login jodna ho to card ka button ab **Connect another login** ho jata hai.
+*A. Connect a normal platform (Meta, Google, LinkedIn, Microsoft, Snapchat, Pinterest, Amazon, X, Spotify, Yahoo, Reddit, Quora ...)*
+1. Open Integrations. Find the platform's card in **Ad platforms**. The card has a badge at the top: **Connected**, **No ad account**, **Coming soon**.
+2. Press **Connect**. The platform's login page opens. Use the login that can see the ad accounts (Business Manager / MCC admin).
+3. Allow access. As soon as you return, a toast shows: **<Platform> connected** ("N ad accounts found. Your data is syncing now.").
+4. A new row appears in **Connections**. Accounts appear in **Ad accounts**; only accounts of this workspace are synced and shown in reports.
+5. To add another login, the card button now becomes **Connect another login**.
 
-*B. Apni API keys wale platforms (Outbrain, The Trade Desk, Criteo, Apple Ads, Taboola)*
-1. **Connect** dabao. **Connect <Platform>** dialog khulta hai, jisme fields hote hain:
+*B. Platforms with your own API keys (Outbrain, The Trade Desk, Criteo, Apple Ads, Taboola)*
+1. Press **Connect**. The **Connect <Platform>** dialog opens with these fields:
    - Outbrain: **Amplify API token**
    - The Trade Desk: **API token**, **Partner ID**
    - Criteo: **Client ID**, **Client secret**
    - Taboola: **Client ID**, **Client secret**
    - Apple Ads: **Client ID**, **Team ID**, **Key ID**, **Private key (PEM)**
-2. **Where to find them** link platform ka doc kholta hai. Keys bharo → **Check and connect**. Button "Checking keys…" dikhata hai; galat key ho to error isi dialog me aata hai.
-3. Owner of platform (super admin) ko extra button **Use the admin console keys** dikh sakta hai.
+2. The **Where to find them** link opens the platform's doc. Fill in the keys → **Check and connect**. The button shows "Checking keys…"; if a key is wrong the error shows in the same dialog.
+3. The owner of the platform (super admin) may see an extra button **Use the admin console keys**.
 
 *C. Shopify*
-1. **Connect** → **Connect Shopify** dialog → **Store domain** (jaise `your-store.myshopify.com`; sirf `your-store` likhne par bhi chalega) → **Continue to Shopify** → Shopify par app approve karo.
+1. **Connect** → **Connect Shopify** dialog → **Store domain** (such as `your-store.myshopify.com`; writing only `your-store` also works) → **Continue to Shopify** → approve the app on Shopify.
 
 *D. Sync now / Disconnect (Connections section)*
-1. Connection row ke **...** (Connection actions) menu me **Sync now** (jab sync "Syncing…" ho tab disabled) ya **Disconnect**.
-2. **Sync now** dabane par toast: **Sync started** ("Fresh data will appear in a minute.").
-3. **Disconnect** par confirm dialog: "Its N ad accounts and all synced campaigns and history will be removed from every workspace. Your campaigns on the platform itself are not affected." → **Disconnect**.
-4. Access expire ho jaye to row par **Access expired** (ya **Sync failed**) badge aata hai; saath me **Reconnect** button. Keys wale platforms me Reconnect nayi keys dalne ko bolta hai (upar card use karo).
+1. In the **...** (Connection actions) menu of a connection row, **Sync now** (disabled while sync is "Syncing…") or **Disconnect**.
+2. Pressing **Sync now** shows the toast: **Sync started** ("Fresh data will appear in a minute.").
+3. **Disconnect** shows a confirm dialog: "Its N ad accounts and all synced campaigns and history will be removed from every workspace. Your campaigns on the platform itself are not affected." → **Disconnect**.
+4. If access expires, the row gets an **Access expired** (or **Sync failed**) badge with a **Reconnect** button. For platforms with keys, Reconnect asks you to enter new keys (use the card above).
 
-*E. Ad account ko workspace me daalna / hatana*
-1. **Ad accounts** table me **Workspace** column ka dropdown kholo → workspace chuno ya **Not assigned**. Toast: **Ad account assigned** / **Ad account unassigned**.
-2. Sirf assigned accounts sync hote aur reports me gine jate hain.
-3. Dusre workspace ke logins / accounts chhupe rehte hain. **Show N logins/accounts in other workspaces** dabao to dikhte hain (taaki move kar sako); **Hide other workspaces** se wapas chhup jate hain.
+*E. Add / remove an ad account in a workspace*
+1. In the **Ad accounts** table, open the **Workspace** column dropdown → choose a workspace or **Not assigned**. Toast: **Ad account assigned** / **Ad account unassigned**.
+2. Only assigned accounts are synced and counted in reports.
+3. Logins / accounts of other workspaces are hidden. Press **Show N logins/accounts in other workspaces** to see them (so you can move them); **Hide other workspaces** hides them again.
 
 *F. Sample data*
-1. **Connections** card ke upar **Load sample data** dabao → fake account, campaigns aur numbers aate hain (row par violet badge **Sample data**). Hatane ke liye **Remove sample data**.
+1. Above the **Connections** card, press **Load sample data** → a fake account, campaigns and numbers appear (violet **Sample data** badge on the row). Use **Remove sample data** to remove it.
 
-*G. CRM & website leads (Webhook / API se leads lena)*
-1. **New connection** dabao → **Connection name** (jaise "Zoho CRM") → **Create connection**.
-2. Agle screen par **Webhook URL (key included)**, **API URL**, **API key** aur code samples (tabs) dikhte hain. **Key sirf abhi dikhti hai**: Copy karke **Done**.
-3. CRM / website me ye URL ya key lagao aur lead bhejo. Row par "last received ..." aur lead count badhta hai.
-4. Row ke buttons: **History** (kya aaya: Added / Updated / Rejected, har 5 sec refresh), **Map fields**, **Send back**, **Remove**.
-5. **Map fields** (Map fields · <name>): har cheez ke liye CRM ka field naam likho. Rows: **Lead id, Full name, First name, Last name, Email, Phone, Status / stage, Note, Source, Campaign, Created date, Deal value**. Khali chhodoge to common naam (email, phone, mobile, status...) apne aap dhundhe jate hain. Niche stage table: **Their stage** → **Our stage**, **Add a stage**, aur **Try it** box me sample lead JSON paste karke **preview** dekho ("This is how the lead would be read"). **Save mapping**. Purane leads badalte nahi.
-6. **Remove** → **Remove connection**: key aur webhook turant band; aaye hue leads rehte hain.
+*G. CRM & website leads (getting leads by Webhook / API)*
+1. Press **New connection** → **Connection name** (such as "Zoho CRM") → **Create connection**.
+2. The next screen shows **Webhook URL (key included)**, **API URL**, **API key** and code samples (tabs). **The key shows only now**: copy it and press **Done**.
+3. Put this URL or key in your CRM / website and send a lead. "last received ..." on the row and the lead count go up.
+4. Row buttons: **History** (what arrived: Added / Updated / Rejected, refreshes every 5 sec), **Map fields**, **Send back**, **Remove**.
+5. **Map fields** (Map fields · <name>): write the CRM's field name for each item. Rows: **Lead id, Full name, First name, Last name, Email, Phone, Status / stage, Note, Source, Campaign, Created date, Deal value**. If left empty, common names (email, phone, mobile, status...) are found automatically. Below is the stage table: **Their stage** → **Our stage**, **Add a stage**, and in the **Try it** box paste a sample lead JSON to see a **preview** ("This is how the lead would be read"). **Save mapping**. Old leads do not change.
+6. **Remove** → **Remove connection**: the key and webhook stop at once; leads already received stay.
 
-*H. CRM ki API se leads padhna ("Read a CRM's API") — Carelix jaisa koi bhi CRM*
-Carelix ke liye alag button nahi hai; ye wahi generic raasta hai (test me Carelix feed isi tarah set hota hai: list ka path `data`, key header `X-Api-Key`).
-1. **Read a CRM's API** dabao → **Connect a CRM by its API** dialog, step 1:
-   - **Name**, **Leads address (API URL)** (https:// se shuru hona chahiye).
-   - **Key goes in this header** (jaise Authorization ya X-Api-Key) aur **Key** (agar word hai to likho, jaise `Bearer abc123`).
-   - Agar CRM pehle token maangta hai: **The CRM needs a login first (token / OAuth)** kholo → **Login address**, **Body is** (Form / JSON), **Token is at**, **Sent as**, **Login body**.
-   - **Request type** GET ya POST (POST me **Body (JSON)**; `{{since}}`, `{{page}}`, `{{pageSize}}`, `{{cursor}}` use ho sakte hain).
-   - **Where is the list of leads?** (jaise `data.items`; khali = poora answer hi list hai).
-   - **More options: only new leads, paging, how often**: **Only changed since (parameter)**, **Date format**, **Page parameter**, **Page size parameter**, **Leads per page**, **First page number**, **Cursor parameter**, **Next cursor is at**, **Or: next page link is at**, **Read every (minutes)** (1 se 1440).
-   - **Test the connection** dabao: "Connected. The first page has N leads." aana chahiye. Phir **Next: map the fields**.
-2. Step 2 me fields map karo (G.5 jaisa) → **Connect and read leads**. Leads **Leads → CRM & website** me aate hain.
-3. Row ke buttons: **Read now** (agar paused ho to **Resume**), **Settings**, **Send back**, **Map fields**, **History**, **Remove**. Padhna fail ho to row par lal "Last read failed: ..." ya "Paused: ..." dikhta hai.
-4. **Send back** (Send changes back · <name>): jab team lead ka stage / value / note badle to CRM record update ho. Fields: **Request type** (PATCH / PUT / POST), **Update address** (`{{id}}` = CRM ka lead id), **What to send (JSON)** (`{{status}}`, `{{value}}`, `{{note}}`, `{{name}}`, `{{email}}`, `{{phone}}`), **What the CRM calls each stage**. Padhne wale key / login hi use hote hain (agar CRM padha ja raha hai). **Show what would be sent** se preview, phir **Turn on** / **Save**; band karne ko **Turn off**.
+*H. Reading leads from a CRM's API ("Read a CRM's API"): any CRM like Carelix*
+There is no separate button for Carelix; this is the same generic way (in testing the Carelix feed is set up like this: list path `data`, key header `X-Api-Key`).
+1. Press **Read a CRM's API** → **Connect a CRM by its API** dialog, step 1:
+   - **Name**, **Leads address (API URL)** (must start with https://).
+   - **Key goes in this header** (such as Authorization or X-Api-Key) and **Key** (if it has a word, write it, such as `Bearer abc123`).
+   - If the CRM asks for a token first: open **The CRM needs a login first (token / OAuth)** → **Login address**, **Body is** (Form / JSON), **Token is at**, **Sent as**, **Login body**.
+   - **Request type** GET or POST (POST has **Body (JSON)**; you can use `{{since}}`, `{{page}}`, `{{pageSize}}`, `{{cursor}}`).
+   - **Where is the list of leads?** (such as `data.items`; empty = the whole answer is the list).
+   - **More options: only new leads, paging, how often**: **Only changed since (parameter)**, **Date format**, **Page parameter**, **Page size parameter**, **Leads per page**, **First page number**, **Cursor parameter**, **Next cursor is at**, **Or: next page link is at**, **Read every (minutes)** (1 to 1440).
+   - Press **Test the connection**: you should see "Connected. The first page has N leads." Then **Next: map the fields**.
+2. In step 2, map the fields (as in G.5) → **Connect and read leads**. Leads arrive in **Leads → CRM & website**.
+3. Row buttons: **Read now** (**Resume** if paused), **Settings**, **Send back**, **Map fields**, **History**, **Remove**. If reading fails, the row shows "Last read failed: ..." or "Paused: ..." in red.
+4. **Send back** (Send changes back · <name>): updates the CRM record when the team changes a lead's stage / value / note. Fields: **Request type** (PATCH / PUT / POST), **Update address** (`{{id}}` = the CRM's lead id), **What to send (JSON)** (`{{status}}`, `{{value}}`, `{{note}}`, `{{name}}`, `{{email}}`, `{{phone}}`), **What the CRM calls each stage**. It uses the same key / login as reading (if the CRM is being read). Preview with **Show what would be sent**, then **Turn on** / **Save**; **Turn off** to stop.
 
 *I. Google Ads lead forms*
-1. **Google Ads lead forms** card → **Set up** → **Webhook URL** aur **Key** dikhte hain (sirf ek baar) → dono Copy karo.
-2. Google Ads me lead form extension → **Webhook integration** → paste → test lead bhejo.
-3. Naya URL / key ke liye **Rotate** (confirm: purana turant band). 
+1. **Google Ads lead forms** card → **Set up** → **Webhook URL** and **Key** show (only once) → copy both.
+2. In Google Ads, the lead form extension → **Webhook integration** → paste → send a test lead.
+3. For a new URL / key, **Rotate** (confirm: the old one stops at once).
 
 *J. CRM sync (HubSpot, Zoho CRM, Salesforce, LeadSquared)*
-1. Provider card me **Connect**. HubSpot / Zoho / Salesforce: sign-in page khulta hai. LeadSquared: **Connect LeadSquared** dialog: **Region**, **Access key**, **Secret key** → **Check and connect** (keys: LeadSquared → My Account → Settings → API and Webhooks). LeadSquared ke baad webhook URL + header (`X-Ashniva-Token`) ek baar dikhta hai (optional; seconds me update ke liye).
-2. Connect hone par card par badge: **Syncing** / **Paused** / **Reconnect needed**, aur 4 switches:
-   - **Send new leads** (naye leads CRM me jayen)
-   - **Bring back stages** (CRM ke stage / value wapas aayen; har 15 min)
+1. **Connect** on the provider card. HubSpot / Zoho / Salesforce: the sign-in page opens. LeadSquared: **Connect LeadSquared** dialog: **Region**, **Access key**, **Secret key** → **Check and connect** (keys: LeadSquared → My Account → Settings → API and Webhooks). After LeadSquared, a webhook URL + header (`X-Ashniva-Token`) shows once (optional; for updates within seconds).
+2. Once connected the card has a badge: **Syncing** / **Paused** / **Reconnect needed**, and 4 switches:
+   - **Send new leads** (new leads go to the CRM)
+   - **Bring back stages** (CRM stages / values come back; every 15 min)
    - **Write changes back to <CRM>** (status, value, owner, notes)
-   - **Bring in new <CRM> leads** (sirf tab jab "Bring back stages" on ho)
-3. Buttons: **Sync now** (expired ho to **Reconnect**, paused ho to **Resume**), **Stage mapping**, **Send existing leads**, **Bring in existing leads**, **Log**, dustbin icon (Disconnect).
-4. **Stage mapping** (<CRM> stages → lead status): har CRM stage ke aage status chuno ya **Ignore**; **Value field** (jis field se deal value aaye; LeadSquared me schema naam jaise `mx_Deal_Value`); **Fill the gaps with suggestions**; **Save mapping** (agle pull se lagu).
-5. **Send existing leads**: **From** / **To** date → **Send leads** (purane leads batch me jate hain, copy nahi banti; chalte hue **Stop** ka button aata hai aur progress bar).
-6. **Bring in existing leads**: **Created in the last (days)** (max limit dialog me likhi hoti hai) → **Bring in leads**.
-7. Disconnect: dustbin → "Disconnect <CRM>? Leads already sent stay in it; nothing comes back any more." → **Disconnect**.
-8. Niyam: jo change baad me hua wahi jeetta hai (dono taraf). Naye leads connect ke baad se jate hain; purane ke liye **Send existing leads**.
+   - **Bring in new <CRM> leads** (only when "Bring back stages" is on)
+3. Buttons: **Sync now** (**Reconnect** if expired, **Resume** if paused), **Stage mapping**, **Send existing leads**, **Bring in existing leads**, **Log**, bin icon (Disconnect).
+4. **Stage mapping** (<CRM> stages → lead status): for each CRM stage choose a status or **Ignore**; **Value field** (the field the deal value comes from; in LeadSquared a schema name such as `mx_Deal_Value`); **Fill the gaps with suggestions**; **Save mapping** (applies from the next pull).
+5. **Send existing leads**: **From** / **To** date → **Send leads** (old leads go in batches, no copies are made; while running there is a **Stop** button and a progress bar).
+6. **Bring in existing leads**: **Created in the last (days)** (the max limit is written in the dialog) → **Bring in leads**.
+7. Disconnect: bin icon → "Disconnect <CRM>? Leads already sent stay in it; nothing comes back any more." → **Disconnect**.
+8. Rule: the change made later wins (both ways). New leads go from the time you connect; for old ones use **Send existing leads**.
 
-*K. Exports (Google Sheets / BigQuery, roz subah)*
-1. **Add Google sign-in** (ya destination ke **Set up** dialog me **Sign in with Google**). Ye Google Ads wale sign-in se alag hai.
-2. **Google Sheets** ya **BigQuery** card → **Set up**: **Google account**; Sheets me **Create a new spreadsheet** / **Use an existing one** (**Spreadsheet link or id**); BigQuery me **Google Cloud project id**, **Dataset**, **Location (new datasets)**. Neeche **Datasets** (tick): **Campaign daily**, **Leads**, **Website daily**, **Lead ROI**; aur contact details ka switch (**Include contact details**). → **Set up export**.
-3. Phir **Export now** (pehli copy turant), **Settings**, **Daily** switch (on / off), **Run log**, **Remove**. Badge: **Daily at HH:00** / **Paused** / **Off**. Sheets me har dataset ka alag tab (90 din), BigQuery me har dataset ka table (har run 3 din update, pehla run 90 din).
+*K. Exports (Google Sheets / BigQuery, every morning)*
+1. **Add Google sign-in** (or **Sign in with Google** in the destination's **Set up** dialog). This is separate from the Google Ads sign-in.
+2. **Google Sheets** or **BigQuery** card → **Set up**: **Google account**; in Sheets **Create a new spreadsheet** / **Use an existing one** (**Spreadsheet link or id**); in BigQuery **Google Cloud project id**, **Dataset**, **Location (new datasets)**. Below, **Datasets** (tick): **Campaign daily**, **Leads**, **Website daily**, **Lead ROI**; and a contact details switch (**Include contact details**). → **Set up export**.
+3. Then **Export now** (first copy at once), **Settings**, **Daily** switch (on / off), **Run log**, **Remove**. Badge: **Daily at HH:00** / **Paused** / **Off**. Sheets has a separate tab for each dataset (90 days), BigQuery a table for each dataset (each run updates 3 days, the first run 90 days).
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| Platform card **Connect** / **Connect another login** | OAuth sign-in ya keys dialog kholta hai |
-| Card badge **Connected / No ad account / Coming soon** | Is workspace me login ka haal |
-| **Not available yet** (disabled) | Platform ki API keys server par set nahi; admin se kaho |
-| **On the roadmap** (disabled) | Platform abhi supported nahi |
-| **Choose a plan** | Org locked ho to billing page |
-| Connections **...** → **Sync now** / **Disconnect** | Sync chalao / login hatao |
-| Sync badge **Synced 5m ago / Queued / Syncing… / Sync failed / Access expired / Waiting for first sync** | Sync status (hover par asli error) |
-| **Reconnect** | Login dobara karo |
+| Platform card **Connect** / **Connect another login** | Opens OAuth sign-in or the keys dialog |
+| Card badge **Connected / No ad account / Coming soon** | State of the login in this workspace |
+| **Not available yet** (disabled) | The platform's API keys are not set on the server; tell the admin |
+| **On the roadmap** (disabled) | The platform is not supported yet |
+| **Choose a plan** | The billing page when the org is locked |
+| Connections **...** → **Sync now** / **Disconnect** | Run a sync / remove the login |
+| Sync badge **Synced 5m ago / Queued / Syncing… / Sync failed / Access expired / Waiting for first sync** | Sync status (hover for the real error) |
+| **Reconnect** | Log in again |
 | **Load sample data / Remove sample data** | Demo data on/off |
-| Ad accounts columns **Account, Account ID, Currency, Last synced, Workspace** | Account list; Workspace dropdown se assign |
-| **Show N ... in other workspaces** | Dusre workspace ke items dikhao |
-| **Read a CRM's API**, **New connection** | CRM & website leads ke do raaste |
-| **Read now / Resume / Settings / Send back / Map fields / History / Remove** | CRM lead source row ke actions (upar G-H) |
-| **Rotate** / **Set up** (Google Ads lead forms) | Webhook key banao / badlo |
-| CRM sync switches, **Sync now, Stage mapping, Send existing leads, Bring in existing leads, Log** | Upar J |
-| Exports **Add Google sign-in, Set up, Export now, Settings, Daily, Run log, Remove** | Upar K |
+| Ad accounts columns **Account, Account ID, Currency, Last synced, Workspace** | Account list; assign from the Workspace dropdown |
+| **Show N ... in other workspaces** | Show items of other workspaces |
+| **Read a CRM's API**, **New connection** | The two ways for CRM & website leads |
+| **Read now / Resume / Settings / Send back / Map fields / History / Remove** | Actions on a CRM lead source row (G-H above) |
+| **Rotate** / **Set up** (Google Ads lead forms) | Create / change the webhook key |
+| CRM sync switches, **Sync now, Stage mapping, Send existing leads, Bring in existing leads, Log** | J above |
+| Exports **Add Google sign-in, Set up, Export now, Settings, Daily, Run log, Remove** | K above |
 
-**Dhyan rakhein:**
-- Platform "Connected" tab dikhta hai jab is workspace ka koi account us login se juda ho. Agar login hai par accounts dusre workspace me hain to card par likha aata hai "Used by another workspace...".
-- Sirf Meta ke leads sync hote hain. Dusre platforms par card likhta hai "Ads and reports only: leads from <Platform> aren't synced yet."
-- TikTok, Swiggy, Zepto, Naukri code me hain par app me chhupe hain.
-- Plan ki ad account limit full ho to naya account add nahi hota (toast: "no ad account was added to this workspace").
-- Disconnect ek workspace se nahi, **har workspace se** account aur history hata deta hai.
-- CRM key / secret dobara nahi dikhte ("Saved. Leave empty to keep it.").
-- Exports roz ek baar, workspace ke time zone me chalte hain.
+**Note:**
+- A platform shows "Connected" only when some account of this workspace is linked to that login. If there is a login but the accounts are in another workspace, the card says "Used by another workspace...".
+- Only Meta leads are synced. For other platforms the card says "Ads and reports only: leads from <Platform> aren't synced yet."
+- TikTok, Swiggy, Zepto, Naukri are in the code but hidden in the app.
+- If the plan's ad account limit is full, no new account is added (toast: "no ad account was added to this workspace").
+- Disconnect removes the account and history not from one workspace but **from every workspace**.
+- CRM keys / secrets are not shown again ("Saved. Leave empty to keep it.").
+- Exports run once a day, in the workspace's time zone.
 
-**Aam dikkatein:**
-1. "Signed in, but that login has no ad account" → platform par ad account banao, phir **Sync now**, ya doosra login connect karo.
-2. **Access expired** → **Reconnect** dabao; keys wale platform me nayi keys dalo.
-3. Card par "Used by another workspace" → us company ka apna login connect karo ya **Ad accounts** me account is workspace me move karo.
-4. **Not available yet** → server par us platform ke keys nahi; Platform admin / developer se kaho.
-5. CRM test me "Couldn't read the CRM" → URL https hai?, key header sahi hai?, "Where is the list of leads?" path sahi hai?, **Test the connection** dubara chalao.
+**Common problems:**
+1. "Signed in, but that login has no ad account" → create an ad account on the platform, then **Sync now**, or connect another login.
+2. **Access expired** → press **Reconnect**; for platforms with keys, enter new keys.
+3. "Used by another workspace" on a card → connect that company's own login, or move the account to this workspace in **Ad accounts**.
+4. **Not available yet** → the server has no keys for that platform; tell the Platform admin / developer.
+5. "Couldn't read the CRM" in a CRM test → is the URL https?, is the key header right?, is the "Where is the list of leads?" path right?, run **Test the connection** again.
 
 ---
 
 ## Campaigns (list)
 
-**Kya hai:** Sab connected platforms ke campaigns ek table me, totals ke saath. Yahin se pause / activate aur daily budget badla jata hai.
+**What it is:** Campaigns of all connected platforms in one table, with totals. You pause / activate and change the daily budget from here.
 
-**Kahan milta hai:** Manage → **Campaigns** → `/w/<workspace>/campaigns`.
+**Where to find it:** Manage → **Campaigns** → `/w/<workspace>/campaigns`.
 
-**Kaun use kar sakta hai:** Sab roles dekh sakte hain. Switch, budget edit, **Create campaign**, **Build with AI**, bulk Pause / Activate sirf `campaigns:edit` (Owner, Admin, Manager).
+**Who can use it:** All roles can view. Switch, budget edit, **Create campaign**, **Build with AI**, bulk Pause / Activate only `campaigns:edit` (Owner, Admin, Manager).
 
-**Kaise use karein:**
-1. Campaigns kholo. Agar koi ad account nahi to "No ad accounts connected" aur **Connect a platform** button dikhta hai.
-2. Upar date range (**DateRangePicker**) badlo; 4 tiles (**Spend**, **Conversions**, **Cost / conv.**, **ROAS**) us range ke total dikhate hain.
-3. **Search campaigns…** me naam likho; **Platform**, **Status** (All statuses / Active / Paused / Archived), aur (agar 1 se zyada account ho) **Ad account** dropdown se chhaano. **Reset** sab filter hata deta hai.
-4. Kisi column header par click karke sort karo (default: Spend ghatate kram me).
-5. Row par click karo to **Campaign detail** khulta hai.
-6. Pause / activate: row ka **Status** switch. Toast: **Campaign paused** / **Campaign activated**.
-7. Daily budget badalna: **Daily budget** cell ka link dabao → **Edit daily budget** dialog → amount → **Save budget**. Agar 50% ya zyada badlav ho to peela warning aata hai ("Large changes can send the campaign back into the platform's learning phase.").
-8. Bulk: checkbox se rows chuno (ya header ka **Select all**). Upar bar dikhta hai "N selected" + **Pause** + **Activate** + X (**Clear selection**). Toast: "N campaigns paused" ya "N paused, M failed".
-9. **Drafts** card (agar adhure campaigns hon): har draft par **Continue** (builder me wapas) aur dustbin (**Delete draft**). Max 5 dikhte hain.
+**How to use it:**
+1. Open Campaigns. If there is no ad account, "No ad accounts connected" and a **Connect a platform** button show.
+2. Change the date range at the top (**DateRangePicker**); the 4 tiles (**Spend**, **Conversions**, **Cost / conv.**, **ROAS**) show totals for that range.
+3. Type a name in **Search campaigns…**; filter with the **Platform**, **Status** (All statuses / Active / Paused / Archived), and (if there is more than 1 account) **Ad account** dropdowns. **Reset** removes all filters.
+4. Click any column header to sort (default: Spend, highest first).
+5. Click a row to open **Campaign detail**.
+6. Pause / activate: the row's **Status** switch. Toast: **Campaign paused** / **Campaign activated**.
+7. Change the daily budget: press the link in the **Daily budget** cell → **Edit daily budget** dialog → amount → **Save budget**. A change of 50% or more shows a yellow warning ("Large changes can send the campaign back into the platform's learning phase.").
+8. Bulk: choose rows with checkboxes (or **Select all** in the header). A bar shows at the top "N selected" + **Pause** + **Activate** + X (**Clear selection**). Toast: "N campaigns paused" or "N paused, M failed".
+9. **Drafts** card (if there are unfinished campaigns): on each draft **Continue** (back to the builder) and a bin icon (**Delete draft**). At most 5 show.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **Create campaign** | `/campaigns/new` builder kholta hai |
-| **Build with AI** | AI Campaign Agent page kholta hai |
-| Date range picker | Numbers ki range |
+| **Create campaign** | Opens the `/campaigns/new` builder |
+| **Build with AI** | Opens the AI Campaign Agent page |
+| Date range picker | Range of the numbers |
 | **Search campaigns…**, **Platform**, **Status**, **Ad account**, **Reset** | Filters |
-| Columns: **Campaign, Status, Daily budget, Spend, Impr., Clicks, CTR, Conv., Cost / conv., ROAS** | Impr. chhoti screen par chhup jata hai. Doosri currency wale rows me neeche "≈ ..." workspace currency me dikhta hai |
-| Status switch + dot | Pause / Activate (sirf ACTIVE ya PAUSED rows par) |
-| Daily budget (pencil) | Budget dialog. Agar campaign-level budget nahi to "X total" ya "—" dikhta hai |
-| Footer **Total · N campaigns** | Sab rows ka jod |
-| Bulk bar **Pause / Activate / Clear selection** | Ek saath status badlo |
-| **Drafts** → **Continue**, **Delete draft** | Adhura campaign aage badhao / hatao |
+| Columns: **Campaign, Status, Daily budget, Spend, Impr., Clicks, CTR, Conv., Cost / conv., ROAS** | Impr. is hidden on a small screen. Rows in another currency also show "≈ ..." in the workspace currency below |
+| Status switch + dot | Pause / Activate (only on ACTIVE or PAUSED rows) |
+| Daily budget (pencil) | Budget dialog. If there is no campaign-level budget, "X total" or "—" shows |
+| Footer **Total · N campaigns** | Sum of all rows |
+| Bulk bar **Pause / Activate / Clear selection** | Change status of many at once |
+| **Drafts** → **Continue**, **Delete draft** | Continue / remove an unfinished campaign |
 
-**Dhyan rakhein:**
-- Archived / purane status wali rows select nahi hoti.
-- Hidden platforms ke campaigns list me nahi aate.
-- Organization locked ho to pause / activate par billing error (402) aata hai.
+**Note:**
+- Rows with archived / old status cannot be selected.
+- Campaigns of hidden platforms do not appear in the list.
+- If the organization is locked, pause / activate gives a billing error (402).
 
-**Aam dikkatein:**
-1. Table khali: "Campaigns appear here after your ad accounts finish syncing." → Integrations me **Sync now** karo.
-2. Bulk me "M failed" → platform ne ek-do ko mana kiya; un campaigns ko alag se try karo.
-3. Budget cell sirf "—" hai → campaign ka budget ad group / ad set par hota hai; detail page par check karo.
+**Common problems:**
+1. Empty table: "Campaigns appear here after your ad accounts finish syncing." → do **Sync now** in Integrations.
+2. "M failed" in bulk → the platform refused one or two; try those campaigns separately.
+3. The budget cell is only "—" → the campaign's budget is on the ad group / ad set; check on the detail page.
 
 ---
 
 ## Campaign detail
 
-**Kya hai:** Ek campaign ka poora view: numbers, chart, AI analysis, ad groups, ads, ad preview aur activity.
+**What it is:** A full view of one campaign: numbers, chart, AI analysis, ad groups, ads, ad preview and activity.
 
-**Kahan milta hai:** Campaigns list me row par click → `/w/<workspace>/campaigns/<campaignId>`. Upar **← Campaigns** se wapas.
+**Where to find it:** Click a row in the Campaigns list → `/w/<workspace>/campaigns/<campaignId>`. Go back with **← Campaigns** at the top.
 
-**Kaun use kar sakta hai:** Sab dekh sakte hain. Active/Paused switch aur budget button sirf `campaigns:edit` aur campaign ACTIVE ya PAUSED ho tab. AI analysis sirf `campaigns:edit` ko (aur jab AI available ho).
+**Who can use it:** Everyone can view. The Active/Paused switch and budget button need `campaigns:edit`, and the campaign must be ACTIVE or PAUSED. AI analysis is only for `campaigns:edit` (and only when AI is available).
 
-**Kaise use karein:**
-1. Upar naam, platform, ad account, objective, start date dikhte hain. Date range badalne ko **DateRangePicker**.
-2. **Active / Paused** switch se campaign on/off. **Budget: <amount>/day** button se budget dialog (same jaisa list me).
-3. **Alerts on** / **Muted until ...** button (bell): unusual-spend alerts is campaign ke liye mute karo: **Mute for a day / 7 days / 30 days**, ya **Turn alerts back on**.
-4. 6 tiles: **Spend, Impressions, Clicks, CTR, Conversions, ROAS**. Chart (**PerformanceChart**) din-ba-din.
-5. **AI campaign analysis**: **Analyse performance** (baad me **Refresh**). AI tokens khatam hon to **Buy AI tokens** link dikhta hai.
-6. Agar koi ad "thak" gaya ho to **Tired ads** card aata hai (neeche Creatives section me).
-7. Tabs: **<Ad group term>s** (platform ke hisab se Ad sets / Ad groups / Campaigns), **<Ad term>s**, **How it looks**, **Activity**.
-   - Ads tab me har ad ke aage **Preview** button → **How it looks** tab me wahi ad khulta hai.
-   - **How it looks**: do sub-tabs **Placements** (alag-alag jagah ad kaisa dikhega) aur **Creative files** (photo / video; card ke liye **Previous card** / **Next card**, aur **Download image / video**).
-   - **Activity**: kisne kab pause / activate / budget badla / builder se banaya.
+**How to use it:**
+1. The top shows name, platform, ad account, objective and start date. To change the date range use the **DateRangePicker**.
+2. Turn the campaign on or off with the **Active / Paused** switch. The **Budget: <amount>/day** button opens the budget dialog (same as in the list).
+3. **Alerts on** / **Muted until ...** button (bell): mute unusual-spend alerts for this campaign: **Mute for a day / 7 days / 30 days**, or **Turn alerts back on**.
+4. 6 tiles: **Spend, Impressions, Clicks, CTR, Conversions, ROAS**. The chart (**PerformanceChart**) is day by day.
+5. **AI campaign analysis**: **Analyse performance** (later **Refresh**). If AI tokens have run out, a **Buy AI tokens** link appears.
+6. If an ad is "tired", a **Tired ads** card appears (see the Creatives section below).
+7. Tabs: **<Ad group term>s** (Ad sets / Ad groups / Campaigns, depending on the platform), **<Ad term>s**, **How it looks**, **Activity**.
+   - In the Ads tab, the **Preview** button next to each ad → opens that same ad in the **How it looks** tab.
+   - **How it looks**: two sub-tabs, **Placements** (how the ad will look in different places) and **Creative files** (photo / video; for cards use **Previous card** / **Next card**, and **Download image / video**).
+   - **Activity**: who paused / activated / changed the budget / created it from the builder, and when.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| Switch **Active / Paused** | Campaign status badlo |
+| Switch **Active / Paused** | Change campaign status |
 | **Budget: ...** | Daily budget dialog |
-| **Alerts on / Muted until ...** | Spend-spike alerts mute / unmute |
-| Tabs **<Ad groups> / <Ads> / How it looks / Activity** | Neeche ke tables |
+| **Alerts on / Muted until ...** | Mute / unmute spend-spike alerts |
+| Tabs **<Ad groups> / <Ads> / How it looks / Activity** | The tables below |
 | Ad groups table columns | Status, Ads count, Spend, Clicks, CTR, Conv., Cost / conv., ROAS |
 | Ads table columns | Status, Spend, Impr., CTR, Conv., ROAS, **Preview** |
-| **Analyse performance / Refresh** | AI report (pichhle 30 din) |
+| **Analyse performance / Refresh** | AI report (last 30 days) |
 
-**Dhyan rakhein:**
-- Agar ad account ki currency workspace se alag ho to page par amounts ad account ki currency me hote hain (neeche chhoti line me likha hota hai).
-- Kuch platforms me budget campaign par nahi, ad group par hota hai; tab button "X/day across ad sets" dikhata hai.
+**Note:**
+- If the ad account currency is different from the workspace currency, amounts on the page are in the ad account currency (a small line below says so).
+- On some platforms the budget is on the ad group, not on the campaign; then the button shows "X/day across ad sets".
 
-**Aam dikkatein:**
-1. Switch nahi dikh raha → role Analyst/Client hai ya campaign Archived hai.
-2. "This campaign is not available" → platform is workspace me hidden hai.
+**Common problems:**
+1. The switch is not visible → your role is Analyst/Client, or the campaign is Archived.
+2. "This campaign is not available" → the platform is hidden in this workspace.
 
 ---
 
 ## Create campaign (Campaign builder)
 
-**Kya hai:** Har platform ka apna form (jaise uske ads manager me), live ad preview ke saath. Campaign, ad group / ad set aur ads ek hi jagah banate hain; autosave hota hai; publish par platform par ban jata hai.
+**What it is:** Each platform has its own form (like in its ads manager), with a live ad preview. You make the campaign, ad group / ad set and ads in one place; it autosaves; on publish it is created on the platform.
 
-**Kahan milta hai:** Campaigns → **Create campaign**, ya Manage → **Ad formats** se platform chun kar → `/w/<workspace>/campaigns/new` (draft: `?draft=<id>`, platform shortcut: `?platform=META`).
+**Where to find it:** Campaigns → **Create campaign**, or choose a platform from Manage → **Ad formats** → `/w/<workspace>/campaigns/new` (draft: `?draft=<id>`, platform shortcut: `?platform=META`).
 
-**Kaun use kar sakta hai:** `campaigns:edit` (Owner, Admin, Manager) aur plan me Campaign builder (Starter me bhi hai). Analyst / Client ko "no access" screen. Org locked ho to **Choose a plan to create campaigns** dikhta hai aur kuch save / publish nahi hota.
+**Who can use it:** `campaigns:edit` (Owner, Admin, Manager) and Campaign builder in the plan (Starter has it too). Analyst / Client see a "no access" screen. If the org is locked, **Choose a plan to create campaigns** appears and nothing is saved or published.
 
-**Kaise use karein:**
-1. **Create campaign** dabao. Step 1 screen: **Where do you want to advertise?** Connected platform ke tile par click karo (neeche likha hota hai "N ad accounts"). Connected nahi hai to **Connect another platform (N more)** kholo; wo tile Integrations par le jata hai. "Coming soon" wale tile disabled hain.
-2. Agar us platform ke 1 se zyada account hain to **Ad account** chuno.
-3. Platform ke setup sawal (jaise objective / campaign type) cards me chuno. Ye platform ke hisab se alag hote hain; agle sawal pichhle par depend karte hain.
-4. **Campaign name** likho (kam se kam 2 akshar) → **Continue**. Agar kuch baaki hai to button ke paas likha hota hai ("Select an ad account to continue" jaisa).
-5. Builder screen: upar naam badal sakte ho (**Campaign name** field), neeche status text: "Saving… / Draft saved / Couldn't save, retrying on next change". Har badlav autosave hota hai.
-6. Baayein **tree** me Campaign → ad group → ad dikhte hain. Har node ke saath **Duplicate** aur **Delete** icons, aur **+ Add <ad group>** / **+ Add <ad>** links. Node par click karke uski fields bharo. Fields sections me bante hain; galti wali field par error aata hai.
-7. Beech me form, daayein **Ad preview** (chhoti screen par **Preview** button se). Neeche **Back** (pichhla node ya Campaigns) aur **Next: <node>**; aakhri node par **Review & publish**.
-8. **Fill with AI** (agar AI on): dialog me brief likho → **Fill with AI**; toast "AI filled N fields". Tokens na hon to button **Buy AI tokens** ban jata hai.
-9. **Review & publish** → Review screen: **Pre-publish checks** (har problem par **Fix** button seedha us field par le jata hai), campaign / ad group / ad ka summary, aur **Edit** (wapas builder).
-10. Right panel **Publish**: **Publish to <Platform>**. Campaign paused ya active (launch status ke hisab se) banta hai. Problem hone tak button disabled ("Fix N problems to publish").
-11. **AI review** card (agar AI on): AI review card ke run button se policy risk, weak copy, targeting gaps (High / Medium / Low).
-12. Publish ke baad "Campaign published" screen: **Create another** ya **View campaign**.
-13. **Client approval** card: **Send to client for approval** (title + **Note for the client (optional)** → **Send**) agar `approvals:send`. Client approve kare tabhi publish unlock. Baad me badlav ho to **Send new version**. Owner / Admin ke liye **Publish without approval…** (Reason zaroori, kam se kam 3 akshar → destructive button; audit log me jata hai).
-14. Adhura draft Campaigns page ke **Drafts** card me **Continue** se wapas milta hai.
+**How to use it:**
+1. Press **Create campaign**. Step 1 screen: **Where do you want to advertise?** Click the tile of a connected platform (below it says "N ad accounts"). If it is not connected, open **Connect another platform (N more)**; that tile takes you to Integrations. "Coming soon" tiles are disabled.
+2. If that platform has more than 1 account, choose the **Ad account**.
+3. Answer the platform's setup questions (such as objective / campaign type) by choosing cards. These differ by platform; later questions depend on earlier ones.
+4. Type the **Campaign name** (at least 2 characters) → **Continue**. If something is missing, it is written next to the button (like "Select an ad account to continue").
+5. Builder screen: you can change the name at the top (**Campaign name** field), with status text below: "Saving… / Draft saved / Couldn't save, retrying on next change". Every change autosaves.
+6. The **tree** on the left shows Campaign → ad group → ad. Each node has **Duplicate** and **Delete** icons, and **+ Add <ad group>** / **+ Add <ad>** links. Click a node and fill its fields. The fields are grouped in sections; an error appears on the wrong field.
+7. The form is in the middle, **Ad preview** on the right (on a small screen, use the **Preview** button). At the bottom, **Back** (previous node or Campaigns) and **Next: <node>**; on the last node, **Review & publish**.
+8. **Fill with AI** (if AI is on): write a brief in the dialog → **Fill with AI**; toast "AI filled N fields". If you have no tokens, the button becomes **Buy AI tokens**.
+9. **Review & publish** → Review screen: **Pre-publish checks** (the **Fix** button on each problem takes you straight to that field), a summary of campaign / ad group / ad, and **Edit** (back to the builder).
+10. Right panel **Publish**: **Publish to <Platform>**. The campaign is created paused or active (based on launch status). The button stays disabled while there are problems ("Fix N problems to publish").
+11. **AI review** card (if AI is on): the run button on the AI review card checks for policy risk, weak copy and targeting gaps (High / Medium / Low).
+12. After publishing, the "Campaign published" screen: **Create another** or **View campaign**.
+13. **Client approval** card: **Send to client for approval** (title + **Note for the client (optional)** → **Send**) if you have `approvals:send`. Publish unlocks only when the client approves. If you change something later, **Send new version**. For Owner / Admin there is **Publish without approval…** (Reason required, at least 3 characters → destructive button; it goes into the audit log).
+14. An unfinished draft can be opened again with **Continue** in the **Drafts** card on the Campaigns page.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
 | Platform tiles, **Ad account**, setup cards, **Campaign name**, **Continue** | Step 1 (start) |
-| **Connect another platform**, **Go to Integrations**, **Add or assign ad accounts**, **Switch to <workspace>** | Jab account na ho to raaste |
+| **Connect another platform**, **Go to Integrations**, **Add or assign ad accounts**, **Switch to <workspace>** | Ways forward when there is no account |
 | Top bar: **Campaign name**, save status, **Fill with AI**, **Preview**, **Review & publish** | Builder header |
-| Tree: node, **Duplicate**, **Delete**, **+ Add ...** | Structure badlo |
+| Tree: node, **Duplicate**, **Delete**, **+ Add ...** | Change the structure |
 | **Back / Next: ... / Review & publish** | Node-to-node navigation |
-| **Ad preview** panel | Platform ke placements me live preview |
-| **Pre-publish checks** + **Fix** | Galtiyan aur seedha jump |
-| **Publish to <Platform>** | Asli launch |
-| **AI review** | AI se pre-check |
-| **Client approval**: **Send to client for approval / Send new version / Publish without approval…** | Client ki manzoori |
+| **Ad preview** panel | Live preview in the platform's placements |
+| **Pre-publish checks** + **Fix** | Problems and a direct jump to them |
+| **Publish to <Platform>** | The real launch |
+| **AI review** | A pre-check by AI |
+| **Client approval**: **Send to client for approval / Send new version / Publish without approval…** | The client's approval |
 
-**Dhyan rakhein:**
-- Platform ka account connect hona zaroori hai; warna "Connect a <Platform> ad account first."
-- "Coming soon" platforms ke liye campaign nahi ban sakta (unki API open nahi).
-- Jab tak client approval maanga gaya ho aur mila na ho, publish lock rehta hai (Owner / Admin override kar sakte hain).
+**Note:**
+- The platform's account must be connected; otherwise "Connect a <Platform> ad account first."
+- You cannot make a campaign for "Coming soon" platforms (their API is not open).
+- While client approval has been asked for and not yet given, publish stays locked (Owner / Admin can override).
 - Draft status: **Draft, Launching, Launched, Partly launched, Launch failed**.
 
-**Aam dikkatein:**
-1. **Continue** disabled → platform, ad account, setup choice, ya naam (2+ akshar) baaki hai.
-2. "Couldn't save, retrying on next change" → internet check karo, ek aur badlav karo; toast "Your last changes to the campaign draft couldn't be saved" aaye to page dobara kholo.
-3. **Launch failed** draft → Drafts me error line dikhti hai; **Continue** se theek karke dobara publish.
-4. Publish disabled → **Pre-publish checks** me **Fix** se saari problems theek karo.
+**Common problems:**
+1. **Continue** is disabled → platform, ad account, setup choice or name (2+ characters) is missing.
+2. "Couldn't save, retrying on next change" → check your internet and make one more change; if you get the toast "Your last changes to the campaign draft couldn't be saved", open the page again.
+3. **Launch failed** draft → Drafts shows an error line; fix it with **Continue** and publish again.
+4. Publish is disabled → fix all problems with **Fix** in **Pre-publish checks**.
 
 ---
 
 ## Ad formats
 
-**Kya hai:** Platforms ki gallery; ek platform par click karo to seedha uska campaign form khulta hai.
+**What it is:** A gallery of platforms; click a platform and its campaign form opens straight away.
 
-**Kahan milta hai:** Manage → **Ad formats** → `/w/<workspace>/formats`.
+**Where to find it:** Manage → **Ad formats** → `/w/<workspace>/formats`.
 
-**Kaun use kar sakta hai:** `campaigns:edit` (Owner, Admin, Manager). Baaki ko "You can't create ads in this organization". Org locked ho to "Choose a plan to create ads".
+**Who can use it:** `campaigns:edit` (Owner, Admin, Manager). Others see "You can't create ads in this organization". If the org is locked, "Choose a plan to create ads".
 
-**Kaise use karein:**
-1. **Ad formats** kholo. Groups: **Social**, **Search and shopping**, **Native**, **Audio and programmatic**, **Stores**, (**More**).
-2. Platform card par click karo (card par badge **N accounts** ya **Not connected**, neeche channels jaise Feed / Stories).
-3. Aap `/campaigns/new?platform=<PLATFORM>` par chale jaate ho, jahan Create campaign wala builder chalta hai (upar dekho).
+**How to use it:**
+1. Open **Ad formats**. Groups: **Social**, **Search and shopping**, **Native**, **Audio and programmatic**, **Stores**, (**More**).
+2. Click a platform card (the card has a badge **N accounts** or **Not connected**, and channels below such as Feed / Stories).
+3. You go to `/campaigns/new?platform=<PLATFORM>`, where the Create campaign builder runs (see above).
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| Platform card | Us platform ka builder kholta hai |
-| Badge **N accounts / Not connected** | Is workspace me us platform ke accounts |
+| Platform card | Opens that platform's builder |
+| Badge **N accounts / Not connected** | That platform's accounts in this workspace |
 
-**Dhyan rakhein:** Not connected platform par bhi click chalta hai, par builder me "Connect ... first" notice milega.
+**Note:** You can click a Not connected platform too, but the builder will show a "Connect ... first" notice.
 
-**Aam dikkatein:** Page khali "no access" → role Manager+ nahi hai; Admin se role badalwao.
+**Common problems:** Empty page with "no access" → your role is not Manager+; ask an Admin to change your role.
 
 ---
 
 ## Creatives
 
-**Kya hai:** Images / videos ki library, jo campaign builder me ads ke liye use hoti hai. Saath me "Tired ads" (thake hue ads) ki list.
+**What it is:** A library of images / videos used for ads in the campaign builder. It also has a list of "Tired ads" (ads that have worn out).
 
-**Kahan milta hai:** Manage → **Creatives** → `/w/<workspace>/creatives`.
+**Where to find it:** Manage → **Creatives** → `/w/<workspace>/creatives`.
 
-**Kaun use kar sakta hai:** Sab dekh sakte hain; **Upload** aur **Delete** `campaigns:edit` (Owner, Admin, Manager). **Make new variants** ke liye `campaigns:edit` + AI on.
+**Who can use it:** Everyone can view; **Upload** and **Delete** need `campaigns:edit` (Owner, Admin, Manager). **Make new variants** needs `campaigns:edit` + AI on.
 
-**Kaise use karein:**
-1. **Upload** dabao (ya files page par drag-drop karo). Formats: PNG, JPG, WebP, GIF, MP4, MOV, WebM. Ek baar me 10 files; image 30 MB se kam, video 200 MB tak. Toast: "N files uploaded".
-2. Tabs **All / Images / Videos** aur **Search by file name…** se dhundo.
-3. Card ke **...** (Creative actions) me **Copy link** ("Link copied") ya **Delete** → confirm "Delete '<name>'?" ("Ads already running on ad platforms keep their copy.").
-4. **Tired ads** (jab hon): har row me ad, campaign, "CTR −N%" aur sparkline. **Make new variants** dabao → dialog "New copy for '<ad>'": **Variants** (count), **Language**, **Direction (optional)** → **Write variants**. Phir variants me se tick karo (har variant me **Copy prompt**, **Generate image** agar on, **Upload your image**) → **Open N in builder as draft**. Wapas ke liye **Start over**. Kuch publish nahi hota.
+**How to use it:**
+1. Press **Upload** (or drag and drop files onto the page). Formats: PNG, JPG, WebP, GIF, MP4, MOV, WebM. 10 files at a time; images under 30 MB, videos up to 200 MB. Toast: "N files uploaded".
+2. Search with the tabs **All / Images / Videos** and **Search by file name…**.
+3. In the card's **...** (Creative actions), use **Copy link** ("Link copied") or **Delete** → confirm "Delete '<name>'?" ("Ads already running on ad platforms keep their copy.").
+4. **Tired ads** (when there are any): each row has the ad, campaign, "CTR −N%" and a sparkline. Press **Make new variants** → dialog "New copy for '<ad>'": **Variants** (count), **Language**, **Direction (optional)** → **Write variants**. Then tick the variants you want (each variant has **Copy prompt**, **Generate image** if it is on, **Upload your image**) → **Open N in builder as draft**. To go back, **Start over**. Nothing is published.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **Upload** / drag-drop | Files library me daalo |
-| Tabs **All / Images / Videos**, search | Chhaano |
-| Card **...** → **Copy link**, **Delete** | Link copy / hatao |
-| **Tired ads** → **Make new variants**, **Write variants**, **Open N in builder as draft** | AI se naya copy aur draft |
+| **Upload** / drag-drop | Add files to the library |
+| Tabs **All / Images / Videos**, search | Filter |
+| Card **...** → **Copy link**, **Delete** | Copy link / remove |
+| **Tired ads** → **Make new variants**, **Write variants**, **Open N in builder as draft** | New copy and a draft from AI |
 
-**Dhyan rakhein:** Library me max 500 items dikhte hain (naye pehle). Delete sirf library se hatata hai, chalte ads nahi.
+**Note:** The library shows at most 500 items (newest first). Delete removes only from the library, not from running ads.
 
-**Aam dikkatein:**
-1. Upload fail → file type / size dekho (upar).
-2. **Make new variants** nahi dikhta → AI off hai ya role Manager+ nahi.
+**Common problems:**
+1. Upload fails → check the file type / size (above).
+2. **Make new variants** is not visible → AI is off or your role is not Manager+.
 
 ---
 
 ## Creative insights
 
-**Kya hai:** Har ad creative ko AI tag karta hai (hook, offer, format, people, colors, CTA...) aur batata hai kaunse tag se results behtar. Saath me competitors ke ads.
+**What it is:** AI tags every ad creative (hook, offer, format, people, colors, CTA...) and shows which tags give better results. It also shows competitors' ads.
 
-**Kahan milta hai:** Analyze → **Creative insights** → `/w/<workspace>/creative-insights` (tabs: `?tab=ads`, `?tab=competitors`).
+**Where to find it:** Analyze → **Creative insights** → `/w/<workspace>/creative-insights` (tabs: `?tab=ads`, `?tab=competitors`).
 
-**Kaun use kar sakta hai:** `data:view` (sab). Tagging, tag edit, competitors add / edit sirf `campaigns:edit`; **Tag ads** ke liye plan me AI assistant bhi.
+**Who can use it:** `data:view` (everyone). Tagging, tag edit and adding / editing competitors need `campaigns:edit`; **Tag ads** also needs the AI assistant in the plan.
 
-**Kaise use karein:**
-1. **What works** tab (default): upar "N of M ads with spend are tagged". **Tag ads** dabao (AI tokens lagte hain; same creative ek hi baar padha jata hai) — toast "N creatives queued for AI tags". Switch **Tag new ads automatically** naye ads khud tag karta hai.
-2. Pehle 4 figures: **Tagged spend**, **CTR (spend-weighted)**, **Cost per result**, **ROAS**.
-3. **What works** card: winner / loser tags, bharose ka badge (**Very likely / Likely / Unclear / Not enough data**). Condition: tag par kam se kam minimum spend aur 3+ ads.
-4. **Compare two tags**: pehla tag chuno, doosra tag ya **All other tagged ads**.
+**How to use it:**
+1. **What works** tab (default): the top says "N of M ads with spend are tagged". Press **Tag ads** (uses AI tokens; the same creative is read only once). Toast: "N creatives queued for AI tags". The switch **Tag new ads automatically** tags new ads by itself.
+2. First 4 figures: **Tagged spend**, **CTR (spend-weighted)**, **Cost per result**, **ROAS**.
+3. **What works** card: winner / loser tags, with a confidence badge (**Very likely / Likely / Unclear / Not enough data**). Condition: a tag needs at least the minimum spend and 3+ ads.
+4. **Compare two tags**: choose the first tag, then a second tag or **All other tagged ads**.
 5. Dimension tables (**Hook, Offer, Format, People, Product shown, Dominant colors, Text on image, Call to action, Language, Emotion / tone, Production style**): columns Tag, Ads, Spend, CTR, Cost / result, ROAS, Hook rate, Verdict (**Better / Worse / No clear difference**).
-6. **Ads & tags** tab: spend wale ads; har ad par **Edit tags** → dialog "Edit tags": har dimension me tag chuno (kuch me 3 tak) → save (toast "Tags saved"). Aapka badlav tab tak rehta hai jab tak ad ki photo / copy na badle. Source label: **AI / AI (same creative) / Edited**.
-7. **Competitors** tab: **Add competitor** → **Name**, **Facebook Page IDs or links**, **Keywords (when there's no Page ID)**, **Countries (2-letter codes)**, **Website (optional)** → **Save**. Row ke **...** me **Edit** / **Remove**; edit me **Keep checking this competitor** switch. **Check now** se turant padho; roz ek baar auto check, Monday ko digest. Neeche **What competitors lean on**, aur "<name>'s ads" list (switch **New this week**). Onboarding se naam mile to **Import from onboarding** jaisa button.
-8. Date range sirf **What works** aur **Ads & tags** par lagti hai.
+6. **Ads & tags** tab: ads with spend; **Edit tags** on each ad → dialog "Edit tags": choose tags in each dimension (some allow up to 3) → save (toast "Tags saved"). Your change stays until the ad's photo / copy changes. Source label: **AI / AI (same creative) / Edited**.
+7. **Competitors** tab: **Add competitor** → **Name**, **Facebook Page IDs or links**, **Keywords (when there's no Page ID)**, **Countries (2-letter codes)**, **Website (optional)** → **Save**. The row's **...** has **Edit** / **Remove**; edit has a **Keep checking this competitor** switch. **Check now** reads right away; there is an auto check once a day, and a digest on Monday. Below is **What competitors lean on**, and the "<name>'s ads" list (switch **New this week**). If names come from onboarding, there is a button like **Import from onboarding**.
+8. The date range applies only to **What works** and **Ads & tags**.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| Tabs **What works / Ads & tags / Competitors** | Teen views |
+| Tabs **What works / Ads & tags / Competitors** | Three views |
 | **Tag ads**, switch **Tag new ads automatically** | AI tagging |
-| **Compare two tags** (2 dropdown) | Do tag ki tulna |
-| **Edit tags** | Galat tag sudharo |
+| **Compare two tags** (2 dropdowns) | Compare two tags |
+| **Edit tags** | Correct a wrong tag |
 | **Add competitor, Check now, Edit, Remove** | Competitor list |
 
-**Dhyan rakhein:**
-- Competitor ads Meta Ad Library se aate hain; Meta login connect aur API access chahiye. Zyada tar sirf EU countries ke ads padhe ja sakte hain (page par "Coverage" box steps batata hai). Max 25 competitors.
-- "Tagging is paused: ..." line AI tokens ya off hone ka karan batati hai.
-- Competitor ads me sirf text se tag banta hai (Ad Library API tasveer nahi deti).
+**Note:**
+- Competitor ads come from the Meta Ad Library; you need a Meta login connected and API access. Mostly only ads from EU countries can be read (the "Coverage" box on the page gives the steps). Max 25 competitors.
+- The "Tagging is paused: ..." line says why: AI tokens, or AI is off.
+- For competitor ads, tags are made from the text only (the Ad Library API does not give the picture).
 
-**Aam dikkatein:**
-1. "No ad spend in this range" → ad-level data sync karo ya lambi date range lo.
-2. **Tag ads** disabled → AI blocked; line me wajah likhi hoti hai (jaise tokens).
-3. Competitor "No EU country to check" → countries me EU code do ya Ad Library link use karo.
+**Common problems:**
+1. "No ad spend in this range" → sync ad-level data or choose a longer date range.
+2. **Tag ads** is disabled → AI is blocked; the line gives the reason (such as tokens).
+3. Competitor "No EU country to check" → put an EU code in countries or use the Ad Library link.
 
 ---
 
 ## Automations (rules list)
 
-**Kya hai:** Rules jo campaigns ko din-raat dekhte hain aur threshold paar hone par action lete hain (pause, budget badhao / ghatao, notify).
+**What it is:** Rules that watch campaigns day and night and take action when a threshold is crossed (pause, raise / lower budget, notify).
 
-**Kahan milta hai:** Manage → **Automations** → `/w/<workspace>/automations`.
+**Where to find it:** Manage → **Automations** → `/w/<workspace>/automations`.
 
-**Kaun use kar sakta hai:** Sab list dekh sakte hain. **New rule**, switch, edit, delete: `campaigns:edit`. Rule on karne / run karne ke liye plan me Automation rules (Growth+, Trial). Plan na ho to save / on karte waqt error aata hai.
+**Who can use it:** Everyone can view the list. **New rule**, switch, edit, delete: `campaigns:edit`. To turn on / run a rule, the plan needs Automation rules (Growth+, Trial). Without it, you get an error when you save or turn it on.
 
-**Kaise use karein:**
-1. Upar **Waiting for your approval** card (agar kuch pending ho): "Ask me before applying" wale rules, Budget optimizer aur AI copilot ke sujhav. Har row par **Approve** / **Dismiss**. Balanced pair me **Approve both**.
-2. **Budget optimizer** card (neeche alag section dekho).
-3. Rules list: har rule row me naam, badge **Hourly / Daily**, **Asks first**, sentence "If <conditions> (3d) → <actions>", "Last run ... · N matched" ya "Hasn't run yet". Right me **Active / Paused** switch (toast "Rule paused" / "Rule activated").
-4. Row par click → rule detail.
-5. Pehla rule: list khali ho to 5 templates dikhte hain (**Pause campaigns with poor ROAS**, **Scale winning campaigns**, **Alert on rising CPC**, **Pause campaigns with high cost per conversion**, **Spending but not converting**) → **Use this rule**.
+**How to use it:**
+1. The **Waiting for your approval** card at the top (if anything is pending): rules set to "Ask me before applying", and suggestions from the Budget optimizer and AI copilot. **Approve** / **Dismiss** on each row. **Approve both** for a balanced pair.
+2. **Budget optimizer** card (see its own section below).
+3. Rules list: each rule row has the name, a badge **Hourly / Daily**, **Asks first**, the sentence "If <conditions> (3d) → <actions>", and "Last run ... · N matched" or "Hasn't run yet". On the right, the **Active / Paused** switch (toast "Rule paused" / "Rule activated").
+4. Click a row → rule detail.
+5. First rule: if the list is empty, 5 templates appear (**Pause campaigns with poor ROAS**, **Scale winning campaigns**, **Alert on rising CPC**, **Pause campaigns with high cost per conversion**, **Spending but not converting**) → **Use this rule**.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
 | **New rule** / **Create a rule** | Rule editor |
-| **Approve / Approve both / Dismiss** | Pending change lagu / radd |
+| **Approve / Approve both / Dismiss** | Apply / cancel a pending change |
 | Rule row switch **Active / Paused** | Rule on/off |
-| Template cards **Use this rule →** | Editor ko template ke saath kholta hai |
+| Template cards **Use this rule →** | Opens the editor with the template |
 
-**Dhyan rakhein:** Approval mode me kuch platform par tab tak nahi badalta jab tak aap Approve na karo.
+**Note:** In approval mode, nothing changes on the platform until you Approve.
 
-**Aam dikkatein:** Rule on nahi hota / "feature" error → plan me Automation rules nahi (Starter).
+**Common problems:** A rule does not turn on / "feature" error → the plan has no Automation rules (Starter).
 
 ---
 
 ## New rule / Rule detail (rule editor)
 
-**Kya hai:** Rule banane aur badalne ki screen.
+**What it is:** The screen to make and change a rule.
 
-**Kahan milta hai:** `/w/<workspace>/automations/new` (nayi rule; `?template=<naam>`) aur `/w/<workspace>/automations/<ruleId>` (purani rule).
+**Where to find it:** `/w/<workspace>/automations/new` (new rule; `?template=<naam>`) and `/w/<workspace>/automations/<ruleId>` (existing rule).
 
-**Kaun use kar sakta hai:** Dekhna sab ko; badalna `campaigns:edit` ko (baaki ko fields disabled; new par "no access").
+**Who can use it:** Everyone can view; changing needs `campaigns:edit` (for others the fields are disabled; on new, "no access").
 
-**Kaise use karein:**
-1. **New rule** kholo. (Optional) **Describe the rule and let AI set it up** box me ek line likho (kam se kam 10 akshar), **Create with AI**; AI rule bhar deta hai, aap check karke save karte ho.
-2. Ya **Start from a template:** chips me se ek chuno. (Non-INR workspace me template ke amounts example hain, apne target se badlo.)
-3. **Rule** card: **Name** (2+ akshar).
-   - **If**: metric (**Spend, Impressions, Clicks, CTR, CPC, CPM, Conversions, Cost / conv., ROAS**), operator (**is greater than / is at least / is less than / is at most**), value. **Add condition** (max 5). 2+ condition ho to **All conditions match** / **Any condition matches**. **measured over the last** 1 / 3 / 7 / 14 / 30 days.
-   - **Then**: action (**Pause the campaign, Activate the campaign, Increase daily budget, Decrease daily budget, Notify the team**). Budget actions me **by %** (1-100); Increase me **up to** (cap, khali = no cap). Notify me **Also send email**. **Add action** (max 3). Pause aur Activate saath nahi.
-4. **Which campaigns** card: platform chips (agar 1 se zyada), **Specific campaigns (optional)** (search + tick; **Clear N**), **Minimum spend**, **Check every** (Hour / Day), **Cooldown** (6 hours se 7 days). Sab khali = poore workspace ke campaigns.
-5. **Ask me before applying** switch (sirf tab jab koi non-Notify action ho): rule sirf sujhav banata hai, aap Automations me approve karte ho.
-6. Upar **Active / Paused** switch, **Preview matches** (kuch badalta nahi; "N of M matched" aur har campaign ke numbers), **Save rule** (toast "Rule saved").
-7. Preview me match mile to **Run now on N campaigns** dikhta hai → asli action chalega.
-8. Purani rule par: **Run history** (har run kholo to details), **Delete rule** (confirm).
+**How to use it:**
+1. Open **New rule**. (Optional) In the box **Describe the rule and let AI set it up**, write one line (at least 10 characters), then **Create with AI**; AI fills in the rule, you check it and save.
+2. Or choose one of the **Start from a template:** chips. (In a non-INR workspace the template amounts are examples; change them to your targets.)
+3. **Rule** card: **Name** (2+ characters).
+   - **If**: metric (**Spend, Impressions, Clicks, CTR, CPC, CPM, Conversions, Cost / conv., ROAS**), operator (**is greater than / is at least / is less than / is at most**), value. **Add condition** (max 5). With 2+ conditions, **All conditions match** / **Any condition matches**. **measured over the last** 1 / 3 / 7 / 14 / 30 days.
+   - **Then**: action (**Pause the campaign, Activate the campaign, Increase daily budget, Decrease daily budget, Notify the team**). For budget actions, **by %** (1-100); for Increase, **up to** (cap, empty = no cap). For Notify, **Also send email**. **Add action** (max 3). Pause and Activate cannot be used together.
+4. **Which campaigns** card: platform chips (if more than 1), **Specific campaigns (optional)** (search + tick; **Clear N**), **Minimum spend**, **Check every** (Hour / Day), **Cooldown** (6 hours to 7 days). All empty = every campaign in the workspace.
+5. **Ask me before applying** switch (only when there is a non-Notify action): the rule only makes a suggestion, and you approve it in Automations.
+6. At the top: the **Active / Paused** switch, **Preview matches** (changes nothing; "N of M matched" and each campaign's numbers), **Save rule** (toast "Rule saved").
+7. If the preview finds matches, **Run now on N campaigns** appears → the real action will run.
+8. On an existing rule: **Run history** (open each run for details), **Delete rule** (confirm).
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **Name** | Rule ka naam |
-| **If** rows, **Add condition**, **measured over the last** | Shart |
+| **Name** | Name of the rule |
+| **If** rows, **Add condition**, **measured over the last** | Condition |
 | **Then** rows, **Add action** | Action |
 | **Which campaigns** controls | Scope |
-| **Minimum spend**, **Check every**, **Cooldown** | Kam data wale skip, kitni baar, dobara kab |
+| **Minimum spend**, **Check every**, **Cooldown** | Skip ones with little data, how often, when again |
 | **Ask me before applying** | Approval mode |
-| **Active / Paused**, **Preview matches**, **Save rule** | Upar ke buttons |
-| **Run history**, **Delete rule** | Itihaas / hatao |
+| **Active / Paused**, **Preview matches**, **Save rule** | Buttons at the top |
+| **Run history**, **Delete rule** | History / remove |
 
-**Dhyan rakhein:**
-- Nayi rule par **Preview matches** pehle rule ko **band (Paused)** karke save kar leta hai, phir preview deta hai.
-- Saved rule me badlav hon to **Preview matches** disabled ("Save your changes to preview them").
-- Na-saved badlav ke saath page chhodo to browser chetavni deta hai.
+**Note:**
+- On a new rule, **Preview matches** first saves the rule as **off (Paused)**, then shows the preview.
+- If a saved rule has changes, **Preview matches** is disabled ("Save your changes to preview them").
+- If you leave the page with unsaved changes, the browser warns you.
 
-**Aam dikkatein:**
-1. **Save rule** disabled → name 2 akshar se kam.
-2. Rule chali par kuch nahi hua → Cooldown / Minimum spend / lookback check karo; Preview me dekho.
+**Common problems:**
+1. **Save rule** is disabled → the name is shorter than 2 characters.
+2. The rule ran but nothing happened → check Cooldown / Minimum spend / lookback; look in Preview.
 
 ---
 
 ## Budget optimizer
 
-**Kya hai:** Roz check karta hai kaunse campaigns sasti me achhe leads laa rahe hain aur daily budget unki taraf shift karta hai, aapke limits ke andar.
+**What it is:** Every day it checks which campaigns bring good leads cheaply and shifts daily budget towards them, within your limits.
 
-**Kahan milta hai:** Automations page par **Budget optimizer** card → `/w/<workspace>/automations/budget-optimizer`. (Upar **← Automations**.)
+**Where to find it:** **Budget optimizer** card on the Automations page → `/w/<workspace>/automations/budget-optimizer`. (**← Automations** at the top.)
 
-**Kaun use kar sakta hai:** Dekhna `data:view` (sab). **New optimizer**, Settings, **Run now**, Approve: `campaigns:edit`; plan me Automation rules.
+**Who can use it:** Viewing: `data:view` (everyone). **New optimizer**, Settings, **Run now**, Approve: `campaigns:edit`; Automation rules in the plan.
 
-**Kaise use karein:**
-1. **New optimizer** (ya **Set one up**) → dialog **New budget optimizer**:
+**How to use it:**
+1. **New optimizer** (or **Set one up**) → dialog **New budget optimizer**:
    - **Name**; **Optimize for** (**Cost per qualified lead**, **Cost per won lead**, **Won-value ROAS**).
-   - **Total daily budget**: **Stays the same (only moves money)** ya **May change, up to a cap** (tab **Most per day, all campaigns** aur "**Add money only while ...**").
+   - **Total daily budget**: **Stays the same (only moves money)** or **May change, up to a cap** (tab **Most per day, all campaigns** and "**Add money only while ...**").
    - **Limits**: **Max change per campaign per day (%)**, **Never below (per campaign per day)**, **Skip campaigns edited in the last (days)**.
    - **Data it needs**: **Learn from the last (days)**, **Recent-days weight: halves every (days)**, **Days with spend, at least**, **Spend in that time, at least**, **Results / Won value in that time, at least**.
-   - **Platforms it may change** (none tick = sab), **Campaigns to leave alone**.
-   - Switches **Runs every day** aur **Apply moves without asking** (recommended off).
+   - **Platforms it may change** (none ticked = all), **Campaigns to leave alone**.
+   - Switches **Runs every day** and **Apply moves without asking** (recommended off).
    - **Create**.
-2. Optimizer ke section me **Run now** se aaj ka plan. "Plan of <date>" card: Daily budget before → after, Expected, Moves, Mode.
-3. Har move par **Approve** / **Dismiss** icons; upar **Approve all** / **Dismiss all**. Balanced pairs me **Approve pair** (pehle cut, phir increase).
-4. **Every campaign it checked** table (Verdict: **Moved, Kept, Left out, Other platform, Learning, Too little data, No daily budget, Paused**) aur **Earlier plans** (ek hafte baad before/after report).
-5. **Settings** se badlo; save par pending moves wapas le liye jate hain. **Delete** → **Delete for good**.
+2. Get today's plan with **Run now** in the optimizer's section. "Plan of <date>" card: Daily budget before → after, Expected, Moves, Mode.
+3. **Approve** / **Dismiss** icons on each move; **Approve all** / **Dismiss all** at the top. **Approve pair** for balanced pairs (first the cut, then the increase).
+4. **Every campaign it checked** table (Verdict: **Moved, Kept, Left out, Other platform, Learning, Too little data, No daily budget, Paused**) and **Earlier plans** (a before/after report after one week).
+5. Change it from **Settings**; on save, pending moves are withdrawn. **Delete** → **Delete for good**.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **New optimizer / Settings / Run now** | Banao / badlo / abhi chalao |
-| **Approve all / Dismiss all / Approve pair** | Moves ka faisla |
+| **New optimizer / Settings / Run now** | Create / change / run now |
+| **Approve all / Dismiss all / Approve pair** | Decide on moves |
 | Badge **Runs daily / Paused / Asks first / Applies automatically** | Mode |
 
-**Dhyan rakhein:** "Applies automatically" on ho to budgets roz bina puchhe badalte hain (activity log me likha jata hai). Learning wale / kam data wale campaigns chhod diye jate hain.
+**Note:** If "Applies automatically" is on, budgets change every day without asking (this is written in the activity log). Campaigns that are learning / have little data are left out.
 
-**Aam dikkatein:** "Nothing to change today" normal hai jab data kam ho ya sab barabar chal raha ho. UI me plan check nahi dikhta (Doubts dekho).
+**Common problems:** "Nothing to change today" is normal when there is little data or everything is performing about the same. The UI does not show the plan check (see Doubts).
 
 ---
 
 ## Alerts
 
-**Kya hai:** Is workspace ke liye aapko mile sab alerts ek list me (spend, delivery, rules, sync, summaries...).
+**What it is:** All the alerts you got for this workspace in one list (spend, delivery, rules, sync, summaries...).
 
-**Kahan milta hai:** Analyze → **Alerts** → `/w/<workspace>/alerts`. (Slack / webhook / WhatsApp channels: Settings → **Alerts**, alag page.)
+**Where to find it:** Analyze → **Alerts** → `/w/<workspace>/alerts`. (Slack / webhook / WhatsApp channels: Settings → **Alerts**, a separate page.)
 
-**Kaun use kar sakta hai:** Sab members (apne alerts).
+**Who can use it:** All members (their own alerts).
 
-**Kaise use karein:**
-1. **Alerts** kholo; list me naya pehle. Unread alert par neeli patti aur dot hota hai.
-2. Upar filter chips: **All** aur jo groups maujood hon — **Automation rules, Unusual spend or tracking, Sync and connections, Spend and billing, Ads rejected or not delivering, Daily and weekly summaries, Conversions API, Account, Website problems, Client feedback on leads, Weekly website summary, Speed to lead, Tired ads (creative fatigue), Client approvals, requests and tasks**.
-3. Row me **Open** (related page par jao, padha hua mark ho jata hai), **Mark as seen**, aur kuch KPI alerts par **Why changed?** type button (root cause).
+**How to use it:**
+1. Open **Alerts**; newest are first in the list. An unread alert has a blue bar and a dot.
+2. Filter chips at the top: **All** and whichever groups exist — **Automation rules, Unusual spend or tracking, Sync and connections, Spend and billing, Ads rejected or not delivering, Daily and weekly summaries, Conversions API, Account, Website problems, Client feedback on leads, Weekly website summary, Speed to lead, Tired ads (creative fatigue), Client approvals, requests and tasks**.
+3. In a row: **Open** (go to the related page, it is marked as read), **Mark as seen**, and on some KPI alerts a **Why changed?** type button (root cause).
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| Filter chips | Group ke hisab se chhaano |
-| **Open** | Link wale page par |
-| **Mark as seen** | Padha hua mark |
-| Why-changed button | Pichhle 3 din ka karan analysis |
+| Filter chips | Filter by group |
+| **Open** | Go to the linked page |
+| **Mark as seen** | Mark as read |
+| Why-changed button | Analysis of the reason over the last 3 days |
 
-**Dhyan rakhein:** Max 200 alerts dikhte hain. Khali ho to "No alerts yet".
+**Note:** At most 200 alerts are shown. If there are none, "No alerts yet".
 
-**Aam dikkatein:** Alert Slack par aaya par yahan nahi → yahan sirf is workspace ka hota hai (organization-level alert dusre jagah).
+**Common problems:** The alert came on Slack but is not here → only this workspace's alerts are here (organization-level alerts are elsewhere).
 
 ---
 
 ## Spend & billing
 
-**Kya hai:** Har ad account ka mahine ka spend, monthly budget, aur platform ka billing status. Payment platform par hi hota hai.
+**What it is:** Each ad account's spend for the month, monthly budget, and the platform's billing status. Payment happens only on the platform.
 
-**Kahan milta hai:** Manage → **Spend & billing** → `/w/<workspace>/spend`.
+**Where to find it:** Manage → **Spend & billing** → `/w/<workspace>/spend`.
 
-**Kaun use kar sakta hai:** Sab dekh sakte hain. **Set budget / Edit budget** aur **Refresh billing now**: `campaigns:edit`. **Set spending limit on Meta** / **Set account budget on Google**: `integrations:manage` (Owner, Admin).
+**Who can use it:** Everyone can view. **Set budget / Edit budget** and **Refresh billing now**: `campaigns:edit`. **Set spending limit on Meta** / **Set account budget on Google**: `integrations:manage` (Owner, Admin).
 
-**Kaise use karein:**
-1. Upar warning card agar koi account ko platform par dhyan chahiye: "N ad accounts need attention on its platform" + **Open billing**.
-2. 3 stats: **Spent in <month>**, **Monthly budgets** (% used bar), **Projected month end** (is mahine ke daily average par).
-3. **Spend by platform**: bars aur share %.
+**How to use it:**
+1. A warning card at the top if any account needs attention on its platform: "N ad accounts need attention on its platform" + **Open billing**.
+2. 3 stats: **Spent in <month>**, **Monthly budgets** (% used bar), **Projected month end** (based on this month's daily average).
+3. **Spend by platform**: bars and share %.
 4. **Ad accounts** table: Account, **This month** (spend / budget, % used, "alert at N%", "pauses at budget", "Campaigns paused ... ago", Projected), **Platform billing** (**Billing OK / Needs a look / Ads stopped / Status unknown**, limit, due, funds left, "Checked ... ago"), actions.
-5. **Set budget** (ya **Edit budget**) → **Monthly budget** dialog: **Budget per month (<currency>)**, **Alert me at** (50 / 75 / 80 / 90 / 95% of the budget), switch **Pause campaigns at the budget** → **Save budget**. Hatane ko **Remove budget**.
-6. **Pay ↗**: platform ka billing page (naye tab me) — wahin card / funds.
-7. **...** menu: **Refresh billing now**; Meta ke liye **Set spending limit on Meta** (**Account spending limit**), Google ke liye **Set account budget on Google** (**Account budget**) → amount → **Set on <Platform>** / **Remove limit**.
+5. **Set budget** (or **Edit budget**) → **Monthly budget** dialog: **Budget per month (<currency>)**, **Alert me at** (50 / 75 / 80 / 90 / 95% of the budget), switch **Pause campaigns at the budget** → **Save budget**. To remove it, **Remove budget**.
+6. **Pay ↗**: the platform's billing page (in a new tab); cards / funds are managed there.
+7. **...** menu: **Refresh billing now**; for Meta **Set spending limit on Meta** (**Account spending limit**), for Google **Set account budget on Google** (**Account budget**) → amount → **Set on <Platform>** / **Remove limit**.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
 | **Set budget / Edit budget** | Monthly budget dialog |
 | **Pay** | Platform billing page |
-| **...** → **Refresh billing now** | Billing dobara padho |
-| **...** → **Set spending limit on Meta / Set account budget on Google** | Platform par asli limit |
-| Dialog **Alert me at**, **Pause campaigns at the budget** | Alert % aur auto-pause |
+| **...** → **Refresh billing now** | Read billing again |
+| **...** → **Set spending limit on Meta / Set account budget on Google** | The real limit on the platform |
+| Dialog **Alert me at**, **Pause campaigns at the budget** | Alert % and auto-pause |
 
-**Dhyan rakhein:**
-- Pause budget par turant nahi; spend har sync ke saath aata hai, isliye thoda late ho sakta hai. Hard stop ke liye platform ki apni limit lagao.
-- Auto-pause ke baad campaigns tab tak paused rehte hain jab tak aap resume na karein.
-- Sab platform billing share nahi karte ("<Platform> doesn't share billing with apps.").
-- Alag currency ke accounts ka total "Other currencies not converted" ho sakta hai.
+**Note:**
+- The pause at budget is not instant; spend arrives with each sync, so it can be a little late. For a hard stop, set the platform's own limit.
+- After an auto-pause, campaigns stay paused until you resume them.
+- Not all platforms share billing ("<Platform> doesn't share billing with apps.").
+- The total for accounts in different currencies may show "Other currencies not converted".
 
-**Aam dikkatein:**
-1. Billing "Not checked yet" → agle sync tak ruko, ya **Refresh billing now**.
-2. "Couldn't read billing" toast → login expire; Integrations me **Reconnect**.
-3. "The platform didn't accept the change" → platform ne limit mana ki (jaise card se pay wale Google account me account budget nahi hota).
+**Common problems:**
+1. Billing "Not checked yet" → wait for the next sync, or **Refresh billing now**.
+2. "Couldn't read billing" toast → the login expired; **Reconnect** in Integrations.
+3. "The platform didn't accept the change" → the platform refused the limit (for example, a Google account that pays by card has no account budget).
 
 ---
 
 ## Conversions (Conversions API)
 
-**Kya hai:** Lead ke stage (New, Contacted, Qualified, Won, Lost...) Meta ko (aur Google ko) bhejna taaki platform aap jaise customers aur dhunde. Isme Meta wizard, events log, Google Ads card, **Predicted lead value** aur **Ad audiences** hain.
+**What it is:** Sending lead stages (New, Contacted, Qualified, Won, Lost...) to Meta (and Google) so the platform finds more customers like yours. It has the Meta wizard, events log, Google Ads card, **Predicted lead value** and **Ad audiences**.
 
-**Kahan milta hai:** Manage → **Conversions** → `/w/<workspace>/conversions`.
+**Where to find it:** Manage → **Conversions** → `/w/<workspace>/conversions`.
 
-**Kaun use kar sakta hai:** Dekhna sab. Setup / on-off / Google card / Audiences banana: `integrations:manage` (Owner, Admin). Event **Retry** aur audience **Sync now**: `leads:manage` (Owner, Admin, Manager). Plan me Conversions API chahiye (Growth+, Trial), warna upgrade card. Org locked ho to sab read-only.
+**Who can use it:** Everyone can view. Setup / on-off / Google card / making Audiences: `integrations:manage` (Owner, Admin). Event **Retry** and audience **Sync now**: `leads:manage` (Owner, Admin, Manager). The plan needs Conversions API (Growth+, Trial), otherwise an upgrade card. If the org is locked, everything is read-only.
 
-**Kaise use karein:**
+**How to use it:**
 
 *A. Meta setup wizard (6 steps: Connect, Dataset, Stages, Privacy, Test, Go live)*
-1. **Connect**: "Which Meta account sends the events?" me account chuno (sample / **Connected** / "Access expired: reconnect it first") ya **Advanced: paste a dataset token** (**Dataset access token**; Events Manager → Settings → Generate access token).
-2. **Dataset**: dataset list me se chuno ya **Dataset ID** (5-25 ank) bharo.
-3. **Stages**: har stage ke liye **Send** switch, **Event name**, **Value** (optional). Meta ko sab stages (Lost bhi) bhejna behtar. Kam se kam ek stage on.
-4. **Privacy**: switch **My privacy policy covers sharing lead data** (zaroori). Meta ko lead id, stage, email / phone ke SHA-256 hash jate hain; naam, answers, notes nahi.
-5. **Test**: **Test event code** (Events Manager → Test events) → **Send test**. Sample account me test simulated hota hai.
+1. **Connect**: choose the account in "Which Meta account sends the events?" (sample / **Connected** / "Access expired: reconnect it first") or **Advanced: paste a dataset token** (**Dataset access token**; Events Manager → Settings → Generate access token).
+2. **Dataset**: choose from the dataset list or enter the **Dataset ID** (5-25 digits).
+3. **Stages**: for each stage the **Send** switch, **Event name**, **Value** (optional). It is better to send all stages (Lost too) to Meta. At least one stage must be on.
+4. **Privacy**: switch **My privacy policy covers sharing lead data** (required). Meta gets the lead id, stage, and SHA-256 hash of email / phone; not name, answers or notes.
+5. **Test**: **Test event code** (Events Manager → Test events) → **Send test**. In a sample account the test is simulated.
 6. **Go live**: summary (Account, Dataset, Stages sent). Switch **Also send the current stage of leads from the last 7 days** (optional) → **Turn on sending**.
-7. Navigation: **Back**, **Continue**; left list me ho chuke steps par click karke wapas ja sakte ho.
+7. Navigation: **Back**, **Continue**; you can go back by clicking finished steps in the left list.
 
-*B. Live panel (setup ke baad)*
-1. Upar badge **Live / Paused / Off** (ya **View only**), buttons **Settings** (wizard dobara) aur **Turn off / Turn on**.
-2. Red box agar sending ruk gayi: **Resume**.
-3. Flow strip aur 4 KPIs: **Sent**, **Delivery rate**, **Failed** ("Retry them from the list below"), **Send time** (median). Charts: **Outcome mix**, **Events per day**, **Match keys**.
-4. **Events** list (har kuch second me refresh): filter chips (All, Queued, Sent, Failed, Skipped), **Search lead or campaign**, **Retry failed** (sab failed dubara), row ka retry icon. Row par click → side sheet: tabs **Summary** (Created, Delivered, Matched by, Campaign, Event id, Attempts, Took, Keys), **Sent data**, **Response**, aur **Retry** (agar FAILED / SKIPPED aur match keys hon).
+*B. Live panel (after setup)*
+1. At the top, a badge **Live / Paused / Off** (or **View only**), buttons **Settings** (the wizard again) and **Turn off / Turn on**.
+2. A red box if sending has stopped: **Resume**.
+3. Flow strip and 4 KPIs: **Sent**, **Delivery rate**, **Failed** ("Retry them from the list below"), **Send time** (median). Charts: **Outcome mix**, **Events per day**, **Match keys**.
+4. **Events** list (refreshes every few seconds): filter chips (All, Queued, Sent, Failed, Skipped), **Search lead or campaign**, **Retry failed** (all failed again), the retry icon on a row. Click a row → side sheet: tabs **Summary** (Created, Delivered, Matched by, Campaign, Event id, Attempts, Took, Keys), **Sent data**, **Response**, and **Retry** (if FAILED / SKIPPED and there are match keys).
 
-*C. Google Ads card (offline conversions: jeete hue leads Google ko)*
-1. Card tab dikhta hai jab workspace me Google Ads account ho. **Google Ads account** dropdown, **Conversion action ID** (Google me "Import from clicks" wala action).
-2. **Send through**: **Data Manager API (recommended)** ya legacy **Google Ads API** (sirf agar allowlisted).
-3. Agar likha ho "Your Google sign-in hasn't allowed the Data Manager API yet" to **Allow Data Manager access** dabao aur wahi Google account se dobara sign-in karo.
-4. Tick: privacy policy; (optional) consent ("The people behind these leads consented ..."). **Turn on** (baad me **Save** / **Turn off**).
-5. Sirf wo leads match hote hain jinke visitor ne tracked website par Google ad click kiya tha (gclid).
+*C. Google Ads card (offline conversions: won leads to Google)*
+1. The card tab appears when the workspace has a Google Ads account. **Google Ads account** dropdown, **Conversion action ID** (the "Import from clicks" action in Google).
+2. **Send through**: **Data Manager API (recommended)** or the legacy **Google Ads API** (only if allowlisted).
+3. If it says "Your Google sign-in hasn't allowed the Data Manager API yet", press **Allow Data Manager access** and sign in again with the same Google account.
+4. Tick: privacy policy; (optional) consent ("The people behind these leads consented ..."). **Turn on** (later **Save** / **Turn off**).
+5. Only leads whose visitor clicked a Google ad on the tracked website (gclid) are matched.
 
 *D. Predicted lead value*
-1. Card **Predicted lead value**: har naye lead ko 0-100 score + likely value, roz raat ko aapke Qualified / Won / Lost leads se seekhta hai. Badge **Trained on your leads** ya **Rule-based**; **Retrain now** button (`leads:manage`).
-2. Switch **Send predicted value to ad platforms**: lead ka early conversion predicted value ke saath jata hai. Isme **Meta event name**, **Google: goes as** (Won / Qualified conversion), **Only scores of at least**.
-3. Agar koi Won lead ki value nahi to likha aata hai: "Nothing is sent until some Won leads have a value".
+1. Card **Predicted lead value**: a 0-100 score + likely value for every new lead; it learns every night from your Qualified / Won / Lost leads. Badge **Trained on your leads** or **Rule-based**; **Retrain now** button (`leads:manage`).
+2. Switch **Send predicted value to ad platforms**: the lead's early conversion is sent with the predicted value. It has **Meta event name**, **Google: goes as** (Won / Qualified conversion), **Only scores of at least**.
+3. If no Won lead has a value, it says: "Nothing is sent until some Won leads have a value".
 
 *E. Ad audiences*
-1. **New audience** → **Start from**: **Won customers**, **Qualified leads**, **Bad leads (exclude)**, **Visited pricing, no lead** (is me **Page address contains** + **in the last N days**).
-2. **Send to**: Meta / Google account tick. Privacy checkbox (zaroori); Google ke liye consent checkbox. **Create audience**.
-3. List: status **Off / Paused / Last sync failed / Skipped / Synced / Waiting for first sync**; buttons **Sync now** (ya **Resume and sync**), pause / play, **Sync log** (When, Outcome, Added, Removed, Size), **Remove audience** (Meta / Google par list rahti hai).
-4. Har kuch ghante (AUDIENCE_SYNC_HOURS) auto sync; sirf hashed email / phone jate hain. Meta par ad set me use ke liye kam se kam utne matched log chahiye (card par likha aata hai).
+1. **New audience** → **Start from**: **Won customers**, **Qualified leads**, **Bad leads (exclude)**, **Visited pricing, no lead** (this has **Page address contains** + **in the last N days**).
+2. **Send to**: tick the Meta / Google account. Privacy checkbox (required); for Google, a consent checkbox. **Create audience**.
+3. List: status **Off / Paused / Last sync failed / Skipped / Synced / Waiting for first sync**; buttons **Sync now** (or **Resume and sync**), pause / play, **Sync log** (When, Outcome, Added, Removed, Size), **Remove audience** (the list stays on Meta / Google).
+4. Auto sync every few hours (AUDIENCE_SYNC_HOURS); only hashed email / phone are sent. To use it in an ad set on Meta, at least a certain number of matched people is needed (the card says how many).
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **Set up** (empty state) | Wizard shuru |
+| **Set up** (empty state) | Start the wizard |
 | Wizard **Back / Continue / Send test / Turn on sending** | Setup |
 | **Settings**, **Turn off / Turn on**, **Resume** | Panel controls |
 | Events filter, **Search lead or campaign**, **Retry failed**, row retry | Events log |
-| Event sheet tabs **Summary / Sent data / Response**, **Retry** | Ek event ki detail |
+| Event sheet tabs **Summary / Sent data / Response**, **Retry** | Details of one event |
 | Google card dropdown / ID / radio / ticks / **Turn on** | Google offline conversions |
 | **Retrain now**, **Send predicted value to ad platforms** | Predicted lead value |
 | **New audience**, **Sync now**, **Sync log**, **Remove audience** | Audiences |
 
-**Dhyan rakhein:**
-- Meta ko ads behtar karne me aksar mahina ya zyada events chahiye.
-- Sample (demo) account me bhejna simulated hota hai.
-- Wizard pehle jab tak enable na ho tab tak page par wizard hi dikhta hai (agar aap configure kar sakte hain).
-- "Offline conversions" ka matlab do cheezein: Google card (lead won hone par Google ko) aur **Offline sales** (store sales import, neeche).
+**Note:**
+- Meta often needs a month or more of events to improve ads.
+- In a sample (demo) account, sending is simulated.
+- Until the wizard is enabled, the page shows only the wizard (if you can configure it).
+- "Offline conversions" means two things: the Google card (to Google when a lead is won) and **Offline sales** (store sales import, below).
 
-**Aam dikkatein:**
-1. **Continue** disabled → us step ki shart (account, dataset ID, ek stage, privacy tick) puri nahi.
-2. Events **Failed** → row kholo, **Response** tab me Meta ka error; theek karke **Retry**.
-3. Events **Skipped** → lead me email / phone nahi hai (match key zero).
-4. Google "Sending paused: ..." → pause reason padho; theek karke **Save** / **Turn on**.
+**Common problems:**
+1. **Continue** is disabled → that step's condition (account, dataset ID, one stage, privacy tick) is not met.
+2. Events **Failed** → open the row, see Meta's error in the **Response** tab; fix it and **Retry**.
+3. Events **Skipped** → the lead has no email / phone (zero match keys).
+4. Google "Sending paused: ..." → read the pause reason; fix it and **Save** / **Turn on**.
 
 ---
 
 ## Offline sales
 
-**Kya hai:** Store / POS / phone-order sales ko leads aur ads se match karna, offline revenue aur offline ROAS dekhna, aur chahein to Meta / Google ko Purchase bhejna.
+**What it is:** Matching store / POS / phone-order sales to leads and ads, seeing offline revenue and offline ROAS, and sending Purchase to Meta / Google if you want.
 
-**Kahan milta hai:** Analyze → **Offline sales** → `/w/<workspace>/offline-sales`.
+**Where to find it:** Analyze → **Offline sales** → `/w/<workspace>/offline-sales`.
 
-**Kaun use kar sakta hai:** Report dekhna `data:view` (sab). Import, mappings, Google Sheet: `leads:manage` (Owner, Admin, Manager). "What happens to matched sales" settings badalna: `integrations:manage` (Owner, Admin).
+**Who can use it:** Viewing the report: `data:view` (everyone). Import, mappings, Google Sheet: `leads:manage` (Owner, Admin, Manager). Changing the "What happens to matched sales" settings: `integrations:manage` (Owner, Admin).
 
-**Kaise use karein:**
-1. Upar report: **Offline revenue**, **Match rate**, **Tied to ads**, **Online revenue**, **Offline share**, **Average sale**. Neeche **Online vs offline**, **Offline revenue by campaign** (Sales, Revenue, Spend, Offline ROAS), **How sales were matched**, **By store**, **Latest sales**. Date range upar.
+**How to use it:**
+1. Report at the top: **Offline revenue**, **Match rate**, **Tied to ads**, **Online revenue**, **Offline share**, **Average sale**. Below: **Online vs offline**, **Offline revenue by campaign** (Sales, Revenue, Spend, Offline ROAS), **How sales were matched**, **By store**, **Latest sales**. Date range at the top.
 2. **Import sales** card:
-   1. **Choose a file** (.csv ya .xlsx; max 20,000 rows ya 10 MB; email / phone hashed).
-   2. Columns ko map karo: **Order / bill number**, **Sale date**, **Amount** zaroori; **Currency**, **Customer email**, **Customer phone**, **Google click id (gclid)**, **Meta click id (fbclid)**, **Coupon code**, **Store / branch** optional. **Date format** chuno. **Save this mapping as (optional)** naam do.
+   1. **Choose a file** (.csv or .xlsx; max 20,000 rows or 10 MB; email / phone hashed).
+   2. Map the columns: **Order / bill number**, **Sale date**, **Amount** are required; **Currency**, **Customer email**, **Customer phone**, **Google click id (gclid)**, **Meta click id (fbclid)**, **Coupon code**, **Store / branch** are optional. Choose the **Date format**. Give a name in **Save this mapping as (optional)**.
    3. **Check the rows** → counts: **Rows, Will import, Duplicates, Problems, Matched (first 50)** + sample table.
-   4. **Import N sales** (ya **Change columns**). Result: **Imported, Matched, Leads marked Won, Sent to ad platforms, Skipped**. **Start over** se naya.
-3. **What happens to matched sales** card (switches): **Mark the lead Won and add the sale to its value**, **Send sales to Meta and Google**, **Also send sales that matched nothing**. Neeche coupon codes: **Add code** (CODE + **Campaign**) → **Save codes**.
-4. **Saved mappings and Google Sheets**: **Add a Google Sheet** → **Name**, **Sheet link** ("Anyone with the link can view" hona chahiye), **Read columns**, columns map, **Schedule** (**Every 6 hours / Every 12 hours / Every day / Only when I pull it**) → **Save sheet**. Har saved sheet row par pull (abhi padho) button aur dustbin icon hota hai.
+   4. **Import N sales** (or **Change columns**). Result: **Imported, Matched, Leads marked Won, Sent to ad platforms, Skipped**. **Start over** for a new one.
+3. **What happens to matched sales** card (switches): **Mark the lead Won and add the sale to its value**, **Send sales to Meta and Google**, **Also send sales that matched nothing**. Coupon codes below: **Add code** (CODE + **Campaign**) → **Save codes**.
+4. **Saved mappings and Google Sheets**: **Add a Google Sheet** → **Name**, **Sheet link** (must be "Anyone with the link can view"), **Read columns**, map the columns, **Schedule** (**Every 6 hours / Every 12 hours / Every day / Only when I pull it**) → **Save sheet**. Each saved sheet row has a pull (read now) button and a bin icon.
 5. **Recent imports**: When, From, Rows, Imported, Matched, Skipped.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
 | **Choose a file**, mapping selects, **Date format**, **Check the rows**, **Import N sales**, **Change columns**, **Start over** | File import |
-| 3 switches + **Add code / Save codes** | Matched sales ka behaviour |
+| 3 switches + **Add code / Save codes** | How matched sales behave |
 | **Read columns**, **Schedule**, **Save sheet** | Google Sheet source |
 
-**Dhyan rakhein:** Wahi order number dobara import nahi hota (duplicate skip). Match ka tarika: order / click id (exact), phone / email, website visitor, coupon.
+**Note:** The same order number is not imported twice (duplicate is skipped). Matching is by: order / click id (exact), phone / email, website visitor, coupon.
 
-**Aam dikkatein:** Sab "Not matched" → email / phone / gclid column map karo ya coupon code link karo. "Problems" rows → preview table me error likha hai (date / amount ka format).
+**Common problems:** All "Not matched" → map the email / phone / gclid column or link a coupon code. "Problems" rows → the error is written in the preview table (date / amount format).
 
 ---
 
 ## LTV & true ROAS
 
-**Kya hai:** Pehle order ke baad customer ki kitni kamai (30 / 90 / 180 din), ad spend ke saamne. Shopify aur offline sales dono se.
+**What it is:** How much a customer earns you after the first order (30 / 90 / 180 days), against ad spend. From both Shopify and offline sales.
 
-**Kahan milta hai:** Analyze → **LTV & true ROAS** → `/w/<workspace>/ltv`.
+**Where to find it:** Analyze → **LTV & true ROAS** → `/w/<workspace>/ltv`.
 
-**Kaun use kar sakta hai:** `data:view` (sab). **Sync now** aur store settings `integrations:manage`; **Try a sample store** bhi wahi.
+**Who can use it:** `data:view` (everyone). **Sync now** and store settings need `integrations:manage`; **Try a sample store** needs the same.
 
-**Kaise use karein:**
-1. Store ya offline sales na ho to "Connect a Shopify store": **Connect Shopify** (Integrations par) ya **Try a sample store**.
-2. Upar figures: **New customers, Cost per customer, First-order ROAS, 30-day ROAS, 90-day ROAS, 180-day ROAS**; line: Repeat purchase rate, refunds, "credited by ...".
-3. **Return on ad spend over time** table: toggle **Campaigns / Platforms / Channels**; columns Spend, New customers, Cost per customer, First order, 30 / 90 / 180 days, Repeat rate. `*` ka matlab: sab customers ko utna samay nahi hua, abhi badhega.
-4. **Cohorts**: pehle order ka mahina + channel; **Month 0, +1, +2 ...** revenue per customer.
-5. **Stores**: har store par **Sync now**, switch **Send purchases to Meta and Google**, aur **Discount codes** (CODE → **Campaign**, **Add code**, **Save codes**).
+**How to use it:**
+1. If there is no store or offline sales, you see "Connect a Shopify store": **Connect Shopify** (on Integrations) or **Try a sample store**.
+2. Figures at the top: **New customers, Cost per customer, First-order ROAS, 30-day ROAS, 90-day ROAS, 180-day ROAS**; line: Repeat purchase rate, refunds, "credited by ...".
+3. **Return on ad spend over time** table: toggle **Campaigns / Platforms / Channels**; columns Spend, New customers, Cost per customer, First order, 30 / 90 / 180 days, Repeat rate. `*` means: not all customers have had that much time yet, it will still grow.
+4. **Cohorts**: month of first order + channel; **Month 0, +1, +2 ...** revenue per customer.
+5. **Stores**: **Sync now** on each store, switch **Send purchases to Meta and Google**, and **Discount codes** (CODE → **Campaign**, **Add code**, **Save codes**).
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| Date range | Naye customers ki range |
+| Date range | Range for new customers |
 | **Campaigns / Platforms / Channels** | Table grouping |
-| **Sync now** (store) | Orders turant lao |
-| **Send purchases to Meta and Google** | Har paid order Purchase ban kar jata hai |
-| **Discount codes** | Code ko campaign se jodo |
+| **Sync now** (store) | Fetch orders right away |
+| **Send purchases to Meta and Google** | Every paid order is sent as a Purchase |
+| **Discount codes** | Link a code to a campaign |
 
-**Dhyan rakhein:** Orders har 30 min me aur Shopify webhooks se turant. Purane connect kiye store ko "Reconnect it in Integrations" kahna pad sakta hai (orders padhne ka access).
+**Note:** Orders come every 30 min, and instantly through Shopify webhooks. A store connected earlier may show "Reconnect it in Integrations" (access to read orders).
 
-**Aam dikkatein:** Numbers `—` → us range me naye customers ya spend nahi. 180-day ROAS kam dikhe to `*` dekho (abhi matured nahi).
+**Common problems:** Numbers show `—` → no new customers or spend in that range. If 180-day ROAS looks low, check for `*` (not matured yet).
 
 ---
 
 ## Links & QR codes
 
-**Kya hai:** Naming rule wale UTM links, short links (click count), aur offline ads ke liye QR codes.
+**What it is:** UTM links with naming rules, short links (click count), and QR codes for offline ads.
 
-**Kahan milta hai:** Manage → **Links & QR codes** → `/w/<workspace>/links`. Tabs: **Builder**, **Short links**, **QR codes**, **Check ads**, **Naming rules**.
+**Where to find it:** Manage → **Links & QR codes** → `/w/<workspace>/links`. Tabs: **Builder**, **Short links**, **QR codes**, **Check ads**, **Naming rules**.
 
-**Kaun use kar sakta hai:** Dekhna `data:view`. Banana, archive, naming rules badalna, bulk: `campaigns:edit`. "Also allowed" domains sirf `integrations:manage`.
+**Who can use it:** Viewing: `data:view`. Creating, archiving, changing naming rules, bulk: `campaigns:edit`. "Also allowed" domains only `integrations:manage`.
 
-**Kaise use karein:**
-1. **Builder**: **Page address** (https://...), **Template** (built-in: Meta - Facebook, Meta - Instagram, Google Ads, LinkedIn, TikTok, Microsoft Ads, Snapchat, ya **Custom**, ya aapke saved templates), phir fields **utm_source / utm_medium / utm_campaign / utm_content / utm_term** (naming rule ke hisab se saaf hote hain). Rules todne par lal issues dikhte hain.
-2. Output: **Tagged address**, **Google / Microsoft tracking template** (sirf Google / Microsoft templates par), **Final URL suffix**. Har ek ke aage Copy.
-3. **Name** (jaise "Diwali poster") aur **QR place** (jaise "Andheri station") bharke: **Make short link**, **Make QR code**, **Save as template**.
-4. Short links sirf is workspace ki apni sites par ja sakte hain (ya allowed domains).
+**How to use it:**
+1. **Builder**: **Page address** (https://...), **Template** (built-in: Meta - Facebook, Meta - Instagram, Google Ads, LinkedIn, TikTok, Microsoft Ads, Snapchat, or **Custom**, or your saved templates), then the fields **utm_source / utm_medium / utm_campaign / utm_content / utm_term** (cleaned according to the naming rules). Breaking the rules shows issues in red.
+2. Output: **Tagged address**, **Google / Microsoft tracking template** (only on Google / Microsoft templates), **Final URL suffix**. Copy next to each.
+3. Fill **Name** (like "Diwali poster") and **QR place** (like "Andheri station"), then: **Make short link**, **Make QR code**, **Save as template**.
+4. Short links can point only to this workspace's own sites (or allowed domains).
 5. **Bulk create from CSV**: columns name, destination, source, medium, campaign, content, term, kind (LINK / QR), location, code; max 500 rows → **Create**.
-6. **Short links** / **QR codes** tab: table (Name, Short address, Clicks / Scans, Last), Copy, Archive / Restore, switch **Archived** (archived dikhao). QR rows par **Open** → QR panel: **Error correction** (L 7%, M 15%, Q 25%, H 30%), **Colour**, **Background**, **Logo in the middle** / **Replace logo** (PNG / JPG) + **Show logo**, **Print size** (Sticker 2.5 cm, Flyer 4 cm, A3 poster 10 cm, Standee 20 cm, Hoarding 60 cm), **PNG**, **SVG (any size)**, aur pichhle 90 din ke scans ka chart. Scans Site analytics me **Offline** channel (utm_medium=qr) me aate hain.
-7. **Check ads**: live ads jinki URL missing / tagged nahi / rules ke khilaf hai ("N live ads checked · M need attention").
-8. **Naming rules**: **Allowed utm_...** (comma se), **Lower case only**, **Word separator** (_ , - , .), **Also allowed (one domain per line)** → **Save rules** (ya **Discard**).
+6. **Short links** / **QR codes** tab: table (Name, Short address, Clicks / Scans, Last), Copy, Archive / Restore, switch **Archived** (show archived). **Open** on QR rows → QR panel: **Error correction** (L 7%, M 15%, Q 25%, H 30%), **Colour**, **Background**, **Logo in the middle** / **Replace logo** (PNG / JPG) + **Show logo**, **Print size** (Sticker 2.5 cm, Flyer 4 cm, A3 poster 10 cm, Standee 20 cm, Hoarding 60 cm), **PNG**, **SVG (any size)**, and a chart of scans for the last 90 days. Scans appear in Site analytics under the **Offline** channel (utm_medium=qr).
+7. **Check ads**: live ads whose URL is missing / not tagged / breaks the rules ("N live ads checked · M need attention").
+8. **Naming rules**: **Allowed utm_...** (comma separated), **Lower case only**, **Word separator** (_ , - , .), **Also allowed (one domain per line)** → **Save rules** (or **Discard**).
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| Builder fields, **Make short link / Make QR code / Save as template** | Link banao |
-| Copy icons | Clipboard me |
-| **Archived** switch, archive / restore icon | Purane links |
-| QR **Open** panel controls | QR ka rang, logo, size, download |
-| **Create** (Bulk) | CSV se bahut saare |
+| Builder fields, **Make short link / Make QR code / Save as template** | Make a link |
+| Copy icons | To the clipboard |
+| **Archived** switch, archive / restore icon | Old links |
+| QR **Open** panel controls | QR colour, logo, size, download |
+| **Create** (Bulk) | Many at once from CSV |
 | **Save rules** | Naming rules |
 
-**Dhyan rakhein:** Print kam se kam 2 cm chauda; ~10 guna doori se scan hota hai; badi chhapai se pehle proof test karo. Link preview / bot clicks gine nahi jate.
+**Note:** Print at least 2 cm wide; it scans from about 10 times that distance; test a proof before a large print run. Link preview / bot clicks are not counted.
 
-**Aam dikkatein:**
-1. Short link banate waqt error → destination allowed domain nahi; **Naming rules** me domain jodo (Admin) ya Site analytics me site add karo.
-2. "N naming issues" badge → value naming rules ke bahar hai.
+**Common problems:**
+1. Error while making a short link → the destination is not an allowed domain; add the domain in **Naming rules** (Admin) or add the site in Site analytics.
+2. "N naming issues" badge → a value is outside the naming rules.
 
 ---
 
 ## What we changed (Changes log)
 
-**Kya hai:** Client ke liye kiye gaye badlav (budget, pause, naya campaign, creative, approval) saaf shabdon me. Visible entries client portal aur client updates me "What we changed" dikhti hain.
+**What it is:** Changes made for the client (budget, pause, new campaign, creative, approval) in plain words. Visible entries show as "What we changed" in the client portal and client updates.
 
-**Kahan milta hai:** Client work → **What we changed** → `/w/<workspace>/changes`.
+**Where to find it:** Client work → **What we changed** → `/w/<workspace>/changes`.
 
-**Kaun use kar sakta hai:** Page dekhna `tasks:manage` (Owner, Admin, Manager, Analyst); Client ko "no access". **Add a change**, edit, hide: `campaigns:edit`.
+**Who can use it:** Viewing the page: `tasks:manage` (Owner, Admin, Manager, Analyst); Client sees "no access". **Add a change**, edit, hide: `campaigns:edit`.
 
-**Kaise use karein:**
-1. Page **Last 90 days** list dikhata hai, din ke hisab se. Har entry: type badge (**Budget, Paused, Turned on, New campaign, Creative, Targeting, Approved by you, Other**), automation hui ho to **via ...** badge, **Hidden** badge, title, "Was: ..." (agar aapne title badla), "Why: ...", "By <naam>".
-2. **Add a change**: **What changed** (3+ akshar), **Type**, **Day** (khali = aaj), **Why** (400 akshar tak) → **Save**. Ye wo badlav hain jo Ashniva ke bahar hue (naya landing page, call).
-3. Entry edit (pencil): title ya Why badlo. **Suggest with AI** campaign ke numbers se wajah likhta hai ("Check it before saving"); agar AI nahi to simple template.
-4. Aankh icon: client se **hide** / **show** ("Hidden from the client" / "Shown to the client"). Hidden dekhne ke liye switch **Show hidden**.
-5. Sirf haath se banayi entry me **Delete**.
+**How to use it:**
+1. The page shows the **Last 90 days** list, by day. Each entry: type badge (**Budget, Paused, Turned on, New campaign, Creative, Targeting, Approved by you, Other**), a **via ...** badge if done by automation, **Hidden** badge, title, "Was: ..." (if you changed the title), "Why: ...", "By <name>".
+2. **Add a change**: **What changed** (3+ characters), **Type**, **Day** (empty = today), **Why** (up to 400 characters) → **Save**. These are changes made outside Ashniva (a new landing page, a call).
+3. Edit an entry (pencil): change the title or Why. **Suggest with AI** writes the reason from the campaign's numbers ("Check it before saving"); without AI, a simple template.
+4. Eye icon: **hide** / **show** for the client ("Hidden from the client" / "Shown to the client"). To see hidden ones, use the switch **Show hidden**.
+5. **Delete** is only on entries made by hand.
 
-**Screen par kya hai:**
+**What is on the screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **Add a change** | Nayi manual entry |
-| Eye icon | Client ke liye hide / show |
+| **Add a change** | New manual entry |
+| Eye icon | Hide / show for the client |
 | Pencil icon | Edit |
-| **Suggest with AI** | Wajah ka draft |
-| **Show hidden** | Hidden entries dikhao |
-| **Delete** | Sirf manual entries |
+| **Suggest with AI** | Draft of the reason |
+| **Show hidden** | Show hidden entries |
+| **Delete** | Manual entries only |
 
-**Dhyan rakhein:** Original audit log nahi badalta; sirf dikhne wala text. Auto entries (budget / pause etc.) apne aap bante hain.
+**Note:** The original audit log does not change; only the displayed text does. Auto entries (budget / pause etc.) are created on their own.
 
-**Aam dikkatein:** "No changes yet" → naye badlav hone par aayenge. **Add a change** nahi dikhta → role me `campaigns:edit` nahi.
+**Common problems:** "No changes yet" → they appear when new changes happen. **Add a change** is not visible → your role does not have `campaigns:edit`.
 
 ---
 
 
 
-# Bhaag 3: Leads, Site analytics, Landing pages, Reports, Dashboards
-Sab URLs `/w/<workspace>/...` ke baad hain (workspace = jis client/brand ko aap dekh rahe ho). Sidebar ke groups: **Analyze** (Site analytics, Dashboards, Reports) aur **Manage** (Leads, Landing pages).
+# Part 3: Leads, Site analytics, Landing pages, Reports, Dashboards
+All URLs come after `/w/<workspace>/...` (workspace = the client/brand you are looking at). Sidebar groups: **Analyze** (Site analytics, Dashboards, Reports) and **Manage** (Leads, Landing pages).
 
-Roles ka chhota yaad-dasht:
-- **OWNER / ADMIN**: sab kuch (integrations, leads, dashboards, share).
-- **MANAGER**: leads manage + export, dashboards edit + share, campaigns edit. Integrations nahi.
-- **ANALYST**: sirf data dekhna, dashboards edit (share nahi), tasks. Leads manage nahi.
-- **CLIENT**: sirf dekhna (`data:view`).
+A short reminder of the roles:
+- **OWNER / ADMIN**: everything (integrations, leads, dashboards, share).
+- **MANAGER**: leads manage + export, dashboards edit + share, campaigns edit. No integrations.
+- **ANALYST**: view data only, dashboards edit (no share), tasks. No leads manage.
+- **CLIENT**: view only (`data:view`).
 
 ---
 
 ## Leads (platform gallery)
 
-**Kya hai:** Un logon ki list jo ads, CRM ya website se lead bane. Pehle platform chuno, phir us platform ke leads dekho.
-**Kahan milta hai:** Manage → **Leads**. URL `/w/<workspace>/leads`. Ek platform ke leads: `/w/<workspace>/leads?platform=META`.
-**Kaun use kar sakta hai:** Sab roles dekh sakte hain (CLIENT bhi). Status badalna, note, value, owner: `leads:manage` (OWNER, ADMIN, MANAGER). CSV export: `leads:export` (OWNER, ADMIN, MANAGER).
+**What it is:** A list of people who became leads from ads, CRM or website. First choose a platform, then see that platform's leads.
+**Where to find it:** Manage → **Leads**. URL `/w/<workspace>/leads`. Leads of one platform: `/w/<workspace>/leads?platform=META`.
+**Who can use it:** All roles can view (CLIENT too). Changing status, note, value, owner: `leads:manage` (OWNER, ADMIN, MANAGER). CSV export: `leads:export` (OWNER, ADMIN, MANAGER).
 
-**Kaise use karein:**
-1. Leads kholo. Upar **Leads** page dikhega: "Choose a platform. The next screen lists the people who came in from that platform."
-2. **Lead sync** section me card chuno (abhi sirf **Meta** ke leads sync hote hain; jis platform ke leads pehle se hain uska card bhi aa jata hai) ya **CRM & website** card.
-3. Card pe **Open** dabao. Leads ki list khulegi.
-4. Date range upar **DateRangePicker** se badlo (Today, Last 7/14/30/90 days, Month to date, Last month, ya custom).
-5. Wapas jaane ke liye **All platforms** dabao.
+**How to use it:**
+1. Open Leads. The **Leads** page shows at the top: "Choose a platform. The next screen lists the people who came in from that platform."
+2. Choose a card in the **Lead sync** section (right now only **Meta** leads sync; a platform that already has leads also gets a card) or the **CRM & website** card.
+3. Press **Open** on the card. The list of leads opens.
+4. Change the date range with the **DateRangePicker** at the top (Today, Last 7/14/30/90 days, Month to date, Last month, or custom).
+5. To go back, press **All platforms**.
 
-**Screen par kya hai:**
-| Button / tab / field | Kya karta hai |
+**What is on the screen:**
+| Button / tab / field | What it does |
 |---|---|
-| Date range picker (upar) | Kis dates ke leads dikhane hain. |
-| Platform card (**Open**) | Us platform ke leads kholta hai. Badge me "N leads" ya "No leads". |
-| **CRM & website** card | Webhook / API key se aaye leads. |
-| **Follow-up** cards: **WhatsApp inbox**, **Routing and speed to lead**, **Calls** | Teen alag pages kholte hain (neeche alag section me). |
-| **Lead sync coming soon** (chips) | In platforms ke leads abhi sync nahi hote. Platform ka apna lead export use karo. |
+| Date range picker (top) | Which dates' leads to show. |
+| Platform card (**Open**) | Opens that platform's leads. The badge shows "N leads" or "No leads". |
+| **CRM & website** card | Leads that came from a webhook / API key. |
+| **Follow-up** cards: **WhatsApp inbox**, **Routing and speed to lead**, **Calls** | Open three separate pages (in their own sections below). |
+| **Lead sync coming soon** (chips) | Leads of these platforms do not sync yet. Use the platform's own lead export. |
 
-**Dhyan rakhein:**
-- Sirf **Meta** ka lead sync chalta hai. Baki platforms "coming soon" me hain.
-- Agar kisi platform ke sample/purane leads hain to uska card dikhta hai, warna nahi.
+**Note:**
+- Only **Meta** lead sync works. Other platforms are "coming soon".
+- If a platform has sample/old leads, its card shows, otherwise not.
 
-**Aam dikkatein:**
-- "Couldn't load leads." dikha: **Retry** dabao; phir bhi na ho to date range chhota karo.
-- Meta card me "No leads": Integrations me Meta connected hai ya nahi dekho, aur date range badi karo.
+**Common problems:**
+- "Couldn't load leads." appears: press **Retry**; if it still fails, make the date range shorter.
+- "No leads" on the Meta card: check whether Meta is connected in Integrations, and widen the date range.
 
 ---
 
 ## Meta leads (platform page)
 
-**Kya hai:** Facebook/Instagram Instant Form ke leads, KPIs, charts, filters aur table ke saath.
-**Kahan milta hai:** Leads → **Meta** card → **Open**. `/w/<workspace>/leads?platform=META`.
-**Kaun use kar sakta hai:** Sab dekh sakte hain. Edit `leads:manage` se.
+**What it is:** Leads from Facebook/Instagram Instant Forms, with KPIs, charts, filters and a table.
+**Where to find it:** Leads → **Meta** card → **Open**. `/w/<workspace>/leads?platform=META`.
+**Who can use it:** Everyone can view. Editing needs `leads:manage`.
 
-**Kaise use karein:**
-1. Upar ke 5 KPI tiles dekho.
-2. Status chips se filter karo.
-3. Search box, source buttons, dropdown filters se list chhoti karo.
-4. Row pe click karo to lead details sheet khulti hai (neeche).
-5. Status seedha row ke dropdown se badal sakte ho (manage permission ho to).
+**How to use it:**
+1. Look at the 5 KPI tiles at the top.
+2. Filter with the status chips.
+3. Narrow the list with the search box, source buttons and dropdown filters.
+4. Click a row to open the lead details sheet (below).
+5. You can change the status straight from the row's dropdown (if you have manage permission).
 
-**Screen par kya hai:**
-| Button / tab / field | Kya karta hai |
+**What is on the screen:**
+| Button / tab / field | What it does |
 |---|---|
-| Banner **Leads couldn't be read from Meta** + **Go to Integrations** | Sirf Meta page par. Meta se leads padhne me error aaya (jaise lead access nahi mila). Integrations me jaakar reconnect karo. |
-| KPI **Leads** | Total leads, niche: phone wale, email wale, organic wale. |
-| KPI **Est. cost per lead** | Us din ka ad spend us din ke leads me baant kar. Andaza hai, exact nahi. |
-| KPI **Est. cost per qualified lead** | Sirf jab leads **Qualified** ya **Won** mark ho. |
-| KPI **Busiest hour** | Kis ghante sabse zyada leads aaye (workspace timezone me). |
-| KPI **Top source** | Sabse bada source (Facebook, Instagram, Audience Network, Messenger, Other). |
-| Chips **All statuses** / **New** / **Contacted** / **Qualified** / **Won** / **Lost** | Status ke hisaab se filter. Number = kitne leads. |
-| Chart **When leads come in** | Ghante ke hisaab se leads ka bar chart. |
-| Card **By source** | Source ka % share. |
-| Table **Which campaigns bring leads worth following up** | Campaign ke hisaab se **Leads**, **Qualified**, **Cost per lead**, **Cost per qualified lead**. Tab hi dikhta hai jab leads me campaign ID ho. |
-| Section **Lead ROI** | Spend, **Cost per good lead**, **Revenue** (won leads ki value), **True ROAS**. Niche campaign table me **Spend / Leads / Cost per good lead / Won / Revenue / ROAS / Profit**. Profit tab dikhta hai jab margin set ho. "(N no value)" matlab Won lead jis me value nahi bhari. |
-| Section **Calls by campaign** | Tab dikhta hai jab call tracking me calls ho. |
-| Section **Speed to lead** | Aage "Routing and speed to lead" me samjhaya hai. |
-| **Search name, email, phone…** | Naam/email/phone se dhundho. |
-| Source buttons (**All sources**, Facebook, Instagram …) | Source se filter. |
+| Banner **Leads couldn't be read from Meta** + **Go to Integrations** | Only on the Meta page. An error while reading leads from Meta (for example, no lead access). Go to Integrations and reconnect. |
+| KPI **Leads** | Total leads; below: with phone, with email, organic. |
+| KPI **Est. cost per lead** | That day's ad spend divided among that day's leads. An estimate, not exact. |
+| KPI **Est. cost per qualified lead** | Only when leads are marked **Qualified** or **Won**. |
+| KPI **Busiest hour** | The hour with the most leads (in the workspace timezone). |
+| KPI **Top source** | The biggest source (Facebook, Instagram, Audience Network, Messenger, Other). |
+| Chips **All statuses** / **New** / **Contacted** / **Qualified** / **Won** / **Lost** | Filter by status. Number = how many leads. |
+| Chart **When leads come in** | Bar chart of leads by hour. |
+| Card **By source** | % share of each source. |
+| Table **Which campaigns bring leads worth following up** | By campaign: **Leads**, **Qualified**, **Cost per lead**, **Cost per qualified lead**. Shows only when leads have a campaign ID. |
+| Section **Lead ROI** | Spend, **Cost per good lead**, **Revenue** (value of won leads), **True ROAS**. The campaign table below has **Spend / Leads / Cost per good lead / Won / Revenue / ROAS / Profit**. Profit shows only when margin is set. "(N no value)" means Won leads with no value filled in. |
+| Section **Calls by campaign** | Shows only when call tracking has calls. |
+| Section **Speed to lead** | Explained later in "Routing and speed to lead". |
+| **Search name, email, phone…** | Search by name/email/phone. |
+| Source buttons (**All sources**, Facebook, Instagram …) | Filter by source. |
 | **Sort** | Newest first, Oldest first, Campaign (A–Z), Highest est. cost. |
-| **Campaign**, **Ad set**, **Ad**, **Form** dropdowns | Tab dikhte hain jab ek se zyada option ho. |
+| **Campaign**, **Ad set**, **Ad**, **Form** dropdowns | Show only when there is more than one option. |
 | **Phone** | Any phone / Has phone / No phone. |
 | **Email** | Any email / Has email / No email. |
 | **Paid or organic** | Paid and organic / Paid (from ads) / Organic. |
 | **Quality** | Valid and suspicious (default) / Valid only / Suspicious only / Spam only / Everything, spam too. |
-| **Owner** | Any owner / Nobody yet / member ka naam. Tab dikhta hai jab routing me members hain. |
-| **Clear filters (N)** | Sab narrowing filters hata deta hai (sort aur rows per page rehte hain). |
-| Line "N spam leads are hidden. **Show spam**" | Spam default me chhupa hota hai; ye link spam dikha deta hai. |
-| Table columns **Lead / Received / Source / Campaign / ad / Status / Est. cost** | Row me naam (ya email/phone, warna "Unnamed lead"), owner, status dropdown, score pill, quality badge, note ka chhota hissa. |
+| **Owner** | Any owner / Nobody yet / member's name. Shows only when routing has members. |
+| **Clear filters (N)** | Removes all narrowing filters (sort and rows per page stay). |
+| Line "N spam leads are hidden. **Show spam**" | Spam is hidden by default; this link shows it. |
+| Table columns **Lead / Received / Source / Campaign / ad / Status / Est. cost** | The row has the name (or email/phone, else "Unnamed lead"), owner, status dropdown, score pill, quality badge, a short part of the note. |
 | **Rows per page** (25, 50, 100, 200), **Previous page** / **Next page** | Pagination. Default 50. |
-| **Export CSV** (upar) | Neeche "Export" section dekho. |
+| **Export CSV** (top) | See the "Export" section below. |
 
-**Dhyan rakhein:**
-- Filter, search, sort, date range sab URL me save hote hain. Link copy karke teammate ko bhej sakte ho, wahi view khulega.
-- Koi bhi filter badalne par page 1 par aa jata hai.
-- **Est. cost** hamesha andaza hai (us din ka spend ÷ us din ke leads).
-- CLIENT / ANALYST ko status dropdown ki jagah sirf badge dikhta hai.
+**Note:**
+- Filter, search, sort and date range are all saved in the URL. Copy the link and send it to a teammate, and the same view opens.
+- Changing any filter takes you back to page 1.
+- **Est. cost** is always an estimate (that day's spend ÷ that day's leads).
+- CLIENT / ANALYST see only a badge instead of the status dropdown.
 
-**Aam dikkatein:**
-- "No leads match these filters": **Clear filters** dabao ya date range badi karo.
-- Spam lead nahi dikh raha: Quality me **Spam only** ya **Everything, spam too** chuno.
-- Cost per qualified lead "—": kuch leads ko **Qualified** ya **Won** mark karo.
+**Common problems:**
+- "No leads match these filters": press **Clear filters** or widen the date range.
+- A spam lead is not showing: choose **Spam only** or **Everything, spam too** in Quality.
+- Cost per qualified lead shows "—": mark some leads **Qualified** or **Won**.
 
 ---
 
 ## CRM & website leads
 
-**Kya hai:** Wo leads jo aapka CRM ya website webhook / API key se bhejta hai.
-**Kahan milta hai:** Leads → **CRM & website** card. `/w/<workspace>/leads?platform=CRM`. Connection banane ke liye Integrations → **CRM & website leads**.
-**Kaun use kar sakta hai:** Dekhna sab; status/note: `leads:manage`.
+**What it is:** Leads that your CRM or website sends by webhook / API key.
+**Where to find it:** Leads → **CRM & website** card. `/w/<workspace>/leads?platform=CRM`. To make a connection: Integrations → **CRM & website leads**.
+**Who can use it:** Viewing: everyone; status/note: `leads:manage`.
 
-**Kaise use karein:** Meta wale page jaisa hi (same KPIs, filters, sheet). Fark sirf Value me hai:
-1. Lead row kholo.
-2. CRM lead me **Value** ka input **nahi** hota. Value CRM ki hoti hai; agar CRM ne value bheji hai to sirf "Value ₹..." ek line me dikhti hai, warna kuch nahi dikhta.
-3. Status aur note yahan se badal sakte ho. (Linked CRM ko bhi update jata hai.)
+**How to use it:** Same as the Meta page (same KPIs, filters, sheet). The only difference is in Value:
+1. Open a lead row.
+2. A CRM lead has **no** **Value** input. The value belongs to the CRM; if the CRM sent a value, only one line "Value ₹..." shows, otherwise nothing.
+3. You can change status and note from here. (The linked CRM is updated too.)
 
-**Dhyan rakhein:** Empty state: "Leads your CRM or website sends show up here. Create a connection under Integrations → CRM & website leads."
+**Note:** Empty state: "Leads your CRM or website sends show up here. Create a connection under Integrations → CRM & website leads."
 
-**Aam dikkatein:**
-- Leads nahi aa rahe: Integrations me connection/key sahi hai? Webhook sahi URL par ja raha hai?
-- Value edit nahi ho rahi: ye design se hai, CRM me edit karo.
+**Common problems:**
+- Leads are not coming in: is the connection/key in Integrations correct? Is the webhook going to the right URL?
+- Value cannot be edited: this is by design, edit it in the CRM.
 
 ---
 
 ## Lead details sheet
 
-**Kya hai:** Kisi row pe click karne par right side se khulne wali sheet. Ek lead ka poora kaam yahin hota hai.
-**Kahan milta hai:** Leads list → row click. Link se bhi: `?lead=<id>` (alerts aur speed report se aise hi khulta hai, date range ke bahar ke lead ke liye bhi).
-**Kaun use kar sakta hai:** Dekhna sab; badlav `leads:manage`.
+**What it is:** A sheet that opens from the right side when you click a row. All the work on one lead happens here.
+**Where to find it:** Leads list → row click. Also by link: `?lead=<id>` (alerts and the speed report open it this way, even for a lead outside the date range).
+**Who can use it:** Viewing: everyone; changes: `leads:manage`.
 
-**Kaise use karein:**
-1. Row kholo. Upar naam aur "Lead from <platform> · date, time".
-2. **Status** dropdown se New / Contacted / Qualified / Won / Lost chuno. "Updated <date> by <naam>" dikhta hai.
-3. **Follow-up** me owner chuno, ya **Mark contacted** dabao.
-4. **Value** bharo (non-CRM leads me) aur **Save value** dabao.
-5. **Note** likho aur **Save note** dabao.
+**How to use it:**
+1. Open a row. The name and "Lead from <platform> · date, time" are at the top.
+2. Choose New / Contacted / Qualified / Won / Lost from the **Status** dropdown. "Updated <date> by <name>" is shown.
+3. Choose the owner in **Follow-up**, or press **Mark contacted**.
+4. Fill **Value** (for non-CRM leads) and press **Save value**.
+5. Write a **Note** and press **Save note**.
 
-**Screen par kya hai:**
-| Button / tab / field | Kya karta hai |
+**What is on the screen:**
+| Button / tab / field | What it does |
 |---|---|
-| **Status** | Lead ka stage. Badalte hi toast "Marked <status>" aata hai. |
-| **Follow-up → Owner** (**Lead owner**) | Nobody / member naam ("(away)" agar away) / **Run the routing rules** (rules se auto owner). |
-| **Follow-up → First contact** | "Not yet" + **Mark contacted**, ya "N min after it came in · <kaise>" (status change, phone call, WhatsApp reply, CRM update, marked by hand). |
-| **Follow-up → Instant reply** | Kab WhatsApp template / email gaya, ya error. |
-| **Follow-up → quality badge** + **Lead quality** | Valid / Suspicious / Spam. **Automatic check** ya haath se Valid/Suspicious/Spam. "set by hand" likha aata hai. Reasons ki list niche. |
-| **Follow-up → WhatsApp: Open chat** | Phone ho to WhatsApp inbox me us lead ki chat kholta hai. |
+| **Status** | The lead's stage. When you change it, the toast "Marked <status>" appears. |
+| **Follow-up → Owner** (**Lead owner**) | Nobody / member name ("(away)" if away) / **Run the routing rules** (rules set the owner automatically). |
+| **Follow-up → First contact** | "Not yet" + **Mark contacted**, or "N min after it came in · <how>" (status change, phone call, WhatsApp reply, CRM update, marked by hand). |
+| **Follow-up → Instant reply** | When the WhatsApp template / email was sent, or the error. |
+| **Follow-up → quality badge** + **Lead quality** | Valid / Suspicious / Spam. **Automatic check** or Valid/Suspicious/Spam set by hand. It says "set by hand". The list of reasons is below. |
+| **Follow-up → WhatsApp: Open chat** | If there is a phone, opens that lead's chat in the WhatsApp inbox. |
 | Phone / Email / Received | Contact details. |
-| **Form answers** | Form ke saare jawab. |
-| **Value (<currency>)** + **Save value** | Lead ki kamai. Sirf non-CRM leads me. Number likho (0 ya zyada). **Won** lead me value na ho to peela nudge: "This lead is won. Add what it was worth so your ROAS and profit are real." |
-| **Predicted value** | Score (0-100), kitni value ka lead hone ka andaza, aur upar/neeche karne wale reasons. Tab dikhta hai jab lead score ho chuka ho. |
-| **Note** + **Save note** | Team ka note, max 2,000 characters. Counter dikhta hai. |
-| **Calls** | Is lead ke calls (click karke detail). |
-| **Website journey** | Lead ne website par kya kiya. Hot / Warm / Cold lead, kitne visits, recording dekhne ka button. Tab milta hai jab lead ka email/phone site ke form me typed ho. |
-| Neeche line | Source · campaign · ad · est. cost. |
+| **Form answers** | All the answers from the form. |
+| **Value (<currency>)** + **Save value** | Earnings from the lead. Only for non-CRM leads. Enter a number (0 or more). If a **Won** lead has no value, a yellow nudge shows: "This lead is won. Add what it was worth so your ROAS and profit are real." |
+| **Predicted value** | Score (0-100), an estimate of how valuable the lead will be, and the reasons that raise/lower it. Shows only when the lead has been scored. |
+| **Note** + **Save note** | The team's note, max 2,000 characters. A counter is shown. |
+| **Calls** | Calls of this lead (click for detail). |
+| **Website journey** | What the lead did on the website. Hot / Warm / Cold lead, how many visits, a button to watch the recording. Available only when the lead's email/phone was typed into a form on the site. |
+| Bottom line | Source · campaign · ad · est. cost. |
 
-**Dhyan rakhein:**
-- CLIENT/ANALYST ko status/owner/note read-only dikhte hain.
-- **Save value** / **Save note** tab hi chalte hain jab kuch badla ho.
-- Status badalna apne aap "first contact" bana deta hai (agar New se aage gaye).
+**Note:**
+- CLIENT/ANALYST see status/owner/note as read-only.
+- **Save value** / **Save note** work only when something has changed.
+- Changing the status marks "first contact" by itself (if you moved past New).
 
-**Aam dikkatein:**
-- "Enter a number, zero or more.": Value me sirf number daalo (comma/₹ chal jata hai).
-- Note save nahi ho raha: 2,000 characters se kam rakho.
+**Common problems:**
+- "Enter a number, zero or more.": enter only a number in Value (comma/₹ are accepted).
+- The note is not saving: keep it under 2,000 characters.
 
 ---
 
 ## Lead export (Export CSV)
 
-**Kya hai:** Filter ki hui leads ko CSV me download karna.
-**Kahan milta hai:** Kisi platform ke leads page par upar right **Export CSV**.
-**Kaun use kar sakta hai:** `leads:export` (OWNER, ADMIN, MANAGER). Dusron ko button nahi dikhta.
+**What it is:** Downloading the filtered leads as CSV.
+**Where to find it:** **Export CSV** at the top right of any platform's leads page.
+**Who can use it:** `leads:export` (OWNER, ADMIN, MANAGER). Others do not see the button.
 
-**Kaise use karein:**
-1. Platform kholo, date range aur filters lagao.
-2. **Export CSV** dabao. File `leads-<date>.csv` banti hai.
+**How to use it:**
+1. Open the platform, set the date range and filters.
+2. Press **Export CSV**. The file `leads-<date>.csv` is created.
 
-**Dhyan rakhein:**
-- Leads 0 hon to button disabled rehta hai.
-- Har export audit log me likha jata hai ("leads.exported"), kyunki isme naam/email/phone hote hain.
-- Columns: Date, Time, Name, Email, Phone, Source, Campaign, Ad set, Ad, Form, Est. cost, Status, Value, Note, aur form ke baki sawal.
+**Note:**
+- If there are 0 leads, the button stays disabled.
+- Every export is written in the audit log ("leads.exported"), because it contains name/email/phone.
+- Columns: Date, Time, Name, Email, Phone, Source, Campaign, Ad set, Ad, Form, Est. cost, Status, Value, Note, and the form's other questions.
 
 ---
 
 ## Leads → Routing and speed to lead
 
-**Kya hai:** Naya lead kisko mile, kitni jaldi call ho, turant reply, aur spam kaise pakda jaye. Is page par WhatsApp numbers bhi jodte hain.
-**Kahan milta hai:** Leads → **Routing and speed to lead** card. `/w/<workspace>/leads/routing`. Wapas: **Leads** button.
-**Kaun use kar sakta hai:** Dekhna: sab. Settings, rules, members: `leads:manage`. WhatsApp number jodna/hataana: `integrations:manage` (OWNER, ADMIN).
+**What it is:** Who gets a new lead, how quickly they should be called, instant reply, and how spam is caught. You also add WhatsApp numbers on this page.
+**Where to find it:** Leads → **Routing and speed to lead** card. `/w/<workspace>/leads/routing`. Go back: **Leads** button.
+**Who can use it:** Viewing: everyone. Settings, rules, members: `leads:manage`. Adding/removing a WhatsApp number: `integrations:manage` (OWNER, ADMIN).
 
-**Kaise use karein:**
-1. **Routing, SLA and spam** card me **Assign new leads automatically** on karo.
-2. **Routing rules** me **Add rule** dabao, naam do, conditions lagao, members chuno, **Add rule** dabao. (Simple round-robin: ek rule, sab members, koi condition nahi.)
-3. **Members** me har member ka **Takes leads**, **Cap**, working hours set karo.
-4. **SLA alerts** on karo aur **SLA steps (minutes)** likho (default 5, 15, 60).
-5. **Instant reply** me WhatsApp template ya email on karo.
-6. **Save settings** dabao.
+**How to use it:**
+1. Turn on **Assign new leads automatically** in the **Routing, SLA and spam** card.
+2. In **Routing rules** press **Add rule**, give a name, set conditions, choose members, press **Add rule**. (Simple round-robin: one rule, all members, no condition.)
+3. In **Members**, set **Takes leads**, **Cap** and working hours for each member.
+4. Turn on **SLA alerts** and write **SLA steps (minutes)** (default 5, 15, 60).
+5. In **Instant reply**, turn on the WhatsApp template or email.
+6. Press **Save settings**.
 
-**Screen par kya hai:**
-| Button / tab / field | Kya karta hai |
+**What is on the screen:**
+| Button / tab / field | What it does |
 |---|---|
-| **Assign new leads automatically** | Rules upar se neeche chalte hain; match hone par members baari-baari se lead lete hain. |
-| **SLA alerts** | Lead pehle step tak contact na ho to owner ko alert, phir managers ko agle steps par. |
-| **SLA steps (minutes)** | Poore minutes, comma se alag, jaise `5, 15, 60`. Galat ho to "SLA steps are whole minutes, like 5, 15, 60." |
-| **Escalate to** | Member chips. Koi nahi chuna = owners, admins aur workspace ke managers. |
-| **Repeat window (hours)** | 1–720. Isi phone/email/IP dobara aaye to spam score badhta hai. Default 24. |
-| **Tell Meta about spam** | Off: spam kabhi conversion nahi jata. On: "Lost (bad lead)" signal jata hai. |
-| **Instant reply → WhatsApp template** | Naye valid lead ko approved template turant. WhatsApp connect na ho to disabled. Fields: **Template name**, **Template language** (default en), **Fill {{1}} with the first name**, **Only with a yes on the form**, **Number per campaign** (jab 2+ numbers hon). |
-| **Instant reply → Email** | **Email subject**, **Email message** (`{{name}}` = pehla naam). |
-| **Save settings** | Tab enabled jab kuch badla ho. |
-| **Routing rules → Add rule** | Naya rule. Form: **Rule name**, "When the lead's… (all must match)" conditions, "…goes to (in turn)" members, WhatsApp number (jab 2+). |
-| Condition: **Field** | Platform, Campaign, Source, Region (city, state, country, pincode), Form, Form answer (iske liye **Form question** key bhi). |
-| Condition: **Match** | `contains` ya `is`. |
-| Condition: **Value** | Matching value (jaise `META`). **+ Condition** se aur jodo, X se hatao. |
-| Rule row: switch, **Move up**, **Move down**, **Delete rule** | On/off, order badlo, hatao. Rule ko "Instant reply from" number alag de sakte ho. |
-| **Members** → **Takes leads** switch | Off = Away, lead nahi milega. |
-| **Members** → **Cap** | Max open leads; khali = koi limit nahi. |
-| **Members** → din chips Mon…Sun, **Start**, **End**, **Save hours**, **Any time**, **Set working hours** | Shift. Default shuru karne par Mon–Sat 09:30–18:30. Shift ke baahar ke member skip hote hain. |
-| **WhatsApp Business numbers** | Connected numbers ki list, status **Connected** / **Needs attention**. |
-| **Add a number** / **Connect WhatsApp** | Fields: **Name for the number**, **Phone number ID**, **Access token**, **App secret** (ya Alerts ka WhatsApp channel chuno). |
-| **Edit**, **Make default**, **New webhook address**, **Disconnect** | Number badlo, default banao, naya webhook (Callback URL aur Verify token sirf ek baar dikhte hain, copy kar lo), hatao. |
+| **Assign new leads automatically** | Rules run from top to bottom; on a match, members take leads in turn. |
+| **SLA alerts** | If a lead is not contacted by the first step, an alert to the owner, then to managers at the next steps. |
+| **SLA steps (minutes)** | Whole minutes, comma separated, like `5, 15, 60`. If wrong, "SLA steps are whole minutes, like 5, 15, 60." |
+| **Escalate to** | Member chips. None chosen = owners, admins and the workspace's managers. |
+| **Repeat window (hours)** | 1–720. If the same phone/email/IP comes again, the spam score goes up. Default 24. |
+| **Tell Meta about spam** | Off: spam is never sent as a conversion. On: a "Lost (bad lead)" signal is sent. |
+| **Instant reply → WhatsApp template** | An approved template goes to a new valid lead right away. Disabled if WhatsApp is not connected. Fields: **Template name**, **Template language** (default en), **Fill {{1}} with the first name**, **Only with a yes on the form**, **Number per campaign** (when there are 2+ numbers). |
+| **Instant reply → Email** | **Email subject**, **Email message** (`{{name}}` = first name). |
+| **Save settings** | Enabled only when something has changed. |
+| **Routing rules → Add rule** | New rule. Form: **Rule name**, "When the lead's… (all must match)" conditions, "…goes to (in turn)" members, WhatsApp number (when 2+). |
+| Condition: **Field** | Platform, Campaign, Source, Region (city, state, country, pincode), Form, Form answer (this also needs the **Form question** key). |
+| Condition: **Match** | `contains` or `is`. |
+| Condition: **Value** | The value to match (like `META`). Add more with **+ Condition**, remove with X. |
+| Rule row: switch, **Move up**, **Move down**, **Delete rule** | On/off, change order, remove. You can give a rule a different "Instant reply from" number. |
+| **Members** → **Takes leads** switch | Off = Away, gets no leads. |
+| **Members** → **Cap** | Max open leads; empty = no limit. |
+| **Members** → day chips Mon…Sun, **Start**, **End**, **Save hours**, **Any time**, **Set working hours** | Shift. The starting default is Mon–Sat 09:30–18:30. Members outside their shift are skipped. |
+| **WhatsApp Business numbers** | List of connected numbers, status **Connected** / **Needs attention**. |
+| **Add a number** / **Connect WhatsApp** | Fields: **Name for the number**, **Phone number ID**, **Access token**, **App secret** (or choose the WhatsApp channel from Alerts). |
+| **Edit**, **Make default**, **New webhook address**, **Disconnect** | Change the number, make it default, new webhook (Callback URL and Verify token are shown only once, copy them), remove. |
 
-**Dhyan rakhein:**
-- Ye settings platform sync, webhooks, site forms aur calls: sab sources ke naye leads par lagti hain.
-- Spam ko instant reply nahi jata, na hi us ko jisne form par WhatsApp ke liye "no" kiya.
-- Routing off ho to rules sirf dikhte hain, chalte nahi ("Turn on automatic assignment above for these to run.").
+**Note:**
+- These settings apply to new leads from all sources: platform sync, webhooks, site forms and calls.
+- No instant reply goes to spam, or to someone who said "no" to WhatsApp on the form.
+- If routing is off, rules are only shown, they do not run ("Turn on automatic assignment above for these to run.").
 
-**Aam dikkatein:**
-- Lead kisi ko assign nahi hua: member Away hai, cap bhar gaya, ya shift ke baahar hai.
-- **Add rule** disabled: rule ka naam aur kam se kam ek member chuno.
-- Instant reply nahi gaya: WhatsApp connect nahi, template approved nahi, ya lead ne consent nahi diya.
+**Common problems:**
+- A lead was not assigned to anyone: the member is Away, the cap is full, or they are outside their shift.
+- **Add rule** is disabled: enter the rule name and choose at least one member.
+- Instant reply was not sent: WhatsApp is not connected, the template is not approved, or the lead did not give consent.
 
 ---
 
 ## Speed to lead (report section)
 
-**Kya hai:** Leads ko pehla contact kitni jaldi mila, uska report.
-**Kahan milta hai:** Kisi platform ke leads page par (jab us date range me leads hon).
-**Kaun use kar sakta hai:** Sab dekh sakte hain.
+**What it is:** A report on how quickly leads got their first contact.
+**Where to find it:** On any platform's leads page (when there are leads in that date range).
+**Who can use it:** Everyone can view.
 
-**Screen par kya hai:**
-| Button / tab / field | Kya karta hai |
+**What is on the screen:**
+| Button / tab / field | What it does |
 |---|---|
-| **Median first contact** | Beech ka time pehle contact tak. |
-| **Within N min** | Kitne % leads target ke andar contact hue. |
+| **Median first contact** | The middle value of the time to first contact. |
+| **Within N min** | What % of leads were contacted within the target. |
 | **Contacted** | "X of Y". |
-| **Waiting now** | Abhi tak contact na hue leads. |
-| Tables **By member**, **By campaign** | Naam, Leads, Median, Within N min. |
-| **Waiting longest:** | Sabse zyada intezaar wale leads ke link (owner ke naam ke saath, ya "(nobody)"). |
-| **Routing and SLA** button | Routing page kholta hai. |
+| **Waiting now** | Leads not contacted yet. |
+| Tables **By member**, **By campaign** | Name, Leads, Median, Within N min. |
+| **Waiting longest:** | Links to the leads that have waited longest (with the owner's name, or "(nobody)"). |
+| **Routing and SLA** button | Opens the Routing page. |
 
-**Dhyan rakhein:** Pehla contact = status badalna, call, WhatsApp reply, CRM update, ya **Mark contacted**.
+**Note:** First contact = a status change, call, WhatsApp reply, CRM update, or **Mark contacted**.
 
 ---
 
-## Lead scoring aur spam detection
+## Lead scoring and spam detection
 
-**Kya hai:** Har naye lead ko do check milte hain: (1) **Predicted value** score 0-100, (2) **Valid / Suspicious / Spam** label.
-**Kahan milta hai:**
-- Score aur label: leads list me badges aur lead sheet me **Predicted value** / **Follow-up**.
-- Score ki settings: **Conversions** page par card **Predicted lead value** (Manage → Conversions).
-- Spam settings: Routing page par **Repeat window (hours)** aur **Tell Meta about spam**.
-**Kaun use kar sakta hai:** Dekhna sab. **Retrain now**: `leads:manage`. Predicted value ki settings (Send predicted value to ad platforms, event name, minimum score): `integrations:manage` (OWNER, ADMIN).
+**What it is:** Every new lead gets two checks: (1) a **Predicted value** score 0-100, (2) a **Valid / Suspicious / Spam** label.
+**Where to find it:**
+- Score and label: badges in the leads list and **Predicted value** / **Follow-up** in the lead sheet.
+- Score settings: the **Predicted lead value** card on the **Conversions** page (Manage → Conversions).
+- Spam settings: **Repeat window (hours)** and **Tell Meta about spam** on the Routing page.
+**Who can use it:** Viewing: everyone. **Retrain now**: `leads:manage`. Predicted value settings (Send predicted value to ad platforms, event name, minimum score): `integrations:manage` (OWNER, ADMIN).
 
-**Kaise use karein:**
-1. Leads ko **Qualified**, **Won** ya **Lost** mark karte raho. Isi se model seekhta hai (rozana raat ko retrain hota hai).
-2. Jab tak kaafi marked leads nahi, score "Rule-based" rehta hai. Jab kaafi ho jate hain tab "Trained on your leads".
-3. Conversions page par jaakar **Retrain now** dabao (turant retrain).
-4. Spam galat laga? Lead sheet me **Lead quality** dropdown se **Valid** chuno. Haath se set kiya label baad me automatic check se nahi badalta.
+**How to use it:**
+1. Keep marking leads **Qualified**, **Won** or **Lost**. The model learns from this (it retrains every night).
+2. Until there are enough marked leads, the score stays "Rule-based". Once there are enough, "Trained on your leads".
+3. Go to the Conversions page and press **Retrain now** (retrains right away).
+4. Spam flagged wrongly? Choose **Valid** in the **Lead quality** dropdown in the lead sheet. A label set by hand is not changed later by the automatic check.
 
-**Screen par kya hai (Predicted lead value card, Conversions page):**
-| Button / tab / field | Kya karta hai |
+**What is on the screen (Predicted lead value card, Conversions page):**
+| Button / tab / field | What it does |
 |---|---|
-| Badge **Trained on your leads** / **Rule-based** | Model ki halat; marked leads ka count dikhta hai. |
-| **What the model learned** / **What the rules look at** | Score ko upar/neeche karne wali cheezein (up/down arrow). |
-| **Send predicted value to ad platforms** | On karo to early conversion (predicted value ke saath) Conversions se jata hai. Won leads me value na ho to kuch nahi jata. |
-| **Meta event name** | Alag event, taaki real Qualified/Converted na bane. |
+| Badge **Trained on your leads** / **Rule-based** | The model's state; the count of marked leads is shown. |
+| **What the model learned** / **What the rules look at** | Things that raise/lower the score (up/down arrow). |
+| **Send predicted value to ad platforms** | When on, an early conversion (with the predicted value) is sent through Conversions. If Won leads have no value, nothing is sent. |
+| **Meta event name** | A separate event, so it is not counted as a real Qualified/Converted. |
 | **Google: goes as** | The Won conversion / The Qualified conversion. |
-| **Only scores of at least** | 0-100; 0 = har scored lead. |
+| **Only scores of at least** | 0-100; 0 = every scored lead. |
 
-**Spam kaise pakda jata hai:** Email/phone/naam galat ya test jaise, throwaway email, same phone/email/IP dobara (repeat window me), form page khulne ke 3 second ke andar bheja gaya (bot jaisa), country mel nahi khati. Score 25+ = **Suspicious**, 60+ = **Spam**.
+**How spam is caught:** Email/phone/name that is wrong or looks like a test, throwaway email, same phone/email/IP again (within the repeat window), form sent within 3 seconds of the page opening (like a bot), country does not match. Score 25+ = **Suspicious**, 60+ = **Spam**.
 
-**Dhyan rakhein:**
-- Spam list me chhupa rehta hai, **Lead ROI** me nahi ginta, aur ad platform ko conversion ke roop me nahi jata.
-- Predicted value ek andaza hai, asli kamai nahi.
-- Phone OTP se verify hua ho to lead par "Phone verified with a one-time code." dikhta hai.
+**Note:**
+- Spam stays hidden in the list, is not counted in **Lead ROI**, and is not sent to the ad platform as a conversion.
+- Predicted value is an estimate, not real earnings.
+- If verified by phone OTP, the lead shows "Phone verified with a one-time code."
 
-**Aam dikkatein:**
-- Score hamesha "Rule-based": marked leads kam hain, aur marking badhao.
-- Sahi lead spam ban gaya: lead sheet me **Lead quality** → **Valid**.
+**Common problems:**
+- Score is always "Rule-based": too few marked leads, mark more.
+- A genuine lead became spam: in the lead sheet, **Lead quality** → **Valid**.
 
 ---
 
 ## Leads → WhatsApp inbox
 
-**Kya hai:** Click-to-WhatsApp ads aur leads ki chats, ek jagah. 24 ghante ke andar free reply, uske baad sirf approved template.
-**Kahan milta hai:** Leads → **WhatsApp inbox** card. `/w/<workspace>/leads/whatsapp`. Kisi lead se seedha: `?lead=<id>` (lead sheet → **Open chat**).
-**Kaun use kar sakta hai:** Chats padhna: sab. Reply bhejna: `leads:manage`. Number connect: Routing page par `integrations:manage`.
+**What it is:** Chats from click-to-WhatsApp ads and leads, in one place. Free reply within 24 hours, after that only an approved template.
+**Where to find it:** Leads → **WhatsApp inbox** card. `/w/<workspace>/leads/whatsapp`. Straight from a lead: `?lead=<id>` (lead sheet → **Open chat**).
+**Who can use it:** Reading chats: everyone. Sending replies: `leads:manage`. Connecting a number: `integrations:manage` on the Routing page.
 
-**Kaise use karein:**
-1. Agar "WhatsApp isn't connected" dikhe to **Connect WhatsApp** dabao (Routing page khulega) aur number jodo.
-2. Left list se chat chuno. Right me messages dikhte hain.
-3. Badge "Free reply until <time>" ho to text likho aur **Send** dabao (ya Cmd/Ctrl + Enter).
-4. Badge "Template only" ho (24 ghante beet gaye) to **Approved template** chuno, `{{1}}` jaise values bharo, **Send template** dabao.
-5. Lead jisse abhi chat nahi hui: lead sheet → **Open chat** → "Start a chat with ..." → template bhejo.
+**How to use it:**
+1. If you see "WhatsApp isn't connected", press **Connect WhatsApp** (the Routing page opens) and add a number.
+2. Choose a chat from the left list. Messages show on the right.
+3. If the badge says "Free reply until <time>", type text and press **Send** (or Cmd/Ctrl + Enter).
+4. If the badge says "Template only" (24 hours have passed), choose an **Approved template**, fill values like `{{1}}`, press **Send template**.
+5. A lead you have not chatted with yet: lead sheet → **Open chat** → "Start a chat with ..." → send a template.
 
-**Screen par kya hai:**
-| Button / tab / field | Kya karta hai |
+**What is on the screen:**
+| Button / tab / field | What it does |
 |---|---|
-| **Search chats** | Naam, number, message se. |
-| **Number** dropdown | Tab dikhta hai jab 2+ numbers hon. **All numbers** ya ek number. |
-| Chat row | Naam, last message, unread count, ad ka naam (violet line), kis number par. |
-| Header badge | **Free reply until …** ya **Template only**. |
-| **Lead** button | Chat ke lead ka page kholta hai. |
-| Message bubbles | "Template · <naam> · instant reply" label, image/audio/video/document, location (**Open in Maps**), contacts, tick marks (Sent / Delivered / Read / Failed). |
+| **Search chats** | By name, number, message. |
+| **Number** dropdown | Shows only when there are 2+ numbers. **All numbers** or one number. |
+| Chat row | Name, last message, unread count, ad name (violet line), which number it is on. |
+| Header badge | **Free reply until …** or **Template only**. |
+| **Lead** button | Opens the page of the chat's lead. |
+| Message bubbles | "Template · <name> · instant reply" label, image/audio/video/document, location (**Open in Maps**), contacts, tick marks (Sent / Delivered / Read / Failed). |
 | **Reply** box | Max 4096 characters. |
-| Paperclip (**Send an image or document**) | JPG/PNG image (max 5 MB) ya PDF/Word/Excel/PowerPoint/text (max 25 MB). Box ka text caption ban jata hai. |
-| **Send** | Reply bhejta hai. |
-| **Approved template** dropdown, refresh icon (**Load again**) | Number ke approved templates; naya template aaya to reload karo. Ya "Type a template name instead": **Template name**, **Language**, values comma se. |
-| **Send template** | Template bhejta hai. |
+| Paperclip (**Send an image or document**) | JPG/PNG image (max 5 MB) or PDF/Word/Excel/PowerPoint/text (max 25 MB). The text in the box becomes the caption. |
+| **Send** | Sends the reply. |
+| **Approved template** dropdown, refresh icon (**Load again**) | The number's approved templates; reload if a new template was added. Or "Type a template name instead": **Template name**, **Language**, values comma separated. |
+| **Send template** | Sends the template. |
 
-**Dhyan rakhein:**
-- Business pehla message sirf approved template se bhej sakta hai (WhatsApp ka rule).
-- Chat usi number par rehti hai jis par aayi.
-- ANALYST/CLIENT ko reply box nahi dikhta, "You can read chats but not send."
+**Note:**
+- A business can send the first message only with an approved template (WhatsApp's rule).
+- A chat stays on the number it came to.
+- ANALYST/CLIENT do not see a reply box, "You can read chats but not send."
 
-**Aam dikkatein:**
-- "Couldn't send": 24 ghante ka window band hai ya template galat/approved nahi.
-- Template list khali: number ke token me `whatsapp_business_management` permission chahiye ("Templates couldn't be listed: ...").
-- Chats aa nahi rahi: Routing page par number me **Last webhook** dekho; "None yet" ho to Meta app me Callback URL aur "messages" subscribe karo.
+**Common problems:**
+- "Couldn't send": the 24-hour window is closed, or the template is wrong/not approved.
+- The template list is empty: the number's token needs the `whatsapp_business_management` permission ("Templates couldn't be listed: ...").
+- Chats are not coming in: check **Last webhook** on the number on the Routing page; if it says "None yet", subscribe the Callback URL and "messages" in the Meta app.
 
 ---
 
 ## Leads → Calls (call tracking)
 
-**Kya hai:** Tracking numbers par aaye phone calls: kahan se aaya, uthaya ya nahi, recording, AI score.
-**Kahan milta hai:** Leads → **Calls** card. `/w/<workspace>/leads/calls` (`?tab=setup` se seedha Setup).
-**Kaun use kar sakta hai:** Calls dekhna: sab. Recording sunna, **Score now**: `leads:manage`. Provider, numbers, settings: `integrations:manage` (OWNER, ADMIN).
+**What it is:** Phone calls received on tracking numbers: where from, answered or not, recording, AI score.
+**Where to find it:** Leads → **Calls** card. `/w/<workspace>/leads/calls` (`?tab=setup` goes straight to Setup).
+**Who can use it:** Viewing calls: everyone. Listening to a recording, **Score now**: `leads:manage`. Provider, numbers, settings: `integrations:manage` (OWNER, ADMIN).
 
-**Kaise use karein (setup):**
-1. **Calls** page par **Setup** tab kholo (ya khali page par **Set up call tracking**).
-2. **Telephony provider** me **Exotel** ya **Twilio** chuno. Exotel: **Account SID**, **API key**, **API token**, **Exotel region**. Twilio: **Account SID**, **Auth token**. **Connect** dabao. Token pehle provider se check hota hai, phir encrypted save.
-3. Jo do addresses dikhe (Twilio: Voice URL aur Status callback URL; Exotel: Connect applet dynamic URL aur StatusCallback/Passthru URL) wo provider me paste karo. Ye sirf ek baar dikhte hain.
-4. **Call handling** me **Forward calls to** (aapka business phone) bharo.
-5. **Tracking numbers** me **Add number**: number, label, aur ya to ek source (platform + campaign + UTM source) ya **Website pool (DNI)**.
+**How to use it (setup):**
+1. Open the **Setup** tab on the **Calls** page (or **Set up call tracking** on the empty page).
+2. Choose **Exotel** or **Twilio** in **Telephony provider**. Exotel: **Account SID**, **API key**, **API token**, **Exotel region**. Twilio: **Account SID**, **Auth token**. Press **Connect**. The token is first checked with the provider, then saved encrypted.
+3. Paste the two addresses shown (Twilio: Voice URL and Status callback URL; Exotel: Connect applet dynamic URL and StatusCallback/Passthru URL) into the provider. They are shown only once.
+4. In **Call handling**, fill **Forward calls to** (your business phone).
+5. In **Tracking numbers**, **Add number**: number, label, and either one source (platform + campaign + UTM source) or **Website pool (DNI)**.
 
-**Kaise use karein (roz ka):** **Calls** tab me list dekho, filter lagao, row pe click karke detail kholo.
+**How to use it (daily):** See the list in the **Calls** tab, apply filters, click a row to open the detail.
 
-**Screen par kya hai:**
-| Button / tab / field | Kya karta hai |
+**What is on the screen:**
+| Button / tab / field | What it does |
 |---|---|
-| Tabs **Calls** / **Setup** | Do view. |
-| KPI **Calls**, **Answered** (%), **Missed**, **Qualified (AI)**, **Avg. talk time** | Date range ke totals. |
-| **Search caller number** | Caller se dhundho. |
+| Tabs **Calls** / **Setup** | Two views. |
+| KPI **Calls**, **Answered** (%), **Missed**, **Qualified (AI)**, **Avg. talk time** | Totals for the date range. |
+| **Search caller number** | Search by caller. |
 | **Status** | All statuses / In progress / Answered / Missed / Busy / Failed. |
 | **AI score** | Any score / Qualified / Not qualified / Not scored. |
 | **Outcome** | Booked, Asked the price, Wanted information, Complaint, Spam, Wrong number, other. |
-| Table When / Caller / Source / Status / Talk time / AI score | "New lead" badge agar call se naya lead bana. |
-| **Previous** / **Next** | Jab 1 page se zyada ho. |
+| Table When / Caller / Source / Status / Talk time / AI score | "New lead" badge if the call created a new lead. |
+| **Previous** / **Next** | When there is more than 1 page. |
 | Call detail sheet | Status, talk time, caller, tracking number, ad click type, linked lead, **Recording** player, **AI score** (intent, summary, **Next:** step), **Transcript**. |
-| **Score now** / **Score again** | Recording ko AI se score karta hai. |
+| **Score now** / **Score again** | Scores the recording with AI. |
 | **Calls by campaign** | Spend, Calls, Answered, Qualified, Cost per qualified call. |
-| **Change credentials**, **New webhook address**, **Disconnect** | Provider ki settings. Disconnect par purane calls rehte hain. |
-| **Missed-call alerts** | Missed/busy call par owner/team ko alert. |
-| **Record calls we put through** | Twilio recording. Exotel me recording Connect applet me on karni hoti hai. |
-| **AI call scoring** | Answered, recorded calls ko transcribe + score. AI tokens lagte hain (lagbhag 2,000 per minute). AI provider audio support na kare to disabled. |
-| **Qualified calls qualify the lead** | AI "qualified" bole to New/Contacted lead **Qualified** ho jata hai (aur Meta/Google ko stage jata hai). |
-| **Only accept Exotel webhooks from these IPs (optional)** | Sirf Exotel ke liye IP allow-list. |
-| Tracking numbers table + trash | Number, source, **Calls (30 days)**, hatao. |
-| Number form: **Use** (One source / Website pool), **Ad platform** (Google, Meta, Microsoft, LinkedIn), **Campaign**, **UTM source**, ya pool: **Website**, **Pool source**, **Pool campaign** | Number kiske liye hai. |
+| **Change credentials**, **New webhook address**, **Disconnect** | Provider settings. Old calls stay after Disconnect. |
+| **Missed-call alerts** | Alert to the owner/team on a missed/busy call. |
+| **Record calls we put through** | Twilio recording. In Exotel, recording has to be turned on in the Connect applet. |
+| **AI call scoring** | Transcribes + scores answered, recorded calls. Uses AI tokens (about 2,000 per minute). Disabled if the AI provider does not support audio. |
+| **Qualified calls qualify the lead** | If AI says "qualified", a New/Contacted lead becomes **Qualified** (and the stage goes to Meta/Google). |
+| **Only accept Exotel webhooks from these IPs (optional)** | IP allow-list, for Exotel only. |
+| Tracking numbers table + trash | Number, source, **Calls (30 days)**, remove. |
+| Number form: **Use** (One source / Website pool), **Ad platform** (Google, Meta, Microsoft, LinkedIn), **Campaign**, **UTM source**, or for a pool: **Website**, **Pool source**, **Pool campaign** | What the number is for. |
 
-**Dhyan rakhein:**
-- AI score sirf suggestion hai ("AI scores are suggestions. Check the summary before acting on them.").
-- Provider "No call events yet" dikhaye to webhook addresses abhi provider me nahi lage.
-- Pool (DNI) numbers: website par har visitor ko alag number dikhta hai, call 1 ghante ke andar us visit aur ad click se judti hai.
+**Note:**
+- AI score is only a suggestion ("AI scores are suggestions. Check the summary before acting on them.").
+- If the provider shows "No call events yet", the webhook addresses have not been set in the provider yet.
+- Pool (DNI) numbers: each website visitor sees a different number, and a call within 1 hour is linked to that visit and ad click.
 
-**Aam dikkatein:**
-- "Couldn't connect": SID/token galat ya region galat (India vs Singapore).
-- Recording nahi chal rahi: provider me recording on nahi, ya aapke paas `leads:manage` nahi.
-- Call kisi ad se nahi juda: call main number par aayi (tracking number par nahi).
+**Common problems:**
+- "Couldn't connect": wrong SID/token or wrong region (India vs Singapore).
+- Recording does not play: recording is not on in the provider, or you do not have `leads:manage`.
+- A call is not linked to any ad: the call came to the main number (not a tracking number).
 
 ---
 
 ## Site analytics
 
-**Kya hai:** Aapki website par visitors ne kya kiya, ad click se form tak. Ek workspace me ek ya zyada websites.
-**Kahan milta hai:** Analyze → **Site analytics**. `/w/<workspace>/site`.
-**Kaun use kar sakta hai:** Dekhna: `data:view` (sab roles, CLIENT bhi). Website jodna/hataana, goals, recordings delete, share links, server-side, call numbers: `integrations:manage` (OWNER, ADMIN). A/B tests aur AI summary regenerate: `campaigns:edit` (OWNER, ADMIN, MANAGER).
+**What it is:** What visitors did on your website, from ad click to form. One or more websites in one workspace.
+**Where to find it:** Analyze → **Site analytics**. `/w/<workspace>/site`.
+**Who can use it:** Viewing: `data:view` (all roles, CLIENT too). Adding/removing a website, goals, deleting recordings, share links, server-side, call numbers: `integrations:manage` (OWNER, ADMIN). A/B tests and regenerating the AI summary: `campaigns:edit` (OWNER, ADMIN, MANAGER).
 
-**Kaise use karein (pehli baar):**
-1. Page par "Add the website you want to track" dikhega. **Name** aur **Website address** (jaise acme.com) bharo, **Add website** dabao. (Sirf owner/admin kar sakte hain; baaki ko "An owner or admin can add the first website for this workspace." dikhta hai.)
-2. **Install & goals** tab kholo, script copy karke site ke `<head>` me ya Google Tag Manager me paste karo.
-3. Pehla visit aane par "Receiving data · last visit ..." dikhega.
+**How to use it (first time):**
+1. The page shows "Add the website you want to track". Fill **Name** and **Website address** (like acme.com), press **Add website**. (Only owner/admin can do this; others see "An owner or admin can add the first website for this workspace.")
+2. Open the **Install & goals** tab, copy the script and paste it in the site's `<head>` or in Google Tag Manager.
+3. When the first visit arrives, "Receiving data · last visit ..." appears.
 
-**Screen par kya hai (upar, har tab ke liye):**
-| Button / tab / field | Kya karta hai |
+**What is on the screen (top, for every tab):**
+| Button / tab / field | What it does |
 |---|---|
-| **Website** dropdown | Jab 1+ websites hon. Naam · domain. |
-| Date range picker | Live, Experiments aur Install & goals ko chhod kar sab tabs me. |
+| **Website** dropdown | When there are 1+ websites. Name · domain. |
+| Date range picker | In all tabs except Live, Experiments and Install & goals. |
 | Tabs | **Overview**, **Live**, **Funnels**, **Clicks & scroll**, **Problems & speed**, **Ads & leads**, **Returning**, **Forms**, **Recordings**, **Experiments**, **Install & goals**. |
 
 ### Tab: Overview
-**Screen par:** **AI summary** (ya "Last week in short" jab AI band ho), **What to fix next**, KPIs **Visitors, Sessions, Page views, Bounce rate, Time on site, Goals reached**, chart **Visitors**, **Where visitors come from**, **Devices**, **Top pages** (Views, Visitors, Time, Scroll), **Campaigns** (UTM wale), **Goals**.
-| Button | Kya karta hai |
+**On the screen:** **AI summary** (or "Last week in short" when AI is off), **What to fix next**, KPIs **Visitors, Sessions, Page views, Bounce rate, Time on site, Goals reached**, chart **Visitors**, **Where visitors come from**, **Devices**, **Top pages** (Views, Visitors, Time, Scroll), **Campaigns** (with UTM), **Goals**.
+| Button | What it does |
 |---|---|
-| **Summary language** (English / Hindi (Hinglish, Roman script)) | AI summary ki bhasha. `campaigns:edit` chahiye. |
-| **Regenerate** | Summary dobara likhta hai. Hafte me limited baar; button ke hover me "N regenerations left this week". |
-| **What to fix next** ke items | Click karne par us tab par le jate hain jahan problem hai. |
-| Bot note (**BotFilteredNote**) | Bot visits kitne hataye gaye, uski chhoti line. |
+| **Summary language** | This option is gone. The AI summary is in English only. `campaigns:edit` is required. |
+| **Regenerate** | Writes the summary again. Limited times per week; hovering over the button shows "N regenerations left this week". |
+| **What to fix next** items | Clicking one takes you to the tab where the problem is. |
+| Bot note (**BotFilteredNote**) | A short line on how many bot visits were removed. |
 
 ### Tab: Live
-Abhi site par kitne log hain (last 5 minutes), **Pages being viewed**, **Latest activity** (kuch seconds me update, channel badge aur #visitor).
-Date range yahan nahi lagti. Khali ho to: "Nobody right now. Visitors show up here once the tracking script is on your website (Install tab)."
+How many people are on the site now (last 5 minutes), **Pages being viewed**, **Latest activity** (updates every few seconds, channel badge and #visitor).
+The date range does not apply here. When empty: "Nobody right now. Visitors show up here once the tracking script is on your website (Install tab)."
 
 ### Tab: Funnels
-Steps banao, phir **Show funnel** dabao.
-| Button / field | Kya karta hai |
+Build steps, then press **Show funnel**.
+| Button / field | What it does |
 |---|---|
-| **Step N name**, **type** (Page / Event), **match** | Har step. Page = path (`/pricing`; us path aur uske neeche ke pages match; `/` sirf home), Event = event ka naam (jaise `form_submit`). |
+| **Step N name**, **type** (Page / Event), **match** | Each step. Page = path (`/pricing`; that path and pages under it match; `/` is only the home page), Event = the event name (like `form_submit`). |
 | **Add step** | Max 8 steps. |
-| **Remove step** | Kam se kam 2 steps rehte hain. |
-| **Show funnel** | Result me har step par sessions, % of first, "N% left before this step". |
+| **Remove step** | At least 2 steps stay. |
+| **Show funnel** | The result shows sessions at each step, % of first, "N% left before this step". |
 
 ### Tab: Clicks & scroll
-Heatmap. **Page** dropdown (path · views), **Device** (All devices / Desktop / Mobile / Tablet), **Campaign or ad**, **Ad platform or channel** aur **Clear** (kis ad se aaye visitors ka heatmap), **Show the page behind** (page iframe me peeche dikhata hai; kuch sites iframe me nahi khulti, tab blank rehta hai, dots phir bhi sahi hain).
-Cards: **Click heatmap**, **How far people scroll** (25%, 50%, 75%, Bottom), **Most clicked** (rage/dead click count ke saath).
+Heatmap. **Page** dropdown (path · views), **Device** (All devices / Desktop / Mobile / Tablet), **Campaign or ad**, **Ad platform or channel** and **Clear** (heatmap of visitors from a given ad), **Show the page behind** (shows the page behind in an iframe; some sites do not open in an iframe, the tab stays blank, the dots are still correct).
+Cards: **Click heatmap**, **How far people scroll** (25%, 50%, 75%, Bottom), **Most clicked** (with rage/dead click count).
 
 ### Tab: Problems & speed
-KPIs **Frustrated visits** (rage click ya error wale %), aur 3 vitals (LCP, INP, CLS jaise; **Good / Needs work / Poor**). **Rage clicks**, **Dead clicks**, **Errors on the site**, **Page speed** (75th percentile, page ke hisaab se). Speed tab dikhti hai jab visitors page chhodte hain, isliye shuru me khali ho sakti hai.
+KPIs **Frustrated visits** (% with a rage click or error), and 3 vitals (like LCP, INP, CLS; **Good / Needs work / Poor**). **Rage clicks**, **Dead clicks**, **Errors on the site**, **Page speed** (75th percentile, per page). Speed is sent when visitors leave a page, so it can be empty at first.
 
 ### Tab: Ads & leads
-| Card | Kya batata hai |
+| Card | What it tells you |
 |---|---|
-| **Money lost to website problems** | Ad paise ka kitna hissa un visits par gaya jo problem se takraye (andaza). |
-| **Do the ads match the page?** | Har live ad ke shabd vs landing page ke shabd: Matches / Partly matches / Does not match, aur "Left at once" %. |
-| **Tag your ads** / **Live ads that need tags** | Jin ads me UTM tags nahi ya galat hain. **Show fix** se sahi address dikhta hai. |
-| **Calls & WhatsApp** | **Call button taps**, **WhatsApp taps**, **Phone calls**, kaun si campaign se; **Pages people tapped on**, **Latest calls**. |
+| **Money lost to website problems** | How much of the ad money went on visits that hit a problem (estimate). |
+| **Do the ads match the page?** | Words of each live ad vs words of the landing page: Matches / Partly matches / Does not match, and "Left at once" %. |
+| **Tag your ads** / **Live ads that need tags** | Ads with missing or wrong UTM tags. **Show fix** shows the correct address. |
+| **Calls & WhatsApp** | **Call button taps**, **WhatsApp taps**, **Phone calls**, from which campaign; **Pages people tapped on**, **Latest calls**. |
 | **Which ads and channels brought the leads** | First touch vs last touch leads, Visit to lead, Qualified, Won. |
-| **Credit across every visit** | **Attribution model** aur **Group by** (Campaigns / Channels) chuno, credit baanta jata hai. |
-| **Paths to a lead** | Lead banne se pehle ke visits ka order. |
-Khali ho to: "Nothing to credit yet" (jab tak visitor form me email/phone daal kar lead na bane, aur CRM me add kiye leads visit nahi banate).
+| **Credit across every visit** | Choose **Attribution model** and **Group by** (Campaigns / Channels), and the credit is split. |
+| **Paths to a lead** | The order of visits before someone became a lead. |
+When empty: "Nothing to credit yet" (until a visitor enters email/phone in a form and becomes a lead; leads added in the CRM do not create visits).
 
 ### Tab: Returning
-**Do visitors come back?**: har hafte ke naye visitors aur agle hafto me kitne wapas aaye (rang jitna gehra, % utna zyada).
+**Do visitors come back?**: new visitors each week and how many came back in the following weeks (the darker the colour, the higher the %).
 
 ### Tab: Forms
-Forms ki list: **Started**, **Sent**, **Gave up**, **Completed**. Row pe click karne par **Field by field**: **Visits, Avg time, Re-visits, Left empty, Errors, Gave up here**. Kaunsa field log chhodte hain wo upar line me aata hai. Sirf field ke naam rakhe jate hain, jo likha gaya wo nahi.
+List of forms: **Started**, **Sent**, **Gave up**, **Completed**. Click a row for **Field by field**: **Visits, Avg time, Re-visits, Left empty, Errors, Gave up here**. The field people give up on is named in the line at the top. Only field names are stored, not what was typed.
 
 ### Tab: Recordings
-Session replay. Left list: filter **All / Frustrated / Converted**, har row me path, time, duration, device. Right me player: **Play** / **Pause**, speed **1x / 2x / 4x**, "idle time is skipped". Niche **Recording summary** (language **English** / **Hinglish**, **Summarize visit**, **Explain this page**; AI ya plain summary; typed text kabhi nahi padha jata). **Delete recording** (owner/admin).
-Agar recording off ho: "Session replay is off. Turn it on in Install & goals, then new visits are recorded."
+Session replay. Left list: filter **All / Frustrated / Converted**, each row has path, time, duration, device. Player on the right: **Play** / **Pause**, speed **1x / 2x / 4x**, "idle time is skipped". Below, **Recording summary** (in English only; the language option is gone; **Summarize visit**, **Explain this page**; AI or plain summary; typed text is never read). **Delete recording** (owner/admin).
+If recording is off: "Session replay is off. Turn it on in Install & goals, then new visits are recorded."
 
 ### Tab: Experiments (A/B tests)
 Section **A/B tests** ("Each visitor always sees the same version").
-| Button / field | Kya karta hai |
+| Button / field | What it does |
 |---|---|
-| **New test** | `campaigns:edit`. Fields: **Name**, **Page** (path), **Goal** (jaise form_submit ya "Goal: <aapka goal>"). |
-| Variant A | Original page (change nahi). |
-| Variant B, C, D (**Add a variant**, max 4) | Naam, % visitors (total 100 hona chahiye; "Split adds up to N%"). Type: **Change this page** (selector + **Replace text** / **Hide it** / **Change link to**, max 10 changes) ya **Send to another page**. |
-| **Save test** | Draft banta hai. |
-| **Start**, **Pause**, **Stop** | Chalao, roko, band karo (stop par sab visitors original dekhte hain; numbers rehte hain). |
-| **Pick** (variant row) | Winner chuno; test ruk jata hai. |
-| **Delete** | Sirf Draft ya Stopped test. |
-Table: Visitors, Conversions, Rate, vs original, **Chance to be best**. Winner tab banta hai jab ek variant ke best hone ki sambhavna kaafi ho; upar line batati hai.
-Changes sirf text badalte, element chhupate ya link badalte hain; code kabhi add nahi karte.
+| **New test** | `campaigns:edit`. Fields: **Name**, **Page** (path), **Goal** (like form_submit or "Goal: <your goal>"). |
+| Variant A | The original page (no change). |
+| Variant B, C, D (**Add a variant**, max 4) | Name, % of visitors (total must be 100; "Split adds up to N%"). Type: **Change this page** (selector + **Replace text** / **Hide it** / **Change link to**, max 10 changes) or **Send to another page**. |
+| **Save test** | Creates a draft. |
+| **Start**, **Pause**, **Stop** | Run, pause, end (on stop all visitors see the original; the numbers stay). |
+| **Pick** (variant row) | Choose the winner; the test stops. |
+| **Delete** | Only a Draft or Stopped test. |
+Table: Visitors, Conversions, Rate, vs original, **Chance to be best**. A winner is declared only when one variant's chance of being best is high enough; the line at the top says so.
+Changes only change text, hide elements or change links; they never add code.
 
 ### Tab: Install & goals
-| Card | Kya karta hai |
+| Card | What it does |
 |---|---|
-| **Add it to the website** | Script snippet, **Copy code**, "Waiting for the first visit…" ya "Receiving data". Cookie banner ke liye `data-require-consent` / `data-banner`. |
-| **Goals** | Max 20. **Add goal**: **Name**, type **Page** / **Event**, match (jaise `/thank-you`, `form_submit`). **Save goals**. |
-| **Tag builder** | Landing page URL daalo, platform chuno, UTM tags wala address copy karo. |
-| **Session replay** | Checkbox "Record visits on <domain>", **Share of visits recorded** (1–100%) + **Save**. 30 din baad recordings delete. Consent na dene wale ya Do Not Track wale record nahi hote. |
-| **Automatic actions** | **Pause ads when their page breaks** (form bhejna band ho ya errors aaye to us page par land karne wali campaigns pause) aur **Client emails** (har Monday 9:00 weekly email, max 5). |
-| **Call tracking** | **Main phone number**, optional selector, **Tracking numbers** (**Add**), **Call log address** (**Make the address** / **Make a new address**; sirf ek baar dikhta hai). |
-| **Linked domains** | Aapke dusre domains (booking/checkout), max 10, **Add**, **Save**. |
-| **Server-side tracking** | First-party path (jaise `/_a`) + Nginx / Cloudflare Worker / Vercel / Apache setup, proxy secret, server events secret, excluded referrers/IPs. |
-| **Share with your client** | **Link name**, **Expires** (Never / 30 din / 90 din / ek saal), checkbox "Let the client mark leads good or bad…", **Create link**, **Copy**, **Turn off**. |
-| **Remove this site** | **Remove site** (confirm ke baad). Purana data dikhna band. |
-Kaun: in sab cards me edit `integrations:manage`; share links aur remove sirf unko dikhte hain jinke paas wo permission hai (Manager ko ye cards read-only/hidden).
+| **Add it to the website** | Script snippet, **Copy code**, "Waiting for the first visit…" or "Receiving data". `data-require-consent` / `data-banner` for a cookie banner. |
+| **Goals** | Max 20. **Add goal**: **Name**, type **Page** / **Event**, match (like `/thank-you`, `form_submit`). **Save goals**. |
+| **Tag builder** | Enter the landing page URL, choose a platform, copy the address with UTM tags. |
+| **Session replay** | Checkbox "Record visits on <domain>", **Share of visits recorded** (1–100%) + **Save**. Recordings are deleted after 30 days. People who do not give consent or use Do Not Track are not recorded. |
+| **Automatic actions** | **Pause ads when their page breaks** (if the form stops sending or errors appear, campaigns that land on that page are paused) and **Client emails** (weekly email every Monday 9:00, max 5). |
+| **Call tracking** | **Main phone number**, optional selector, **Tracking numbers** (**Add**), **Call log address** (**Make the address** / **Make a new address**; shown only once). |
+| **Linked domains** | Your other domains (booking/checkout), max 10, **Add**, **Save**. |
+| **Server-side tracking** | First-party path (like `/_a`) + Nginx / Cloudflare Worker / Vercel / Apache setup, proxy secret, server events secret, excluded referrers/IPs. |
+| **Share with your client** | **Link name**, **Expires** (Never / 30 days / 90 days / one year), checkbox "Let the client mark leads good or bad…", **Create link**, **Copy**, **Turn off**. |
+| **Remove this site** | **Remove site** (after confirm). Old data is no longer shown. |
+Who: editing in all these cards needs `integrations:manage`; share links and remove are visible only to those who have that permission (for a Manager these cards are read-only/hidden).
 
-**Dhyan rakhein (poore Site analytics ke):**
-- Data tab aata hai jab script site par lag chuki ho aur visit hon.
-- Email/phone jo form me type hota hai wo sirf one-way hash me rakha jata hai. Password aur card field kabhi nahi padhe jate. `data-ashniva-ignore` lagao to form/field skip hota hai.
-- Tabs data tab hi mangaate hain jab aap us tab par ho, isliye pehli baar thoda loading dikhe to normal hai.
+**Note (for all of Site analytics):**
+- Data appears only after the script is on the site and there are visits.
+- Email/phone typed in a form is kept only as a one-way hash. Password and card fields are never read. Add `data-ashniva-ignore` and the form/field is skipped.
+- Tabs fetch data only when you are on that tab, so a short loading state the first time is normal.
 
-**Aam dikkatein:**
-- "Waiting for the first visit…": script `<head>` me nahi hai, ya cache/ad-blocker. Snippet dobara check karo, ek baar site kholo.
-- Funnel me 0: step ka path galat hai (`/pricing` vs `/pricing/`) ya event ka naam match nahi.
-- Heatmap khali: us path par abhi clicks nahi aaye; date range badi karo.
-- Recording nahi: **Install & goals** me Session replay on karo, Share % 1 se zyada rakho.
+**Common problems:**
+- "Waiting for the first visit…": the script is not in `<head>`, or cache/ad-blocker. Check the snippet again and open the site once.
+- 0 in the funnel: the step path is wrong (`/pricing` vs `/pricing/`) or the event name does not match.
+- Empty heatmap: no clicks on that path yet; widen the date range.
+- No recording: turn on Session replay in **Install & goals**, keep Share % above 1.
 
 ---
 
 ## Public client link (/share/[token])
 
-**Kya hai:** Client ke liye bina login wala read-only site analytics page.
-**Kahan milta hai:** Link `https://<app>/share/<token>`. Banta hai Site analytics → **Install & goals** → **Share with your client** se.
-**Kaun use kar sakta hai:** Banane/band karne wala: `integrations:manage`. Dekhne wala: koi bhi jiske paas link hai.
+**What it is:** A read-only site analytics page for the client, with no login.
+**Where to find it:** Link `https://<app>/share/<token>`. Made from Site analytics → **Install & goals** → **Share with your client**.
+**Who can use it:** To make/turn off: `integrations:manage`. To view: anyone who has the link.
 
-**Kaise use karein:**
-1. **Install & goals** → **Share with your client** → naam, expiry chuno → **Create link**. Link apne aap copy hota hai.
-2. Client ko bhejo. Wo upar **7 days / 30 days / 90 days** chun sakta hai.
-3. Band karna ho to us link ke saamne **Turn off**.
+**How to use it:**
+1. **Install & goals** → **Share with your client** → choose name and expiry → **Create link**. The link is copied automatically.
+2. Send it to the client. They can choose **7 days / 30 days / 90 days** at the top.
+3. To turn it off, press **Turn off** next to that link.
 
-**Screen par kya hai:** Tabs **Overview**, **Ads & leads**, **Returning**, **Forms**, **Problems & speed**, aur (agar link me "Let the client mark leads good or bad" on tha) **Your leads**. **Your leads** me har lead par **Good** / **Not good** aur **Add note** / **Edit note** (max 500 characters). Naam/contact chhupe rehte hain.
+**What is on the screen:** Tabs **Overview**, **Ads & leads**, **Returning**, **Forms**, **Problems & speed**, and (if "Let the client mark leads good or bad" was on for the link) **Your leads**. In **Your leads**, each lead has **Good** / **Not good** and **Add note** / **Edit note** (max 500 characters). Name/contact stay hidden.
 
-**Dhyan rakhein:** Recordings, Live feed, individual leads kabhi nahi dikhte. Header me agency ka logo/naam aur rang aata hai. Link band/expire ho to "This link isn't available. It may have expired or been turned off. Ask the sender for a new one."
+**Note:** Recordings, Live feed and individual leads are never shown. The header shows the agency's logo/name and colour. If the link is off/expired: "This link isn't available. It may have expired or been turned off. Ask the sender for a new one."
 
-**Aam dikkatein:** Client ko "This link isn't available": expire ho gaya ya Turn off hua; naya link banao.
+**Common problems:** Client sees "This link isn't available": it expired or was turned off; make a new link.
 
 ---
 
 ## Landing pages
 
-**Kya hai:** Ads ke liye tez pages, blocks se banaye, lead form ke saath. Lead **Leads** me "Landing page" source ke saath aata hai (UTM aur click id ke saath).
-**Kahan milta hai:** Manage → **Landing pages**. `/w/<workspace>/pages`. Editor: `/w/<workspace>/pages/<pageId>`.
-**Kaun use kar sakta hai:** Dekhna: `data:view` (sab). Banana, edit, publish, domain: `campaigns:edit` (OWNER, ADMIN, MANAGER). Dusron ko "A manager can make pages here."
+**What it is:** Fast pages for ads, built from blocks, with a lead form. The lead comes into **Leads** with the source "Landing page" (with UTM and click id).
+**Where to find it:** Manage → **Landing pages**. `/w/<workspace>/pages`. Editor: `/w/<workspace>/pages/<pageId>`.
+**Who can use it:** Viewing: `data:view` (everyone). Create, edit, publish, domain: `campaigns:edit` (OWNER, ADMIN, MANAGER). Others see "A manager can make pages here."
 
-**Kaise use karein:**
-1. **New page** dabao. **Page name**, **Address** (khali chhodo to naam se ban jata hai), **Tracked site (script, A/B tests, consent)**, **Start from** (**Lead form page** / **Blank page**). **Create page**.
-2. Editor khulta hai. Blocks jodo, edit karo, **Save**.
-3. **Publish** dabao (agar unsaved ho to pehle save ho jata hai). Page "Live" ho jata hai.
-4. Overview me **View** se live page kholo.
-5. Badlav ke baad **Publish changes** dabao. Band karna ho to **Unpublish**.
+**How to use it:**
+1. Press **New page**. **Page name**, **Address** (leave empty and it is made from the name), **Tracked site (script, A/B tests, consent)**, **Start from** (**Lead form page** / **Blank page**). **Create page**.
+2. The editor opens. Add blocks, edit, **Save**.
+3. Press **Publish** (unsaved changes are saved first). The page becomes "Live".
+4. Open the live page with **View** in the overview.
+5. After changes, press **Publish changes**. To take it down, **Unpublish**.
 
-**Screen par kya hai (Landing pages overview):**
-| Button / tab / field | Kya karta hai |
+**What is on the screen (Landing pages overview):**
+| Button / tab / field | What it does |
 |---|---|
-| Table **Page / Status / Leads** | Status **Live** ya **Draft**, "Unpublished changes" badge, form submissions ka count. |
-| **View** | Live page naye tab me (sirf Live pages). |
-| **Pages address** + **Change** | Aapke pages ka common address `/p/<address>/…`. Badalne par purane links band ho jate hain. |
-| **Your own domain**: host daalo, **Add domain** | Apna domain (jaise offers.yourbrand.com). CNAME dikhega; **TXT name**, **TXT value** copy karo; **Check TXT record** ya **Check file** se verify karo. Verified hone par badge **Verified**. |
-| **Home page** (domain row) | Us domain ka home page published pages me se. |
-| **Remove domain** (trash) | Domain hatao. |
-| **Forms and consent**: **Site**, **Abandoned forms** (Off / Our landing page forms / Landing page forms and the site's own forms), **Google Consent Mode v2** (Off / Ask in the EEA, UK and Switzerland / Ask everywhere) + **Copy snippet** | Adhura form pakadna aur cookie consent. |
-| **Abandoned forms** table + **Promote to lead** | Jinhone number/email likha par form nahi bheja; call back karo, ya **Promote to lead** se asli lead banao. |
+| Table **Page / Status / Leads** | Status **Live** or **Draft**, "Unpublished changes" badge, count of form submissions. |
+| **View** | Live page in a new tab (Live pages only). |
+| **Pages address** + **Change** | The common address of your pages `/p/<address>/…`. Changing it breaks old links. |
+| **Your own domain**: enter the host, **Add domain** | Your own domain (like offers.yourbrand.com). A CNAME is shown; copy **TXT name**, **TXT value**; verify with **Check TXT record** or **Check file**. Once verified, the badge is **Verified**. |
+| **Home page** (domain row) | The domain's home page, from published pages. |
+| **Remove domain** (trash) | Remove the domain. |
+| **Forms and consent**: **Site**, **Abandoned forms** (Off / Our landing page forms / Landing page forms and the site's own forms), **Google Consent Mode v2** (Off / Ask in the EEA, UK and Switzerland / Ask everywhere) + **Copy snippet** | Catching unfinished forms and cookie consent. |
+| **Abandoned forms** table + **Promote to lead** | People who typed a number/email but did not send the form; call them back, or make a real lead with **Promote to lead**. |
 
 **Page editor (`/pages/<pageId>`):**
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **Save** / **Publish** / **Publish changes** / **Unpublish** / **View live** | Header ke buttons. "Not saved" badge jab badlav bacha ho. Upar laal message jab content galat ho (publish/save band). |
-| Tab **Blocks** | Block list: click = edit, **Move up**, **Move down**, **Remove block**. Neeche buttons se add: **Hero**, **Text**, **Image**, **Features**, **Testimonials**, **FAQ**, **Form**, **Call to action**, **WhatsApp button**, **Call button**. |
-| Block ki fields | Hero: Headline, Sub-headline, Image (upload ya https link), Button text, Button link (`#form` form tak jata hai), Alignment. Features / Testimonials / FAQ: Heading + items (**Add**, **Remove**). WhatsApp: Button text, WhatsApp number (country code ke saath), message. Call: Button text, Phone number. |
-| Form block | **Fields** (Type: Name, Phone, Email, Choice list, Text, Consent checkbox, Hidden (from the address); **Key**, **Label**, **Placeholder**, **Choices**, **Required**), **Add field**, **Button text**, **Thank-you message**, **Or send people to (optional)**, aur "Verify the phone number with a one-time code" (SMS ya WhatsApp). Spam protection hamesha on rehti hai. |
+| **Save** / **Publish** / **Publish changes** / **Unpublish** / **View live** | Header buttons. "Not saved" badge when there are unsaved changes. A red message at the top when the content is wrong (publish/save blocked). |
+| Tab **Blocks** | Block list: click = edit, **Move up**, **Move down**, **Remove block**. Add with the buttons below: **Hero**, **Text**, **Image**, **Features**, **Testimonials**, **FAQ**, **Form**, **Call to action**, **WhatsApp button**, **Call button**. |
+| Block fields | Hero: Headline, Sub-headline, Image (upload or https link), Button text, Button link (`#form` goes to the form), Alignment. Features / Testimonials / FAQ: Heading + items (**Add**, **Remove**). WhatsApp: Button text, WhatsApp number (with country code), message. Call: Button text, Phone number. |
+| Form block | **Fields** (Type: Name, Phone, Email, Choice list, Text, Consent checkbox, Hidden (from the address); **Key**, **Label**, **Placeholder**, **Choices**, **Required**), **Add field**, **Button text**, **Thank-you message**, **Or send people to (optional)**, and "Verify the phone number with a one-time code" (SMS or WhatsApp). Spam protection is always on. |
 | Tab **Design** | **Brand colour**, **background**, **text**, **Font**, **Corners** (Square / Slightly rounded / Rounded). |
 | Tab **SEO & tracking** | **Title in search and tabs** (70 chars), **Description** (200), **Share image**, **Hide from search engines (noindex)**, **Tracked site** + **Save**, cookie banner switch, **Google tag ID**, **Google Tag Manager ID**. |
-| Tab **A/B test** | Page ko tracked site se jodo aur publish karo, tab chalta hai. **Test name**, **Variant B** ("This page with a different heading or button" ya "Another landing page"), **Share of visitors who see B**, **Start test** / **Save as draft**. Natija Site analytics → **Experiments** me. |
-| **Preview** (**Desktop** / **Phone**) | Live preview, har badlav ke 0.5 second baad ban jata hai. Isme scripts nahi chalte. |
+| Tab **A/B test** | Link the page to a tracked site and publish it, then it runs. **Test name**, **Variant B** ("This page with a different heading or button" or "Another landing page"), **Share of visitors who see B**, **Start test** / **Save as draft**. Results are in Site analytics → **Experiments**. |
+| **Preview** (**Desktop** / **Phone**) | Live preview, rebuilt 0.5 seconds after each change. Scripts do not run in it. |
 
-**Dhyan rakhein:**
-- A/B test tab tab tak khali rehta hai jab tak page tracked site se linked aur published na ho.
-- CLIENT/ANALYST editor me sab fields disabled dekhte hain.
-- Verify hone se pehle domain "Not verified" rehta hai.
+**Note:**
+- The A/B test tab stays empty until the page is linked to a tracked site and published.
+- CLIENT/ANALYST see all fields disabled in the editor.
+- Until verified, a domain stays "Not verified".
 
-**Aam dikkatein:**
-- **Create page** disabled: naam kam se kam 2 characters ka rakho.
-- Publish nahi ho raha: editor ke upar laal message padho (jaise koi field galat).
-- Domain verify nahi: DNS badalne me waqt lagta hai; thodi der baad **Check TXT record** dobara dabao.
+**Common problems:**
+- **Create page** is disabled: make the name at least 2 characters.
+- Publish does not work: read the red message at the top of the editor (for example, a wrong field).
+- Domain is not verified: DNS changes take time; press **Check TXT record** again after a while.
 
 ---
 
 ## Reports (list)
 
-**Kya hai:** Saved performance views. PDF/CSV export, schedule, ya live link.
-**Kahan milta hai:** Analyze → **Reports**. `/w/<workspace>/reports`.
-**Kaun use kar sakta hai:** Dekhna: sab. Naya banana, badalna, share, schedule: CLIENT ko chhod kar sab. Email schedule ke liye plan me **scheduled_reports** chahiye (Free trial, Growth, Agency; **Starter me nahi**).
+**What it is:** Saved performance views. PDF/CSV export, schedule, or live link.
+**Where to find it:** Analyze → **Reports**. `/w/<workspace>/reports`.
+**Who can use it:** Viewing: everyone. Create, change, share, schedule: everyone except CLIENT. Email schedule needs **scheduled_reports** in the plan (Free trial, Growth, Agency; **not in Starter**).
 
-**Screen par kya hai:**
-| Button / tab / field | Kya karta hai |
+**What is on the screen:**
+| Button / tab / field | What it does |
 |---|---|
-| **New report** | Naya report editor (CLIENT ko nahi dikhta). |
-| Report card | Naam, "By <dimension> · <period>", metrics, badges (**weekly/daily/monthly** email, **shared**), "Updated ...". Click = report kholo. |
-| **Create your first report** | Khali list par. |
-| **Analysis tools** (sirf non-CLIENT) | Cards: **Incrementality**, **Why did this change?**, **Search & GA4**, **Marketing mix model** (neeche alag sections). |
+| **New report** | New report editor (CLIENT does not see it). |
+| Report card | Name, "By <dimension> · <period>", metrics, badges (**weekly/daily/monthly** email, **shared**), "Updated ...". Click = open the report. |
+| **Create your first report** | On an empty list. |
+| **Analysis tools** (non-CLIENT only) | Cards: **Incrementality**, **Why did this change?**, **Search & GA4**, **Marketing mix model** (separate sections below). |
 
 ---
 
-## Reports → New report aur Report detail (editor)
+## Reports → New report and Report detail (editor)
 
-**Kya hai:** Ek hi screen se report banate/dekhte ho: left me settings, right me live preview.
-**Kahan milta hai:** `/w/<workspace>/reports/new` aur `/w/<workspace>/reports/<reportId>`.
-**Kaun use kar sakta hai:** CLIENT sirf dekhta hai (settings card, Save, Share, Schedule nahi dikhte; Export dikhta hai).
+**What it is:** You build and view a report on one screen: settings on the left, live preview on the right.
+**Where to find it:** `/w/<workspace>/reports/new` and `/w/<workspace>/reports/<reportId>`.
+**Who can use it:** CLIENT can only view (no settings card, Save, Share, Schedule; Export is shown).
 
-**Kaise use karein:**
+**How to use it:**
 1. Reports → **New report**.
-2. Upar naam badlo (**Report name**, kam se kam 2 characters).
-3. **Metrics** chips chuno (kam se kam 1, max 10).
-4. **Break down by**, **Period**, **Trend chart**, aur (agar 2+ platforms) **Platforms** chuno.
-5. **Compare with previous period** switch on/off karo.
-6. Preview apne aap 0.35 second baad badal jata hai. **Save report** dabao.
-7. Baad me: **Save changes**, **Export**, **Share**, **Schedule**, **Convert to dashboard**.
+2. Change the name at the top (**Report name**, at least 2 characters).
+3. Choose **Metrics** chips (at least 1, max 10).
+4. Choose **Break down by**, **Period**, **Trend chart**, and (if 2+ platforms) **Platforms**.
+5. Turn the **Compare with previous period** switch on/off.
+6. The preview updates on its own after 0.35 seconds. Press **Save report**.
+7. Later: **Save changes**, **Export**, **Share**, **Schedule**, **Convert to dashboard**.
 
-**Screen par kya hai:**
-| Button / tab / field | Kya karta hai |
+**What is on the screen:**
+| Button / tab / field | What it does |
 |---|---|
 | **Metrics** | Spend, Impressions, Clicks, CTR, CPC, CPM, Conversions, Conversion value, CPA, ROAS, Conversion rate, Video views. |
 | **Break down by** | Day / Platform / Campaign / Ad account. |
 | **Period** | Last 7 / 14 / 30 / 90 days, Month to date, Last month. |
-| **Trend chart** | Koi ek chuni metric ka daily chart, ya **No chart**. |
-| **Platforms** | Kin platforms ko shamil karna hai (sab on = sab). |
-| **Compare with previous period** | Pichle period se tulna aur % change. |
+| **Trend chart** | Daily chart of one chosen metric, or **No chart**. |
+| **Platforms** | Which platforms to include (all on = all). |
+| **Compare with previous period** | Comparison with the previous period and % change. |
 | **Delete report** | Confirm dialog: "Its email schedule and shared link stop working too. This can't be undone." |
 | **Export** → **PDF**, **CSV (Excel)** | Download. |
 | **Share** | Live public link dialog. |
 | **Schedule** | Email dialog. |
-| **Convert to dashboard** | Report se dashboard banata hai (report jaisa rehta hai). Pehle save karna padta hai; Dashboards wale plan aur `dashboards:edit` chahiye. |
-| **Save report** / **Save changes** | Badlav hone par hi enabled. |
-| **Why did this change?** (preview ke upar) | Side sheet me KPI badlav ka karan (neeche section). |
+| **Convert to dashboard** | Makes a dashboard from the report (the report stays as it is). You must save first; needs a plan with Dashboards and `dashboards:edit`. |
+| **Save report** / **Save changes** | Enabled only when there are changes. |
+| **Why did this change?** (above the preview) | The reason for a KPI change in a side sheet (section below). |
 | Preview | KPI tiles, daily chart, breakdown table, Total row, "No data for this period." |
 
-**Dhyan rakhein:** Save kiye bina page chhodo to unsaved warning aati hai (naye report me tab, jab kuch badla ho).
+**Note:** If you leave the page without saving, you get an unsaved warning (on a new report, only if something changed).
 
-**Aam dikkatein:**
-- **Save** disabled: naam 2 se kam characters ka hai ya kuch badla nahi.
-- **Convert to dashboard** disabled: pehle **Save changes**.
+**Common problems:**
+- **Save** is disabled: the name has fewer than 2 characters or nothing changed.
+- **Convert to dashboard** is disabled: **Save changes** first.
 
 ---
 
 ## Reports → Scheduling (Email this report)
 
-**Kaise use karein:**
-1. Saved report kholo → **Schedule**.
-2. **Frequency**: Daily / Weekly / Monthly. Weekly me **On** (din), Monthly me **Day of month** (1–28), **At** (ghanta).
-3. **Recipients** me email likho, **Add** dabao (ya Enter). Galat email par "Enter a valid email address".
-4. **Save schedule**. Toast me "Next email ..." dikhta hai.
-5. Turant bhejna ho: **Send now** (jab recipients saved hon).
-6. Band karna: **Turn off**.
+**How to use it:**
+1. Open a saved report → **Schedule**.
+2. **Frequency**: Daily / Weekly / Monthly. For Weekly, **On** (day); for Monthly, **Day of month** (1–28); **At** (hour).
+3. Type an email in **Recipients**, press **Add** (or Enter). A wrong email gives "Enter a valid email address".
+4. **Save schedule**. The toast shows "Next email ...".
+5. To send right away: **Send now** (when recipients are saved).
+6. To stop: **Turn off**.
 
-**Dhyan rakhein:** Time workspace timezone me hota hai. PDF jata hai. Plan me scheduled reports na ho (Starter) to save/send par error aata hai.
+**Note:** Time is in the workspace timezone. A PDF is sent. If the plan has no scheduled reports (Starter), save/send gives an error.
 
-**Aam dikkatein:** **Save schedule** disabled = recipients khali.
+**Common problems:** **Save schedule** is disabled = no recipients.
 
 ---
 
 ## Reports → Sharing (live link)
 
-**Kaise use karein:**
-1. Saved report → **Share** → **Create link**. Link `/r/<token>` jaisa banta hai.
-2. **Copy** dabao aur client ko bhejo.
-3. Band karna: **Disable link**.
+**How to use it:**
+1. Saved report → **Share** → **Create link**. The link looks like `/r/<token>`.
+2. Press **Copy** and send it to the client.
+3. To stop: **Disable link**.
 
-**Dhyan rakhein:** Link kholne wale ko login nahi chahiye. Report branding ke saath dikhti hai aur numbers live rehte hain. Report delete karne par link bhi band.
+**Note:** Whoever opens the link needs no login. The report shows with branding and the numbers stay live. Deleting the report also turns off the link.
 
 ---
 
 ## Public report link (/r/[token])
 
-**Kya hai:** Client ke liye white-label report page.
-**Kahan milta hai:** `https://<app>/r/<token>`.
-**Kaun use kar sakta hai:** Koi bhi jiske paas link ho.
+**What it is:** A white-label report page for the client.
+**Where to find it:** `https://<app>/r/<token>`.
+**Who can use it:** Anyone who has the link.
 
-**Screen par:** Agency logo/naam, report ka naam, dates ("compared with the previous N days"), KPI/chart/table, **Download PDF**, footer ("Prepared by ..." aur "Updated ...").
-**Dhyan rakhein / dikkat:** "This report isn't available": link band hua ya report delete hui; naya link banao.
+**On the screen:** Agency logo/name, report name, dates ("compared with the previous N days"), KPI/chart/table, **Download PDF**, footer ("Prepared by ..." and "Updated ...").
+**Note / problem:** "This report isn't available": the link was turned off or the report was deleted; make a new link.
 
 ---
 
 ## Reports → Why did this change?
 
-**Kya hai:** Koi KPI kyun badla, platform / campaign / ad set / ad me tod kar.
-**Kahan milta hai:** Reports → **Analysis tools** → **Why did this change?** (`/w/<workspace>/reports/why`). Report editor ke preview me bhi **Why did this change?** button (side sheet), aur kuch alerts se link.
-**Kaun use kar sakta hai:** `data:view` (sab).
+**What it is:** Why a KPI changed, broken down by platform / campaign / ad set / ad.
+**Where to find it:** Reports → **Analysis tools** → **Why did this change?** (`/w/<workspace>/reports/why`). There is also a **Why did this change?** button in the report editor's preview (side sheet), and links from some alerts.
+**Who can use it:** `data:view` (everyone).
 
-**Kaise use karein:**
-1. Date range chuno (upar).
+**How to use it:**
+1. Choose the date range (top).
 2. **KPI** dropdown: Cost per lead, Cost per result, Cost per click, ROAS, Click rate (CTR), Leads, Results, Revenue, Clicks, Spend.
-3. Verdict line padho. **Explain in words** dabao to AI/plain summary milti hai.
-4. **What moved it, biggest first** list dekho.
-5. **Breakdown** dropdown se level chuno (platform, campaign, ad set, ad ...).
+3. Read the verdict line. Press **Explain in words** to get an AI/plain summary.
+4. Look at the **What moved it, biggest first** list.
+5. Choose the level from the **Breakdown** dropdown (platform, campaign, ad set, ad ...).
 
-**Screen par kya hai:** KPI before / now (% change), **Spend now**, **Biggest path:**, **Breakdown** table (before, now, Effect, Own rate / budget mix), **Also worth checking** (tired ads, changes, tracking problems), seasonality note.
-**Dhyan rakhein:** Sab numbers aapke synced data se nikalte hain. "Check tracking" badge matlab tracking toot sakti hai.
+**What is on the screen:** KPI before / now (% change), **Spend now**, **Biggest path:**, **Breakdown** table (before, now, Effect, Own rate / budget mix), **Also worth checking** (tired ads, changes, tracking problems), seasonality note.
+**Note:** All numbers come from your synced data. A "Check tracking" badge means tracking may be broken.
 
 ---
 
 ## Reports → Search & GA4
 
-**Kya hai:** Google Analytics 4 aur Search Console ko ads ke saath dekhna: organic vs paid, top queries, branded split.
-**Kahan milta hai:** Reports → **Search & GA4** (`/w/<workspace>/reports/search`).
-**Kaun use kar sakta hai:** Dekhna `data:view`. Google sign-in, GA4 property / Search Console site chunna, sync, link hatana: `integrations:manage`. **Brand terms**: `campaigns:edit`.
+**What it is:** See Google Analytics 4 and Search Console together with ads: organic vs paid, top queries, branded split.
+**Where to find it:** Reports → **Search & GA4** (`/w/<workspace>/reports/search`).
+**Who can use it:** Viewing needs `data:view`. Google sign-in, choosing a GA4 property / Search Console site, sync, removing the link: `integrations:manage`. **Brand terms**: `campaigns:edit`.
 
-**Kaise use karein:** **Google account** → Google se sign in (read-only) → **GA4 property** aur **Search Console site** chuno → import chalta hai (daily sync). **Brand terms** comma se likho aur save karo (branded vs non-branded ke liye).
-**Screen par:** KPIs (**GA4 sessions**, **Organic vs paid**, **Search clicks**, **Average position**), **Top search queries**, **Top pages from search**, **Branded vs non-branded**, **Paid and organic overlap**, **GA4 vs the Ashniva tracker**.
-**Dhyan rakhein:** Server par Google keys na hon to "Google Analytics import isn't switched on". Search Console 2–3 din peeche chalta hai.
+**How to use it:** **Google account** → sign in with Google (read-only) → choose the **GA4 property** and the **Search Console site** → the import runs (daily sync). Type **Brand terms** separated by commas and save (for branded vs non-branded).
+**On screen:** KPIs (**GA4 sessions**, **Organic vs paid**, **Search clicks**, **Average position**), **Top search queries**, **Top pages from search**, **Branded vs non-branded**, **Paid and organic overlap**, **GA4 vs the Ashniva tracker**.
+**Note:** If the server has no Google keys, you see "Google Analytics import isn't switched on". Search Console runs 2–3 days behind.
 
 ---
 
 ## Reports → Marketing mix model (MMM)
 
-**Kya hai:** Model ka andaza ki har channel (TV, print bhi) kitna add karta hai. Ye model hai, measurement nahi.
-**Kahan milta hai:** Reports → **Marketing mix model** (`/w/<workspace>/reports/mmm`).
-**Kaun use kar sakta hai:** Dekhna `data:view`. Run model aur offline spend: `campaigns:edit`.
+**What it is:** A model's estimate of how much each channel (TV and print too) adds. This is a model, not a measurement.
+**Where to find it:** Reports → **Marketing mix model** (`/w/<workspace>/reports/mmm`).
+**Who can use it:** Viewing needs `data:view`. Run model and offline spend: `campaigns:edit`.
 
-**Kaise use karein:**
-1. **Run the model** card: **Explain** (Leads (all sources) / Revenue (Shopify, offline sales, won leads)), **History** (Last 90–730 days). **Run model** dabao.
-2. Model background me chalta hai (lagbhag ek minute). Status badge: queued / running / **Fitted ...** / **Not enough data**.
-3. Natija dekho. Weekly auto refresh bhi hota hai.
-4. TV/print ka kharch **Offline channels** me add karo: **Channel**, **From**, **To**, **Total**, **Note**, **Add**. Phir model dobara chalao.
-5. **Budget split suggestion**: **Daily budget**, har channel ke **Min/Max**, **Suggest a split**.
+**How to use it:**
+1. **Run the model** card: **Explain** (Leads (all sources) / Revenue (Shopify, offline sales, won leads)), **History** (Last 90–730 days). Press **Run model**.
+2. The model runs in the background (about one minute). Status badge: queued / running / **Fitted ...** / **Not enough data**.
+3. Look at the result. There is also a weekly auto refresh.
+4. Add TV/print spend under **Offline channels**: **Channel**, **From**, **To**, **Total**, **Note**, **Add**. Then run the model again.
+5. **Budget split suggestion**: **Daily budget**, **Min/Max** for each channel, **Suggest a split**.
 
-**Screen par:** KPIs (Leads/Revenue explained, **Base (would come anyway)**, **From media**, **Fit quality**), **What each channel adds**, **Actual vs model**, **Response curves**, **Budget split suggestion**, **Compared with attribution and incrementality**.
-**Dhyan rakhein:** Kam se kam kuch din ka spend + results chahiye, aur spend upar-neeche hona chahiye, warna "Not enough data yet". Ranges 80% bootstrap intervals hain.
+**On screen:** KPIs (Leads/Revenue explained, **Base (would come anyway)**, **From media**, **Fit quality**), **What each channel adds**, **Actual vs model**, **Response curves**, **Budget split suggestion**, **Compared with attribution and incrementality**.
+**Note:** It needs at least a few days of spend + results, and the spend has to go up and down, otherwise you see "Not enough data yet". The ranges are 80% bootstrap intervals.
 
 ---
 
 ## Reports → Incrementality
 
-**Kya hai:** Kya ads ke bina bhi lead aate? Kuch regions me ads band karke, baaki me chalu rakh kar napte hain.
-**Kahan milta hai:** Reports → **Incrementality** (`/w/<workspace>/reports/incrementality`).
-**Kaun use kar sakta hai:** Dekhna `data:view`. Test banana/chalana, studies: `campaigns:edit`.
+**What it is:** Would leads come even without ads? It is measured by switching ads off in some regions and keeping them on in the rest.
+**Where to find it:** Reports → **Incrementality** (`/w/<workspace>/reports/incrementality`).
+**Who can use it:** Viewing needs `data:view`. Creating/running tests and studies: `campaigns:edit`.
 
-**Kaise use karein:**
-1. **New geo test** → **New geo holdout test**: **Name**, **Regions are** (city/state/country), **Test regions (ads off)**, **Control regions (ads keep running)** (type karke Enter), **First day**, **Last day**, **Compare with days before**, **Measure**, aur **How the ads go off** (**Exclude the regions** / **Pause the campaigns** / **I'll do it myself**), campaigns chuno. **Save test**.
-2. Test kholo → **Start test**. Chalte waqt **Finish now** ya **Stop and discard**. Scheduled ho to **Cancel**; baaki me **Delete**.
-3. "What was done to each campaign" me app ne kya kiya ya aapko kya karna hai (manual steps) dikhta hai.
-4. Result me **Lift from ads** aur verdict.
-5. **Conversion lift studies**: **Add study** ya **Import CSV** (platform ki lift study ka natija, Meta Conversion Lift wagairah).
+**How to use it:**
+1. **New geo test** → **New geo holdout test**: **Name**, **Regions are** (city/state/country), **Test regions (ads off)**, **Control regions (ads keep running)** (type and press Enter), **First day**, **Last day**, **Compare with days before**, **Measure**, and **How the ads go off** (**Exclude the regions** / **Pause the campaigns** / **I'll do it myself**), choose the campaigns. **Save test**.
+2. Open the test → **Start test**. While it runs: **Finish now** or **Stop and discard**. If it is scheduled: **Cancel**; otherwise **Delete**.
+3. "What was done to each campaign" shows what the app did or what you have to do (manual steps).
+4. The result shows **Lift from ads** and the verdict.
+5. **Conversion lift studies**: **Add study** or **Import CSV** (the result of the platform's lift study, such as Meta Conversion Lift).
 
-**Dhyan rakhein:** 2–4 hafte chalao. Test khatam hote hi ads wapas on hone chahiye ("ads are back on" toast).
-**Aam dikkatein:** **Save test** disabled: dono test aur control regions chuno.
+**Note:** Run it for 2–4 weeks. As soon as the test ends, the ads must be switched back on ("ads are back on" toast).
+**Common problems:** **Save test** disabled: choose both test and control regions.
 
 ---
 
 ## Dashboards (list)
 
-**Kya hai:** Apne design ke dashboards: charts, tables, numbers ek page par.
-**Kahan milta hai:** Analyze → **Dashboards**. `/w/<workspace>/dashboards`.
-**Kaun use kar sakta hai:** Plan me **dashboards** feature: Free trial, **Growth** (10 dashboards per workspace), **Agency** (50). **Starter me nahi**: "Custom dashboards are on the Growth plan" + **See plans**. Dekhna `data:view` (CLIENT ko sirf wahi dikhte hain jo published hain aur "Show in the client portal" on hai). Banana/edit: `dashboards:edit` (OWNER, ADMIN, MANAGER, ANALYST). Share/Schedule: `dashboards:share` (OWNER, ADMIN, MANAGER).
+**What it is:** Dashboards of your own design: charts, tables and numbers on one page.
+**Where to find it:** Analyze → **Dashboards**. `/w/<workspace>/dashboards`.
+**Who can use it:** The plan needs the **dashboards** feature: Free trial, **Growth** (10 dashboards per workspace), **Agency** (50). **Not on Starter**: "Custom dashboards are on the Growth plan" + **See plans**. Viewing needs `data:view` (CLIENT sees only those that are published and have "Show in the client portal" on). Create/edit: `dashboards:edit` (OWNER, ADMIN, MANAGER, ANALYST). Share/Schedule: `dashboards:share` (OWNER, ADMIN, MANAGER).
 
-**Kaise use karein:**
-1. **New dashboard** dabao, ya **Start from a template** me se ek card chuno: **Blank**, **Ads performance**, **Lead ROI**, **Lead funnel**, **Website & leads**, **Calls**, **Client monthly report**. (Jab 3 se kam dashboards hon tab templates dikhte hain.)
-2. Dialog me **Name** aur **Date range** chuno, **Create**. Editor khulta hai.
-3. Jis data ka source workspace me nahi (jaise ad account jura nahi), us ke widgets chhod diye jate hain, aur dialog pehle batata hai.
+**How to use it:**
+1. Press **New dashboard**, or choose a card under **Start from a template**: **Blank**, **Ads performance**, **Lead ROI**, **Lead funnel**, **Website & leads**, **Calls**, **Client monthly report**. (Templates show when there are fewer than 3 dashboards.)
+2. In the dialog choose **Name** and **Date range**, then **Create**. The editor opens.
+3. Widgets whose data source is not in the workspace (for example no ad account is connected) are left out, and the dialog tells you first.
 
-**Screen par kya hai:**
-| Button / tab / field | Kya karta hai |
+**What is on screen:**
+| Button / tab / field | What it does |
 |---|---|
-| **New dashboard** | Blank se shuru. |
-| **Your templates** | Team ke saved templates; card click = usse banao; hover par trash se template delete. |
-| Dashboard row | Naam, Draft ya **Published v<N>** ("edits" agar draft me badlav), **Client portal** badge, last updated. |
-| Row menu (**...**): **Open**, **Edit**, **Duplicate**, **Copy to workspace…**, **Share…**, **Schedule…**, **Archive** | Share/Schedule tab on hain jab published ho aur aapke paas `dashboards:share` ho. **Copy to workspace…** tab dikhta hai jab aur workspaces hon. **Archive** dashboard ko list se hata deta hai. |
+| **New dashboard** | Start from blank. |
+| **Your templates** | The team's saved templates; click a card = create from it; on hover, delete the template with the trash icon. |
+| Dashboard row | Name, Draft or **Published v<N>** ("edits" if the draft has changes), **Client portal** badge, last updated. |
+| Row menu (**...**): **Open**, **Edit**, **Duplicate**, **Copy to workspace…**, **Share…**, **Schedule…**, **Archive** | Share/Schedule are on when it is published and you have `dashboards:share`. **Copy to workspace…** shows only when there are other workspaces. **Archive** removes the dashboard from the list. |
 
-**Dhyan rakhein:** Plan ki limit pe "This workspace can have N dashboards on your plan. Archive one or upgrade."
-**Aam dikkatein:** **New dashboard** nahi dikh raha: aapke role me `dashboards:edit` nahi (CLIENT).
+**Note:** At the plan's limit: "This workspace can have N dashboards on your plan. Archive one or upgrade."
+**Common problems:** **New dashboard** is not showing: your role does not have `dashboards:edit` (CLIENT).
 
 ---
 
 ## Dashboards → Viewer
 
-**Kya hai:** Dashboard ko dekhne ka page.
-**Kahan milta hai:** List me dashboard ka naam. `/w/<workspace>/dashboards/<id>`; published version: `?v=published`.
-**Kaun use kar sakta hai:** `data:view`; CLIENT ko sirf portal ke liye marked published dashboards.
+**What it is:** The page for viewing a dashboard.
+**Where to find it:** The dashboard's name in the list. `/w/<workspace>/dashboards/<id>`; published version: `?v=published`.
+**Who can use it:** `data:view`; CLIENT sees only published dashboards marked for the portal.
 
-**Screen par kya hai:**
-| Button / tab / field | Kya karta hai |
+**What is on screen:**
+| Button / tab / field | What it does |
 |---|---|
-| Badge **Draft** / **Unpublished changes** | Halat. |
-| **Schedule** / **Share** | Published ho aur `dashboards:share` ho tab. |
-| **Edit** | Editor kholta hai (`dashboards:edit`). |
-| Line "You're viewing your draft. **See what viewers see**" / "You're viewing the published version; a newer draft exists. **View the draft**" | Draft aur published ke beech badlo. |
-| Filter bar | Date range preset, **Platform**, **Campaign**, **Lead source**, **Site** (jo editor me on kiye), **Reset**. Phone par **Filters** button. |
-| Page tabs | Jab dashboard me 1+ pages hon. |
+| Badge **Draft** / **Unpublished changes** | State. |
+| **Schedule** / **Share** | When it is published and you have `dashboards:share`. |
+| **Edit** | Opens the editor (`dashboards:edit`). |
+| Line "You're viewing your draft. **See what viewers see**" / "You're viewing the published version; a newer draft exists. **View the draft**" | Switch between draft and published. |
+| Filter bar | Date range preset, **Platform**, **Campaign**, **Lead source**, **Site** (those turned on in the editor), **Reset**. On a phone, a **Filters** button. |
+| Page tabs | When the dashboard has 1+ pages. |
 | Widget menu (**Options for <title>**) | **View as table**, **Download CSV**, **Download PNG**, **Edit widget**. |
 
-**Dhyan rakhein:** CLIENT ko date aur filters lock hote hain, wahi dikhta hai jo publish hua: "Showing last 30 days · ...". Filters URL me save hote hain (non-client).
+**Note:** For CLIENT the date and filters are locked, they see exactly what was published: "Showing last 30 days · ...". Filters are saved in the URL (non-client).
 
 ---
 
 ## Dashboards → Edit / Builder
 
-**Kya hai:** Drag-and-drop editor. Left me widgets aur data, beech me canvas, right me properties.
-**Kahan milta hai:** Viewer ya list se **Edit**. `/w/<workspace>/dashboards/<id>/edit`.
-**Kaun use kar sakta hai:** `dashboards:edit`. Chhoti screen (laptop se chhoti) par "Editing dashboards needs a larger screen" aata hai.
+**What it is:** Drag-and-drop editor. Widgets and data on the left, the canvas in the middle, properties on the right.
+**Where to find it:** **Edit** from the viewer or the list. `/w/<workspace>/dashboards/<id>/edit`.
+**Who can use it:** `dashboards:edit`. On a small screen (smaller than a laptop) you see "Editing dashboards needs a larger screen".
 
-**Kaise use karein:**
-1. Left **Add** tab se widget chuno (ek click = canvas par aa jata hai).
-2. Canvas par drag karke jagah badlo, kone se resize karo.
-3. Widget select karo, right me properties badlo.
-4. **Data** tab me field click ya drag karke bhi widget bana sakte ho.
-5. Kuch nahi chuna ho to right me **Dashboard settings** dikhti hain.
-6. Autosave 1.5 second baad hota hai ("Saving…", "Draft saved").
-7. **Publish** dabao (optional note: "What changed?").
+**How to use it:**
+1. Pick a widget from the left **Add** tab (one click = it goes on the canvas).
+2. Drag on the canvas to move it, resize from the corner.
+3. Select a widget and change its properties on the right.
+4. You can also create a widget by clicking or dragging a field in the **Data** tab.
+5. When nothing is selected, the right side shows **Dashboard settings**.
+6. Autosave happens after 1.5 seconds ("Saving…", "Draft saved").
+7. Press **Publish** (optional note: "What changed?").
 
-**Screen par kya hai:**
-| Button / tab / field | Kya karta hai |
+**What is on screen:**
+| Button / tab / field | What it does |
 |---|---|
-| **Back to dashboards** (arrow), **Dashboard name** | Wapas jao, naam badlo. |
-| Status ("Unsaved changes", "Saving…", "Couldn't save", "Out of date", "Draft saved", "Saved · v<N> live") | Save ki halat. |
-| **Undo**, **Redo**, **Keyboard shortcuts** | Shortcuts: Tab (widgets ke beech), arrow keys (khiskana), Shift + arrows (resize), Delete, Cmd/Ctrl+D (duplicate), Cmd/Ctrl+C/V (copy-paste, dusre page par bhi), Cmd/Ctrl+Z, Esc, `?`. |
-| **Save as template** | Naam + **Description (optional)** ke saath "Your templates" me. |
-| **History** | Version list, **Restore**, aur **Discard draft changes** (published par wapas). Restore draft banata hai; live tab hota hai jab publish karo. |
-| **Preview** | Viewer kholta hai. |
-| **Publish** / **Publish changes** | Publish dialog: "What changed? (optional)" → **Publish**. Team aur share-links published version dekhte hain. |
+| **Back to dashboards** (arrow), **Dashboard name** | Go back, rename. |
+| Status ("Unsaved changes", "Saving…", "Couldn't save", "Out of date", "Draft saved", "Saved · v<N> live") | The save state. |
+| **Undo**, **Redo**, **Keyboard shortcuts** | Shortcuts: Tab (between widgets), arrow keys (move), Shift + arrows (resize), Delete, Cmd/Ctrl+D (duplicate), Cmd/Ctrl+C/V (copy-paste, on another page too), Cmd/Ctrl+Z, Esc, `?`. |
+| **Save as template** | Into "Your templates", with a name + **Description (optional)**. |
+| **History** | Version list, **Restore**, and **Discard draft changes** (back to published). Restore creates a draft; it goes live only when you publish. |
+| **Preview** | Opens the viewer. |
+| **Publish** / **Publish changes** | Publish dialog: "What changed? (optional)" → **Publish**. The team and share links see the published version. |
 | Banner "This dashboard was changed in another tab…" **Reload theirs** / **Keep mine** | Conflict. |
-| Banner "Your last change could not be saved." **Retry** | Save fail. |
+| Banner "Your last change could not be saved." **Retry** | Save failed. |
 | Left **Add** | Widgets: **Numbers** (Scorecard), **Charts** (Time series, Bar chart, Stacked bars, Pie / donut, Funnel), **Tables** (Table), **Content** (Text, Image, Divider). |
-| Left **Data** | Sources (ads, leads, lead ROI, calls, site, offline sales ...) aur unke fields. Jo source set nahi wo grey, karan ke saath. |
-| Page tabs (**Add page**, page menu: **Rename**, **Move left**, **Move right**, **Duplicate**, **Hide from PDF** / **Show in PDF**, **Delete**) | Max 10 pages. Double-click se rename. |
-| Right (widget): **Title**, **Data source**, **Group by date** / **Group by**, **Date grain**, metrics, **Sort by**, **Order**, **Show at most**, **Compare with previous period**, **Filters** (field, is / is not / contains, values), **Ignore the platform filter**, **Duplicate widget**, **Delete widget** | Widget ki query. |
+| Left **Data** | Sources (ads, leads, lead ROI, calls, site, offline sales ...) and their fields. A source that is not set up is grey, with the reason. |
+| Page tabs (**Add page**, page menu: **Rename**, **Move left**, **Move right**, **Duplicate**, **Hide from PDF** / **Show in PDF**, **Delete**) | Max 10 pages. Double-click to rename. |
+| Right (widget): **Title**, **Data source**, **Group by date** / **Group by**, **Date grain**, metrics, **Sort by**, **Order**, **Show at most**, **Compare with previous period**, **Filters** (field, is / is not / contains, values), **Ignore the platform filter**, **Duplicate widget**, **Delete widget** | The widget's query. |
 | Right (display): **Number format**, **Style** (Line/Area), **Direction**, **Donut**, **Rows per page** (25/50/100), Text (markdown: `**bold**`, `# heading`, `- list`), Image (**Image link** https://, **Describe it**) | Look. |
-| Right (**Dashboard settings**): **Default date range**, **Compare with** (Previous period / Same dates last year / Nothing), **Filters team members can use** (Platform, Campaign, Lead source, Site), **Chart colours** (Brand / Distinct colours / One colour), calculations aur groupings | Poore dashboard ki settings. |
+| Right (**Dashboard settings**): **Default date range**, **Compare with** (Previous period / Same dates last year / Nothing), **Filters team members can use** (Platform, Campaign, Lead source, Site), **Chart colours** (Brand / Distinct colours / One colour), calculations and groupings | Settings for the whole dashboard. |
 
-**Dhyan rakhein:**
-- Draft aur published alag hote hain. Draft me kuch bhi badlo, jab tak **Publish** nahi karte viewers par asar nahi.
-- Widget delete ho to toast me **Undo** milta hai.
-- Clients ko share ki gayi cheez par date aur filters wahi rehte jo aapne publish kiye (jab tak share me "Let viewers change..." on na ho).
+**Note:**
+- Draft and published are separate. Whatever you change in the draft, viewers are not affected until you **Publish**.
+- When you delete a widget, the toast offers **Undo**.
+- On anything shared with clients, the date and filters stay as you published them (unless "Let viewers change..." is on in the share).
 
-**Aam dikkatein:**
-- "Out of date" / conflict: kisi ne dusre tab me badla. **Reload theirs** ya **Keep mine**.
-- Naya widget "ads" ki jagah leads se bana: workspace me ad account connected nahi hai.
-- Edit page nahi khul raha: "You don't have permission to edit dashboards."
+**Common problems:**
+- "Out of date" / conflict: someone changed it in another tab. **Reload theirs** or **Keep mine**.
+- A new widget was made from leads instead of "ads": no ad account is connected in the workspace.
+- The edit page does not open: "You don't have permission to edit dashboards."
 
 ---
 
-## Dashboards → Sharing aur Email schedule
+## Dashboards → Sharing and Email schedule
 
-**Kya hai:** Published dashboard ko bina login ke link se dikhana, embed karna, ya PDF email karna.
-**Kahan milta hai:** List ke row menu → **Share…** / **Schedule…**, ya viewer ke upar **Share** / **Schedule** buttons.
-**Kaun use kar sakta hai:** `dashboards:share` (OWNER, ADMIN, MANAGER). ANALYST nahi. Dashboard published hona chahiye. **Embed**: Agency plan (white_label).
+**What it is:** Show a published dashboard through a link without login, embed it, or email it as a PDF.
+**Where to find it:** The list's row menu → **Share…** / **Schedule…**, or the **Share** / **Schedule** buttons at the top of the viewer.
+**Who can use it:** `dashboards:share` (OWNER, ADMIN, MANAGER). Not ANALYST. The dashboard must be published. **Embed**: Agency plan (white_label).
 
-**Kaise use karein (link):**
-1. **Share** kholo.
-2. Chaho to **Show in the client portal** on karo (workspace ke clients Dashboards me dekhenge).
-3. **New link**: **Type** (**Public link** / **Embed in a website (Agency plan)**), **Expires** (Never expires / In 7 / 30 / 90 days), **Password (optional)** (kam se kam 6 characters).
-4. Embed ke liye **Sites allowed to show it** (har line me ek address; baaki sites blank frame dekhengi).
+**How to use it (link):**
+1. Open **Share**.
+2. If you want, turn on **Show in the client portal** (the workspace's clients will see it under Dashboards).
+3. **New link**: **Type** (**Public link** / **Embed in a website (Agency plan)**), **Expires** (Never expires / In 7 / 30 / 90 days), **Password (optional)** (at least 6 characters).
+4. For an embed, **Sites allowed to show it** (one address per line; other sites will see a blank frame).
 5. Switches: **Let viewers change the date range**, **Let viewers use the platform filter**.
-6. **Create link**. List me **Copy link**, **Copy embed code** (iframe), **Turn off**. Views count dikhta hai.
+6. **Create link**. In the list: **Copy link**, **Copy embed code** (iframe), **Turn off**. The view count is shown.
 
-**Kaise use karein (email):**
-1. **Schedule** kholo → **Repeat** (Every day / week / month), **On** (din) ya **On day**, **At** (ghanta), **Send to** (har line me ek email).
-2. **Start schedule**. Baad me **Save changes**, **Send now**, **Remove**.
-3. **Send history** me har bheje ka status (Sent / Failed / Skipped).
+**How to use it (email):**
+1. Open **Schedule** → **Repeat** (Every day / week / month), **On** (day) or **On day**, **At** (hour), **Send to** (one email per line).
+2. **Start schedule**. Later: **Save changes**, **Send now**, **Remove**.
+3. **Send history** shows the status of each send (Sent / Failed / Skipped).
 
-**Dhyan rakhein:** Hamesha **published** version dikhta/jata hai, draft nahi. Email PDF hota hai, workspace timezone me.
-**Aam dikkatein:** Share/Schedule menu me grey: dashboard abhi publish nahi hua.
+**Note:** The **published** version is always what is shown/sent, not the draft. The email is a PDF, in the workspace timezone.
+**Common problems:** Share/Schedule are grey in the menu: the dashboard is not published yet.
 
 ---
 
-## Public dashboard links (/d/[token] aur /embed/[token])
+## Public dashboard links (/d/[token] and /embed/[token])
 
-**Kya hai:** `/d/<token>` bina login public dashboard (password ho to pehle password). `/embed/<token>` kisi aur website me iframe me.
-**Kaun dekh sakta hai:** Link wala koi bhi. Embed sirf unhi sites par chalta hai jo aapne **Sites allowed to show it** me likhi.
+**What it is:** `/d/<token>` is a public dashboard without login (if it has a password, the password comes first). `/embed/<token>` goes in an iframe on another website.
+**Who can see it:** Anyone with the link. An embed works only on the sites you listed in **Sites allowed to show it**.
 
-**Screen par:**
-| Button / field | Kya karta hai |
+**On screen:**
+| Button / field | What it does |
 |---|---|
-| **Password** + **Open dashboard** | Sirf jab owner ne password lagaya ho. |
-| Header (logo/naam, **Download PDF**) | `/d/` par. Embed me header nahi hota. |
-| Date range dropdown, **Platform** filter | Tab jab share me "Let viewers…" on tha. |
-| "Showing the last N days at most." | Date range limit lagi hai. |
-| Page tabs, widgets menu (**Download CSV** wagairah) | Jaise viewer me. |
+| **Password** + **Open dashboard** | Only when the owner has set a password. |
+| Header (logo/name, **Download PDF**) | On `/d/`. An embed has no header. |
+| Date range dropdown, **Platform** filter | Only when "Let viewers…" was on in the share. |
+| "Showing the last N days at most." | A date range limit applies. |
+| Page tabs, widgets menu (**Download CSV** and so on) | Same as in the viewer. |
 
-**Embed ke extra options (URL ke saath):** `?page=<id>` kisi khaas page se kholta hai, `?hideFilters=1` filter bar chhupa deta hai.
-**Aam dikkatein:** "This dashboard isn't available" = link band ya expire. Embed blank dikhe = us site ko allowed list me nahi daala.
+**Extra embed options (added to the URL):** `?page=<id>` opens a particular page first, `?hideFilters=1` hides the filter bar.
+**Common problems:** "This dashboard isn't available" = the link is turned off or expired. A blank embed = that site was not added to the allowed list.
 
 ---
 
 
 
-# Bhaag 4: Client work, Client portal aur Platform admin
-Menu mein ye sab **Client work** group ke neeche milta hai (sidebar). Har item ko permission ke hisaab se dikhaya jata hai: jis role ko permission nahi, usse menu mein item hi nahi dikhta.
+# Part 4: Client work, Client portal and Platform admin
+In the menu all of these are under the **Client work** group (sidebar). Each item is shown according to permission: a role without the permission does not see the item in the menu at all.
 
-Roles ka chhota yaad-dasht (packages/shared/src/roles.ts):
+A short reminder of the roles (packages/shared/src/roles.ts):
 
-| Permission | Kaun (role) |
+| Permission | Who (role) |
 |---|---|
 | tasks:manage | OWNER, ADMIN, MANAGER, ANALYST |
 | approvals:send | OWNER, ADMIN, MANAGER |
@@ -2636,764 +2636,764 @@ Roles ka chhota yaad-dasht (packages/shared/src/roles.ts):
 | client_billing:manage | OWNER, ADMIN |
 | workspaces:manage | OWNER, ADMIN |
 | members:manage | OWNER, ADMIN |
-| data:view | sab roles (CLIENT bhi) |
+| data:view | all roles (CLIENT too) |
 
-CLIENT role ko Client work ke tasks/approvals wale pages nahi milte. Client apna kaam **client portal** mein karta hai (is file ke aakhir mein).
+The CLIENT role does not get the Client work pages for tasks/approvals. A client does their work in the **client portal** (at the end of this file).
 
 ---
 
 ## Client approvals
 
-**Kya hai:** Agency apne client ko creatives, ad copy, campaign draft, landing page ya budget change "approve karne ke liye" bhejti hai. Client portal mein approve karta hai ya changes maangta hai. Har baar bhejna ek **version** hota hai (v1, v2...).
+**What it is:** The agency sends its client creatives, ad copy, a campaign draft, a landing page or a budget change "for approval". The client approves it or asks for changes in the portal. Each send is one **version** (v1, v2...).
 
-**Kahan milta hai:** Client work → **Client approvals**. URL: `/w/<workspace>/approvals`. Ek approval seedha kholne ke liye `/w/<workspace>/approvals?approval=<id>`. Media plan ka approval **Media plan** page se bhejte hain (neeche dekhein).
+**Where to find it:** Client work → **Client approvals**. URL: `/w/<workspace>/approvals`. To open one approval directly: `/w/<workspace>/approvals?approval=<id>`. A media plan approval is sent from the **Media plan** page (see below).
 
-**Kaun use kar sakta hai:**
-- List dekhna, kholna, comment/reply likhna: tasks:manage (OWNER, ADMIN, MANAGER, ANALYST).
+**Who can use it:**
+- Viewing the list, opening, writing comments/replies: tasks:manage (OWNER, ADMIN, MANAGER, ANALYST).
 - **Send for approval**, **Send new version**, **Withdraw**: approvals:send (OWNER, ADMIN, MANAGER).
-- Client portal on hona chahiye aur is workspace ko usme add karna padta hai (Settings → Client portal). Portal ka plan: Agency ya Free trial (white-label feature). Portal off ho to page par upar "Clients approve in your white-label client portal..." wala card aata hai aur **Send** disabled rehta hai.
+- The client portal must be on and this workspace has to be added to it (Settings → Client portal). Portal plan: Agency or Free trial (white-label feature). If the portal is off, a card saying "Clients approve in your white-label client portal..." appears at the top of the page and **Send** stays disabled.
 
-**Kaise use karein:**
-1. Client work → **Client approvals** kholo.
-2. Upar right mein **Send for approval** dabao.
-3. **What to send** mein se ek chuno: **Creatives**, **Ad copy**, **Campaign draft**, **Landing page**, **Budget change**. (Media plan yahan nahi dikhta, wo Media plan page se jata hai.)
-4. **Title** likho (zaroori). Jaise "Diwali sale creatives".
-5. Type ke hisaab se item chuno:
-   - **Creatives**: **Images and videos (x/10)** mein tiles par click karke 10 tak chuno. Library khali ho to "Upload images or videos on the Creatives page first." dikhta hai.
-   - **Ad copy**: **Copy options** mein **Headline**, **Primary text**, **Description (optional)** bharo. **Add option** se 10 tak options. Saath mein **Images (optional)**.
-   - **Campaign draft / Landing page / Budget change**: dropdown (**Choose…**) se item chuno. Khali ho to "Nothing to send here yet." Budget change wahi hota hai jo Automations → Waiting for your approval mein pada hai.
-6. Chaho to **Note for the client (optional)** aur **Answer needed by (optional)** (date) bharo. Date tak jawab na aaye to client ko roz reminder jata hai.
-7. **Send** dabao. Client ko email jata hai ("Sent. Your client was emailed a link to their portal."). Approval khul jata hai.
-8. Client ka jawab aane par list mein status badalta hai. Approval kholo (row par click) aur comments dekho.
-9. Client ne changes maange to item theek karo → approval kholo → **Send new version** → (creatives/copy ho to items badlo) → **What did you change? (optional)** likho → **Send version N**. Client ko "What changed" list dikhti hai.
-10. Galat bheja ho to approval kholo → **Withdraw**. Client ko wo ab nahi dikhta.
+**How to use it:**
+1. Open Client work → **Client approvals**.
+2. Press **Send for approval** at the top right.
+3. Choose one under **What to send**: **Creatives**, **Ad copy**, **Campaign draft**, **Landing page**, **Budget change**. (Media plan does not appear here, it is sent from the Media plan page.)
+4. Type a **Title** (required). For example "Diwali sale creatives".
+5. Choose the item according to the type:
+   - **Creatives**: under **Images and videos (x/10)**, click tiles to select up to 10. If the library is empty you see "Upload images or videos on the Creatives page first."
+   - **Ad copy**: under **Copy options** fill in **Headline**, **Primary text**, **Description (optional)**. Up to 10 options with **Add option**. You can also add **Images (optional)**.
+   - **Campaign draft / Landing page / Budget change**: choose the item from the dropdown (**Choose…**). If it is empty: "Nothing to send here yet." A budget change is the one waiting in Automations → Waiting for your approval.
+6. If you want, fill in **Note for the client (optional)** and **Answer needed by (optional)** (date). If there is no answer by the date, the client gets a reminder every day.
+7. Press **Send**. The client gets an email ("Sent. Your client was emailed a link to their portal."). The approval opens.
+8. When the client answers, the status in the list changes. Open the approval (click the row) and read the comments.
+9. If the client asked for changes, fix the item → open the approval → **Send new version** → (for creatives/copy, change the items) → write **What did you change? (optional)** → **Send version N**. The client sees a "What changed" list.
+10. If you sent the wrong thing, open the approval → **Withdraw**. The client no longer sees it.
 
-**Screen par kya hai:**
+**What is on screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **Send for approval** (upar right) | Naya approval bhejne ka dialog kholta hai. Sirf approvals:send wale ko dikhta hai |
-| **Client portal settings** (warning card mein) | Portal off ho to Settings → Client portal par le jata hai. Sirf org:update wale ko (OWNER, ADMIN) |
-| Tabs **Open** / **Approved** / **All** | **Open** = abhi client ke paas ya changes maange hue; **Approved** = ho chuke; **All** = sab (withdrawn bhi) |
-| Row (thumbnail, title, kind, v, sent by, kitna pehle, comments) | Click karne par side panel (Sheet) kholta hai |
-| Badge **Overdue** | Jawab ki date nikal gayi |
-| Badge **Published without approval** | Kisi ne draft bina approval ke launch kiya (override) |
+| **Send for approval** (top right) | Opens the dialog for sending a new approval. Shown only to those with approvals:send |
+| **Client portal settings** (in the warning card) | If the portal is off, takes you to Settings → Client portal. Only for those with org:update (OWNER, ADMIN) |
+| Tabs **Open** / **Approved** / **All** | **Open** = still with the client or changes asked; **Approved** = done; **All** = everything (withdrawn too) |
+| Row (thumbnail, title, kind, v, sent by, how long ago, comments) | Clicking opens the side panel (Sheet) |
+| Badge **Overdue** | The answer date has passed |
+| Badge **Published without approval** | Someone launched the draft without approval (override) |
 | Status badge | **Waiting for client**, **Changes requested**, **Approved**, **Withdrawn** |
-| Side panel: **Open the item** | Draft / landing page / automations ke asli item par jata hai |
-| Side panel: **v1, v2...** buttons | Purane version dekhne ke liye (sirf jab 1 se zyada version ho) |
-| Side panel: **What changed** box | Is version mein pichle se kya badla |
-| Side panel: **Comments** | Thread. Har comment ke neeche **Reply** → **Send reply** / **Cancel**. Client ke pin lagaye comments image par numbered circle dikhte hain |
-| **Comment for the client** + **Comment** | Naya comment likho; client ko email jata hai. Withdrawn approval par box nahi aata |
-| **Send new version** | Naya version bhejne ka dialog (title: **Send version N**) |
-| **Withdraw** | Approval wapas lo (turant, confirm nahi puchta) |
-| Dialog **Cancel** / **Send** | Band karo / bhejo. **Send** tab tak disabled jab tak title na ho, item na chuna ho, ya portal off ho |
+| Side panel: **Open the item** | Goes to the actual item: draft / landing page / automations |
+| Side panel: **v1, v2...** buttons | To see older versions (only when there is more than 1 version) |
+| Side panel: **What changed** box | What changed in this version from the previous one |
+| Side panel: **Comments** | Thread. Under each comment **Reply** → **Send reply** / **Cancel**. Pins the client placed with comments show on the image as numbered circles |
+| **Comment for the client** + **Comment** | Write a new comment; the client gets an email. A withdrawn approval has no box |
+| **Send new version** | Dialog for sending a new version (title: **Send version N**) |
+| **Withdraw** | Take the approval back (at once, does not ask to confirm) |
+| Dialog **Cancel** / **Send** | Close / send. **Send** stays disabled while there is no title, no item is chosen, or the portal is off |
 
-**Dhyan rakhein:**
-- Ek draft ek hi baar open approval mein ho sakta hai. Dobara bhejoge to "This draft is already with the client. Send a new version of that approval instead."
-- Client sirf latest version par jawab de sakta hai. Naya version aate hi purana jawab "newer version" bata kar rok diya jata hai.
-- Campaign draft approval mein: Campaign builder ke Publish step par draft tab tak block rehta hai jab tak client approve na kare. OWNER/ADMIN (approvals:override) wahan "Publish without the client's approval?" se reason likh kar launch kar sakte hain. Ye activity log mein jata hai aur approval par **Published without approval** badge dikhta hai.
-- Client changes maange to Tasks board par "Changes requested: <title>" naam ka HIGH priority task apne aap bann jata hai (jisne bheja usko assign).
-- Agency ke log portal ko "preview" kar sakte hain, par approve sirf asli client kar sakta hai.
+**Note:**
+- A draft can be in only one open approval at a time. If you send it again: "This draft is already with the client. Send a new version of that approval instead."
+- The client can answer only on the latest version. As soon as there is a new version, an answer on the old one is stopped with a "newer version" message.
+- For a campaign draft approval: on the Publish step of the Campaign builder the draft stays blocked until the client approves. OWNER/ADMIN (approvals:override) can write a reason there under "Publish without the client's approval?" and launch. This goes into the activity log and the approval shows a **Published without approval** badge.
+- When a client asks for changes, a HIGH priority task named "Changes requested: <title>" is created on the Tasks board automatically (assigned to the sender).
+- Agency people can "preview" the portal, but only the real client can approve.
 
-**Aam dikkatein:**
-- **Send** disabled: title khali hai, item/creative nahi chuna, ya portal off hai. Pehle Settings → Client portal mein portal on karo aur workspace add karo.
-- "Clients approve in the client portal. Turn it on and add this workspace first": ye wahi portal wali baat hai.
-- Client ko email nahi mila: client ne portal ke Requests page par "Email me" band kiya ho sakta hai, ya uska email portal list mein nahi hai (Settings → Client portal → **Who can sign in**).
-- Dropdown mein draft nahi dikh raha: sirf Campaign builder ke DRAFT/FAILED drafts dikhte hain, aur sirf builder wale (purane type ke nahi).
+**Common problems:**
+- **Send** disabled: the title is empty, no item/creative is chosen, or the portal is off. First turn the portal on in Settings → Client portal and add the workspace.
+- "Clients approve in the client portal. Turn it on and add this workspace first": this is the same portal matter.
+- The client did not get an email: they may have turned "Email me" off on the portal's Requests page, or their email is not in the portal list (Settings → Client portal → **Who can sign in**).
+- A draft is not showing in the dropdown: only DRAFT/FAILED drafts of the Campaign builder show, and only builder ones (not the old type).
 
 ---
 
 ## Tasks
 
-**Kya hai:** Is client ke liye team ka kaam board par: client ki portal wali requests, approval par maange gaye changes, aur apne khud ke to-dos. 4 column: **To do**, **In progress**, **Waiting on client**, **Done**.
+**What it is:** The team's work for this client on a board: the client's portal requests, changes asked for on approvals, and your own to-dos. 4 columns: **To do**, **In progress**, **Waiting on client**, **Done**.
 
-**Kahan milta hai:** Client work → **Tasks**. URL: `/w/<workspace>/tasks`. Task seedha kholne ke liye `?task=<id>`.
+**Where to find it:** Client work → **Tasks**. URL: `/w/<workspace>/tasks`. To open a task directly: `?task=<id>`.
 
-**Kaun use kar sakta hai:** tasks:manage (OWNER, ADMIN, MANAGER, ANALYST). Baaki ko "Tasks are for your agency team" dikhta hai.
+**Who can use it:** tasks:manage (OWNER, ADMIN, MANAGER, ANALYST). Others see "Tasks are for your agency team".
 
-**Kaise use karein:**
-1. Client work → **Tasks** kholo.
-2. Naya task: **New task** → **Title** likho (zaroori) → baaki fields chaho to bharo → **Create task**. Task banate hi side panel khul jata hai.
-3. Task kholne ke liye card par click karo. Fields badlo → **Save changes**.
-4. Status badalna ho to **Status** dropdown se karo (board par drag nahi hota) aur **Save changes**.
-5. Comment: panel ke neeche **Write a comment…** → **Comment**. Task "Client can see it" ho to **Visible to the client** tick karne par comment client ko dikhta hai, warna internal rehta hai.
-6. Poori agency ka apna kaam dekhna ho to **My tasks (all clients)** tab kholo. Kisi aur client ka task khologe to wahi client ka tasks page khul jata hai.
+**How to use it:**
+1. Open Client work → **Tasks**.
+2. New task: **New task** → type a **Title** (required) → fill in the other fields if you want → **Create task**. The side panel opens as soon as the task is created.
+3. Click a card to open the task. Change the fields → **Save changes**.
+4. To change the status, use the **Status** dropdown (no dragging on the board) and **Save changes**.
+5. Comment: at the bottom of the panel, **Write a comment…** → **Comment**. If the task has "Client can see it", ticking **Visible to the client** shows the comment to the client, otherwise it stays internal.
+6. To see your own work across the whole agency, open the **My tasks (all clients)** tab. Opening another client's task opens that client's tasks page.
 
-**Screen par kya hai:**
+**What is on screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **New task** | Naya task dialog (**New task**, "For <workspace>.") |
-| Tab **<workspace name>** | Sirf is client ke tasks |
-| Tab **My tasks (all clients)** | Tumhare naam ke saare open tasks, har client ke. Card par client ka naam badge |
-| **Everything** / **Assigned to me** / **Client requests** | Sirf workspace tab mein. Filter: sab / mere / jo client ne portal se maange |
-| Card ke icons | Avatar = assignee; **high/urgent** badge priority; **Request** = client ne maanga; aankh icon = client dekh sakta hai; calendar date (laal = overdue); comments aur attachments ginti |
-| **Title** | Task ka naam (200 akshar tak) |
-| **Details** | Poori jaankari (5000 akshar tak) |
+| **New task** | New task dialog (**New task**, "For <workspace>.") |
+| Tab **<workspace name>** | Only this client's tasks |
+| Tab **My tasks (all clients)** | All open tasks in your name, for every client. The card has a badge with the client's name |
+| **Everything** / **Assigned to me** / **Client requests** | Only in the workspace tab. Filter: all / mine / those the client asked for from the portal |
+| Card icons | Avatar = assignee; **high/urgent** badge = priority; **Request** = the client asked; eye icon = the client can see it; calendar date (red = overdue); comment and attachment counts |
+| **Title** | The task's name (up to 200 characters) |
+| **Details** | Full information (up to 5000 characters) |
 | **Status** | To do / In progress / Waiting on client / Done |
 | **Priority** | Low / Normal / High / Urgent |
-| **Assignee** | Team member, ya **Nobody yet** |
-| **Due date** | Din ka aakhir (23:59) maana jata hai |
-| **Client can see it** (switch) | Portal ke Requests page par dikhta hai, status ke saath. Internal comments chhupe rehte hain |
-| **Linked items** (khulta hua) | **Campaign**, **Creative**, **Campaign draft** link karo. Panel mein badge click se wahan jaoge |
-| **Files from the client** | Client ne request ke saath jo files lagayi; click karke kholo |
-| **Save changes** | Badlav save. Kuch badla na ho to disabled |
-| **Delete** | Task hatao ("Task deleted") |
-| Comment thread | Har comment par badge: **Client**, **Internal**, ya **Visible to client** |
+| **Assignee** | A team member, or **Nobody yet** |
+| **Due date** | Counted as the end of the day (23:59) |
+| **Client can see it** (switch) | Shows on the portal's Requests page, with the status. Internal comments stay hidden |
+| **Linked items** (expands) | Link a **Campaign**, **Creative**, **Campaign draft**. Click the badge in the panel to go there |
+| **Files from the client** | Files the client attached with the request; click to open |
+| **Save changes** | Saves the changes. Disabled if nothing changed |
+| **Delete** | Delete the task ("Task deleted") |
+| Comment thread | Each comment has a badge: **Client**, **Internal**, or **Visible to client** |
 
-**Dhyan rakhein:**
-- Client ki request wala task sirf OWNER/ADMIN delete kar sakte hain. Baaki ko "Only owners and admins can delete a client's request. Mark it Done instead." aata hai. Unhe **Done** kar dena chahiye.
-- Client portal mein status ke naam alag dikhte hain: To do = "Received", Waiting on client = "Waiting on you".
-- Client ki request seedha is board par aati hai aur team ko notification jata hai.
+**Note:**
+- Only OWNER/ADMIN can delete a task that came from a client's request. Others get "Only owners and admins can delete a client's request. Mark it Done instead." They should mark it **Done**.
+- The client portal shows different status names: To do = "Received", Waiting on client = "Waiting on you".
+- A client's request comes straight to this board and the team gets a notification.
 
-**Aam dikkatein:**
-- Board khali: "No tasks here". Client requests aur approval-changes yahin aate hain; apne to-dos khud banao.
-- Client ko task nahi dikh raha: **Client can see it** switch off hoga, ya workspace portal mein on nahi hai.
-- **Save changes** disabled: kuch edit nahi kiya, ya title khali hai.
+**Common problems:**
+- Empty board: "No tasks here". Client requests and approval changes arrive here; create your own to-dos yourself.
+- The client cannot see a task: the **Client can see it** switch is probably off, or the workspace is not on in the portal.
+- **Save changes** disabled: nothing was edited, or the title is empty.
 
 ---
 
-## Time log (aur costs)
+## Time log (and costs)
 
-**Kya hai:** Is client par kitne ghante lage, uska hisaab. Isse agency dekhti hai ki har client par kitna kharcha aaya (profit ke liye). Costs sirf OWNER/ADMIN ko dikhte hain.
+**What it is:** A record of how many hours were spent on this client. From it the agency sees how much each client cost (for profit). Costs are shown only to OWNER/ADMIN.
 
-**Kahan milta hai:**
+**Where to find it:**
 - Client work → **Time log**. URL: `/w/<workspace>/time`.
-- Costs ke liye (OWNER/ADMIN): Client work → **Client billing** → tab **Time & costs**. Wahan **Time** card ke neeche **Other costs** card bhi hai.
+- For costs (OWNER/ADMIN): Client work → **Client billing** → **Time & costs** tab. There, below the **Time** card, is also the **Other costs** card.
 
-**Kaun use kar sakta hai:**
-- Time log page: campaigns:edit (OWNER, ADMIN, MANAGER). ANALYST ko menu mein nahi dikhta.
-- Manager apna hi time dekhta/hatata hai, cost nahi dikhta.
-- OWNER/ADMIN (client_billing:manage): sabka time, **Who** dropdown, har entry ka cost, aur **Other costs**.
+**Who can use it:**
+- Time log page: campaigns:edit (OWNER, ADMIN, MANAGER). ANALYST does not see it in the menu.
+- A Manager sees/removes only their own time, and does not see cost.
+- OWNER/ADMIN (client_billing:manage): everyone's time, the **Who** dropdown, the cost of each entry, and **Other costs**.
 
-**Kaise use karein:**
-1. Client work → **Time log** kholo.
-2. **Date** chuno (aaj ki aati hai), **Hours** (0.25 ke steps, 0.25 se 24), **What for (optional)** mein kaam likho.
-3. OWNER/ADMIN kisi aur ke naam par bharna chahein to **Who** se naam chuno (default **Me**).
-4. **Log** dabao. "Time logged."
-5. Galat entry ko row ke dustbin icon (**Remove entry**) se hatao.
-6. Kitna purana dekhna hai: upar right **Since** dropdown (is mahine se lekar ~12 mahine peeche tak).
-7. (OWNER/ADMIN) Other costs: Client billing → **Time & costs** → **Other costs**: **Kind**, **Description**, **Amount**, **Month** bharo → **Add**. Har mahine lagne wala ho to **Every month** on karo; chaho to **Until (optional)** mahina do.
+**How to use it:**
+1. Open Client work → **Time log**.
+2. Choose the **Date** (today's is filled in), **Hours** (steps of 0.25, from 0.25 to 24), and write the work in **What for (optional)**.
+3. If OWNER/ADMIN want to log in someone else's name, choose the name from **Who** (default **Me**).
+4. Press **Log**. "Time logged."
+5. Remove a wrong entry with the bin icon on its row (**Remove entry**).
+6. How far back to look: the **Since** dropdown at the top right (from this month to about 12 months back).
+7. (OWNER/ADMIN) Other costs: Client billing → **Time & costs** → **Other costs**: fill in **Kind**, **Description**, **Amount**, **Month** → **Add**. If it applies every month, turn on **Every month**; if you want, give an **Until (optional)** month.
 
-**Screen par kya hai:**
+**What is on screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **Since** dropdown | Kaun se mahine se entries dikhani hain |
-| **Who** (sirf OWNER/ADMIN) | Kiske naam par time likhna hai |
-| **Date**, **Hours**, **What for (optional)** | Entry ki details (note 300 akshar tak) |
-| **Log** | Entry save |
-| Row: date, naam, note, ghante, (cost) | OWNER/ADMIN ko cost bhi dikhta hai |
-| **Remove entry** (dustbin) | Entry hatao |
-| **Total for this period** | Ghante ka jod; **Cost** sirf OWNER/ADMIN ko |
+| **Since** dropdown | From which month to show entries |
+| **Who** (OWNER/ADMIN only) | In whose name to log the time |
+| **Date**, **Hours**, **What for (optional)** | Entry details (note up to 300 characters) |
+| **Log** | Save the entry |
+| Row: date, name, note, hours, (cost) | OWNER/ADMIN also see the cost |
+| **Remove entry** (bin) | Remove the entry |
+| **Total for this period** | Sum of hours; **Cost** only for OWNER/ADMIN |
 | **Other costs: Kind** | Tools & software / Freelancer / outsourced / Platform / card / forex fees / Other |
-| **Other costs: Every month**, **Until (optional)**, **Add**, **Remove cost** | Repeat hone wala kharcha jodo/hatao |
+| **Other costs: Every month**, **Until (optional)**, **Add**, **Remove cost** | Add/remove a repeating cost |
 
-**Dhyan rakhein:**
-- Cost = ghante x us member ka hourly cost rate (team ka "cost rate", jo agency billing side par set hota hai). Rate nahi set ho to cost 0 aata hai.
-- Time log sirf 24 mahine tak ki range deta hai.
-- Cost rate wahi time entry ke samay ka lock ho jata hai; baad mein rate badalne se purani entry ka cost nahi badalta.
+**Note:**
+- Cost = hours x that member's hourly cost rate (the team's "cost rate", which is set on the agency billing side). If no rate is set, the cost is 0.
+- Time log gives a range of only up to 24 months.
+- The cost rate is locked as it was at the time of the entry; changing the rate later does not change the cost of old entries.
 
-**Aam dikkatein:**
-- "No time logged in this period": **Since** ko peeche karo.
-- **Log** disabled: Hours 0 ya khali hai.
-- Cost column nahi dikh raha: ye sirf OWNER/ADMIN ke liye hai.
+**Common problems:**
+- "No time logged in this period": move **Since** further back.
+- **Log** disabled: Hours is 0 or empty.
+- The cost column is not showing: it is only for OWNER/ADMIN.
 
 ---
 
 ## Meeting decks
 
-**Kya hai:** Client meeting ke liye review deck (PowerPoint aur PDF): results vs goals, channels, campaigns, top creatives, "what we changed", "what's next". Worker (background job) banata hai.
+**What it is:** A review deck for a client meeting (PowerPoint and PDF): results vs goals, channels, campaigns, top creatives, "what we changed", "what's next". The worker (background job) makes it.
 
-**Kahan milta hai:** Client work → **Meeting decks**. URL: `/w/<workspace>/decks`.
+**Where to find it:** Client work → **Meeting decks**. URL: `/w/<workspace>/decks`.
 
-**Kaun use kar sakta hai:** client_health:view (OWNER, ADMIN, MANAGER).
+**Who can use it:** client_health:view (OWNER, ADMIN, MANAGER).
 
-**Kaise use karein:**
-1. **Meeting decks** kholo → **New deck** (ya khali page par **New deck**).
-2. **Review**: **Monthly review** ya **Quarterly review**.
-3. **Any day in the month** / **Any day in the quarter**: koi bhi tareekh chuno. Khali chhodo to pichla poora mahina/quarter liya jata hai.
-4. **Language**: **English**, **Hindi**, **Hinglish**.
-5. **Make deck** dabao. "Making your deck. It shows here when it's ready."
-6. Row par badge **Queued** → **Making it** → ready. Ready hone par **PowerPoint** aur **PDF** download buttons aate hain.
-7. Client ko dikhana ho to row ka **In portal** switch on karo. Client ko portal ke **Reviews** page par PDF/PowerPoint dikhega.
-8. Hatana ho to dustbin icon (**Delete <title>**).
+**How to use it:**
+1. Open **Meeting decks** → **New deck** (or **New deck** on the empty page).
+2. **Review**: **Monthly review** or **Quarterly review**.
+3. **Any day in the month** / **Any day in the quarter**: pick any date. If left empty, the last full month/quarter is used.
+4. **Language**: **English**, **Hindi**.
+5. Press **Make deck**. "Making your deck. It shows here when it's ready."
+6. The row badge goes **Queued** → **Making it** → ready. When ready, **PowerPoint** and **PDF** download buttons appear.
+7. To show it to the client, turn on the row's **In portal** switch. The client will see the PDF/PowerPoint on the portal's **Reviews** page.
+8. To delete it, use the bin icon (**Delete <title>**).
 
-**Screen par kya hai:**
+**What is on screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **New deck** | Naya deck dialog (**New meeting deck**) |
-| **Review**, **Any day in...**, **Language** | Deck ka type, period aur bhasha |
-| **Make deck** / **Cancel** | Banao / band karo |
-| Badge **Queued** / **Making it** / **Failed** | Haalat. **Failed** par laal error text dikhta hai |
-| **In portal** (switch) | Portal ke Reviews mein dikhao/chhupao. Sirf ready deck par |
-| **PowerPoint**, **PDF** | Download (jo file ready hai wahi button dikhta hai) |
-| Dustbin | Deck delete (confirm nahi puchta). Banne ke dauran nahi dikhta |
+| **New deck** | New deck dialog (**New meeting deck**) |
+| **Review**, **Any day in...**, **Language** | The deck's type, period and language |
+| **Make deck** / **Cancel** | Make it / close |
+| Badge **Queued** / **Making it** / **Failed** | State. On **Failed**, red error text is shown |
+| **In portal** (switch) | Show/hide it in the portal's Reviews. Only on a ready deck |
+| **PowerPoint**, **PDF** | Download (only the button for a ready file shows) |
+| Bin | Delete the deck (does not ask to confirm). Not shown while it is being made |
 
-**Dhyan rakhein:**
-- "What's next" slide wahi AI summary use karti hai jo client updates mein hoti hai (AI tokens lagte hain; AI na ho to template text).
-- Deck banne mein ~1 minute lagta hai.
+**Note:**
+- The "What's next" slide uses the same AI summary as client updates (uses AI tokens; without AI, template text).
+- Making a deck takes about ~1 minute.
 
-**Aam dikkatein:**
-- **Failed**: error text padho; dobara naya deck banao.
-- Client ko deck nahi dikh raha: **In portal** off hai ya portal mein workspace on nahi.
+**Common problems:**
+- **Failed**: read the error text; make a new deck again.
+- The client cannot see the deck: **In portal** is off or the workspace is not on in the portal.
 
 ---
 
 ## Media plan
 
-**Kya hai:** Mahine ka budget kahan jayega (platform/campaign ke hisaab se lines), kitne leads/CPL/ROAS ki umeed hai, aur asli kharcha plan ke saath kitna chal raha hai (pacing).
+**What it is:** Where the month's budget will go (lines by platform/campaign), how many leads/what CPL/ROAS are expected, and how actual spend is tracking against the plan (pacing).
 
-**Kahan milta hai:** Client work → **Media plan**. URL: `/w/<workspace>/media-plan`.
+**Where to find it:** Client work → **Media plan**. URL: `/w/<workspace>/media-plan`.
 
-**Kaun use kar sakta hai:**
-- Dekhna: data:view (sab, CLIENT bhi, par read-only).
+**Who can use it:**
+- Viewing: data:view (everyone, CLIENT too, but read-only).
 - Plan save/copy/restore/delete, **Show on the client portal**, **Set goals from the plan**: campaigns:edit (OWNER, ADMIN, MANAGER).
-- **Send for approval**: approvals:send (OWNER, ADMIN, MANAGER) aur portal on.
+- **Send for approval**: approvals:send (OWNER, ADMIN, MANAGER) and the portal on.
 
-**Kaise use karein:**
-1. **Media plan** kholo. Upar **Month** se mahina chuno.
-2. Plan nahi hai to seedha editor khulta hai ("Add a line per platform, campaign group or objective."). Pichle mahine jaisa chahiye to **Copy last month**.
-3. **Add line** se line jodo. Har line mein:
-   - Naam (jaise "Meta – Leads"), **Platform** (**Any** ya connected platform), **Objective** (**Leads**, **Sales**, **Traffic**, **Awareness**, **Engagement**, **App installs**, **Other**).
-   - **Budget (INR)**, **Planned leads**, **Cost per lead**, **ROAS (×)** (planned leads aur cost per lead mein se ek bharo to doosra placeholder mein hisaab se dikhta hai).
+**How to use it:**
+1. Open **Media plan**. Choose the month under **Month** at the top.
+2. If there is no plan, the editor opens directly ("Add a line per platform, campaign group or objective."). If you want it like last month, **Copy last month**.
+3. Add lines with **Add line**. In each line:
+   - Name (for example "Meta – Leads"), **Platform** (**Any** or a connected platform), **Objective** (**Leads**, **Sales**, **Traffic**, **Awareness**, **Engagement**, **App installs**, **Other**).
+   - **Budget (INR)**, **Planned leads**, **Cost per lead**, **ROAS (×)** (fill in one of planned leads and cost per lead, and the other is calculated and shown in the placeholder).
    - **Starts (optional)**, **Ends (optional)** (flight dates).
-   - Campaign button (**Pick campaigns** / "All other <Platform> campaigns" / "N campaigns"): is line ke campaigns chuno. Kuch na chuno to line us platform ke wo campaigns ginti hai jo kisi aur line ne nahi liye.
-4. **Notes and alerts**: **Notes for the client (optional)**, **Pacing alerts** switch, **Alert when a line is off by more than** (10/15/20/25/30%), aur checkbox **Also set this month's goals (spend, leads, cost per lead, ROAS) from the plan**.
-5. **Save plan** (pehli baar) ya **Save version N** dabao. Har save purane ko version history mein rakhta hai.
-6. Save ke baad **Pacing** view khulta hai. **Plan** / **Pacing** toggle upar milta hai (plan ban jane ke baad).
-7. Client ko dikhana: right side **Client** card → **Show on the client portal** on. Approval bhejna: **Send for approval** → optional **Note** → **Send**.
-8. Purana version dekhna: **Versions** card → **View** → chaho to **Restore as a new version**.
+   - Campaign button (**Pick campaigns** / "All other <Platform> campaigns" / "N campaigns"): choose this line's campaigns. If you choose none, the line counts that platform's campaigns that no other line has taken.
+4. **Notes and alerts**: **Notes for the client (optional)**, **Pacing alerts** switch, **Alert when a line is off by more than** (10/15/20/25/30%), and the checkbox **Also set this month's goals (spend, leads, cost per lead, ROAS) from the plan**.
+5. Press **Save plan** (first time) or **Save version N**. Each save keeps the old one in version history.
+6. After saving, the **Pacing** view opens. The **Plan** / **Pacing** toggle is at the top (once a plan exists).
+7. To show it to the client: right side **Client** card → turn on **Show on the client portal**. To send for approval: **Send for approval** → optional **Note** → **Send**.
+8. To see an older version: **Versions** card → **View** → if you want, **Restore as a new version**.
 
-**Screen par kya hai:**
+**What is on screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **Month** | Kaun sa mahina |
-| **Pacing** / **Plan** | Pacing = asli vs plan; Plan = editor |
-| KPI: **Budget**, **Spent so far**, **Pace**, **Month end at this rate** | Total budget, ab tak kharcha, "abhi tak kitna hona chahiye" ka %, is raftaar par mahine ke ant ka kharcha |
-| **Set goals from the plan** (warning mein) | Plan aur Goals mein farak ho to mahine ke goals plan jaise kar deta hai |
-| **Pacing by line** table: **Line**, **Spend vs budget**, **Pace**, **Month end**, **Needed / day**, **Leads**, **Cost / lead**, **Status** | Har line ka hisaab. Bar par tick = "ab tak yahan hona chahiye" |
+| **Month** | Which month |
+| **Pacing** / **Plan** | Pacing = actual vs plan; Plan = editor |
+| KPI: **Budget**, **Spent so far**, **Pace**, **Month end at this rate** | Total budget, spend so far, % of "how much it should be by now", month-end spend at this rate |
+| **Set goals from the plan** (in the warning) | If the plan and Goals differ, sets the month's goals to match the plan |
+| **Pacing by line** table: **Line**, **Spend vs budget**, **Pace**, **Month end**, **Needed / day**, **Leads**, **Cost / lead**, **Status** | The numbers for each line. The tick on the bar = "should be here by now" |
 | Status badge | **Not started**, **Too early to tell**, **On track**, **Under-pacing**, **Over-pacing**, **Flight ended**, **No budget** |
-| Badge **Behind** | Leads plan se peeche |
-| **Edit plan** | Plan editor kholo |
-| "Not in any line: ..." | Wo kharcha/leads jo kisi line mein nahi aaye |
-| **Copy last month** | Pichle mahine ka plan (sirf jab plan nahi) |
-| **Add line**, dustbin (**Remove line N**) | Line jodo/hatao |
-| **Show on the client portal** | Client ko line ka budget aur ab tak ka kharcha dikhta hai; campaign ke naam chhupe rehte hain |
-| **Send for approval** | Client approval banta hai (kind: Media plan). Approval hone ke baad yahan "Approval: <status> · Open" dikhta hai |
-| **Versions** → **View** → **Restore as a new version** | Purane version dekho/wapas lao (50 version tak rakhta hai) |
-| **Delete this month's plan** | Plan aur versions hatao (browser confirm aata hai) |
+| Badge **Behind** | Leads are behind the plan |
+| **Edit plan** | Open the plan editor |
+| "Not in any line: ..." | Spend/leads that did not fall in any line |
+| **Copy last month** | Last month's plan (only when there is no plan) |
+| **Add line**, bin (**Remove line N**) | Add/remove a line |
+| **Show on the client portal** | The client sees each line's budget and spend so far; campaign names stay hidden |
+| **Send for approval** | Creates a client approval (kind: Media plan). After that, "Approval: <status> · Open" shows here |
+| **Versions** → **View** → **Restore as a new version** | See/bring back older versions (keeps up to 50 versions) |
+| **Delete this month's plan** | Delete the plan and versions (the browser asks to confirm) |
 
-**Dhyan rakhein:**
-- Pacing "poore din" tak ka hota hai (aaj ka adhura din nahi ginta).
-- Pacing alerts OWNER/ADMIN/MANAGER ko din mein ek baar jate hain, aur wahi line 3 din baad dobara alert hoti hai.
-- Plan save karne ke baad approval wala client version purana rehta hai. Naya bhejna ho to **Client approvals** se **Send new version**.
-- Koi line ka naam khali ho to save disabled rehta hai.
+**Note:**
+- Pacing counts up to "full days" (today's partial day is not counted).
+- Pacing alerts go to OWNER/ADMIN/MANAGER once a day, and the same line is alerted again after 3 days.
+- After you save the plan, the client version under approval stays the old one. To send the new one, use **Send new version** from **Client approvals**.
+- If any line's name is empty, save stays disabled.
 
-**Aam dikkatein:**
-- **Send for approval** disabled: portal off hai (card mein likha aata hai).
-- Pacing mein "—": us line ka budget 0 hai ya dates abhi shuru nahi hui.
-- Ad account connect nahi to platform dropdown mein sirf **Any**; pehle Integrations mein connect karo.
+**Common problems:**
+- **Send for approval** disabled: the portal is off (the card says so).
+- "—" in Pacing: that line's budget is 0 or its dates have not started yet.
+- If no ad account is connected, the platform dropdown has only **Any**; connect one in Integrations first.
 
 ---
 
 ## Playbooks
 
-**Kya hai:** Agency ka "client setup ka tarika" ek baar save karo (drafts, rules, routing, landing pages, settings), phir naye client par apply karo. Client ka naam/city/website/budget placeholders ban jate hain.
+**What it is:** Save the agency's "way of setting up a client" once (drafts, rules, routing, landing pages, settings), then apply it to a new client. The client's name/city/website/budget become placeholders.
 
-**Kahan milta hai:** Client work → **Playbooks**. URL: `/w/<workspace>/playbooks`. Playbooks poori agency (organization) ke hote hain, sirf is workspace ke nahi.
+**Where to find it:** Client work → **Playbooks**. URL: `/w/<workspace>/playbooks`. Playbooks belong to the whole agency (organization), not just this workspace.
 
-**Kaun use kar sakta hai:** workspaces:manage (OWNER, ADMIN).
+**Who can use it:** workspaces:manage (OWNER, ADMIN).
 
-**Kaise use karein:**
-1. Kisi achhe se set-up client workspace mein jao → **Playbooks** → **Save from <workspace>**.
-2. **Save as**: **A new playbook** ya "New version of <existing>". Naya ho to **Name** (kam se kam 2 akshar) aur **Description (optional)**; version ho to **What changed (optional)**.
-3. Kya lena hai tick karo: **Campaign drafts**, **Automation rules**, **Landing pages and forms**, aur **Settings** mein **Lead routing and SLA**, **Conversion settings**, **Alert settings**, **Client update settings**, **Onboarding template**.
-4. **Turn these into placeholders**: **Client name**, **City**, **Website**, **Landing page address**, **Monthly budget**. Jo likhoge wo text mein jahan aaye {{placeholder}} ban jayega.
-5. **Save N item(s)** dabao ("Playbook saved.").
-6. Lagana ho to kisi card par **Apply** → **Client workspace** chuno → (apne playbook ho to **Version**) → **Client details** bharo → **Preview**.
-7. Preview mein har item ki halat dikhti hai. Checkbox se kuch chhod sakte ho. Naam pehle se maujood ho to **Same name already there** se **Skip it** ya **Add with a new name** chuno (kuch items par "Replace theirs" bhi aata hai).
-8. **Add N item(s)** dabao. Sab kuch draft ya band (off) ban kar aata hai. Done screen par har item ka **Open** link hai. Khud check karke on/publish karo.
+**How to use it:**
+1. Go into a well set-up client workspace → **Playbooks** → **Save from <workspace>**.
+2. **Save as**: **A new playbook** or "New version of <existing>". For a new one, **Name** (at least 2 characters) and **Description (optional)**; for a version, **What changed (optional)**.
+3. Tick what to take: **Campaign drafts**, **Automation rules**, **Landing pages and forms**, and under **Settings**: **Lead routing and SLA**, **Conversion settings**, **Alert settings**, **Client update settings**, **Onboarding template**.
+4. **Turn these into placeholders**: **Client name**, **City**, **Website**, **Landing page address**, **Monthly budget**. Wherever what you type appears in the text, it becomes {{placeholder}}.
+5. Press **Save N item(s)** ("Playbook saved.").
+6. To apply it, on a card **Apply** → choose the **Client workspace** → (for your own playbook, the **Version**) → fill in **Client details** → **Preview**.
+7. The preview shows the state of each item. You can leave some out with the checkbox. If the name already exists, under **Same name already there** choose **Skip it** or **Add with a new name** (for some items "Replace theirs" also appears).
+8. Press **Add N item(s)**. Everything arrives as a draft or turned off. The Done screen has an **Open** link for each item. Check them yourself, then turn on/publish.
 
-**Screen par kya hai:**
+**What is on screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **Save from <workspace>** | Is workspace ka setup playbook mein save karo |
-| **Your library** | Tumhare banaye playbooks |
-| **Starters** | Ashniva ke diye hue ready playbooks (badge **Starter**) |
-| **Copy to library** (Starter par) | Starter ki apni copy banao |
-| **Apply** | Kisi workspace par lagao |
+| **Save from <workspace>** | Save this workspace's setup into a playbook |
+| **Your library** | Playbooks you made |
+| **Starters** | Ready playbooks given by Ashniva (badge **Starter**) |
+| **Copy to library** (on a Starter) | Make your own copy of the Starter |
+| **Apply** | Apply to a workspace |
 | **Details** | Side panel: **What's in it**, **Versions**, **Applied to** |
-| Details: checkbox + **Remove N as a new version** | Items hata kar naya version banao (sirf apne playbooks) |
-| Details: **New version from a workspace** | Kisi workspace se naya version save |
-| Details: **Delete playbook** | Delete (browser confirm). Jin workspaces par lag chuka hai wahan ka kaam rehta hai |
-| Apply: **Preview**, **Back**, **Add N item(s)**, **Done** | Steps 1, 2, 3 ke buttons |
+| Details: checkbox + **Remove N as a new version** | Make a new version with items removed (your own playbooks only) |
+| Details: **New version from a workspace** | Save a new version from a workspace |
+| Details: **Delete playbook** | Delete (browser confirm). On workspaces where it was already applied, that work stays |
+| Apply: **Preview**, **Back**, **Add N item(s)**, **Done** | Buttons for steps 1, 2, 3 |
 | Preview badges | **Create**, **Create with a new name**, **Replace**, **Skip**, **Can't add**, **Left out** |
 
-**Dhyan rakhein:**
-- Ad accounts, images, contacts aur live campaigns playbook mein nahi jate.
-- Rules band, pages unpublished, drafts draft banke aate hain. Kuch apne aap live nahi hota.
-- Client details khali chhodo to workspace se (naam, city, is mahine ka budget goal) liye jate hain. Zaroori detail na mile to red error aata hai.
-- Item "Can't add" ho to uski wajah row mein likhi hoti hai.
+**Note:**
+- Ad accounts, images, contacts and live campaigns do not go into a playbook.
+- Rules arrive turned off, pages unpublished, drafts as drafts. Nothing goes live by itself.
+- If client details are left empty, they are taken from the workspace (name, city, this month's budget goal). If a required detail is not found, a red error appears.
+- If an item says "Can't add", the reason is written in the row.
 
-**Aam dikkatein:**
-- **Save** disabled: kuch tick nahi kiya ya naya naam 2 akshar se kam.
-- "No builder drafts in this workspace.": playbook sirf Campaign builder ke drafts leta hai.
-- Preview par 422 error jaisa red text: koi zaroori client detail (jaise **Client name**) bhari nahi.
+**Common problems:**
+- **Save** disabled: nothing is ticked or the new name has fewer than 2 characters.
+- "No builder drafts in this workspace.": a playbook takes only Campaign builder drafts.
+- Red text like a 422 error on Preview: a required client detail (such as **Client name**) is not filled in.
 
 ---
 
 ## Client health
 
-**Kya hai:** Har client ka 0-100 ka score, uske karan, aur client ka feedback (NPS). Score roz worker nikalta hai.
+**What it is:** A 0-100 score for each client, the reasons for it, and the client's feedback (NPS). The worker calculates the score every day.
 
-**Kahan milta hai:** Client work → **Client health**. URL: `/w/<workspace>/health` (is client ka detail: `?tab=client`).
+**Where to find it:** Client work → **Client health**. URL: `/w/<workspace>/health` (this client's detail: `?tab=client`).
 
-**Kaun use kar sakta hai:** client_health:view (OWNER, ADMIN, MANAGER). Wahi log settings badal sakte aur survey bhej sakte hain.
+**Who can use it:** client_health:view (OWNER, ADMIN, MANAGER). The same people can change settings and send surveys.
 
-**Kaise use karein:**
-1. **Client health** kholo. Do buttons: **All clients** aur is workspace ka naam.
-2. **All clients**: upar 4 tile (**Healthy** 70+, **Watch** 45-69, **At risk** 45 se kam, **Agency NPS**), neeche table, sabse kharab client pehle. Naam par click karne se uska detail khulta hai.
-3. Workspace ka naam wala tab: us client ka score, "Why this score", 90 din ka chart, owner/survey settings, feedback.
-4. Score abhi chahiye to **Refresh now**. (Pehli baar "Not scored yet" ho to bhi yahi.)
-5. **Account owner and feedback survey** card mein **Account owner** chuno aur chaho to **Send the survey on a schedule** on karo (**How often**, **Day of the month**) → **Save**.
-6. Turant survey bhejna: **Send survey now**. "Survey sent to N people (M already answered this month)".
+**How to use it:**
+1. Open **Client health**. Two buttons: **All clients** and this workspace's name.
+2. **All clients**: 4 tiles at the top (**Healthy** 70+, **Watch** 45-69, **At risk** below 45, **Agency NPS**), a table below, worst client first. Click a name to open its detail.
+3. The tab with the workspace name: that client's score, "Why this score", a 90-day chart, owner/survey settings, feedback.
+4. If you need the score now, **Refresh now**. (Use this too if it says "Not scored yet" the first time.)
+5. In the **Account owner and feedback survey** card choose the **Account owner** and, if you want, turn on **Send the survey on a schedule** (**How often**, **Day of the month**) → **Save**.
+6. To send a survey at once: **Send survey now**. "Survey sent to N people (M already answered this month)".
 
-**Screen par kya hai:**
+**What is on screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **All clients** (tab) | Saare clients ki table |
-| <workspace naam> (tab) | Sirf is client ka detail |
-| Table: **Client**, **Score**, **Level**, **7 days**, **Trend**, **Main reason**, **Owner**, **NPS**, **Last rating** | Har client ek row |
-| **Agency NPS by month** chart | Har mahine ke NPS (promoter % minus detractor %) |
-| KPI: **Health score**, **NPS (120 days)**, **Average rating** | Is client ke number |
-| **Why this score** table: **Part**, **Weight**, **Part score**, **Points lost**, **What we saw** | Score ke 8 hisse (Results 25, Spend pacing 10, Client responsiveness 15, Invoices 15, Feedback (NPS) 15, Overdue tasks 5, Onboarding 5, Connections and sync 10). Jo hissa lagu nahi, wo hata kar baaki scale ho jate hain |
-| **Refresh now** | Abhi score nikalo (alert nahi jata; thodi der mein 20 se zyada baar nahi) |
-| **Last 90 days** chart | Score ki history; hari line 70, laal line 45 |
-| **Account owner** | Jise health alert aur low-rating task milega. **Not set (owners and admins)** = OWNER/ADMIN ko |
-| **Send the survey on a schedule** (switch), **How often** (**Every month** / **Every 2 months** / **Every 3 months** / **Every 6 months**), **Day of the month** (1-28, subah 10:00 workspace time zone) | Auto survey |
-| **Who gets it** | Survey kinko jayega (Settings → Client updates ke contacts ya portal ke clients). "Nobody yet" ho to **Send survey now** disabled |
-| **Send survey now**, **Save** | Abhi bhejo / settings save |
-| **Feedback** table (**Round**, **Sent**, **Answers**, **Average**, **NPS**) aur recent ratings | Har round ka jawab. 6 ya kam ki rating par **Open task** link jo account owner ka task kholta hai |
-| **How the score is weighted** | Wahi weights, sab clients ke liye same |
+| **All clients** (tab) | Table of all clients |
+| <workspace name> (tab) | Only this client's detail |
+| Table: **Client**, **Score**, **Level**, **7 days**, **Trend**, **Main reason**, **Owner**, **NPS**, **Last rating** | One row per client |
+| **Agency NPS by month** chart | Each month's NPS (promoter % minus detractor %) |
+| KPI: **Health score**, **NPS (120 days)**, **Average rating** | This client's numbers |
+| **Why this score** table: **Part**, **Weight**, **Part score**, **Points lost**, **What we saw** | The score's 8 parts (Results 25, Spend pacing 10, Client responsiveness 15, Invoices 15, Feedback (NPS) 15, Overdue tasks 5, Onboarding 5, Connections and sync 10). A part that does not apply is removed and the rest are scaled |
+| **Refresh now** | Calculate the score now (no alert is sent; not more than 20 times in a short while) |
+| **Last 90 days** chart | Score history; green line 70, red line 45 |
+| **Account owner** | Who gets health alerts and low-rating tasks. **Not set (owners and admins)** = goes to OWNER/ADMIN |
+| **Send the survey on a schedule** (switch), **How often** (**Every month** / **Every 2 months** / **Every 3 months** / **Every 6 months**), **Day of the month** (1-28, 10:00 in the morning, workspace time zone) | Auto survey |
+| **Who gets it** | Who the survey will go to (contacts in Settings → Client updates or portal clients). If "Nobody yet", **Send survey now** is disabled |
+| **Send survey now**, **Save** | Send now / save settings |
+| **Feedback** table (**Round**, **Sent**, **Answers**, **Average**, **NPS**) and recent ratings | Each round's answers. On a rating of 6 or less, an **Open task** link that opens the account owner's task |
+| **How the score is weighted** | Those weights, the same for all clients |
 
-**Dhyan rakhein:**
-- Level: **Healthy** 70+, **Watch** 45-69, **At risk** 45 se neeche. Level kharab ho ya hafte mein 10 point girne par account owner ko alert jata hai (3 din ke gap se).
-- Survey sawal: "How likely are you to recommend us?" 0-10. 0-6 detractor, 7-8 passive, 9-10 promoter. Low rating (0-6) par owner ke liye task banta hai.
-- Jis ne is mahine jawab de diya use dobara survey nahi jata.
-- Page ke upar table mein sirf wahi clients dikhte hain jo tumhare liye khul sakte hain.
+**Note:**
+- Levels: **Healthy** 70+, **Watch** 45-69, **At risk** below 45. When the level gets worse or drops 10 points in a week, the account owner gets an alert (with a 3-day gap).
+- Survey question: "How likely are you to recommend us?" 0-10. 0-6 detractor, 7-8 passive, 9-10 promoter. A low rating (0-6) creates a task for the owner.
+- Someone who already answered this month is not sent the survey again.
+- The table at the top of the page shows only the clients you are able to open.
 
-**Aam dikkatein:**
-- "No clients yet": abhi score nahi bana; worker roz chalta hai ya detail mein **Refresh now** dabao.
-- **Send survey now** disabled: koi recipient nahi. Settings → Client updates mein contact jodo ya client ko portal par invite karo.
-- Survey link band: link 21 din chalta hai.
+**Common problems:**
+- "No clients yet": no score yet; the worker runs daily, or press **Refresh now** in the detail.
+- **Send survey now** disabled: no recipient. Add a contact in Settings → Client updates or invite the client to the portal.
+- Survey link closed: the link works for 21 days.
 
 ---
 
 ## Team workload
 
-**Kya hai:** Saare clients mein team ka kaam: kisi ke kitne open aur overdue tasks hain, ghante vs capacity, aur tasks kisi aur ko dena.
+**What it is:** The team's work across all clients: how many open and overdue tasks each person has, hours vs capacity, and giving tasks to someone else.
 
-**Kahan milta hai:** Client work → **Team workload**. URL: `/w/<workspace>/workload`. Data poori agency ka hota hai.
+**Where to find it:** Client work → **Team workload**. URL: `/w/<workspace>/workload`. The data is for the whole agency.
 
-**Kaun use kar sakta hai:**
-- Dekhna: tasks:manage (OWNER, ADMIN, MANAGER, ANALYST). Wo sirf un clients ke tasks dekhte hain jinpar wo kaam karte hain.
-- Ghante, capacity, cost: sirf OWNER/ADMIN. Baaki ke liye niche line likhi aati hai: "Hours, capacity and cost are for owners and admins."
-- Capacity badalna: members:manage (OWNER, ADMIN).
+**Who can use it:**
+- Viewing: tasks:manage (OWNER, ADMIN, MANAGER, ANALYST). They see tasks only for the clients they work on.
+- Hours, capacity, cost: OWNER/ADMIN only. Others see this line below: "Hours, capacity and cost are for owners and admins."
+- Changing capacity: members:manage (OWNER, ADMIN).
 
-**Kaise use karein:**
-1. **Team workload** kholo. Default: is hafte, **People** view.
-2. Hafte badalne ke liye **Previous week** / **Next week** (< >). Ek se zyada hafte ke liye **Weeks** dropdown (**1 week**, **2 weeks**, **4 weeks**, **8 weeks**).
-3. **People** = har insaan ki row. **By client** = insaan x client ka grid; jitna gehra rang, utne zyada open tasks; laal number = overdue.
-4. Kisi ka kaam baantna: row par **Tasks** (ya By client mein row par click) → har task ke neeche dropdown se naya insaan chuno. List mein sabse kam busy wale pehle aate hain. "Task moved."
-5. Kisi ki weekly capacity badalni ho (OWNER/ADMIN): **Hours vs capacity** ke paas pencil icon → **Hours a week** (0-80) → **Save**.
+**How to use it:**
+1. Open **Team workload**. Default: this week, **People** view.
+2. To change the week, **Previous week** / **Next week** (< >). For more than one week, the **Weeks** dropdown (**1 week**, **2 weeks**, **4 weeks**, **8 weeks**).
+3. **People** = one row per person. **By client** = a person x client grid; the darker the colour, the more open tasks; red number = overdue.
+4. To share out someone's work: **Tasks** on the row (or click the row in By client) → under each task choose a new person from the dropdown. The least busy people come first in the list. "Task moved."
+5. To change someone's weekly capacity (OWNER/ADMIN): the pencil icon next to **Hours vs capacity** → **Hours a week** (0-80) → **Save**.
 
-**Screen par kya hai:**
+**What is on screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| < > (**Previous week**, **Next week**) | Hafta badlo |
-| **Weeks** | 1, 2, 4 ya 8 hafte ka range |
+| < > (**Previous week**, **Next week**) | Change the week |
+| **Weeks** | A range of 1, 2, 4 or 8 weeks |
 | **People** / **By client** | Table view / grid view |
-| KPI: **Open tasks**, **Overdue**, **Unassigned**, **Hours logged** (OWNER/ADMIN) ya **Team** | Upar ka saar |
-| Table: **Person**, **Open**, **Overdue**, **Due this week**, **Done**, **Clients**, **Hours vs capacity**, **Cost**, **Load** | Har member ka hisaab. **Hours vs capacity** aur **Cost** sirf OWNER/ADMIN |
+| KPI: **Open tasks**, **Overdue**, **Unassigned**, **Hours logged** (OWNER/ADMIN) or **Team** | The summary at the top |
+| Table: **Person**, **Open**, **Overdue**, **Due this week**, **Done**, **Clients**, **Hours vs capacity**, **Cost**, **Load** | The numbers for each member. **Hours vs capacity** and **Cost** only for OWNER/ADMIN |
 | **Load** badge | **Free**, **Light**, **Healthy**, **Busy**, **Overloaded** |
-| **Tasks** button | Us insaan ke open tasks ka panel (open tasks 0 ho to disabled) |
-| Pencil (**Weekly capacity of <naam>**) | Hafte ke ghante badlo (default 40) |
-| By client grid ka cell | Hover par "<client>: N open, M overdue, X h" |
-| Panel ke dropdown | Task kisi aur ko do ya **Nobody** karo (task board ka hi update hai, audit log mein jata hai) |
+| **Tasks** button | Panel of that person's open tasks (disabled when there are 0 open tasks) |
+| Pencil (**Weekly capacity of <name>**) | Change the weekly hours (default 40) |
+| A cell in the By client grid | On hover, "<client>: N open, M overdue, X h" |
+| Panel dropdown | Give the task to someone else or set **Nobody** (it is the same update as on the task board, and goes into the audit log) |
 
-**Dhyan rakhein:**
-- Capacity table mein poore range ki hoti hai (hafte x ghante); setting hafte ki hai.
-- Load ghante se (OWNER/ADMIN ko, 110% se upar = Overloaded) ya tasks ki ginti se nikalta hai (3 overdue ya 20 open = Overloaded).
-- Ghante Time log se aate hain; time log nahi bharte to ghante 0 dikhte hain.
+**Note:**
+- Capacity in the table is for the whole range (weeks x hours); the setting is per week.
+- Load is worked out from hours (for OWNER/ADMIN, above 110% = Overloaded) or from the number of tasks (3 overdue or 20 open = Overloaded).
+- Hours come from Time log; if time logs are not filled in, hours show as 0.
 
-**Aam dikkatein:**
-- "No team members yet": Settings → Members mein team jodo.
-- Capacity pencil nahi dikh raha: sirf OWNER/ADMIN ko dikhta hai.
-- **Tasks** disabled: us insaan ke naam par koi open task nahi.
+**Common problems:**
+- "No team members yet": add the team in Settings → Members.
+- The capacity pencil is not showing: only OWNER/ADMIN see it.
+- **Tasks** disabled: there is no open task in that person's name.
 
 ---
 
-## Client onboarding (agency ki taraf)
+## Client onboarding (agency side)
 
-**Kya hai:** Naya client jodna: ek click mein client ka workspace + checklist banta hai aur ek branded link milta hai jo client ko bhejna hai. Client link kholkar business details, goals, brand kit, ad account access, tracking code aadi bharta hai. Tum yahan har client ka progress dekhte ho.
+**What it is:** Adding a new client: one click creates the client's workspace + checklist and gives a branded link to send to the client. The client opens the link and fills in business details, goals, brand kit, ad account access, tracking code and so on. You see each client's progress here.
 
-**Kahan milta hai:** Manage → **Client onboarding**. URL: `/w/<workspace>/onboarding`. (Ye Client work group mein nahi, **Manage** group mein hai.)
+**Where to find it:** Manage → **Client onboarding**. URL: `/w/<workspace>/onboarding`. (It is not in the Client work group, it is in the **Manage** group.)
 
-**Kaun use kar sakta hai:** workspaces:manage (OWNER, ADMIN). Plan active hona chahiye (read-only plan par badlav nahi hota).
+**Who can use it:** workspaces:manage (OWNER, ADMIN). The plan must be active (no changes on a read-only plan).
 
-**Kaise use karein:**
-1. **Client onboarding** kholo → **Add client**.
-2. Bharo: **Client / brand name** (zaroori), **Website (optional)**, **Contact name**, **Contact email**, **WhatsApp number (optional)** (country code ke saath), **Template**, **Currency**, **Time zone**.
-3. **Required steps** tick karo (Business details, Goals, Brand kit, Competitors, Ad account access, Website tracking). **Ad platforms to get access to** mein jo platforms chahiye wo chuno. Template chunne se ye apne aap bhar jate hain.
-4. Contact email ho to **Email the link to the contact now** tick rakho.
-5. **Create client** dabao. "<client> is ready" screen: link, **Copy**, message (**Copy message**), **Share on WhatsApp**, **Open workspace**, **Done**. Link 30 din chalta hai.
-6. **Clients** tab mein har client ki progress bar aur "You: ..." (tumhara kaam) / "Client: ..." (client ka kaam) dikhta hai. Row par click karke detail panel kholo.
-7. Detail panel mein: link bhejo/renew/revoke, steps manually **Mark done** / **Reopen** / **Skip**, ad account access ka status (**Check now**), aur client ne jo diya wo sab dekho.
+**How to use it:**
+1. Open **Client onboarding** → **Add client**.
+2. Fill in: **Client / brand name** (required), **Website (optional)**, **Contact name**, **Contact email**, **WhatsApp number (optional)** (with country code), **Template**, **Currency**, **Time zone**.
+3. Tick the **Required steps** (Business details, Goals, Brand kit, Competitors, Ad account access, Website tracking). Under **Ad platforms to get access to** choose the platforms you need. Choosing a template fills these in automatically.
+4. If there is a contact email, keep **Email the link to the contact now** ticked.
+5. Press **Create client**. The "<client> is ready" screen: link, **Copy**, message (**Copy message**), **Share on WhatsApp**, **Open workspace**, **Done**. The link works for 30 days.
+6. The **Clients** tab shows each client's progress bar and "You: ..." (your work) / "Client: ..." (the client's work). Click a row to open the detail panel.
+7. In the detail panel: send/renew/revoke the link, **Mark done** / **Reopen** / **Skip** steps by hand, ad account access status (**Check now**), and see everything the client gave.
 
-**Screen par kya hai:**
+**What is on screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| Tabs **Clients** / **Templates** / **Access & terms** | Clients ki list / checklist templates / agency ke apne ids aur terms |
-| **Add client** | Naya client dialog |
-| Client row | Naam, contact, progress bar (done/total), badges **Complete**, **Link revoked**, **Link expired** |
-| Panel: **Email link** (ya **Send reminder** jab kuch ho chuka) | Client ko email |
-| Panel: **New link** | Naya link; purana kaam karna band |
-| Panel: **Revoke link** | Link band |
-| Panel: **Automatic email reminders** (switch) | Auto reminder (max 5, contact ka email chahiye) |
-| Panel **Steps**: **Mark done**, **Reopen**, **Skip** (skip sirf optional step ko) | Step ki halat haath se badlo |
-| Panel **Ad account access**: **Check now** | Platform access dobara check |
+| Tabs **Clients** / **Templates** / **Access & terms** | Client list / checklist templates / the agency's own ids and terms |
+| **Add client** | New client dialog |
+| Client row | Name, contact, progress bar (done/total), badges **Complete**, **Link revoked**, **Link expired** |
+| Panel: **Email link** (or **Send reminder** once something has been done) | Email to the client |
+| Panel: **New link** | A new link; the old one stops working |
+| Panel: **Revoke link** | Turn the link off |
+| Panel: **Automatic email reminders** (switch) | Auto reminders (max 5, needs the contact's email) |
+| Panel **Steps**: **Mark done**, **Reopen**, **Skip** (skip only for an optional step) | Change a step's state by hand |
+| Panel **Ad account access**: **Check now** | Check platform access again |
 | Access status text | Not started / Request not sent / Request sent, waiting for the client / Access granted / Connected to this workspace / Declined / API request failed: client follows manual steps / Client says it's done: confirm |
-| Panel **What the client gave** | Business, goals, colours/fonts, files, competitors, tracking status, terms ki manzoori |
-| **Open workspace** | Client ke workspace ke Overview par |
-| **Remove checklist** | Sirf checklist hatao (workspace aur client ka diya data rehta hai, link band) |
-| **Templates** tab: **New template**, **Edit**, dustbin, **Use for new clients by default** | Steps + platforms ka saved set |
-| **Access & terms**: **Meta Business ID**, **Meta login that sends partner requests**, **Google Ads manager account (MCC) ID**, **Google login with access to the MCC**, **Agency email for manual access**, **Remind clients every (days)**, **Terms (optional)**, **Or a link to your terms (https)**, **Save** | Agency ke apne ids. Login chun lo to access requests yahin se jati hain; "Not set (clients follow manual steps)" ho to client haath se steps follow karta hai |
+| Panel **What the client gave** | Business, goals, colours/fonts, files, competitors, tracking status, acceptance of terms |
+| **Open workspace** | To the Overview of the client's workspace |
+| **Remove checklist** | Remove only the checklist (the workspace and the data the client gave stay, the link is turned off) |
+| **Templates** tab: **New template**, **Edit**, bin, **Use for new clients by default** | A saved set of steps + platforms |
+| **Access & terms**: **Meta Business ID**, **Meta login that sends partner requests**, **Google Ads manager account (MCC) ID**, **Google login with access to the MCC**, **Agency email for manual access**, **Remind clients every (days)**, **Terms (optional)**, **Or a link to your terms (https)**, **Save** | The agency's own ids. If you choose a login, access requests are sent from it; if "Not set (clients follow manual steps)", the client follows the steps by hand |
 
-**Dhyan rakhein:**
-- Terms bharoge to har client ko terms accept karne ka step apne aap judta hai (naam + tick; time aur IP record hota hai).
-- Template badalne se pehle shuru kiye hue clients ke steps nahi badalte.
-- LinkedIn, Microsoft, TikTok, Snapchat, Pinterest, X, Reddit, Amazon, Quora ka access hamesha manual (client apne platform mein agency email ko user banata hai). Sirf Meta aur Google API se jate hain.
+**Note:**
+- If you fill in terms, a step to accept the terms is added for every client automatically (name + tick; time and IP are recorded).
+- Changing a template does not change the steps of clients already started.
+- Access for LinkedIn, Microsoft, TikTok, Snapchat, Pinterest, X, Reddit, Amazon and Quora is always manual (the client adds the agency email as a user in their own platform). Only Meta and Google go through the API.
 
-**Aam dikkatein:**
-- "Link expired": **New link** dabao aur naya bhejo.
-- **Email link** nahi dikh raha: contact email nahi bhari ya link revoked/expired hai.
-- **Create client** disabled: koi bhi required step tick nahi.
+**Common problems:**
+- "Link expired": press **New link** and send the new one.
+- **Email link** is not showing: no contact email is filled in, or the link is revoked/expired.
+- **Create client** disabled: no required step is ticked.
 
 ---
 
-## Client onboarding page (client ke liye): `/onboard/<token>`
+## Client onboarding page (for the client): `/onboard/<token>`
 
-**Kya hai:** Client ko jo link milta hai. Login nahi chahiye. Agency ke logo aur rang mein dikhta hai. Jo bhi bharo wo turant save hota hai; link se wapas aa sakte ho.
+**What it is:** The link the client receives. No login needed. It appears with the agency's logo and colour. Whatever you fill in is saved at once; you can come back through the link.
 
-**Kahan milta hai:** Agency ka bheja link `/onboard/<token>` (agency ke portal domain par bhi chalta hai).
+**Where to find it:** The link `/onboard/<token>` sent by the agency (also works on the agency's portal domain).
 
-**Kaun use kar sakta hai:** Jiske paas link hai. Link 30 din chalta hai. Revoke ya expire ho to "This link isn't valid any more" dikhta hai.
+**Who can use it:** Whoever has the link. The link works for 30 days. If it is revoked or expired, "This link isn't valid any more" is shown.
 
-**Kaise use karein (client ke liye):**
-1. Link kholo. Upar "Welcome, <naam>" aur progress bar dikhta hai. Left mein steps ki list.
+**How to use it (for the client):**
+1. Open the link. At the top you see "Welcome, <name>" and a progress bar. The list of steps is on the left.
 2. **Business details**: **Business name**, **Website**, **Industry**, **City**, **Country**, **Time zone**, **Currency**, **GSTIN (optional)**, **Legal name for invoices (optional)**, **Billing email (optional)**, **Billing address (optional)** → **Save and continue**.
 3. **Goals**: **Monthly ad budget**, **Leads per month**, **Target cost per lead**, **Target ROAS (×)**, **Anything else? (optional)**.
-4. **Brand kit**: **Upload** se Logo (3 tak), Product photos (30), Brand guidelines (3), Font files (6). **Add colour** (8 tak), **Fonts**, **Brand guidelines or notes**.
-5. **Competitors**: **Name**, **Website**, **Notes** wali rows (20 tak), **Add another**. Skip karna ho to **We'd rather skip this**.
-6. **Ad account access**: Meta ke liye **Ad account ID** aur **Facebook Page ID (optional)**, Google ke liye **Google Ads customer ID** → **Send access request**. Phir Meta/Google mein request accept karo (steps page par likhe hain). Doosre platforms ke liye steps follow karke **I've done this** tick karo. **Check access** se status dekho.
-7. **Website tracking**: code copy karo (**Copy code**), website ke head mein ya Google Tag Manager mein lagao, phir **Check install**. Developer ne lagaya ho to **My developer added it; tell the agency**.
-8. **Terms** (agar agency ne rakhe): **Your full name** + tick → **Accept terms**.
-9. Sab ho jaye to "All done, thank you!". Badlav ke liye agency ko likho.
+4. **Brand kit**: with **Upload**: Logo (up to 3), Product photos (30), Brand guidelines (3), Font files (6). **Add colour** (up to 8), **Fonts**, **Brand guidelines or notes**.
+5. **Competitors**: rows with **Name**, **Website**, **Notes** (up to 20), **Add another**. To skip: **We'd rather skip this**.
+6. **Ad account access**: for Meta, **Ad account ID** and **Facebook Page ID (optional)**, for Google, **Google Ads customer ID** → **Send access request**. Then accept the request in Meta/Google (the steps are written on the page). For other platforms, follow the steps and tick **I've done this**. See the status with **Check access**.
+7. **Website tracking**: copy the code (**Copy code**), put it in the website's head or in Google Tag Manager, then **Check install**. If a developer added it, **My developer added it; tell the agency**.
+8. **Terms** (if the agency set them): **Your full name** + tick → **Accept terms**.
+9. When everything is done: "All done, thank you!". For changes, write to the agency.
 
-**Screen par kya hai:** upar ke steps mein har screen ke buttons aa gaye. Header mein agency ka logo/naam aur "Need help? <email>".
+**What is on screen:** the steps above cover the buttons of each screen. The header has the agency's logo/name and "Need help? <email>".
 
-**Dhyan rakhein:** Files ki size/type limit hai (logo 5 MB, product photo 15 MB, guidelines 20 MB, font 5 MB). Terms accept karne ke baad badal nahi sakte.
+**Note:** Files have size/type limits (logo 5 MB, product photo 15 MB, guidelines 20 MB, font 5 MB). Once you accept the terms you cannot change that.
 
-**Aam dikkatein:** "Add your website in Business details first": tracking code tabhi aata hai jab website bhari ho. Meta request "Waiting for you to accept": Meta Business settings → Requests mein accept karo.
+**Common problems:** "Add your website in Business details first": the tracking code appears only when the website is filled in. Meta request "Waiting for you to accept": accept it in Meta Business settings → Requests.
 
 ---
 
-## Client updates aur feedback links
+## Client updates and feedback links
 
-**Kya hai:** Client ko hafte/pakhwade/mahine ka chhota update (kya hua, kyun, aage kya) email aur WhatsApp par, asli numbers se likha hua. Saath mein mahine ke goals, milestone alerts, aur preview/test. Update ke saath feedback (0-10) ka link bhi (Client health se) jata hai.
+**What it is:** A short weekly/fortnightly/monthly update for the client (what happened, why, what's next) by email and WhatsApp, written from real numbers. It comes with the month's goals, milestone alerts, and preview/test. A feedback (0-10) link also goes with the update (from Client health).
 
-**Kahan milta hai:** Settings → **Client updates**. URL: `/w/<workspace>/settings/client-updates`. Feedback survey ka link: `/feedback/<token>` (client ko email se milta hai).
+**Where to find it:** Settings → **Client updates**. URL: `/w/<workspace>/settings/client-updates`. Feedback survey link: `/feedback/<token>` (the client gets it by email).
 
-**Kaun use kar sakta hai:**
+**Who can use it:**
 - Page: campaigns:edit (OWNER, ADMIN, MANAGER).
-- Plan: scheduled_reports wala (Growth, Agency, Free trial). Warna upgrade card dikhta hai, sirf **Monthly goals** card khula rehta hai.
+- Plan: one with scheduled_reports (Growth, Agency, Free trial). Otherwise an upgrade card is shown and only the **Monthly goals** card stays open.
 
-**Kaise use karein:**
-1. **Contacts** mein **Add a contact** se naam + email aur/ya WhatsApp (10 tak). Contact nahi ho to **Use the website weekly email list (N)** button bhi aa sakta hai.
-2. **Channels**: **Email** aur/ya **WhatsApp**. Email par **Attach a PDF report (optional)** chun sakte ho. WhatsApp ke liye **Send from**, **Template name**, **Template language** bharo (page par "The template to create in WhatsApp Manager" mein template ka text diya hai).
-3. **Schedule and language**: **Weekly** / **Every 2 weeks** / **Monthly**, din, **Time**, **Language** (**English**, **Hindi**, **Hinglish**).
-4. **Before it goes out**: **Review first** (update tumhare review ke liye ruka rehta hai) ya **Send automatically**.
-5. **Milestone alerts** mein jo chahiye tick karo: **Campaign went live**, **80% of the monthly budget spent**, **Goal reached**, **Big sale or lead spike**.
-6. Upar **Send updates on a schedule** switch on karo → neeche **Save client updates**.
-7. **Monthly goals** card mein **Leads**, **Cost per lead**, **ROAS**, **Revenue**, **Spend budget** bharo → **Save goals**. (Khali = wo goal nahi.)
-8. **Preview and test**: **Preview** (dikhata hai), **Send a test to me**, **Write one now for review**.
-9. Review mode mein jab update aaye to page ke top par **Waiting for your review** card aata hai: **Email subject** aur **Update** edit karo → **Send to client** ya **Discard**.
-10. **History** mein har update/alert/test aur har message ka haal (Sent / Delivered / Read / Failed). Row par click karke text dekho.
+**How to use it:**
+1. In **Contacts**, add name + email and/or WhatsApp with **Add a contact** (up to 10). If there are no contacts, a **Use the website weekly email list (N)** button may also appear.
+2. **Channels**: **Email** and/or **WhatsApp**. For Email you can choose **Attach a PDF report (optional)**. For WhatsApp fill in **Send from**, **Template name**, **Template language** (the template text is given on the page under "The template to create in WhatsApp Manager").
+3. **Schedule and language**: **Weekly** / **Every 2 weeks** / **Monthly**, day, **Time**, **Language** (**English**, **Hindi**).
+4. **Before it goes out**: **Review first** (the update waits for your review) or **Send automatically**.
+5. In **Milestone alerts** tick what you want: **Campaign went live**, **80% of the monthly budget spent**, **Goal reached**, **Big sale or lead spike**.
+6. Turn on the **Send updates on a schedule** switch at the top → **Save client updates** at the bottom.
+7. In the **Monthly goals** card fill in **Leads**, **Cost per lead**, **ROAS**, **Revenue**, **Spend budget** → **Save goals**. (Empty = no such goal.)
+8. **Preview and test**: **Preview** (shows it), **Send a test to me**, **Write one now for review**.
+9. In review mode, when an update arrives, a **Waiting for your review** card appears at the top of the page: edit **Email subject** and **Update** → **Send to client** or **Discard**.
+10. **History** shows every update/alert/test and the state of every message (Sent / Delivered / Read / Failed). Click a row to see the text.
 
-**Screen par kya hai:**
+**What is on screen:**
 
-| Button / tab / field | Kya karta hai |
+| Button / tab / field | What it does |
 |---|---|
-| **Send updates on a schedule** | Schedule on/off. Neeche "Next one: ..." |
-| **Contacts**: Name, Email, WhatsApp, **Remove contact N** | Kisko jayega |
-| **Channels**: **Email**, **WhatsApp** | Kis raste se |
-| **Link in every update** | Update mein jaane wala link (client portal > shared report > website share link). Kuch nahi ho to WhatsApp update nahi ja sakta |
-| **How often** (Weekly / Every 2 weeks / Monthly), **Day** / **Day of the month**, **Time**, **Language** | Schedule. Weekly = pichle 7 din, 2 hafte = pichle 14 din, Monthly = pichla calendar mahina |
-| **Review first** / **Send automatically** | Bhejne se pehle review ya seedha |
-| **Milestone alerts** | Turant jaate hain (review nahi), har event ek baar, din mein 3 se zyada nahi, 2 ghante ke gap se, 9:00 se 21:00 ke beech |
-| **Save client updates** | Settings save |
-| **Waiting for your review** card: **Discard**, **Send to client** | Review mode ke update. Text mein aise numbers hon jo data mein nahi, to peela warning dikhta hai (rokta nahi) |
-| **Monthly goals**: 5 fields, **Save goals** | Goals; progress client portal aur updates mein dikhta hai |
-| **Preview and test**: **Write one now for review**, **Send a test to me**, **Preview**, **Test WhatsApp number (optional)** | Jaanch |
-| **History** | Pichle sab updates |
+| **Send updates on a schedule** | Schedule on/off. Below it "Next one: ..." |
+| **Contacts**: Name, Email, WhatsApp, **Remove contact N** | Who it goes to |
+| **Channels**: **Email**, **WhatsApp** | By which route |
+| **Link in every update** | The link that goes in the update (client portal > shared report > website share link). If there is none, a WhatsApp update cannot be sent |
+| **How often** (Weekly / Every 2 weeks / Monthly), **Day** / **Day of the month**, **Time**, **Language** | Schedule. Weekly = the last 7 days, 2 weeks = the last 14 days, Monthly = the previous calendar month |
+| **Review first** / **Send automatically** | Review before sending, or send directly |
+| **Milestone alerts** | Go at once (no review), each event once, not more than 3 a day, at least 2 hours apart, between 9:00 and 21:00 |
+| **Save client updates** | Save settings |
+| **Waiting for your review** card: **Discard**, **Send to client** | Updates in review mode. If the text has numbers that are not in the data, a yellow warning appears (it does not block) |
+| **Monthly goals**: 5 fields, **Save goals** | Goals; progress shows in the client portal and in updates |
+| **Preview and test**: **Write one now for review**, **Send a test to me**, **Preview**, **Test WhatsApp number (optional)** | Checking |
+| **History** | All past updates |
 
-**Dhyan rakhein:**
-- Numbers app nikalta hai; AI sirf shabd likhta hai. AI koi number gadh de to pakda jata hai aur plain template text laga diya jata hai. AI use karne par AI tokens kharch hote hain; AI na ho to template text.
-- Feedback survey ke liye: `/feedback/<token>` link email mein hota hai (0-10 ke ek-click links). Client ek number dabata hai to jawab save ho jata hai, phir comment likh sakta hai. Link 21 din tak chalta hai aur tab tak jawab badla ja sakta hai. Survey bhejna/schedule Client health page se hota hai.
-- WhatsApp number Leads → Routing → **WhatsApp Business numbers** mein jodna padta hai.
+**Note:**
+- The app calculates the numbers; the AI only writes the words. If the AI makes up a number, it is caught and plain template text is used instead. Using AI spends AI tokens; without AI, template text.
+- For the feedback survey: the `/feedback/<token>` link is in the email (one-click links for 0-10). When the client presses a number, the answer is saved, then they can write a comment. The link works for 21 days and the answer can be changed until then. Sending/scheduling the survey is done from the Client health page.
+- The WhatsApp number has to be added in Leads → Routing → **WhatsApp Business numbers**.
 
-**Aam dikkatein:**
-- "No WhatsApp number is connected": upar wali jagah par number jodo.
-- Update nahi gaya: History mein Failed/Partly sent row kholo, har contact ka error likha hota hai.
-- Review card nahi aaya: **Review first** nahi chuna ya schedule on nahi; **Write one now for review** se bana ke dekho.
+**Common problems:**
+- "No WhatsApp number is connected": add a number in the place above.
+- The update did not go: open the Failed/Partly sent row in History, each contact's error is written there.
+- The review card did not appear: **Review first** is not chosen or the schedule is not on; make one with **Write one now for review** and check.
 
 ---
 
-## Client portal (client jaisa dekhta hai)
+## Client portal (as the client sees it)
 
-**Kya hai:** Agency ke apne domain (jaise reports.agency.com) par client ka branded portal: results, approvals, requests, dashboards, changes, reviews aur invoices. Agency ka logo, rang, naam dikhta hai. Setup agency ki taraf se: Settings → **Client portal** (portal on, domain verify, workspace on + cards chunna, clients ko invite).
+**What it is:** The client's branded portal on the agency's own domain (such as reports.agency.com): results, approvals, requests, dashboards, changes, reviews and invoices. It shows the agency's logo, colour and name. Set up from the agency side: Settings → **Client portal** (portal on, domain verify, workspace on + choosing cards, inviting clients).
 
-**Kahan milta hai:** Agency ke verified portal domain par `/` (andar se `/portal/...`). Main app ke address par ye pages kaam nahi karte (API "This client portal isn't available." deti hai).
+**Where to find it:** `/` on the agency's verified portal domain (internally `/portal/...`). These pages do not work on the main app's address (the API returns "This client portal isn't available.").
 
-**Kaun use kar sakta hai:**
-- Wo log jo agency ke member hain aur kam se kam ek portal-on workspace dekh sakte hain (clients CLIENT role mein, sirf apne assigned workspaces). Agency ke log bhi sign in karke "preview" kar sakte hain par approve nahi kar sakte.
-- Portal agency ke Agency plan ya Free trial par hi chalta hai; agency ka account lock ho to portal band ("This portal isn't available").
+**Who can use it:**
+- People who are members of the agency and can see at least one portal-on workspace (clients in the CLIENT role, only their assigned workspaces). Agency people can also sign in to "preview", but cannot approve.
+- The portal works only on the agency's Agency plan or Free trial; if the agency's account is locked, the portal is off ("This portal isn't available").
 
-**Kaise use karein (client ke liye):**
-1. Portal address kholo → **Sign in to <app name>**.
-2. Password se: **Email** + **Password** → **Sign in**. Ya **Email me a sign-in link instead** → **Email** → **Email me a sign-in link**. Email mein button dabao; link ek baar chalta hai aur 15 minute mein expire. (Dono tareeke tabhi dikhte hain jab agency ne dono on rakhe hon.)
-3. Galat email/password par "Incorrect email or password." Agar email client nahi hai tab bhi yehi jawab aata hai (portal batata nahi ki kaun client hai). Bahut koshish par "Too many attempts. Please wait a few minutes and try again."
-4. Link se aane par kuch der "Signing you in…" dikhta hai, phir dashboard. Link kharab ho to "This link didn't work" + **Back to sign in**.
-5. Upar menu: **Dashboard**, **Dashboards**, **Approvals**, **Requests**, **What we changed**, **Reviews**. Ek se zyada workspace ho to **Workspace** dropdown. **Sign out** se bahar.
+**How to use it (for the client):**
+1. Open the portal address → **Sign in to <app name>**.
+2. With a password: **Email** + **Password** → **Sign in**. Or **Email me a sign-in link instead** → **Email** → **Email me a sign-in link**. Press the button in the email; the link works once and expires in 15 minutes. (Both methods show only when the agency has turned both on.)
+3. On a wrong email/password: "Incorrect email or password." The same answer appears even if the email is not a client's (the portal does not reveal who is a client). After too many tries: "Too many attempts. Please wait a few minutes and try again."
+4. When coming through a link, "Signing you in…" shows for a moment, then the dashboard. If the link is bad: "This link didn't work" + **Back to sign in**.
+5. Top menu: **Dashboard**, **Dashboards**, **Approvals**, **Requests**, **What we changed**, **Reviews**. With more than one workspace, a **Workspace** dropdown. **Sign out** to leave.
 
 ### Portal: Dashboard (home)
 - **Period** buttons **7d** / **30d** / **90d**.
-- Agency ne jo cards on kiye wahi dikhte hain: **Ad spend**, **Leads** ("N good · M won"), **Cost per lead**, **Revenue from leads**, table **Lead ROI by campaign**, **Website** reports (tabs **Overview**, **Ads & leads**, **Returning**, **Forms**, **Problems & speed**), **Your leads**.
-- **This month's goals** (agar agency ne goals dale), **Media plan · <mahina>** (agar agency ne share kiya), **Invoices** (agar bane hon).
-- **Your leads**: har lead par **Good** / **Not good** aur **Add note** / **Edit note** (naam/contact chhupe rehte hain). Ye agency ko batata hai kaunse leads achhe the.
-- **Invoices**: **Number**, **Date**, **Due**, **Amount**, **Balance**, **Status**, **PDF** download. **Pay by UPI** / **Bank transfer** details; mobile par **Open in your UPI app**.
-- Kuch bhi share nahi hua ho to "Nothing to show yet".
+- Only the cards the agency turned on are shown: **Ad spend**, **Leads** ("N good · M won"), **Cost per lead**, **Revenue from leads**, the **Lead ROI by campaign** table, **Website** reports (tabs **Overview**, **Ads & leads**, **Returning**, **Forms**, **Problems & speed**), **Your leads**.
+- **This month's goals** (if the agency set goals), **Media plan · <month>** (if the agency shared it), **Invoices** (if any have been made).
+- **Your leads**: on each lead, **Good** / **Not good** and **Add note** / **Edit note** (name/contact stay hidden). This tells the agency which leads were good.
+- **Invoices**: **Number**, **Date**, **Due**, **Amount**, **Balance**, **Status**, **PDF** download. **Pay by UPI** / **Bank transfer** details; on mobile, **Open in your UPI app**.
+- If nothing has been shared: "Nothing to show yet".
 
 ### Portal: Dashboards
-- Agency ne jo dashboards share kiye (menu mein **Dashboards** tabhi dikhta hai jab kam se kam ek ho). Card par click karo.
-- Dashboard par: agency ki chuni date range, page tabs (agar kai pages), **Download PDF**, har widget ke CSV. Client apne filters nahi lagata.
-- "This dashboard isn't available": agency ne share karna band kar diya.
+- The dashboards the agency shared (**Dashboards** shows in the menu only when there is at least one). Click a card.
+- On a dashboard: the date range chosen by the agency, page tabs (if there are several pages), **Download PDF**, CSV for each widget. The client cannot apply their own filters.
+- "This dashboard isn't available": the agency stopped sharing it.
 
 ### Portal: Approvals
-- List: waiting wale pehle. Har row: title, kind, version, kab, "by <date>", **Overdue** badge, status (**Needs your approval**, **Changes requested**, **Approved**).
-- Row kholo: item dikhta hai (images/video, ad copy, draft ads jaisa dikhega, landing page frame, budget table, media plan table), **What changed** (naye version mein kya badla), **Version N** buttons (purane versions).
-- Right side **Your answer**: **Your comment** likho →
+- List: waiting ones first. Each row: title, kind, version, when, "by <date>", **Overdue** badge, status (**Needs your approval**, **Changes requested**, **Approved**).
+- Open a row: the item is shown (images/video, ad copy, a draft as the ads will look, landing page frame, budget table, media plan table), **What changed** (what changed in the new version), **Version N** buttons (older versions).
+- On the right, **Your answer**: write **Your comment** →
   - **Approve version N**: approve.
-  - **Request changes**: pehle comment likhna zaroori, phir ye button chalta hai.
-  - **Just comment**: sirf comment, faisla nahi.
-  - Image par **Pin on image** → image par click karo to numbered pin lagta hai (**Move pin**, **Remove pin**). Pin comment ke saath jata hai.
-- **Conversation** mein agency ke jawab; har comment par **Reply**.
-- Purana version kholo to "You're looking at an older version. Answer on the latest one."
-- Approve karte hi "Approved. Your agency has been told." Request changes par "Sent. Your agency will make the changes and send a new version."
-- Agar agency ke kisi member ne preview kiya to "You're previewing the portal. Only the client can approve."
-- "This approval isn't available": withdraw ho gaya ya kisi aur account ka hai.
+  - **Request changes**: you must write a comment first, then this button works.
+  - **Just comment**: only a comment, no decision.
+  - **Pin on image** on an image → click the image to place a numbered pin (**Move pin**, **Remove pin**). The pin goes with the comment.
+- **Conversation** has the agency's answers; **Reply** on each comment.
+- If you open an older version: "You're looking at an older version. Answer on the latest one."
+- As soon as you approve: "Approved. Your agency has been told." On Request changes: "Sent. Your agency will make the changes and send a new version."
+- If a member of the agency is previewing: "You're previewing the portal. Only the client can approve."
+- "This approval isn't available": it was withdrawn or belongs to another account.
 
 ### Portal: Requests
-- **New request** → **What do you need?** (title), **Details**, **Priority** (Low/Normal/High/Urgent), **Needed by (optional)**, **Attach files** (images, PDF, TXT, CSV; 5 files tak, har ek 10 MB tak) → **Send request** (ya **Cancel**). "Request sent. Your agency has been told." Agency ke board par task ban jata hai.
-- List mein har request par status: **Received**, **In progress**, **Waiting on you**, **Done**. Row kholo to details, files aur baat-cheet; **Reply to your agency…** → **Reply**.
-- Agency ne jo tasks "client can see" kiye wo bhi yahin ("From your agency").
-- Neeche **Email me** switch: approval chahiye ya request par jawab/done ho to email chahiye ya nahi.
+- **New request** → **What do you need?** (title), **Details**, **Priority** (Low/Normal/High/Urgent), **Needed by (optional)**, **Attach files** (images, PDF, TXT, CSV; up to 5 files, each up to 10 MB) → **Send request** (or **Cancel**). "Request sent. Your agency has been told." A task is created on the agency's board.
+- The list shows a status on each request: **Received**, **In progress**, **Waiting on you**, **Done**. Open a row for details, files and the conversation; **Reply to your agency…** → **Reply**.
+- Tasks the agency marked "client can see" are also here ("From your agency").
+- At the bottom, the **Email me** switch: whether you want an email when an approval is needed or a request is answered/done.
 
 ### Portal: What we changed
-- Agency ne campaigns mein kya badla (budget, pause, launch, naye ads) aur kyun ("Why: ..."), din ke hisaab se, naya pehle. Badge **Automatic** agar app ke rule ne kiya. Khali: "No changes yet".
+- What the agency changed in the campaigns (budget, pause, launch, new ads) and why ("Why: ..."), by day, newest first. Badge **Automatic** if a rule of the app did it. Empty: "No changes yet".
 
 ### Portal: Reviews
-- **Feedback** card (agar tumhare liye survey khula hai): 0-10 ka number chuno (number dabate hi save), phir optional comment → **Send comment**. Jawab survey band hone ki date tak badal sakte ho.
-- Neeche review decks: har deck par **PDF** aur **PowerPoint** download. Khali: "No review decks yet".
+- **Feedback** card (if a survey is open for you): choose a number from 0-10 (saved as soon as you press it), then an optional comment → **Send comment**. You can change the answer until the date the survey closes.
+- Below, the review decks: **PDF** and **PowerPoint** download on each deck. Empty: "No review decks yet".
 
-### Portal: Feedback link `/feedback/<token>` (bina login)
-- Email mein 0-10 ke links hote hain. Link kholte hi us number ka jawab save ho jata hai, phir "Thank you! Your answer is saved. You can change it until <date>." Comment ka sawal score ke hisaab se badalta hai (0-6: "Sorry to hear that. What should we do better?", 7-8: "What would make it a 10?", 9-10: "Great to hear! What do you like most?").
-- Link kharab/expire: "This survey link isn't valid any more".
+### Portal: Feedback link `/feedback/<token>` (without login)
+- The email has links for 0-10. Opening a link saves that number as the answer, then "Thank you! Your answer is saved. You can change it until <date>." The comment question changes with the score (0-6: "Sorry to hear that. What should we do better?", 7-8: "What would make it a 10?", 9-10: "Great to hear! What do you like most?").
+- Bad/expired link: "This survey link isn't valid any more".
 
-**Dhyan rakhein:**
-- Client ko wahi workspaces dikhte hain jin par wo assigned hai aur jo portal mein on hain.
-- Agency ke member ko "Send sign-in link" Settings → Client portal → **Who can sign in** se bhi jata hai (portal verified domain par aur magic link on ho tab).
-- Portal ka brand: agency ka logo, **App name**, support email/link; "Powered by Ashniva Ads" Agency plan par chhupaya ja sakta hai.
+**Note:**
+- A client sees only the workspaces they are assigned to and that are on in the portal.
+- A member of the agency can also send "Send sign-in link" from Settings → Client portal → **Who can sign in** (only when the portal is on a verified domain and magic link is on).
+- Portal branding: the agency's logo, **App name**, support email/link; "Powered by Ashniva Ads" can be hidden on the Agency plan.
 
-**Aam dikkatein:**
-- "This portal isn't available": portal off hai, domain verify nahi hua, plan Agency/Trial nahi, ya account lock hai. Agency ko Settings → Client portal dekhna hai.
-- Email mein link nahi aaya: wo email kisi portal-workspace ka member nahi hai (jawab hamesha same aata hai, ye jaan-boojh kar hai). Agency se **Who can sign in** mein check karwao.
-- Sign-in link "didn't work": ek baar hi chalta hai aur 15 minute; dobara maango.
-- Dashboard par kuch nahi: agency ne koi card on nahi kiya (Settings → Client portal → **What each client sees**).
+**Common problems:**
+- "This portal isn't available": the portal is off, the domain is not verified, the plan is not Agency/Trial, or the account is locked. The agency needs to look at Settings → Client portal.
+- The link did not arrive by email: that email is not a member of any portal workspace (the answer is always the same, this is on purpose). Ask the agency to check in **Who can sign in**.
+- A sign-in link "didn't work": it works only once and for 15 minutes; ask for it again.
+- Nothing on the dashboard: the agency has not turned on any card (Settings → Client portal → **What each client sees**).
 
 ---
 
-## Sirf platform owner ke liye: Platform admin (`/admin`)
+## For the platform owner only: Platform admin (`/admin`)
 
-> Ye page sirf Ashniva ke platform owner (super admin) ke liye hai, agency ya client ke liye nahi. Sidebar mein **Platform** group ke neeche **Platform admin** tabhi dikhta hai jab login ek super admin ho. Baaki log `/admin` kholein to seedha `/app` par bhej diye jate hain; API par "403" aata hai.
+> This page is only for Ashniva's platform owner (super admin), not for agencies or clients. **Platform admin** shows under the **Platform** group in the sidebar only when the login is a super admin. If others open `/admin`, they are sent straight to `/app`; the API returns "403".
 
-**Kya hai:** Poore platform ka control: customers (organizations), unke plan, AI tokens, integrations ke keys, aur prices.
+**What it is:** Control of the whole platform: customers (organizations), their plans, AI tokens, integration keys, and prices.
 
-**Kahan milta hai:** Sidebar → Platform → **Platform admin**, ya seedha `/admin`. Upar **Back to app** se wapas. Teen tabs: **Overview**, **API keys & integrations**, **Plans & pricing**. (URL: `/admin`, `/admin?tab=keys`, `/admin?tab=pricing`; keys tab mein `&group=<id>` se seedha ek card khulta hai.)
+**Where to find it:** Sidebar → Platform → **Platform admin**, or go to `/admin` directly. **Back to app** at the top takes you back. Three tabs: **Overview**, **API keys & integrations**, **Plans & pricing**. (URL: `/admin`, `/admin?tab=keys`, `/admin?tab=pricing`; in the keys tab, `&group=<id>` opens one card directly.)
 
-**Kaun use kar sakta hai:** Sirf super admin.
+**Who can use it:** Super admin only.
 
 ### Tab 1: Overview
 
-**Kaise use karein:**
-1. **Important links** card: Platform admin, Sign in, Public sign-up page ke address, aur har platform ka **<platform> redirect** URL aur **Razorpay webhook**. Har ek ke saath **Copy** button; wo URL platform ke developer console mein paste karne ke liye hain.
-2. Tiles: **Monthly recurring revenue**, **Organizations** (+N in 30 days), **Users**, **Live connections** (N need attention / All healthy), **Syncs (24h)** (N failed), **AI tokens used (this month)**, **AI token sales (this month)**, **Plans** (har plan mein kitne).
-3. **Organizations** table. Search box (**Search name, slug or owner email…**). Columns: **Organization**, **Owner**, **Plan** (badges: plan ka naam ya **No plan**, status **Trialing / Active / Past due / Cancelled / Expired**, **Locked**), **Workspaces**, **Ad accounts**, **Members**, **AI tokens** (0 ya kam ho to laal), **Created**.
-4. Naya customer banana: **Create account** → **Full name**, **Organization**, **Email** → **Paid** ya **Free** → **Create**.
-   - **Free**: poora access abhi, koi invoice nahi (complimentary). Plan baad mein list se badal sakte ho.
-   - **Paid**: sign in kar sakte hain par workspace read-only rehta hai jab tak wo plan na chuns.
-   - Dono mein email jata hai "set password" link ka (24 ghante valid; baad mein **Forgot password**). Ye email pehle se maujood ho to "An account with this email already exists."
-5. Row ke end ka ⋯ menu (**Manage <org>**):
-   - **Set plan**: **Starter**, **Growth**, **Agency** (jo plan abhi hai wo disabled). Chunte hi lag jata hai, status Active ho jata hai.
-   - **Give AI tokens…**: dialog **Give AI tokens** → **Tokens** (negative likho to tokens hata do), quick buttons **+100K**, **+500K**, **+1M**, **+5M**, **Note (optional)** (org ki token history mein dikhta hai) → **Save**. Org ke paas jitne tokens hain usse zyada hata nahi sakte.
-   - **Extend trial 14 days**: sirf Trial ya Expired org par dikhta hai. Plan Trial aur status Trialing kar deta hai, 14 din badha deta hai.
-   - **Mark expired**: org ka access turant band (peela warning toast "Subscription expired"). Pehle se Expired ho to ye option nahi dikhta. Isme confirm nahi puchta.
-6. **Recent sync failures**: pichhle 50 failed syncs, sab organizations ke. Har row: org naam · platform · login, laal error text, kab. Khali ho to "No sync failures. Everything is healthy."
+**How to use it:**
+1. **Important links** card: the addresses of Platform admin, Sign in, the Public sign-up page, and each platform's **<platform> redirect** URL and the **Razorpay webhook**. Each has a **Copy** button; those URLs are for pasting into the platform's developer console.
+2. Tiles: **Monthly recurring revenue**, **Organizations** (+N in 30 days), **Users**, **Live connections** (N need attention / All healthy), **Syncs (24h)** (N failed), **AI tokens used (this month)**, **AI token sales (this month)**, **Plans** (how many on each plan).
+3. **Organizations** table. Search box (**Search name, slug or owner email…**). Columns: **Organization**, **Owner**, **Plan** (badges: the plan's name or **No plan**, status **Trialing / Active / Past due / Cancelled / Expired**, **Locked**), **Workspaces**, **Ad accounts**, **Members**, **AI tokens** (red if 0 or low), **Created**.
+4. Creating a new customer: **Create account** → **Full name**, **Organization**, **Email** → **Paid** or **Free** → **Create**.
+   - **Free**: full access now, no invoice (complimentary). You can change the plan later from the list.
+   - **Paid**: they can sign in but the workspace stays read-only until they choose a plan.
+   - In both, an email with a "set password" link is sent (valid 24 hours; after that, **Forgot password**). If the email already exists: "An account with this email already exists."
+5. The ⋯ menu at the end of the row (**Manage <org>**):
+   - **Set plan**: **Starter**, **Growth**, **Agency** (the current plan is disabled). Applies as soon as you choose it, status becomes Active.
+   - **Give AI tokens…**: dialog **Give AI tokens** → **Tokens** (type a negative number to remove tokens), quick buttons **+100K**, **+500K**, **+1M**, **+5M**, **Note (optional)** (shows in the org's token history) → **Save**. You cannot remove more tokens than the org has.
+   - **Extend trial 14 days**: shows only on a Trial or Expired org. Sets the plan to Trial and the status to Trialing, and extends by 14 days.
+   - **Mark expired**: the org's access stops at once (yellow warning toast "Subscription expired"). This option does not show if it is already Expired. It does not ask to confirm.
+6. **Recent sync failures**: the last 50 failed syncs, across all organizations. Each row: org name · platform · login, red error text, when. If empty: "No sync failures. Everything is healthy."
 
-**Dhyan rakhein:**
-- Jo org Razorpay se paise de rahi hai (active subscription), uska plan/status haath se nahi badal sakte: "<org> pays through Razorpay. Cancel their subscription before changing the plan or status by hand."
-- Haath se plan lagane par us org ka Razorpay subscription jod hata diya jata hai taaki baad ke webhook tumhara chuna hua plan na palat de.
-- Table mein sirf latest 100 orgs aate hain; baaki ke liye search use karo.
-- Trial wala org jiska end date nahi, wo "No plan" dikhta hai (kabhi plan liya hi nahi).
-- Sync failures list mein wo platforms nahi dikhte jo is release mein chhupe hain.
+**Note:**
+- For an org that pays through Razorpay (active subscription), you cannot change the plan/status by hand: "<org> pays through Razorpay. Cancel their subscription before changing the plan or status by hand."
+- When a plan is set by hand, that org's Razorpay subscription link is removed so that later webhooks do not undo your chosen plan.
+- The table shows only the latest 100 orgs; use search for the rest.
+- A Trial org with no end date shows "No plan" (it never took a plan).
+- The sync failures list does not show platforms that are hidden in this release.
 
-**Aam dikkatein:**
-- **Create** disabled: naam/organization 2 akshar se kam ya email mein @ nahi.
-- Customer ko email nahi mila: spam dekho; 24 ghante baad link expire, use Forgot password batao. Email settings "AI, payments and email" ke **Email (SMTP or Resend)** card mein check karo.
-- Org "Locked" dikha raha hai par status Expired nahi: trial/paid period khatam; **Set plan** ya **Extend trial 14 days** use karo.
+**Common problems:**
+- **Create** disabled: name/organization has fewer than 2 characters or the email has no @.
+- The customer did not get the email: check spam; the link expires after 24 hours, tell them to use Forgot password. Check the email settings in the **Email (SMTP or Resend)** card under "AI, payments and email".
+- An org shows "Locked" but the status is not Expired: the trial/paid period is over; use **Set plan** or **Extend trial 14 days**.
 
 ### Tab 2: API keys & integrations
 
-**Kya hai:** Har integration ke keys ek jagah. Customer sirf **Connect** dabata hai; keys unko kabhi nahi dikhti. Yahan saved keys server ki .env file par bhaari rehti hain.
+**What it is:** The keys for every integration in one place. The customer only presses **Connect**; they never see the keys. Keys saved here override the server's .env file.
 
-**Kaise use karein:**
-1. Upar teen ka "How it works": keys ek baar daalo; customers **Connect** dabate hain; data apne aap sync hota hai.
-2. Do sections: **Ad platforms** (Meta, Google Ads, TikTok, LinkedIn, Microsoft, Snapchat, Pinterest, Amazon, X, Apple, Spotify, Criteo, Taboola, Outbrain, The Trade Desk, Yahoo DSP, Shopify, Reddit, Quora) aur **AI, payments and email** (**AI provider**, **Razorpay payments**, **Email (SMTP or Resend)**, **Slack (Add to Slack button)**). Jo platform release mein chhupe hain wo yahan nahi dikhte.
-3. Har card par badge **Set up** (hara), **Incomplete** (peela) ya **Not set up**, aur button **Set up** / **Edit keys**. Neeche "From the server's .env file" ya "Updated <kab>".
-4. Card kholo: **How to get these keys** (steps) aur **Open <console>** button platform ka developer console kholta hai.
-5. Jahan zaroori ho wahan **Redirect URL** ya **Webhook URL** ka box (**Copy**) aata hai. Isko platform ki app settings mein bilkul waisa hi paste karna hai.
-6. Fields bharo. Secret wale fields password ki tarah chhupe hote hain; save ke baad "Saved (....). Leave empty to keep it." dikhta hai, yaani khali chhodo to purana rehta hai.
-7. **Save & test** (jahan test ho sakta hai) keys save karke jaanch karta hai aur hari/laal result line dikhata hai. **Save** sirf save karta hai ("<card> saved. It's live for every organization now."). **Cancel** band.
-8. Jo saved keys hataani hon: **Remove saved keys** (dikhta hai jab console mein saved keys hon). Phir server ki .env ki values dobara lagu hoti hain, agar hon.
-9. **AI provider** card: **Provider** (**Google Gemini**, **OpenAI**, **Anthropic Claude**, **OpenAI-compatible (OpenRouter, Groq…)**), **API key**, **Model (optional)**, **Base URL** (sirf OpenAI-compatible par), **Image model (optional)**. Image model khali ho to AI images band rehte hain (log prompt copy karke apni image upload karte hain); chalu ho to har image 10,000 AI tokens leti hai. Ye ek key poore platform ke liye hai; har organization AI tokens se uska kharcha deti hai.
+**How to use it:**
+1. The three-part "How it works" at the top: enter the keys once; customers press **Connect**; data syncs automatically.
+2. Two sections: **Ad platforms** (Meta, Google Ads, TikTok, LinkedIn, Microsoft, Snapchat, Pinterest, Amazon, X, Apple, Spotify, Criteo, Taboola, Outbrain, The Trade Desk, Yahoo DSP, Shopify, Reddit, Quora) and **AI, payments and email** (**AI provider**, **Razorpay payments**, **Email (SMTP or Resend)**, **Slack (Add to Slack button)**). Platforms hidden in the release are not shown here.
+3. Each card has a badge **Set up** (green), **Incomplete** (yellow) or **Not set up**, and a button **Set up** / **Edit keys**. Below it "From the server's .env file" or "Updated <when>".
+4. Open a card: **How to get these keys** (steps), and the **Open <console>** button opens the platform's developer console.
+5. Where needed, a **Redirect URL** or **Webhook URL** box appears (**Copy**). Paste it exactly as it is into the platform's app settings.
+6. Fill in the fields. Secret fields are hidden like a password; after saving they show "Saved (....). Leave empty to keep it.", meaning if you leave it empty, the old one stays.
+7. **Save & test** (where a test is possible) saves the keys, checks them and shows a green/red result line. **Save** only saves ("<card> saved. It's live for every organization now."). **Cancel** closes.
+8. To remove saved keys: **Remove saved keys** (shows when there are keys saved in the console). Then the values in the server's .env apply again, if there are any.
+9. **AI provider** card: **Provider** (**Google Gemini**, **OpenAI**, **Anthropic Claude**, **OpenAI-compatible (OpenRouter, Groq…)**), **API key**, **Model (optional)**, **Base URL** (only for OpenAI-compatible), **Image model (optional)**. If the image model is empty, AI images stay off (people copy the prompt and upload their own image); when on, each image costs 10,000 AI tokens. This one key is for the whole platform; each organization pays for it in AI tokens.
 
-**Dhyan rakhein:**
-- Secrets encrypt hokar save hote hain aur dobara poore dikhaye nahi jate. Console mein saved value server ki .env se upar chalti hai.
-- Kisi platform ka App ID badalte ho to naya secret bhi daalna padta hai, warna "Paste the new secret too" error aata hai (purana secret naye app ke saath sign-in nahi karega).
-- Server localhost par chal raha ho to warning aata hai: redirect URL sirf usi computer par chalega; public domain (WEB_URL) set karo.
-- Jin platforms ka **Save & test** nahi hai wo sirf asli account connect karke jaanche ja sakte hain: save ke baad kisi workspace ke Integrations mein **Connect** karo.
+**Note:**
+- Secrets are saved encrypted and are never shown in full again. A value saved in the console takes priority over the server's .env.
+- If you change a platform's App ID, you have to enter the new secret too, otherwise you get the "Paste the new secret too" error (the old secret will not sign in with the new app).
+- If the server is running on localhost, a warning appears: the redirect URL will work only on that computer; set a public domain (WEB_URL).
+- Platforms without **Save & test** can only be checked by connecting a real account: after saving, press **Connect** in a workspace's Integrations.
 
-**Aam dikkatein:**
-- Customer ko "redirect error" aata hai: Redirect URL platform ki settings mein exact paste nahi hua.
-- **Save & test** disabled: koi zaroori field khali hai.
-- Payment ke baad plan activate nahi hua: Razorpay card ka **Webhook URL** Razorpay dashboard mein sahi daala hai ya nahi dekho.
+**Common problems:**
+- The customer gets a "redirect error": the Redirect URL was not pasted exactly into the platform's settings.
+- **Save & test** disabled: a required field is empty.
+- The plan did not activate after payment: check that the Razorpay card's **Webhook URL** is entered correctly in the Razorpay dashboard.
 
 ### Tab 3: Plans & pricing
 
-**Kya hai:** Plans ke daam, limits, features, trial aur AI token packs ki list. Ye pricing page, har org ke Plan & billing aur AI tokens page par dikhta hai, aur server enforce karta hai.
+**What it is:** The list of plan prices, limits, features, trial and AI token packs. It appears on the pricing page and on each org's Plan & billing and AI tokens pages, and the server enforces it.
 
-**Kaise use karein:**
-1. **General** card: **Free trial length** (din), **GST added at checkout** (%), **Free AI tokens** (naye org ko ek baar), **Minimum balance to use AI**.
-2. **Plans** cards (trial, Starter, Growth, Agency): **Name**, **Price per month**, **Who it's for**, limits (**Workspaces**, **Ad accounts**, **Members**, har ek ke saath **Unlimited** checkbox), **Features** checkboxes (Campaign builder, Scheduled reports, Automation rules, AI assistant, White-label branding, Public API, Conversions API, Custom dashboards), **Bullet points on the pricing card** (ek line ek bullet, 12 tak), aur **Most popular** switch (ek hi plan par).
-3. **AI token packs**: **Name**, **Tokens**, **Price**, **Popular**, dustbin (kam se kam 1 pack rehna chahiye), **Add pack** (8 tak).
-4. Neeche chipka bar: "You have unsaved changes." / "All changes saved." / pehli galti. **Discard**, **Save prices**, aur **Reset to defaults** (jab custom prices ho). Reset par confirm aata hai: "Reset every price to the defaults?"
+**How to use it:**
+1. **General** card: **Free trial length** (days), **GST added at checkout** (%), **Free AI tokens** (once, for a new org), **Minimum balance to use AI**.
+2. **Plans** cards (trial, Starter, Growth, Agency): **Name**, **Price per month**, **Who it's for**, limits (**Workspaces**, **Ad accounts**, **Members**, each with an **Unlimited** checkbox), **Features** checkboxes (Campaign builder, Scheduled reports, Automation rules, AI assistant, White-label branding, Public API, Conversions API, Custom dashboards), **Bullet points on the pricing card** (one line per bullet, up to 12), and the **Most popular** switch (on only one plan).
+3. **AI token packs**: **Name**, **Tokens**, **Price**, **Popular**, bin (at least 1 pack must remain), **Add pack** (up to 8).
+4. Sticky bar at the bottom: "You have unsaved changes." / "All changes saved." / the first error. **Discard**, **Save prices**, and **Reset to defaults** (when there are custom prices). Reset asks to confirm: "Reset every price to the defaults?"
 
-**Dhyan rakhein:**
-- Naye daam naye purchases par lagte hain. Jo org pehle se subscribed hain wo apna purana daam dete rehte hain jab tak plan na badlein.
-- Prices GST se pehle dikhte hain; hint mein GST ke saath wali value hoti hai.
+**Note:**
+- New prices apply to new purchases. Orgs already subscribed keep paying their old price until they change their plan.
+- Prices are shown before GST; the hint has the value with GST.
 
-**Aam dikkatein:**
-- **Save prices** disabled: koi value galat hai (bar mein pehli galti likhi aati hai) ya kuch badla nahi.
-
----
-
-
+**Common problems:**
+- **Save prices** disabled: a value is wrong (the bar shows the first error) or nothing changed.
 
 ---
 
-# Dhyan dene wali baatein (open doubts)
-
-Guide likhte waqt code me jo cheezein ajeeb, adhoori ya galat lagi. Inme se kuch bug ho sakte hain; kuch sirf naming ki dikkat hain.
 
 
-### Bhaag 1: Shuruaat, roles, Settings, Overview, Ask AI aur Agent
-Neeche wo cheezein jo code padhte waqt galat/adhoori/uljhan wali lagi, owner ko dekhni chahiye:
+---
 
-1. `apps/web/components/agent/launch-panel.tsx:104`: Safety check ki line "A payment method must be set on the platform" hamesha `ok: false` (peeli warning) hai, chahe payment method laga ho. Hardcoded lagta hai; user ko hamesha warning dikhegi.
-2. `apps/web/components/agent/agent-workspace.tsx:203`: View-only user ko raw permission naam dikhta hai: `You need the "campaigns:edit" permission...`. Plain Hinglish/English mein likhna behtar hoga.
-3. `apps/web/components/app/command-menu.tsx:107`: **Team members** search item har role ko dikhta hai, par Team tab Client ko nahi dikhta (`settings/layout.tsx` `show: !client`) aur API `/members` Client ko forbidden deti hai (`orgs.routes.ts:145`). Client yeh item dabaye to error aayega.
-4. `apps/web/components/copilot/copilot-panel.tsx:158`: "N questions left today" likha hai par limit **pichhle 24 ghante** ki rolling hai (`copilot.ts` `copilotQuestionsToday`), aur saare workspaces ke sawaal milke gine jaate hain. "Today" thoda bhrmak hai.
-5. `apps/web/app/w/[workspaceId]/settings/alerts/page.tsx:~213`: **Remove** (alert channel) aur `settings/api-keys/page.tsx` ka **Revoke** bina confirm ke turant hota hai. Revoke ki hui API key wapas nahi aati.
-6. `apps/web/components/billing/invoices.tsx:288, 415` aur `client-setup.tsx` (fee remove): delete/void ke liye browser ke `confirm()`/`prompt()` use hote hain, baaki app ki tarah design wala dialog nahi.
-7. `packages/shared/src/plans.ts` (TRIAL "Explore every feature for 14 days"): Naye sign up ko trial nahi milta, woh "No plan / Locked" mein shuru hote hain (`auth.routes.ts` register `"unpaid"`), jabki sidebar ka **Free trial** card aur Plan page ka trial text trial wale orgs ke liye hi hai. Sign up page ka "Choose a plan after you sign up" sahi hai, par plan page ka "Free trial" shabd naye users ko confuse kar sakta hai.
-8. `apps/web/app/w/[workspaceId]/settings/layout.tsx`: **Branding**, **Client portal**, **Developer API** tabs Admin/Owner ko plan ke bina bhi dikhte hain (phir upgrade card aata hai). By design hoga, par Starter/Growth users ko "tab hai par kaam nahi karta" lag sakta hai.
-9. `packages/core/src/copilot.ts:167`: AI band hone par jawab kehta hai "write its answer in Settings → AI tokens". Yeh tab sirf `campaigns:edit` wala edit kar sakta hai; Analyst ko bhi yahi message milta hai par woh edit nahi kar sakta.
-10. `apps/web/app/w/[workspaceId]/activity/page.tsx`: Log organization-wide hai par page workspace ke andar khulta hai aur breadcrumb workspace dikhata hai. Description "Every change made in your organization" sahi hai, bas workspace filter UI mein nahi hai (API `workspaceId` support karti hai, `orgs.routes.ts:425`).
-11. `apps/api/src/modules/campaign-agent.routes.ts:60-69`: `/agent/settings` GET/PUT route hai (workspaces:manage), par `apps/web` mein iska koi screen nahi mila (grep mein usage nahi). Agar agent ki settings user ko badalni hain to UI missing hai.
-12. `apps/web/components/agent/agent-chat.tsx` (Mic button): Disabled mic button ka tooltip "Phase 2" user ko dikhta hai; internal wording hai.
-13. Agent UI ke kai labels Hinglish mein hain (**Theek hai, banao**, **Budget badlo**, **Rehne do**, **Naya run**, **Purane runs**, **Live dekho**) jabki baaki app English hai. Guide mein jaisa hai waisa likha hai; agar sab English chahiye to UI badalna padega.
+# Things to note (open doubts)
+
+Things found odd, incomplete or wrong in the code while writing the guide. Some of these may be bugs; some are only naming problems.
 
 
-### Bhaag 2: Ads: Integrations, Campaigns, Creatives, Automations, Spend, Conversions
-1. `apps/web/components/integrations/data-exports.tsx:172` — success toast me "wait for 6:00" likha hai, par asli time workspace ka `hour` hai (same file me `Daily at HH:00` dynamic hai); toast hard-coded 6:00 dikhata hai.
-2. `apps/web/components/integrations/crm-sync.tsx:72` aur `apps/web/components/creatives/fatigued-ads.tsx:328` — seedha `navigator.clipboard` use hota hai; baaki jagah `copyText()` fallback hai (http par copy fail ho sakta hai).
-3. `apps/web/components/optimization/budget-optimizer.tsx` (New optimizer) — UI me plan (Automation rules) ka koi gate / upgrade card nahi; Starter plan par API (`budget-optimizer.routes.ts:61`) error deti hai. Rules page (`automations/page.tsx`) par bhi plan gate nahi dikhta, sirf save par error.
-4. `apps/web/components/automations/rule-editor.tsx:402-406` — **Check every** dropdown ke options "Hour" / "Day" hain (sentence "Check every Hour" ajeeb padhta hai; shayad "hour / day" ya "Hourly / Daily").
-5. `apps/web/components/conversions/panel.tsx:237` aur `conversions/page.tsx` — page title "Conversions" aur description sirf Meta batate hain, jabki isi page par Google card, Predicted lead value aur Audiences bhi hain.
-6. `apps/web/components/conversions/wizard.tsx` (Test step) — test ke liye Save chalta hai ("The setup is saved on leaving Privacy"), isliye test ke bina bhi setup save ho jata hai; user ko yeh clear nahi likha hota.
-7. `apps/web/app/w/[workspaceId]/automations/page.tsx` — Budget optimizer card `data:view` par dikhta hai, par New optimizer sirf `campaigns:edit`; Analyst ko card dikhta hai par kuch banane ko nahi.
-8. Sidebar label aur page title kuch jagah alag hain: sidebar **Spend & billing** (page title bhi same), **What we changed** (sidebar) vs "Change log" (code comment); testers ko dono naam bata dena.
-9. `apps/web/app/w/[workspaceId]/formats/page.tsx` — "Not connected" platform card par bhi click chalta hai aur builder "Connect ... first" notice dikhata hai; gallery me ye disabled ya alag state nahi hai (design hai ya nahi, owner confirm kare).
-10. "Carelix": app me Carelix naam ka koi alag connector / button nahi mila (sirf `test/integration/any-crm.int.test.ts:154` me generic "Read a CRM's API" se Carelix feed ka test hai). Agar Carelix ko khaas card chahiye to wo missing hai; abhi usse **Read a CRM's API** se hi jodte hain.
-11. Creative insights me competitors ka "Check now" sirf EU countries ke ads padhta hai (toast: "No competitor has an EU country to check"); India ke competitors ke liye sirf Ad Library links — user ko pehle se clear nahi.
-12. Plan features (Growth / Agency etc.) `packages/shared/src/plans.ts` ke defaults hain; Platform admin → Plans & pricing se runtime par badal sakte hain, isliye guide me likhi plan list live app se alag ho sakti hai.
+### Part 1: Getting started, roles, Settings, Overview, Ask AI and Agent
+Below are the things that seemed wrong/incomplete/confusing while reading the code, and the owner should look at them:
+
+1. `apps/web/components/agent/launch-panel.tsx:104`: The safety check line "A payment method must be set on the platform" is always `ok: false` (yellow warning), whether or not a payment method is added. It looks hardcoded; the user will always see the warning.
+2. `apps/web/components/agent/agent-workspace.tsx:203`: A view-only user sees the raw permission name: `You need the "campaigns:edit" permission...`. It would be better to write this in plain English.
+3. `apps/web/components/app/command-menu.tsx:107`: The **Team members** search item is shown to every role, but the Client does not see the Team tab (`settings/layout.tsx` `show: !client`) and the API `/members` returns forbidden to a Client (`orgs.routes.ts:145`). If a Client presses this item, they get an error.
+4. `apps/web/components/copilot/copilot-panel.tsx:158`: It says "N questions left today" but the limit is a rolling one over the **last 24 hours** (`copilot.ts` `copilotQuestionsToday`), and questions from all workspaces are counted together. "Today" is a bit misleading.
+5. `apps/web/app/w/[workspaceId]/settings/alerts/page.tsx:~213`: **Remove** (alert channel) and the **Revoke** in `settings/api-keys/page.tsx` happen at once without a confirm. A revoked API key does not come back.
+6. `apps/web/components/billing/invoices.tsx:288, 415` and `client-setup.tsx` (fee remove): delete/void use the browser's `confirm()`/`prompt()`, not a designed dialog like the rest of the app.
+7. `packages/shared/src/plans.ts` (TRIAL "Explore every feature for 14 days"): A new sign-up gets no trial, they start in "No plan / Locked" (`auth.routes.ts` register `"unpaid"`), while the sidebar's **Free trial** card and the Plan page's trial text are only for trial orgs. The sign-up page's "Choose a plan after you sign up" is correct, but the words "Free trial" on the plan page may confuse new users.
+8. `apps/web/app/w/[workspaceId]/settings/layout.tsx`: The **Branding**, **Client portal**, **Developer API** tabs show to Admin/Owner even without the plan (then an upgrade card appears). It is probably by design, but Starter/Growth users may feel "the tab is there but it does not work".
+9. `packages/core/src/copilot.ts:167`: When AI is off, the answer says "write its answer in Settings → AI tokens". Only someone with `campaigns:edit` can edit that tab; an Analyst gets the same message but cannot edit it.
+10. `apps/web/app/w/[workspaceId]/activity/page.tsx`: The log is organization-wide but the page opens inside a workspace and the breadcrumb shows the workspace. The description "Every change made in your organization" is correct, there is just no workspace filter in the UI (the API supports `workspaceId`, `orgs.routes.ts:425`).
+11. `apps/api/src/modules/campaign-agent.routes.ts:60-69`: There is a `/agent/settings` GET/PUT route (workspaces:manage), but no screen for it was found in `apps/web` (no usage found with grep). If users need to change the agent's settings, the UI is missing.
+12. `apps/web/components/agent/agent-chat.tsx` (Mic button): The disabled mic button's tooltip shows "Phase 2" to the user; this is internal wording.
+13. Several Agent UI labels that were in Hinglish are English now (**Looks good, build it**, **Change budget**, **Cancel**, **New run**, **Past runs**, **Watch live**), like the rest of the app.
 
 
-### Bhaag 3: Leads, Site analytics, Landing pages, Reports, Dashboards
-- `apps/web/components/leads/call-tracking.tsx:545` kehta hai "Site analytics → <site> → Calls", par Site analytics me "Calls" naam ka koi tab nahi. Call numbers wala card **Install & goals** me hai (`components/site/site-views.tsx:282`), aur report **Ads & leads** me (`app/w/[workspaceId]/site/page.tsx:93`). Text theek karna chahiye.
-- Call-tracking wali Leads → Calls page aur Site analytics ke "Call tracking" (Install & goals) card dono alag cheezein hain (alag providers/numbers). Dono me "Tracking number" naam hai; naye user ko confuse kar sakta hai.
-- CRM lead me **Value** ka input UI se hata diya hai (`app/w/[workspaceId]/leads/page.tsx:729`), par API abhi bhi CRM lead ki value PATCH se le leta hai (`apps/api/src/modules/leads.routes.ts:402`). Sirf UI-level rule hai.
-- WhatsApp inbox ka **Lead** button hamesha `platform=META` ke saath link banata hai (`app/w/[workspaceId]/leads/whatsapp/page.tsx:174`), chahe lead kisi aur platform ya CRM ka ho.
-- Lead sheet me **WhatsApp → Open chat** har us lead par dikhta hai jiska phone ho (`components/leads/lead-automation.tsx:147`), WhatsApp connected ho ya nahi.
-- Landing page editor me **Delete page** ka button nahi hai, jabki API `DELETE /landing/pages/:pageId` maujood hai (`apps/api/src/modules/landing-pages.routes.ts:212`).
-- Reports me **Schedule** aur **Send now** Starter plan par bhi dikhte hain (`components/reports/report-editor.tsx:192`), par save par plan error aata hai (`apps/api/src/modules/reports.routes.ts:149`). Button pehle se lock/UpgradeHint hona chahiye.
-- Report editor ka **Why did this change?** hamesha `metric: "cpl"` se khulta hai (`report-editor.tsx:332`), chahe report me CPL metric na ho.
-- Site analytics ka tab "Experiments" hai, jabki andar title "A/B tests" hai (`site/page.tsx:38`, `experiments-views.tsx:50`). Landing editor me tab "A/B test" hai. Naam ek jaise rakhna better.
-- Site ke **Share with your client** links aur **Remove site** sirf `integrations:manage` ko dikhte hain (`site-views.tsx:284-285`, API `site-analytics.routes.ts:684`). MANAGER ko ye nahi milta, jabki baaki lead/dashboard share MANAGER karta hai.
-- Site analytics page ka "Install" tab asal me **Install & goals** hai (`site/page.tsx:39`), par kuch khali-state texts bas "Install tab" kehte hain (`site-views.tsx:73`, `behaviour-views.tsx:41`, `insight-views.tsx:38`).
-- Dashboards list ke row menu me **Archive** hai par Share dialog/Archive wapas lene ka koi UI nahi dikha (archived dashboards restore kaise honge, code me nahi mila).
-- Leads gallery me "Lead sync" heading ke neeche **CRM & website** card bhi aata hai, jo sync nahi, push ke leads hain (`leads/page.tsx:164-211`). Heading thoda bhramak hai.
-- `Leads → Calls` page ka tab state `?tab=setup` sirf pehli baar padhta hai (`leads/calls/page.tsx:29`); tab badalne par URL update nahi hota.
+### Part 2: Ads: Integrations, Campaigns, Creatives, Automations, Spend, Conversions
+1. `apps/web/components/integrations/data-exports.tsx:172` — the success toast says "wait for 6:00", but the actual time is the workspace's `hour` (in the same file `Daily at HH:00` is dynamic); the toast shows a hard-coded 6:00.
+2. `apps/web/components/integrations/crm-sync.tsx:72` and `apps/web/components/creatives/fatigued-ads.tsx:328` — `navigator.clipboard` is used directly; elsewhere there is the `copyText()` fallback (copy may fail on http).
+3. `apps/web/components/optimization/budget-optimizer.tsx` (New optimizer) — the UI has no plan (Automation rules) gate / upgrade card; on the Starter plan the API (`budget-optimizer.routes.ts:61`) returns an error. The Rules page (`automations/page.tsx`) also shows no plan gate, only an error on save.
+4. `apps/web/components/automations/rule-editor.tsx:402-406` — the options of the **Check every** dropdown are "Hour" / "Day" (the sentence "Check every Hour" reads oddly; perhaps "hour / day" or "Hourly / Daily").
+5. `apps/web/components/conversions/panel.tsx:237` and `conversions/page.tsx` — the page title "Conversions" and the description mention only Meta, while the same page also has the Google card, Predicted lead value and Audiences.
+6. `apps/web/components/conversions/wizard.tsx` (Test step) — Save runs for the test ("The setup is saved on leaving Privacy"), so the setup is saved even without the test; this is not clearly written for the user.
+7. `apps/web/app/w/[workspaceId]/automations/page.tsx` — the Budget optimizer card shows on `data:view`, but New optimizer only on `campaigns:edit`; an Analyst sees the card but has nothing to create.
+8. The sidebar label and page title differ in some places: sidebar **Spend & billing** (page title is the same too), **What we changed** (sidebar) vs "Change log" (code comment); tell testers both names.
+9. `apps/web/app/w/[workspaceId]/formats/page.tsx` — clicking works even on a "Not connected" platform card and the builder shows a "Connect ... first" notice; in the gallery it is not disabled or in a different state (the owner should confirm whether this is by design).
+10. "Carelix": no separate connector / button named Carelix was found in the app (only `test/integration/any-crm.int.test.ts:154` has a test of the Carelix feed through the generic "Read a CRM's API"). If Carelix needs a special card, it is missing; for now it is connected through **Read a CRM's API**.
+11. In Creative insights, competitors' "Check now" reads only EU countries' ads (toast: "No competitor has an EU country to check"); for competitors in India there are only Ad Library links — this is not clear to the user beforehand.
+12. Plan features (Growth / Agency etc.) are the defaults in `packages/shared/src/plans.ts`; they can be changed at runtime from Platform admin → Plans & pricing, so the plan list written in the guide may differ from the live app.
 
 
-### Bhaag 4: Client work, Client portal aur Platform admin
-1. `apps/web/app/admin/page.tsx:480-494`: **Mark expired** par koi confirmation dialog nahi hai, ek click mein customer ka access band. Galti se dab sakta hai.
-2. `apps/web/app/admin/page.tsx:463-479`: **Extend trial 14 days** ka 14 hardcoded hai aur plan menu mein **Trial** ka option nahi. Trial dobara lagane ka rasta sirf yahi hai.
-3. `apps/api/src/modules/admin.routes.ts:57-76` (`take: 100`) aur `:186-205` (`take: 50`): organizations aur sync failures ki list capped hai, UI mein "showing first 100/50" jaisa kuch nahi likha.
-4. `apps/web/app/admin/page.tsx:519`: sync failures client side par `isPlatformShown` se filter hote hain, isliye list 50 se kam dikh sakti hai jabki "Syncs (24h) ... failed" tile mein zyada ginti ho sakti hai.
-5. `apps/web/app/w/[workspaceId]/approvals/page.tsx:250`: **Withdraw** par confirmation nahi.
-6. `apps/web/app/w/[workspaceId]/decks/page.tsx:153-157`: deck delete par confirmation nahi (Playbooks/Media plan mein browser confirm hai). Ek jaisa behaviour nahi.
-7. `apps/web/app/w/[workspaceId]/health/page.tsx:20` aur `components/client-health/client-health-detail.tsx`: tab ka code naam "This client" hai par screen par workspace ka naam dikhta hai; docs/FEATURES wale purane naam se confuse na ho.
-8. `apps/web/app/w/[workspaceId]/media-plan/page.tsx:539`: Media plan **Send** dialog mein title aur due date nahi maangta, jabki API (`media-plan.routes.ts:189`) dono leta hai. Title hamesha "Media plan for <month>" ban jata hai aur koi reminder date nahi lagti.
-9. `apps/web/app/w/[workspaceId]/time/page.tsx:15`: Time log `campaigns:edit` maangta hai, par Tasks/Workload `tasks:manage` (ANALYST ko milta hai). ANALYST ko tasks dikhte hain par apna time log nahi kar sakta. Jaan-boojh kar hai ya chook, owner decide kare.
-10. `apps/web/app/w/[workspaceId]/playbooks/page.tsx:45` aur `onboarding/page.tsx:12`: ye dono org-wide features hain par workspace ke URL (`/w/<workspace>/...`) ke andar khulte hain; Onboarding sidebar mein **Manage** group mein hai jabki Playbooks **Client work** mein, jo thoda ulajhata hai.
-11. `apps/web/app/portal/magic/page.tsx:27`: `window.history.replaceState(null, "", "/magic")` portal ke domain ke root par hi sahi baithta hai. Agar kabhi `/portal/magic` seedha main app host par khule to URL galat ho jata hai (par us host par API portal ko 404 deti hi hai).
-12. `apps/web/components/portal/portal-nav.tsx:48-55`: portal menu mein **Reviews** hamesha dikhta hai chahe koi deck/survey na ho, aur **Dashboards** tabhi jab share ho. Behaviour alag-alag hai.
-13. `apps/web/app/w/[workspaceId]/tasks/page.tsx:437`: Delete button ki shart `!t.requestedBy || can("approvals:override")` hai, par API ka error text ("Only owners and admins...") se alag permission check hai; role badle to UI aur API mein farak aa sakta hai.
+### Part 3: Leads, Site analytics, Landing pages, Reports, Dashboards
+- `apps/web/components/leads/call-tracking.tsx:545` says "Site analytics → <site> → Calls", but Site analytics has no tab named "Calls". The call numbers card is in **Install & goals** (`components/site/site-views.tsx:282`), and the report is in **Ads & leads** (`app/w/[workspaceId]/site/page.tsx:93`). The text should be fixed.
+- The call-tracking Leads → Calls page and the "Call tracking" card in Site analytics (Install & goals) are two different things (different providers/numbers). Both use the name "Tracking number"; this may confuse a new user.
+- The **Value** input of a CRM lead has been removed from the UI (`app/w/[workspaceId]/leads/page.tsx:729`), but the API still accepts a CRM lead's value through PATCH (`apps/api/src/modules/leads.routes.ts:402`). It is only a UI-level rule.
+- The **Lead** button in the WhatsApp inbox always creates a link with `platform=META` (`app/w/[workspaceId]/leads/whatsapp/page.tsx:174`), even when the lead is from another platform or a CRM.
+- In the lead sheet, **WhatsApp → Open chat** shows on every lead that has a phone (`components/leads/lead-automation.tsx:147`), whether WhatsApp is connected or not.
+- The landing page editor has no **Delete page** button, although the API `DELETE /landing/pages/:pageId` exists (`apps/api/src/modules/landing-pages.routes.ts:212`).
+- In Reports, **Schedule** and **Send now** show on the Starter plan too (`components/reports/report-editor.tsx:192`), but saving gives a plan error (`apps/api/src/modules/reports.routes.ts:149`). The button should have a lock/UpgradeHint up front.
+- The Report editor's **Why did this change?** always opens with `metric: "cpl"` (`report-editor.tsx:332`), even if the report has no CPL metric.
+- The Site analytics tab is "Experiments", while the title inside is "A/B tests" (`site/page.tsx:38`, `experiments-views.tsx:50`). In the Landing editor the tab is "A/B test". Better to use the same name.
+- The **Share with your client** links of a site and **Remove site** show only to `integrations:manage` (`site-views.tsx:284-285`, API `site-analytics.routes.ts:684`). MANAGER does not get this, while MANAGER can do the other lead/dashboard sharing.
+- The "Install" tab of the Site analytics page is actually **Install & goals** (`site/page.tsx:39`), but some empty-state texts just say "Install tab" (`site-views.tsx:73`, `behaviour-views.tsx:41`, `insight-views.tsx:38`).
+- The row menu of the Dashboards list has **Archive**, but no UI was seen to bring an archived one back from the Share dialog/Archive (how archived dashboards are restored was not found in the code).
+- In the Leads gallery, under the "Lead sync" heading there is also the **CRM & website** card, which is not sync but pushed leads (`leads/page.tsx:164-211`). The heading is a bit misleading.
+- The tab state `?tab=setup` of the `Leads → Calls` page is read only the first time (`leads/calls/page.tsx:29`); the URL does not update when you change tabs.
+
+
+### Part 4: Client work, Client portal and Platform admin
+1. `apps/web/app/admin/page.tsx:480-494`: **Mark expired** has no confirmation dialog, one click stops the customer's access. It can be pressed by mistake.
+2. `apps/web/app/admin/page.tsx:463-479`: the 14 in **Extend trial 14 days** is hardcoded and the plan menu has no **Trial** option. This is the only way to apply a trial again.
+3. `apps/api/src/modules/admin.routes.ts:57-76` (`take: 100`) and `:186-205` (`take: 50`): the lists of organizations and sync failures are capped, and the UI says nothing like "showing first 100/50".
+4. `apps/web/app/admin/page.tsx:519`: sync failures are filtered on the client side by `isPlatformShown`, so the list may show fewer than 50 while the "Syncs (24h) ... failed" tile may count more.
+5. `apps/web/app/w/[workspaceId]/approvals/page.tsx:250`: no confirmation on **Withdraw**.
+6. `apps/web/app/w/[workspaceId]/decks/page.tsx:153-157`: no confirmation on deck delete (Playbooks/Media plan have a browser confirm). The behaviour is not the same.
+7. `apps/web/app/w/[workspaceId]/health/page.tsx:20` and `components/client-health/client-health-detail.tsx`: the tab's name in code is "This client" but the screen shows the workspace's name; do not get confused by the old name in docs/FEATURES.
+8. `apps/web/app/w/[workspaceId]/media-plan/page.tsx:539`: The Media plan **Send** dialog does not ask for a title and due date, while the API (`media-plan.routes.ts:189`) accepts both. The title is always "Media plan for <month>" and no reminder date is set.
+9. `apps/web/app/w/[workspaceId]/time/page.tsx:15`: Time log asks for `campaigns:edit`, but Tasks/Workload ask for `tasks:manage` (ANALYST has it). ANALYST sees tasks but cannot log their own time. The owner should decide whether this is on purpose or a mistake.
+10. `apps/web/app/w/[workspaceId]/playbooks/page.tsx:45` and `onboarding/page.tsx:12`: both are org-wide features but open inside a workspace URL (`/w/<workspace>/...`); Onboarding is in the **Manage** group in the sidebar while Playbooks is in **Client work**, which is a bit confusing.
+11. `apps/web/app/portal/magic/page.tsx:27`: `window.history.replaceState(null, "", "/magic")` is right only at the root of the portal's domain. If `/portal/magic` is ever opened directly on the main app host, the URL becomes wrong (but on that host the API returns 404 to the portal anyway).
+12. `apps/web/components/portal/portal-nav.tsx:48-55`: in the portal menu **Reviews** always shows even if there is no deck/survey, and **Dashboards** only when something is shared. The behaviour differs.
+13. `apps/web/app/w/[workspaceId]/tasks/page.tsx:437`: the Delete button's condition is `!t.requestedBy || can("approvals:override")`, but it is a different permission check from the API's error text ("Only owners and admins..."); if roles change, the UI and API may differ.

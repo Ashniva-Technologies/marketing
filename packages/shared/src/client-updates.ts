@@ -11,10 +11,13 @@ export type ClientUpdateFrequency = (typeof CLIENT_UPDATE_FREQUENCIES)[number];
 export const CLIENT_UPDATE_LANGUAGES = [
   { key: "en", label: "English" },
   { key: "hi", label: "Hindi" },
-  { key: "hinglish", label: "Hinglish" },
 ] as const;
 export type ClientUpdateLanguage = (typeof CLIENT_UPDATE_LANGUAGES)[number]["key"];
 export const CLIENT_UPDATE_LANGUAGE_KEYS = CLIENT_UPDATE_LANGUAGES.map((l) => l.key) as [ClientUpdateLanguage, ...ClientUpdateLanguage[]];
+/** The language of a saved row. "hinglish" was offered once; it and anything unknown read as English. */
+export const clientUpdateLanguage = (v: unknown): ClientUpdateLanguage => (v === "hi" ? "hi" : "en");
+/** Accepts the old "hinglish" choice (saved settings, playbooks, pages opened before it was removed) as English. */
+export const clientUpdateLanguageSchema = z.enum([...CLIENT_UPDATE_LANGUAGE_KEYS, "hinglish"]).transform(clientUpdateLanguage);
 
 export const CLIENT_UPDATE_CHANNELS = ["email", "whatsapp"] as const;
 export type ClientUpdateChannel = (typeof CLIENT_UPDATE_CHANNELS)[number];
@@ -78,7 +81,7 @@ export const clientUpdateSettingsSchema = z.object({
   dayOfMonth: z.number().int().min(1).max(28),
   hour: z.number().int().min(0).max(23),
   minute: z.union([z.literal(0), z.literal(15), z.literal(30), z.literal(45)]),
-  language: z.enum(CLIENT_UPDATE_LANGUAGE_KEYS),
+  language: clientUpdateLanguageSchema,
   reviewMode: z.enum(CLIENT_UPDATE_REVIEW_MODES),
   channels: z.array(z.enum(CLIENT_UPDATE_CHANNELS)).max(2),
   contacts: z.array(clientContactSchema).max(MAX_CLIENT_CONTACTS),

@@ -10,7 +10,8 @@ export const PAGE_SUMMARY_TTL_HOURS = 24;
 const queryFlag = z.preprocess((v) => v === true || v === "true" || v === "1", z.boolean());
 
 export const replaySummaryQuery = z.object({
-  language: z.enum(["en", "hi"]).default("en"),
+  /** Summaries are always in English; "hi" is still accepted from pages opened before that and reads as "en". */
+  language: z.enum(["en", "hi"]).default("en").transform(() => "en" as const),
   refresh: queryFlag,
 });
 
@@ -68,7 +69,7 @@ export interface PageLeaveFacts {
 export interface ReplaySummaryDTO {
   kind: "session" | "page";
   key: string;
-  language: "en" | "hi";
+  language: "en";
   source: "AI" | "RULES";
   summary: string;
   /** Where the visitor got stuck (session) or the main reasons people leave (page) */

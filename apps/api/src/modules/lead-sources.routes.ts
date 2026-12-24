@@ -1,7 +1,7 @@
 /** Managing the addresses a workspace receives CRM leads on. Mounted under the workspace router. */
 import { assertFeature, audit, CustomCrmError, encryptSecret, previewLead, previewWrite, randomToken, resolvePublic, runPull, sha256, testPull } from "@ashniva/core";
 import { Prisma, prisma, type LeadSource } from "@ashniva/db";
-import { createLeadSourceSchema, createPullSourceSchema, INTERNAL_LEAD_SOURCE_KINDS, LEAD_SOURCES_MAX, leadFieldMapSchema, pullConfigSchema, writeConfigSchema, type LeadFieldMap, type LeadSourceWriteDTO, type WriteConfig, type WritePreviewDTO, type LeadSourcePullDTO, type PullConfig, type CreatedGoogleLeadSourceDTO, type CreatedLeadSourceDTO, type LeadSourceDTO, type LeadSourceRequestDTO } from "@ashniva/shared";
+import { CARELIX_FEED_V2_FIELD_MAP, isCarelixFeedV2, createLeadSourceSchema, createPullSourceSchema, INTERNAL_LEAD_SOURCE_KINDS, LEAD_SOURCES_MAX, leadFieldMapSchema, pullConfigSchema, writeConfigSchema, type LeadFieldMap, type LeadSourceWriteDTO, type WriteConfig, type WritePreviewDTO, type LeadSourcePullDTO, type PullConfig, type CreatedGoogleLeadSourceDTO, type CreatedLeadSourceDTO, type LeadSourceDTO, type LeadSourceRequestDTO } from "@ashniva/shared";
 import { Router, type Request } from "express";
 import { z } from "zod";
 import { badRequest, notFound, parse } from "../lib/errors";
@@ -79,7 +79,11 @@ const mappingFor = (m: LeadFieldMap | undefined) => {
 /** A source that reads the CRM's own API. It has no key of its own to give out. */
 leadSourcesRouter.post("/lead-sources/pull", requirePermission("integrations:manage"), async (req, res) => {
   assertFeature(req.org!, "public_api");
-  const { name, pull, fieldMap } = parse(createPullSourceSchema, req.body);
+  const parsed = parse(createPullSourceSchema, req.body);
+  const { name, pull } = parsed;
+  // The Carelix feed v2 is read with its own map, unless the person gave one.
+  const carelix = isCarelixFeedV2(pull.url);
+  const fieldMap = parsed.fieldMap ?? (carelix ? CARELIX_FEED_V2_FIELD_MAP : undefined);
   const active = await prisma.leadSource.count({ where: managed(req) });
   if (active >= LEAD_SOURCES_MAX) throw badRequest(`A workspace can have ${LEAD_SOURCES_MAX} lead sources. Remove one you no longer use.`);
   await checkAddress(pull.url);
@@ -102,10 +106,20 @@ leadSourcesRouter.post("/lead-sources/pull", requirePermission("integrations:man
     include: withCount,
   });
   await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "lead_source.created", entityType: "lead_source", entityId: source.id, entityName: name, ip: req.ip });
+  if (carelix) await turnOnStatusModel(req);
   // First read right away, so the person sees leads without waiting for the worker.
   void runPull(source.id).catch(() => undefined);
   res.status(201).json(toDTO(source));
 });
+
+/** Connecting the Carelix feed switches the workspace to the sales / operation statuses (no manual toggle needed). */
+async function turnOnStatusModel(req: Request) {
+  const workspaceId = req.workspace!.id;
+  const was = await prisma.leadSettings.findUnique({ where: { workspaceId }, select: { statusModel: true } });
+  if (was?.statusModel === "SALES_OPS") return;
+  await prisma.leadSettings.upsert({ where: { workspaceId }, create: { workspaceId, statusModel: "SALES_OPS" }, update: { statusModel: "SALES_OPS" } });
+  await audit({ orgId: req.org!.id, workspaceId, userId: req.userId, action: "lead_settings.updated", entityType: "workspace", entityId: workspaceId, entityName: req.workspace!.name, changes: { statusModel: { from: was?.statusModel ?? "SIMPLE", to: "SALES_OPS" } }, ip: req.ip });
+}
 
 /** The edit form shows only host and path; unchanged, the saved address (with its query) stays. */
 function keepStoredUrl(submitted: string, stored: string | undefined) {
@@ -149,12 +163,16 @@ leadSourcesRouter.put("/lead-sources/:sourceId/pull", requirePermission("integra
   config.url = keepStoredUrl(config.url, (source.pullConfig as { url?: string } | null)?.url);
   await checkAddress(config.url);
   if (config.tokenUrl) await checkAddress(config.tokenUrl);
+  // Pointing a source at the Carelix feed v2: read it with the feed's map, from the start (the finer statuses are new on every lead), and turn the status model on.
+  const toCarelix = isCarelixFeedV2(config.url);
+  const wasCarelix = isCarelixFeedV2((source.pullConfig as { url?: string } | null)?.url);
   const updated = await prisma.leadSource.update({
     where: { id: source.id },
-    data: { pullConfig: config, ...(authValue ? { pullSecretEnc: encryptSecret(authValue) } : {}), pullPausedAt: null, pullFailures: 0, pullLastError: null, pullResume: Prisma.DbNull },
+    data: { pullConfig: config, ...(toCarelix && !wasCarelix ? { pullCursor: null, ...(source.fieldMap ? {} : { fieldMap: CARELIX_FEED_V2_FIELD_MAP }) } : {}), ...(authValue ? { pullSecretEnc: encryptSecret(authValue) } : {}), pullPausedAt: null, pullFailures: 0, pullLastError: null, pullResume: Prisma.DbNull },
     include: withCount,
   });
   await audit({ orgId: req.org!.id, workspaceId: req.workspace!.id, userId: req.userId, action: "lead_source.updated", entityType: "lead_source", entityId: source.id, entityName: source.name, ip: req.ip });
+  if (toCarelix) await turnOnStatusModel(req);
   res.json(toDTO(updated));
 });
 

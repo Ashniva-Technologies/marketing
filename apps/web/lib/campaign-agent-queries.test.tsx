@@ -63,9 +63,9 @@ describe("pure helpers", () => {
     let s: BuildSteps = {};
     s = applyStepEvent(s, { type: "step", platform: "META", step: "locations", state: "start", at });
     expect(s.META?.locations?.state).toBe("active");
-    s = applyStepEvent(s, { type: "step", platform: "META", step: "locations", state: "done", detail: "Jaipur mil gaya", at });
+    s = applyStepEvent(s, { type: "step", platform: "META", step: "locations", state: "done", detail: "Jaipur found", at });
     s = applyStepEvent(s, { type: "step", platform: "META", step: "locations", state: "start", at });
-    expect(s.META?.locations).toEqual({ state: "done", detail: "Jaipur mil gaya" });
+    expect(s.META?.locations).toEqual({ state: "done", detail: "Jaipur found" });
     s = applyStepEvent(s, { type: "step", platform: "META", step: "copy", state: "warn", at });
     expect(stepProgress(s, "META")).toBeCloseTo(0.4);
     expect(stepProgress(s, "GOOGLE")).toBe(0);
@@ -103,7 +103,7 @@ describe("useAgentEvents", () => {
 
     act(() => es.emit({ type: "step", platform: "GOOGLE", step: "copy", state: "done", at }));
     expect(result.current.steps.GOOGLE?.copy?.state).toBe("done");
-    act(() => es.emit({ type: "message", message: { id: "m1", role: "tara", kind: "progress", text: "Copy likh di", data: null, createdAt: at }, at }));
+    act(() => es.emit({ type: "message", message: { id: "m1", role: "tara", kind: "progress", text: "Copy written", data: null, createdAt: at }, at }));
     expect(qc.getQueryData<ReturnType<typeof makeRun>>(agentKeys.run("ws_1", "run_1"))?.messages).toHaveLength(1);
     act(() => es.emit({ type: "status", status: "REVIEW", at }));
     expect(es.closed).toBe(true);
@@ -136,8 +136,8 @@ describe("actions", () => {
     const calls = routeApi(api, { "POST /workspaces/ws_1/agent/runs": run, "GET /workspaces/ws_1/agent/runs/run_9": run, "GET /workspaces/ws_1/agent/runs": [] });
     const onCreated = vi.fn();
     const { result } = renderHook(() => useAgentAction("ws_1", null, { onCreated }), { wrapper: Wrapper });
-    await act(() => result.current.mutateAsync({ action: "start", body: { text: "Jaipur mein leads, ₹50k" } }));
-    expect(calls[0]).toMatchObject({ method: "POST", path: "/workspaces/ws_1/agent/runs", opts: { body: { text: "Jaipur mein leads, ₹50k" } } });
+    await act(() => result.current.mutateAsync({ action: "start", body: { text: "Leads in Jaipur, ₹50k" } }));
+    expect(calls[0]).toMatchObject({ method: "POST", path: "/workspaces/ws_1/agent/runs", opts: { body: { text: "Leads in Jaipur, ₹50k" } } });
     expect(onCreated).toHaveBeenCalledWith("run_9");
     expect(qc.getQueryData(agentKeys.run("ws_1", "run_9"))).toMatchObject({ id: "run_9" });
   });
@@ -152,14 +152,14 @@ describe("actions", () => {
       "GET /workspaces/ws_1/agent/runs": [],
     });
     const { result } = renderHook(() => useAgentController("ws_1", "run_1"), { wrapper: Wrapper });
-    await act(() => result.current.send("Website par") as Promise<unknown>);
+    await act(() => result.current.send("On the website") as Promise<unknown>);
     await waitFor(() => expect(result.current.run?.status).toBe("PLANNED"));
     act(() => result.current.build());
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/build"))).toBe(true));
     act(() => result.current.launch(["d_meta"]));
     await waitFor(() => expect(calls.some((c) => c.path.endsWith("/launch"))).toBe(true));
     const posts = calls.filter((c) => c.method === "POST");
-    expect(posts[0]).toMatchObject({ path: "/workspaces/ws_1/agent/runs/run_1/answer", opts: { body: { answers: {}, text: "Website par" } } });
+    expect(posts[0]).toMatchObject({ path: "/workspaces/ws_1/agent/runs/run_1/answer", opts: { body: { answers: {}, text: "On the website" } } });
     expect(posts.find((c) => c.path.endsWith("/launch"))?.opts?.body).toEqual({ draftIds: ["d_meta"] });
   });
 });

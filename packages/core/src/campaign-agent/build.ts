@@ -264,7 +264,6 @@ export interface BuildInput {
   workspace: { id: string; orgId: string; currency: string; timezone: string; name: string };
   brief: AgentBrief;
   title: string;
-  language: "en" | "hi" | "hinglish";
   allocation: AgentAllocation;
   period: "DAILY" | "TOTAL";
   currency: string;
@@ -292,13 +291,11 @@ const LANG_CODES = (names: string[] | undefined) => (names ?? []).map((n) => LAN
 
 const META_LOCATION: Record<string, string> = { LEAD_FORM: "ON_AD", WEBSITE: "WEBSITE", WHATSAPP: "MESSAGING", CALL: "PHONE_CALL" };
 
-function copyLanguage(brief: AgentBrief, language: BuildInput["language"]) {
-  if (brief.languages?.length) return brief.languages.join(" and ");
-  return language === "en" ? "English" : "English, or natural Hinglish (Roman Hindi mixed with English) where it fits an Indian audience";
-}
+/** Ads are in English unless the brief asks for another language. */
+const copyLanguage = (brief: AgentBrief) => (brief.languages?.length ? brief.languages.join(" and ") : "English");
 
 const BUILD_SYSTEM =
-  "You are Ashniva, a senior performance-marketing copywriter and media buyer for Indian businesses. You write complete ad campaigns for one ad platform: names, ad copy, keywords and audience ideas, inside the platform's character limits (hard limits; count spaces). Follow ad policies: no unverifiable superlatives, no misleading claims, no personal attributes (\"Are you diabetic?\"), no all-caps, no clickbait, no other brands' trademarks. Every ad tries a different angle (benefit, offer, social proof, urgency, problem/solution). The short 'why' notes explain your choices to the advertiser in one sentence, in their language and script.";
+  "You are Ashniva, a senior performance-marketing copywriter and media buyer for Indian businesses. You write complete ad campaigns for one ad platform: names, ad copy, keywords and audience ideas, inside the platform's character limits (hard limits; count spaces). Follow ad policies: no unverifiable superlatives, no misleading claims, no personal attributes (\"Are you diabetic?\"), no all-caps, no clickbait, no other brands' trademarks. Every ad tries a different angle (benefit, offer, social proof, urgency, problem/solution). The short 'why' notes explain your choices to the advertiser in one sentence, always in English.";
 
 function namesFallback(input: BuildInput, label: string) {
   return clip(`${input.title} – ${PLATFORM_INFO[input.allocation.platform].name}${label ? ` – ${label}` : ""}`, 120);
@@ -395,7 +392,7 @@ export async function buildPlatformDraft(input: BuildInput): Promise<BuiltDraft>
           budgetType: input.period === "DAILY" ? "DAILY" : "TOTAL",
           budget,
           locations: usable.flatMap((g) => g.values),
-          languages: LANG_CODES(brief.languages).length ? LANG_CODES(brief.languages) : input.language === "en" ? ["en"] : ["en", "hi"],
+          languages: LANG_CODES(brief.languages).length ? LANG_CODES(brief.languages) : ["en"],
           startDate: input.period === "TOTAL" ? (start ?? today) : start,
           endDate: end,
           launchStatus: "PAUSED",
@@ -508,7 +505,7 @@ export async function buildPlatformDraft(input: BuildInput): Promise<BuiltDraft>
     brief.interests?.length ? `Audience: ${brief.interests.join(", ")}.` : null,
     brief.tone ? `Tone: ${brief.tone}.` : null,
     brief.notes ? `Notes from the advertiser: ${clip(brief.notes, 400)}` : null,
-    `Write the ads in ${copyLanguage(brief, input.language)}. Write the 'why' notes in ${input.language === "en" ? "English" : input.language === "hi" ? "Hindi" : "Hinglish (Roman Hindi)"}.`,
+    `Write the ads in ${copyLanguage(brief)}. Write the 'why' notes in English.`,
     special.length ? "This is a special ad category (credit/jobs/housing/politics): no targeting by age or gender in the copy, no discriminatory language." : null,
     guidance.length ? `What this advertiser's own ads show (use it, don't copy it):\n${guidance.map((x) => `- ${x}`).join("\n")}` : null,
     `Structure:\n${groupLines.join("\n")}`,
@@ -718,7 +715,6 @@ export interface RegenerateInput {
   ai: AiJsonCall | null;
   draft: BuilderDraft;
   brief: AgentBrief;
-  language: "en" | "hi" | "hinglish";
   adGroupKey?: string;
   adKey?: string;
   instruction?: string;
@@ -738,7 +734,7 @@ export async function regenerateNodes(input: RegenerateInput): Promise<{ tokens:
   const groupFields = input.adKey ? [] : aiFieldsOf(spec.adGroup, nodeCtx(draft, group)).filter((f) => f.key !== "name");
   const adFields = aiFieldsOf(adSpec, nodeCtx(draft, group, ads[0]?.values));
   const schema = z.object({
-    why: z.string().describe("One sentence about what changed and why, in the advertiser's language"),
+    why: z.string().describe("One sentence in English about what changed and why"),
     group: z.object(shapeOf(groupFields, nodeCtx(draft, group))),
     ads: z.array(z.object(shapeOf(adFields, nodeCtx(draft, group, ads[0]?.values)))).describe(`Exactly ${Math.max(1, ads.length)} ads`),
   });
@@ -748,7 +744,7 @@ export async function regenerateNodes(input: RegenerateInput): Promise<{ tokens:
     `Rewrite ${input.adKey ? "this ad" : `every ad in the ${spec.adGroup.label.toLowerCase()} "${String(group.values.name ?? "")}"`} with fresh angles.`,
     input.instruction ? `Direction from the advertiser: ${clip(input.instruction, 300)}` : null,
     `Current copy (don't repeat it): ${clip(JSON.stringify(current), 2500)}`,
-    `Write the ads in ${copyLanguage(input.brief, input.language)}.`,
+    `Write the ads in ${copyLanguage(input.brief)}. Write the 'why' note in English.`,
   ]
     .filter(Boolean)
     .join("\n");

@@ -26,6 +26,8 @@ import {
   type Role,
   RCA_METRICS,
   type RcaMetric,
+  isQualifiedStage,
+  LEAD_STATUSES,
 } from "@ashniva/shared";
 import { z } from "zod";
 import { clip, scrubPersonal } from "./ai-metered";
@@ -34,6 +36,7 @@ import { compareCreativeTags, getCreativeInsights } from "./creative-insights"; 
 import { listCompetitorAds, listCompetitors } from "./competitor-ads"; // Competitor ads
 import { dayIn } from "./digest";
 import { addTotals, fxContext, roundMoney, scaleMoney, type FxContext } from "./fx";
+import { BOOKED_VALUE_ONLY } from "./lead-revenue";
 import { rootCauseAnalysis } from "./root-cause"; // Why did this change?
 
 export interface CopilotContext {
@@ -382,7 +385,7 @@ const leadsBreakdown: ToolDef<{ from?: string; to?: string; by: "status" | "sour
       const label = a.by === "campaign" ? clip(l.campaignName ?? "No campaign", 100) : a.by === "platform" ? platformName(l.platform) : key;
       const g = groups.get(key) ?? { label, leads: 0, qualified: 0, won: 0, lost: 0, value: 0 };
       g.leads++;
-      if (l.status === "QUALIFIED" || l.status === "WON") g.qualified++;
+      if (isQualifiedStage(l.status)) g.qualified++;
       if (l.status === "WON") g.won++;
       if (l.status === "LOST") g.lost++;
       if (l.value != null) g.value += num(l.value);
@@ -407,7 +410,7 @@ const leadsBreakdown: ToolDef<{ from?: string; to?: string; by: "status" | "sour
 const recentLeads: ToolDef<{ from?: string; to?: string; status?: "NEW" | "CONTACTED" | "QUALIFIED" | "WON" | "LOST"; platform?: Platform | typeof CRM_LEADS; campaignId?: string; limit: number }> = {
   name: "recent_leads",
   description: "The latest individual leads with only first name, status, platform, campaign, date and value (no email, phone or form answers).",
-  args: z.object({ ...rangeArgs, status: z.enum(["NEW", "CONTACTED", "QUALIFIED", "WON", "LOST"]).optional(), platform: z.enum([...PLATFORMS, CRM_LEADS]).optional(), campaignId: z.string().max(60).optional(), limit: z.number().int().min(1).max(10).default(10) }),
+  args: z.object({ ...rangeArgs, status: z.enum(LEAD_STATUSES).optional(), platform: z.enum([...PLATFORMS, CRM_LEADS]).optional(), campaignId: z.string().max(60).optional(), limit: z.number().int().min(1).max(10).default(10) }),
   argsHelp: '{"from"?: "YYYY-MM-DD", "to"?: "YYYY-MM-DD", "status"?: "NEW"|"CONTACTED"|"QUALIFIED"|"WON"|"LOST", "platform"?: "META"|"CRM"|..., "campaignId"?: "...", "limit"?: 10}',
   async run(ctx, a) {
     const range = resolveRange(ctx, a, 30);
@@ -454,9 +457,11 @@ const leadRoi: ToolDef<{ from?: string; to?: string; platform?: Platform }> = {
     const accounts = await accountsOf(ctx, a.platform);
     const fx = await fxContext(ctx.currency, accounts, range);
     const ids = accounts.map((x) => x.id);
-    const [spendRows, leadRows] = await Promise.all([
+    const leadWhere = { workspaceId: ctx.workspaceId, createdTime: zonedRange(ctx, range), ...(a.platform ? { platform: a.platform } : {}) };
+    const [spendRows, leadRows, bookedRows] = await Promise.all([
       ids.length ? prisma.metricDaily.findMany({ where: { level: "CAMPAIGN", adAccountId: { in: ids }, date: metricDates(range) }, select: { entityId: true, adAccountId: true, date: true, spend: true } }) : [],
-      prisma.lead.groupBy({ by: ["campaignId", "campaignName", "status"], where: { workspaceId: ctx.workspaceId, createdTime: zonedRange(ctx, range), ...(a.platform ? { platform: a.platform } : {}) }, _count: { _all: true }, _sum: { value: true } }),
+      prisma.lead.groupBy({ by: ["campaignId", "campaignName", "status"], where: leadWhere, _count: { _all: true }, _sum: { netCollections: true } }),
+      prisma.lead.groupBy({ by: ["campaignId", "campaignName"], where: { ...leadWhere, ...BOOKED_VALUE_ONLY }, _sum: { value: true } }),
     ]);
     type Acc = { name: string; spend: number; leads: number; qualified: number; won: number; revenue: number };
     const acc = new Map<string, Acc>();
@@ -472,11 +477,15 @@ const leadRoi: ToolDef<{ from?: string; to?: string; platform?: Platform }> = {
       const k = l.campaignId && names.has(l.campaignId) ? l.campaignId : `name:${l.campaignName ?? "No campaign"}`;
       const x = get(k, (l.campaignId && names.get(l.campaignId)) || l.campaignName || "No campaign");
       x.leads += l._count._all;
-      if (l.status === "QUALIFIED" || l.status === "WON") x.qualified += l._count._all;
+      if (isQualifiedStage(l.status)) x.qualified += l._count._all;
       if (l.status === "WON") {
         x.won += l._count._all;
-        x.revenue += num(l._sum.value);
       }
+      x.revenue += num(l._sum.netCollections);
+    }
+    for (const l of bookedRows) {
+      const k = l.campaignId && names.has(l.campaignId) ? l.campaignId : `name:${l.campaignName ?? "No campaign"}`;
+      get(k, (l.campaignId && names.get(l.campaignId)) || l.campaignName || "No campaign").revenue += num(l._sum.value);
     }
     const row = (k: string | null, x: Acc) => ({
       campaignId: k && !k.startsWith("name:") ? k : null,

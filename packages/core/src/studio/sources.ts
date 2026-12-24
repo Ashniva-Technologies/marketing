@@ -3,11 +3,12 @@
  * measure by its key, and values always travel as placeholders, so nothing a user types becomes SQL.
  */
 import { Prisma } from "@ashniva/db";
-import { GROUPING_PREFIX, parseTextFormula, textFormulaFields, type TextNode, type StudioGrain, type StudioGrouping, type StudioSourceKey } from "@ashniva/shared";
+import { GROUPING_PREFIX, parseTextFormula, textFormulaFields, type TextNode, type StudioGrain, type StudioGrouping, type StudioSourceKey, QUALIFIED_STAGES_SQL, CONTACTED_OR_LATER_STAGES, LOST_REASONS, OPS_STATUSES, PAYMENT_STATUSES, RESPONSIBLE_AREA_LABELS, SALES_STATUSES, SERVICE_STATUSES } from "@ashniva/shared";
 
 type Sql = Prisma.Sql;
 const sql = Prisma.sql;
 const raw = Prisma.raw;
+const CONTACTED_OR_LATER_SQL = CONTACTED_OR_LATER_STAGES.map((s) => `'${s}'`).join(", ");
 
 export interface StudioCtx {
   orgId: string;
@@ -110,7 +111,13 @@ export const adsSource: SourceDef = {
 
 // ───────── Leads ─────────
 
-const CONTACTED = sql`(l."firstContactedAt" IS NOT NULL OR l.status IN ('CONTACTED', 'QUALIFIED', 'WON'))`;
+/** A column's registry key shown as its label ("NOT_REACHABLE" as "Not Reachable"); blank as `empty`. */
+const labelled = (col: Sql, defs: readonly { key: string; label: string }[], empty: string): Sql =>
+  sql`CASE ${col} ${Prisma.join(defs.map((d) => sql`WHEN ${d.key} THEN ${d.label}`), " ")} ELSE coalesce(${col}, ${empty}) END`;
+const NOT_GENUINE = sql`l."marketingClass" IN ('Invalid', 'Duplicate', 'Spam')`;
+const days = (to: string, from: string) => sql`avg(extract(epoch FROM (l.${raw(`"${to}"`)} - l.${raw(`"${from}"`)})) / 86400) FILTER (WHERE l.${raw(`"${to}"`)} IS NOT NULL AND l.${raw(`"${from}"`)} IS NOT NULL)`;
+
+const CONTACTED = sql`(l."firstContactedAt" IS NOT NULL OR l.status IN (${raw(CONTACTED_OR_LATER_SQL)}))`;
 
 export const leadsSource: SourceDef = {
   key: "leads",
@@ -124,11 +131,34 @@ export const leadsSource: SourceDef = {
     status: { sql: () => sql`l.status::text` },
     quality: { sql: () => sql`l.quality::text` },
     owner: { sql: () => sql`coalesce(u.name, 'Unassigned')`, join: "u" },
+    // The sales / operation statuses
+    salesStatus: { sql: () => labelled(sql`l."salesStatus"`, SALES_STATUSES, "Not set") },
+    opsStatus: { sql: () => labelled(sql`l."opsStatus"`, OPS_STATUSES, "Not in operations") },
+    marketingClass: { sql: () => sql`coalesce(l."marketingClass", 'Not set')` },
+    lostReason: { sql: () => labelled(sql`l."lostReason"`, LOST_REASONS, "No reason given") },
+    lostArea: { sql: () => labelled(sql`l."lostArea"`, Object.entries(RESPONSIBLE_AREA_LABELS).map(([key, label]) => ({ key, label })), "Not lost") },
+    serviceStatus: { sql: () => labelled(sql`l."serviceStatus"`, SERVICE_STATUSES, "Not started") },
+    paymentStatus: { sql: () => labelled(sql`l."paymentStatus"`, PAYMENT_STATUSES, "Not set") },
   },
   measures: {
     leads: sql`count(*)::float8`,
+    genuineLeads: sql`(count(*) FILTER (WHERE NOT coalesce(${NOT_GENUINE}, false)))::float8`,
+    forwarded: sql`(count(*) FILTER (WHERE l."forwardedAt" IS NOT NULL))::float8`,
+    booked: sql`(count(*) FILTER (WHERE l."bookingConfirmedAt" IS NOT NULL))::float8`,
+    cancelledAfterBooking: sql`(count(*) FILTER (WHERE l."cancelledAfterBookingAt" IS NOT NULL))::float8`,
+    netBookings: sql`(count(*) FILTER (WHERE l."bookingConfirmedAt" IS NOT NULL AND l."cancelledAfterBookingAt" IS NULL))::float8`,
+    deployed: sql`(count(*) FILTER (WHERE l."deployedAt" IS NOT NULL))::float8`,
+    paid: sql`(count(*) FILTER (WHERE l."paidAt" IS NOT NULL OR l."paidAmount" > 0))::float8`,
+    lostWithoutReason: sql`(count(*) FILTER (WHERE l.status = 'LOST' AND l."lostReasonMissing"))::float8`,
+    opsAlerts: sql`(count(*) FILTER (WHERE l."opsStatus" = 'PROFILE_UNAVAILABLE'))::float8`,
+    bookingValue: sql`coalesce(sum(coalesce(l."bookingValue", l.value)) FILTER (WHERE l."bookingConfirmedAt" IS NOT NULL AND l."cancelledAfterBookingAt" IS NULL), 0)::float8`,
+    paidAmount: sql`coalesce(sum(l."paidAmount"), 0)::float8`,
+    refundedAmount: sql`coalesce(sum(l."refundedAmount"), 0)::float8`,
+    netCollections: sql`coalesce(sum(l."netCollections"), 0)::float8`,
+    daysToBooking: sql`(${days("bookingConfirmedAt", "createdTime")})::float8`,
+    daysToQualify: sql`(${days("qualifiedAt", "createdTime")})::float8`,
     contacted: sql`(count(*) FILTER (WHERE ${CONTACTED}))::float8`,
-    qualified: sql`(count(*) FILTER (WHERE l.status IN ('QUALIFIED', 'WON')))::float8`,
+    qualified: sql`(count(*) FILTER (WHERE l.status IN (${raw(QUALIFIED_STAGES_SQL)})))::float8`,
     won: sql`(count(*) FILTER (WHERE l.status = 'WON'))::float8`,
     lost: sql`(count(*) FILTER (WHERE l.status = 'LOST'))::float8`,
     wonValue: sql`coalesce(sum(l.value) FILTER (WHERE l.status = 'WON'), 0)::float8`,
@@ -140,6 +170,11 @@ export const leadsSource: SourceDef = {
     contactRate: { needs: ["contacted", "leads"], fn: (m) => ratio(m.contacted, m.leads) },
     qualifiedRate: { needs: ["qualified", "leads"], fn: (m) => ratio(m.qualified, m.leads) },
     winRate: { needs: ["won", "leads"], fn: (m) => ratio(m.won, m.leads) },
+    genuineRate: { needs: ["genuineLeads", "leads"], fn: (m) => ratio(m.genuineLeads, m.leads) },
+    bookingRate: { needs: ["booked", "genuineLeads"], fn: (m) => ratio(m.booked, m.genuineLeads) },
+    cancellationRate: { needs: ["cancelledAfterBooking", "booked"], fn: (m) => ratio(m.cancelledAfterBooking, m.booked) },
+    deploymentRate: { needs: ["deployed", "booked"], fn: (m) => ratio(m.deployed, m.booked) },
+    paidRate: { needs: ["paid", "booked"], fn: (m) => ratio(m.paid, m.booked) },
   },
   plan(ctx, range, joins) {
     const parts: Sql[] = [sql`leads l`];
@@ -172,12 +207,14 @@ export const leadRoiSource: SourceDef = {
   measures: {
     spend: sql`coalesce(sum(r.spend), 0)::float8`,
     leads: sql`coalesce(sum(r.leads), 0)::float8`,
+    genuineLeads: sql`coalesce(sum(r.genuine), 0)::float8`,
     qualified: sql`coalesce(sum(r.qualified), 0)::float8`,
     won: sql`coalesce(sum(r.won), 0)::float8`,
     revenue: sql`coalesce(sum(r.revenue), 0)::float8`,
   },
   derived: {
     cpl: { needs: ["spend", "leads"], fn: (m) => ratio(m.spend, m.leads) },
+    costPerGenuineLead: { needs: ["spend", "genuineLeads"], fn: (m) => ratio(m.spend, m.genuineLeads) },
     costPerWon: { needs: ["spend", "won"], fn: (m) => ratio(m.spend, m.won) },
     trueRoas: { needs: ["revenue", "spend"], fn: (m) => ratio(m.revenue, m.spend) },
     winRate: { needs: ["won", "leads"], fn: (m) => ratio(m.won, m.leads) },
@@ -193,9 +230,10 @@ export const leadRoiSource: SourceDef = {
     const lead = sql`lead AS (
       SELECT ${day} AS d, coalesce(l."campaignId", 'name:' || l."campaignName") AS cid, coalesce(l.platform::text, 'CRM') AS platform,
         count(*) AS leads,
-        count(*) FILTER (WHERE l.status IN ('QUALIFIED', 'WON')) AS qualified,
+        count(*) FILTER (WHERE NOT coalesce(${NOT_GENUINE}, false)) AS genuine,
+        count(*) FILTER (WHERE l.status IN (${raw(QUALIFIED_STAGES_SQL)})) AS qualified,
         count(*) FILTER (WHERE l.status = 'WON') AS won,
-        coalesce(sum(l.value) FILTER (WHERE l.status = 'WON'), 0) AS revenue
+        coalesce(sum(coalesce(l."netCollections", CASE WHEN l.status = 'WON' THEN l.value END)), 0) AS revenue
       FROM leads l
       WHERE l."workspaceId" = ${ctx.workspaceId} AND l.quality <> 'SPAM' AND NOT l."isPartial"
         AND l."createdTime" >= ${addDay(range.from, -1)}::timestamp AND l."createdTime" < ${addDay(range.to, 2)}::timestamp
@@ -203,7 +241,7 @@ export const leadRoiSource: SourceDef = {
       GROUP BY 1, 2, 3)`;
     const roi = sql`roi AS (
       SELECT coalesce(spend.d, lead.d) AS d, coalesce(spend.cid, lead.cid) AS cid, coalesce(spend.platform, lead.platform) AS platform,
-        coalesce(spend.spend, 0) AS spend, coalesce(lead.leads, 0) AS leads, coalesce(lead.qualified, 0) AS qualified,
+        coalesce(spend.spend, 0) AS spend, coalesce(lead.leads, 0) AS leads, coalesce(lead.genuine, 0) AS genuine, coalesce(lead.qualified, 0) AS qualified,
         coalesce(lead.won, 0) AS won, coalesce(lead.revenue, 0) AS revenue
       FROM spend FULL OUTER JOIN lead ON spend.d = lead.d AND spend.cid IS NOT DISTINCT FROM lead.cid)`;
     return {

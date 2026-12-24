@@ -97,7 +97,7 @@ export function useAgentAction(ws: string, runId: string | null, opts: { onCreat
   return useMutation({
     mutationFn: async (a: AgentAction) => {
       if (a.action === "start") return api<AgentRunDto>(`${base(ws)}/runs`, { method: "POST", body: a.body });
-      if (!runId) throw new Error("Pehle Ashniva ko brief do.");
+      if (!runId) throw new Error("Give Ashniva a brief first.");
       const body = "body" in a ? a.body : undefined;
       return api<AgentRunDto | undefined>(`${base(ws)}/runs/${runId}/${a.action}`, { method: "POST", body: body ?? {} });
     },
@@ -281,7 +281,7 @@ export function useAgentController(ws: string, runId: string | null, opts: { onC
     regenerate: (body: AgentRegenerateBody) => act({ action: "regenerate", body }),
     launch: (draftIds?: string[]) => act({ action: "launch", body: draftIds?.length ? { draftIds } : {} }),
     cancel: () => act({ action: "cancel" }),
-    /** "Main theek kar deti hoon": retry the step that failed (launch the failed drafts, or build again). */
+    /** "Fix it for me": retry the step that failed (launch the failed drafts, or build again). */
     retry: data?.status === "FAILED" && (data.review || data.plan)
       ? () => {
           if (data.review) {

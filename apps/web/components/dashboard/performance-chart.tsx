@@ -1,7 +1,7 @@
 "use client";
 
 import { cardLabel, defaultLayout, deriveMetrics, hasDailyLine, LOWER_IS_BETTER, metricFormatKey, metricKind, parseDynamicKey, percentChange, withExtras, type LayoutScope, type MetricKey, type OverviewCatalogExtras, type TimeseriesPoint } from "@ashniva/shared";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis } from "recharts";
 import { METRICS } from "@/components/metrics";
 import { SectionCard } from "@/components/ui/section-card";
@@ -35,6 +35,32 @@ type Row = TimeseriesPoint & { prevDate: string | null; [k: string]: number | st
 
 const shortRange = (r: { from: string; to: string }) => (r.from === r.to ? longDate(r.from) : `${longDate(r.from)} – ${longDate(r.to)}`);
 
+/** The chart's legend and rows. `linesKey` is the drawn metrics as text: the same lines give the same rows, so the chart is not redrawn. */
+function useChartRows({ series, compare, scope, catalog, linesKey }: { series: TimeseriesPoint[]; compare: ChartCompare | null; scope: LayoutScope; catalog: OverviewCatalogExtras | null; linesKey: string }) {
+  const config = useMemo(
+    () => Object.fromEntries((JSON.parse(linesKey) as string[]).map((k, i) => [k, { label: cardLabel(scope, k, catalog), color: `var(--chart-${(i % 5) + 1})` }])) as ChartConfig,
+    [linesKey, scope, catalog],
+  );
+  const data = useMemo<Row[]>(
+    () => {
+      const lines = JSON.parse(linesKey) as string[];
+      return series.map((p, i) => {
+        const before = compare?.series[i];
+        const now = withExtras(deriveMetrics(p), p.extra, scope);
+        const row = { ...p, prevDate: before?.date ?? null } as Row;
+        for (const k of lines) row[k] = now[k] as number;
+        if (before) {
+          const m = withExtras(deriveMetrics(before), before.extra, scope);
+          for (const k of lines) row[`prev_${k}`] = m[k] as number | null;
+        }
+        return row;
+      });
+    },
+    [series, compare, scope, linesKey],
+  );
+  return { config, data };
+}
+
 export function PerformanceChart({
   series,
   currency,
@@ -57,32 +83,19 @@ export function PerformanceChart({
   initial?: string[];
 }) {
   const [picked, setPicked] = useState<string[]>(initial);
-  const initialKey = initial.join(",");
-  useEffect(() => setPicked(initial), [initialKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Another set of starting lines (another platform or layout) replaces the picked ones.
+  const initialKey = JSON.stringify(initial);
+  const [startedWith, setStartedWith] = useState(initialKey);
+  if (startedWith !== initialKey) {
+    setStartedWith(initialKey);
+    setPicked(initial);
+  }
   const drawable = options.filter(hasDailyLine);
   const keys = (picked.filter((k) => drawable.includes(k)).length ? picked.filter((k) => drawable.includes(k)) : drawable.slice(0, 1)).slice(0, MAX_LINES);
   const toggleLine = (k: string) =>
     setPicked((cur) => (cur.includes(k) ? (cur.length > 1 ? cur.filter((x) => x !== k) : cur) : cur.length >= MAX_LINES ? [...cur.slice(1), k] : [...cur, k]));
   const label = (k: string) => cardLabel(scope, k, catalog);
-  const config = useMemo(
-    () => Object.fromEntries(keys.map((k, i) => [k, { label: label(k), color: `var(--chart-${(i % 5) + 1})` }])) as ChartConfig,
-    [keys.join(","), scope], // eslint-disable-line react-hooks/exhaustive-deps
-  );
-  const data = useMemo<Row[]>(
-    () =>
-      series.map((p, i) => {
-        const before = compare?.series[i];
-        const now = withExtras(deriveMetrics(p), p.extra, scope);
-        const row = { ...p, prevDate: before?.date ?? null } as Row;
-        for (const k of keys) row[k] = now[k] as number;
-        if (before) {
-          const m = withExtras(deriveMetrics(before), before.extra, scope);
-          for (const k of keys) row[`prev_${k}`] = m[k] as number | null;
-        }
-        return row;
-      }),
-    [series, compare, scope, keys.join(",")], // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  const { config, data } = useChartRows({ series, compare: compare ?? null, scope, catalog, linesKey: JSON.stringify(keys) });
   // Lines in the same unit share the left axis; the first other unit gets the right one.
   const unitOf = (k: string) => metricKind(scope, k) ?? UNIT[k] ?? (parseDynamicKey(k)?.kind === "convValue" ? "money" : "count");
   const sideOf = (k: string) => (unitOf(k) === unitOf(keys[0]!) ? "left" : "right");

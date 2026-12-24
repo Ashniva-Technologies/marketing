@@ -28,6 +28,7 @@ import {
   type Channel,
   type SiteLeadTouchesDTO,
   type SiteMultiTouchDTO,
+  isQualifiedStage,
 } from "@ashniva/shared";
 import { Router, type Request } from "express";
 import { badRequest, notFound, parse } from "../lib/errors";
@@ -203,7 +204,7 @@ siteAttributionRouter.get("/site/properties/:propertyId/multitouch", requirePerm
     const days = Math.max(0, leadAt - touches[0]!.at) / DAY;
     touchSum += touches.length;
     daySum += days;
-    const qualified = lead.status === "QUALIFIED" || lead.status === "WON";
+    const qualified = isQualifiedStage(lead.status);
     const won = lead.status === "WON";
     const value = won && lead.value != null ? Number(lead.value) : 0;
     wonValue += value;

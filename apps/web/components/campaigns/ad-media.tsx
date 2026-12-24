@@ -75,7 +75,7 @@ export function AdMediaViewer({ workspaceId, adId, adName }: { workspaceId: stri
         <div className="flex gap-2 overflow-x-auto pb-1">
           {items.map((it, n) => (
             <button key={n} type="button" onClick={() => setIndex(n)} className={cn("relative size-16 shrink-0 overflow-hidden rounded-[10px] border bg-sunken transition-shadow", n === i && "ring-2 ring-primary")} aria-label={`Card ${n + 1}`}>
-              {(it.posterUrl ?? it.url) && /* eslint-disable-next-line @next/next/no-img-element */ <img src={(it.posterUrl ?? it.url)!} alt="" className="size-full object-cover" />}
+              {(it.posterUrl ?? it.url) && /* eslint-disable-line @next/next/no-img-element */ <img src={(it.posterUrl ?? it.url)!} alt="" className="size-full object-cover" />}
               {it.type === "VIDEO" && <Play className="absolute right-1 bottom-1 size-3 text-white drop-shadow" />}
             </button>
           ))}

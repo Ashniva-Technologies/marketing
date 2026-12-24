@@ -39,7 +39,7 @@ describe("Agent page", () => {
 
   it("reopens a run from ?run=, shows the plan step and builds", async () => {
     navigation.reset({ pathname: "/w/ws_1/agent", search: { run: "run_1" } });
-    const run = makeRun({ status: "PLANNED", plan: makePlan(), messages: [makeMessage({ kind: "plan", text: "Plan ready hai." })] });
+    const run = makeRun({ status: "PLANNED", plan: makePlan(), messages: [makeMessage({ kind: "plan", text: "The plan is ready." })] });
     routeApi(api, {
       "GET /workspaces/ws_1/agent/runs": [],
       "GET /workspaces/ws_1/agent/runs/run_1": run,
@@ -49,7 +49,7 @@ describe("Agent page", () => {
     const board = await screen.findByRole("region", { name: "Live board" });
     expect(await within(board).findByText(/Meta · ₹30,000 \(60%\)/)).toBeInTheDocument();
     expect(within(screen.getByRole("list", { name: "Steps" })).getByText("Plan").closest("li")).toHaveAttribute("aria-current", "step");
-    await user.click(within(board).getByRole("button", { name: "Theek hai, banao" }));
+    await user.click(within(board).getByRole("button", { name: "Looks good, build it" }));
     await waitFor(() => expect(apiCalls(api)).toContain("POST /workspaces/ws_1/agent/runs/run_1/build"));
   });
 
@@ -69,7 +69,7 @@ describe("AgentBubble", () => {
     await user.click(screen.getByRole("button", { name: /Talk to Ashniva/ }));
     const sheet = await screen.findByRole("dialog");
     expect(within(sheet).getByText("Ashniva · AI Campaign Agent")).toBeInTheDocument();
-    expect(within(sheet).getByRole("link", { name: /Poora page/ })).toHaveAttribute("href", "/w/ws_1/agent");
+    expect(within(sheet).getByRole("link", { name: /Full page/ })).toHaveAttribute("href", "/w/ws_1/agent");
     expect(within(sheet).getByRole("textbox", { name: "Tell Ashniva" })).toBeEnabled();
   });
 

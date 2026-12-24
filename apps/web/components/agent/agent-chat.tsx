@@ -68,7 +68,7 @@ export function AgentChat(props: AgentChatProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className={cn("min-h-0 flex-1 overflow-y-auto", compact ? "px-4 py-4" : "p-4.5")}>
-        <ol className="flex flex-col gap-3" role="log" aria-live="polite" aria-relevant="additions" aria-label="Ashniva ke saath baat">
+        <ol className="flex flex-col gap-3" role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation with Ashniva">
           {!run && (
             <Bubble role="tara">
               <p>{TARA_WELCOME}</p>
@@ -113,7 +113,7 @@ export function AgentChat(props: AgentChatProps) {
               <span className="text-muted-foreground">{status === "BUILDING" ? "Building…" : status === "LAUNCHING" ? "Launching…" : "Thinking…"}</span>
               {compact && status === "BUILDING" && props.boardHref && (
                 <Link href={props.boardHref} className="ml-1 text-xs font-semibold text-primary-ink hover:underline">
-                  Live dekho
+                  Watch live
                 </Link>
               )}
             </motion.li>
@@ -151,7 +151,7 @@ function Bubble({ role, tone, pending, children }: { role: "user" | "tara"; tone
         tone === "error" && "border border-primary/25 bg-primary-soft text-foreground",
       )}
     >
-      <span className="sr-only">{role === "user" ? "Aap: " : "Ashniva: "}</span>
+      <span className="sr-only">{role === "user" ? "You: " : "Ashniva: "}</span>
       {children}
     </motion.li>
   );
@@ -192,7 +192,7 @@ function MessageBody({ message: m, animate, latest, ...p }: AgentChatProps & { m
           <div className="flex flex-wrap gap-2">
             <Button size="sm" className="rounded-full" onClick={p.onApprovePlan} disabled={busy}>
               {p.pendingAction === "build" && <Loader2 className="animate-spin" />}
-              Theek hai, banao
+              Looks good, build it
             </Button>
             {p.compact && p.boardHref ? (
               <Button size="sm" variant="secondary" className="rounded-full" asChild>
@@ -202,7 +202,7 @@ function MessageBody({ message: m, animate, latest, ...p }: AgentChatProps & { m
               </Button>
             ) : (
               <Button size="sm" variant="secondary" className="rounded-full" onClick={p.onEditPlan} disabled={busy}>
-                <SlidersHorizontal /> Budget badlo
+                <SlidersHorizontal /> Change budget
               </Button>
             )}
           </div>
@@ -221,7 +221,7 @@ function MessageBody({ message: m, animate, latest, ...p }: AgentChatProps & { m
             {p.compact && p.boardHref ? (
               <Button size="sm" className="rounded-full" asChild>
                 <Link href={p.boardHref}>
-                  <LayoutDashboard /> Review board kholo
+                  <LayoutDashboard /> Open the review board
                 </Link>
               </Button>
             ) : (
@@ -261,7 +261,7 @@ function MessageBody({ message: m, animate, latest, ...p }: AgentChatProps & { m
       <div className="flex flex-col gap-2">
         {text}
         <Link href={p.boardHref} className="inline-flex items-center gap-1 text-xs font-semibold text-primary-ink hover:underline">
-          Results dekho <ArrowRight className="size-3" aria-hidden />
+          See results <ArrowRight className="size-3" aria-hidden />
         </Link>
       </div>
     );

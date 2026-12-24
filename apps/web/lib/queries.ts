@@ -2,6 +2,9 @@
 
 import { isDynamicKey, isLiveMetric } from "@ashniva/shared";
 import type {
+  LeadFollowUpDTO,
+  LeadHistoryEventDTO,
+  RelatedLeadDTO,
   AdAccountDTO,
   OverviewCatalogExtras,
   LayoutScope,
@@ -199,18 +202,33 @@ export function useUpdateLead(workspaceId: string) {
       if (body.status !== undefined) patch.status = body.status;
       if (body.note !== undefined) patch.note = body.note?.trim() || null;
       if (body.value !== undefined) patch.value = body.value;
+      if (body.salesStatus !== undefined) patch.salesStatus = body.salesStatus;
+      if (body.opsStatus !== undefined) patch.opsStatus = body.opsStatus;
+      if (body.serviceStatus !== undefined) patch.serviceStatus = body.serviceStatus;
+      if (body.paymentStatus !== undefined) patch.paymentStatus = body.paymentStatus;
       return patchLists(id, patch);
     },
     onError: (_err, _vars, snapshot) => snapshot?.forEach(([key, data]) => queryClient.setQueryData(key, data)),
     // Only the workflow fields: the list keeps its own cost estimate.
-    onSuccess: (saved) =>
-      void patchLists(saved.id, { status: saved.status, note: saved.note, value: saved.value, statusUpdatedAt: saved.statusUpdatedAt, statusUpdatedBy: saved.statusUpdatedBy }),
+    onSuccess: (saved) => {
+      const { estCost: _cost, ...workflow } = saved;
+      void patchLists(saved.id, workflow);
+      void queryClient.invalidateQueries({ queryKey: ["lead-history", workspaceId, saved.id] });
+    },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ["lead-roi", workspaceId] });
       return queryClient.invalidateQueries({ queryKey: ["leads", workspaceId] });
     },
   });
 }
+
+/** A lead's status timeline (every stage, sales, operation, service, payment and lost-reason change). */
+export const useLeadHistory = (workspaceId: string, leadId: string | null) =>
+  useQuery({
+    queryKey: ["lead-history", workspaceId, leadId],
+    queryFn: () => api<{ events: LeadHistoryEventDTO[] }>(`/workspaces/${workspaceId}/leads/${leadId}/history`),
+    enabled: Boolean(leadId),
+  });
 
 export const useAdMedia = (workspaceId: string, adId: string | null) =>
   useQuery({
@@ -436,3 +454,36 @@ export function useSetSpendLimit(workspaceId: string) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: spendKey(workspaceId) }),
   });
 }
+
+/** A lead's follow-ups (open first), and the changes that schedule or finish one. */
+export const useLeadFollowUps = (workspaceId: string, leadId: string | null) =>
+  useQuery({
+    queryKey: ["lead-follow-ups", workspaceId, leadId],
+    queryFn: () => api<{ followUps: LeadFollowUpDTO[] }>(`/workspaces/${workspaceId}/leads/${leadId}/follow-ups`),
+    enabled: Boolean(leadId),
+  });
+
+export function useFollowUpActions(workspaceId: string, leadId: string) {
+  const qc = useQueryClient();
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ["lead-follow-ups", workspaceId, leadId] });
+    void qc.invalidateQueries({ queryKey: ["leads", workspaceId] });
+  };
+  const schedule = useMutation({
+    mutationFn: (body: { dueAt: string; note?: string | null }) => api<LeadFollowUpDTO>(`/workspaces/${workspaceId}/leads/${leadId}/follow-ups`, { method: "POST", body }),
+    onSuccess: done,
+  });
+  const finish = useMutation({
+    mutationFn: (v: { id: string; outcome?: "DONE" | "CANCELLED" }) => api<LeadFollowUpDTO>(`/workspaces/${workspaceId}/leads/${leadId}/follow-ups/${v.id}`, { method: "PATCH", body: { outcome: v.outcome ?? "DONE" } }),
+    onSuccess: done,
+  });
+  return { schedule, finish };
+}
+
+/** The same customer's other enquiries (same CRM customer id or phone). */
+export const useRelatedLeads = (workspaceId: string, leadId: string | null) =>
+  useQuery({
+    queryKey: ["lead-related", workspaceId, leadId],
+    queryFn: () => api<{ leads: RelatedLeadDTO[] }>(`/workspaces/${workspaceId}/leads/${leadId}/related`),
+    enabled: Boolean(leadId),
+  });

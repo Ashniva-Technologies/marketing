@@ -7,13 +7,14 @@ import {
   CRM_INFO,
   CRM_PROVIDERS,
   LEADSQUARED_HOSTS,
-  LEAD_STATUSES,
   LEAD_STATUS_LABELS,
   planHasFeature,
   type CrmConnectionDTO,
   type CrmOverviewDTO,
   type CrmProvider,
   type CrmStageMap,
+  type CrmStageTarget,
+  statusTargetGroups,
   type CrmStageOption,
   type CrmSyncLogDTO,
   type LeadStatus,
@@ -214,13 +215,17 @@ function MappingDialog({ conn, open, onOpenChange }: { conn: CrmConnectionDTO; o
                         setMap((m) => {
                           const next = { ...m };
                           if (v === IGNORE) delete next[o.key];
-                          else next[o.key] = v as LeadStatus;
+                          else next[o.key] = v as CrmStageTarget;
                           return next;
                         });
                       }}
                     >
                       <option value={IGNORE}>Ignore</option>
-                      {LEAD_STATUSES.map((s) => <option key={s} value={s}>{LEAD_STATUS_LABELS[s]}</option>)}
+                      {statusTargetGroups().map((g) => (
+                        <optgroup key={g.group} label={g.group}>
+                          {g.options.map((t) => <option key={t.value} value={t.value}>{LEAD_STATUS_LABELS[t.value as LeadStatus] ?? t.label}</option>)}
+                        </optgroup>
+                      ))}
                     </select>
                   </div>
                 ))}

@@ -336,8 +336,8 @@ export async function seedAgencyDemo(prisma: Db) {
   const creative = await prisma.creative.findFirst({ where: { workspaceId: RETAIL, type: "IMAGE" }, orderBy: { createdAt: "asc" } });
   const media = creative ? [{ id: creative.id, url: creative.url, type: "IMAGE" as const, width: creative.width, height: creative.height, name: "Diwali carousel – card 1" }] : [];
   const copyA = [
-    { headline: "Shaadi season, sorted.", primaryText: "Lehengas, sherwanis and sarees from ₹4,999. Free alterations at all Jaipur stores.", description: "Wedding collection 2026", cta: "SHOP_NOW", url: "https://www.ashnivaretail.in/wedding" },
-    { headline: "Dulhan ki pehli pasand", primaryText: "Handcrafted bridal lehengas, made in Jaipur. Book a free styling session.", description: "Book a styling session", cta: "BOOK_NOW", url: "https://www.ashnivaretail.in/bridal" },
+    { headline: "Wedding season, sorted.", primaryText: "Lehengas, sherwanis and sarees from ₹4,999. Free alterations at all Jaipur stores.", description: "Wedding collection 2026", cta: "SHOP_NOW", url: "https://www.ashnivaretail.in/wedding" },
+    { headline: "The bride's first choice", primaryText: "Handcrafted bridal lehengas, made in Jaipur. Book a free styling session.", description: "Book a styling session", cta: "BOOK_NOW", url: "https://www.ashnivaretail.in/bridal" },
     { headline: "Look royal. Pay less.", primaryText: "Up to 30% off on festive sherwanis this weekend only.", description: "Weekend offer", cta: "SHOP_NOW", url: "https://www.ashnivaretail.in/men" },
   ];
   const winterV1 = [{ headline: "Winter is here", primaryText: "New winter collection – shawls, jackets and kurtas.", description: "", cta: "SHOP_NOW", url: "https://www.ashnivaretail.in/winter" }];
@@ -359,7 +359,7 @@ export async function seedAgencyDemo(prisma: Db) {
       versions: [{ snapshot: { kind: "AD_COPY", note: "Three angles for the wedding collection – price, bridal, men's offer.", copy: copyA, media: [] }, note: "Three angles for the wedding collection – price, bridal, men's offer.", createdAt: ist(addDays(today, -6), 12) }],
       comments: [
         { id: "demo-apc-r2-1", version: 1, author: "client", fromClient: true, body: "Variant 3: we can't do 30% this weekend, max is 20%. Also please mention free alterations in variant 2.", decision: "CHANGES_REQUESTED", at: ist(addDays(today, -4), 17) },
-        { id: "demo-apc-r2-2", version: 1, author: "rahul", fromClient: false, body: "Noted Ankit ji, will send a revised version by tomorrow.", parent: "demo-apc-r2-1", at: ist(addDays(today, -4), 18) },
+        { id: "demo-apc-r2-2", version: 1, author: "rahul", fromClient: false, body: "Noted, Ankit, will send a revised version by tomorrow.", parent: "demo-apc-r2-1", at: ist(addDays(today, -4), 18) },
       ],
     },
     {
@@ -447,11 +447,11 @@ export async function seedAgencyDemo(prisma: Db) {
     rules: [{ key: "r1", name: "Pause {{client_name}} campaigns with ROAS below 1.5", rule: ruleRoas }, { key: "r2", name: "Alert when Meta CPA crosses ₹800", rule: ruleCpa }],
     alerts: { anomalyEnabled: true, anomalySpikeRatio: 2, anomalyDeadDays: 2, digestDaily: false, digestWeekly: true },
     onboarding: { name: "Standard D2C onboarding", requiredSteps: ["business", "goals", "brand", "competitors", "ad_access", "tracking", "terms"], platforms: ["META", "GOOGLE"] },
-    clientUpdates: { frequency: "weekly", dayOfWeek: 1, dayOfMonth: 1, hour: 9, minute: 0, language: "hinglish", reviewMode: "review", channels: ["email"], milestones: ["campaign_live", "goal_reached"] },
+    clientUpdates: { frequency: "weekly", dayOfWeek: 1, dayOfMonth: 1, hour: 9, minute: 0, language: "en", reviewMode: "review", channels: ["email"], milestones: ["campaign_live", "goal_reached"] },
   };
   const playbooks = [
     {
-      id: "demo-pb-festive", name: "Retail festive sale – Meta + Google", description: "What worked for Ashniva Retail's Diwali: ROAS guard rails, CPA alerts, weekly Hinglish updates and the standard onboarding.", by: "rahul", created: -35,
+      id: "demo-pb-festive", name: "Retail festive sale – Meta + Google", description: "What worked for Ashniva Retail's Diwali: ROAS guard rails, CPA alerts, weekly client updates and the standard onboarding.", by: "rahul", created: -35,
       versions: [
         { content: baseContent, variables: [{ key: "festival", label: "Festival / sale name", type: "text", required: true, defaultValue: "Diwali", help: "Used in rule names and ad text." }], note: "Saved from Ashniva Retail", at: -35 },
         { content: { ...baseContent, rules: [...baseContent.rules, { key: "r3", name: "Flag Google campaigns ready to scale (ROAS > 4)", rule: ruleScale }] }, variables: [{ key: "festival", label: "Festival / sale name", type: "text", required: true, defaultValue: "Diwali", help: "Used in rule names and ad text." }, { key: "offer", label: "Headline offer", type: "text", required: false, defaultValue: "Flat 20% off", help: null }], note: "Added the scale-up rule after the Diwali review", at: -12 },
@@ -480,7 +480,7 @@ export async function seedAgencyDemo(prisma: Db) {
   ];
   await prisma.clientUpdateSettings.upsert({
     where: { workspaceId: RETAIL },
-    create: { workspaceId: RETAIL, orgId: ORG_ID, enabled: true, frequency: "weekly", dayOfWeek: 1, hour: 9, minute: 0, language: "hinglish", reviewMode: "review", channels: ["email"], contacts, milestones: [], nextRunAt: (() => { let d = addDays(today, 1); while (asDate(d).getUTCDay() !== 1) d = addDays(d, 1); return ist(d, 9); })(), lastRunAt: ist(addDays(today, -((asDate(today).getUTCDay() + 6) % 7)), 9), updatedById: U.rahul!.id },
+    create: { workspaceId: RETAIL, orgId: ORG_ID, enabled: true, frequency: "weekly", dayOfWeek: 1, hour: 9, minute: 0, language: "en", reviewMode: "review", channels: ["email"], contacts, milestones: [], nextRunAt: (() => { let d = addDays(today, 1); while (asDate(d).getUTCDay() !== 1) d = addDays(d, 1); return ist(d, 9); })(), lastRunAt: ist(addDays(today, -((asDate(today).getUTCDay() + 6) % 7)), 9), updatedById: U.rahul!.id },
     update: {},
   });
   await prisma.clientUpdateSettings.upsert({
@@ -494,13 +494,13 @@ export async function seedAgencyDemo(prisma: Db) {
   for (const [i, period] of weeks.entries()) {
     const id = `demo-cu-r${i + 1}`;
     if (await prisma.clientUpdate.findUnique({ where: { id } })) continue;
-    const facts = await core.buildClientUpdateFacts(retail, org, period, "hinglish");
+    const facts = await core.buildClientUpdateFacts(retail, org, period, "en");
     const pending = i === weeks.length - 1;
     const createdAt = ist(addDays(period.to, 1), 9, 2);
     await prisma.clientUpdate.create({
       data: {
-        id, orgId: ORG_ID, workspaceId: RETAIL, kind: "summary", periodStart: period.from, periodEnd: period.to, language: "hinglish", facts: facts as never, source: i === 1 ? "EDITED" : "TEMPLATE",
-        subject: text.subjectFor(facts, "hinglish"), text: text.joinNarrative(text.templateNarrative(facts, "hinglish")), shortText: text.shortLine(facts, "hinglish"), link: `http://${PORTAL_HOST}:3300/`,
+        id, orgId: ORG_ID, workspaceId: RETAIL, kind: "summary", periodStart: period.from, periodEnd: period.to, language: "en", facts: facts as never, source: i === 1 ? "EDITED" : "TEMPLATE",
+        subject: text.subjectFor(facts, "en"), text: text.joinNarrative(text.templateNarrative(facts, "en")), shortText: text.shortLine(facts, "en"), link: `http://${PORTAL_HOST}:3300/`,
         status: pending ? "pending_review" : "sent", createdAt, reviewedById: pending ? null : U.rahul!.id, reviewedAt: pending ? null : new Date(createdAt.getTime() + 40 * 60_000), sentAt: pending ? null : new Date(createdAt.getTime() + 41 * 60_000),
         deliveries: pending ? undefined : { create: contacts.map((c, j) => ({ id: `${id}-d${j + 1}`, channel: "email", recipient: c.email, contactName: c.name, status: "sent", createdAt: new Date(createdAt.getTime() + 41 * 60_000) })) },
       },
@@ -510,8 +510,8 @@ export async function seedAgencyDemo(prisma: Db) {
     const at = ist(`${M1}-24`, 13);
     await prisma.clientUpdate.create({
       data: {
-        id: "demo-cu-r-ms1", orgId: ORG_ID, workspaceId: RETAIL, kind: "milestone", dedupeKey: `budget_80:${M1}`, periodStart: `${M1}-01`, periodEnd: `${M1}-24`, language: "hinglish", facts: {}, source: "TEMPLATE",
-        subject: `Ashniva Retail: ${monthName(M1)} ka 80% budget use ho gaya`, text: `Namaste! ${monthName(M1)} ke ad budget ka 80% ab tak spend ho chuka hai. Hum pacing par nazar rakh rahe hain taaki month end tak budget sahi se chale.`, shortText: `${monthName(M1)} ka 80% budget spend ho gaya.`, link: `http://${PORTAL_HOST}:3300/`,
+        id: "demo-cu-r-ms1", orgId: ORG_ID, workspaceId: RETAIL, kind: "milestone", dedupeKey: `budget_80:${M1}`, periodStart: `${M1}-01`, periodEnd: `${M1}-24`, language: "en", facts: {}, source: "TEMPLATE",
+        subject: `Ashniva Retail: 80% of the ${monthName(M1)} budget is used`, text: `Hello! 80% of the ${monthName(M1)} ad budget has been spent so far. We are watching the pacing so the budget lasts until the end of the month.`, shortText: `80% of the ${monthName(M1)} budget has been spent.`, link: `http://${PORTAL_HOST}:3300/`,
         status: "sent", createdAt: at, sentAt: at, deliveries: { create: [{ id: "demo-cu-r-ms1-d1", channel: "email", recipient: CLIENT_EMAIL, contactName: "Ankit Mehta", status: "sent", createdAt: at }] },
       },
     });

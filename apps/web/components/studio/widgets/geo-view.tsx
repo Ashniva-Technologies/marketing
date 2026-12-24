@@ -48,7 +48,7 @@ export function GeoView({ result, onPick }: { result: StudioResult; onPick?: (va
     return { byName, unknown };
   }, [world, result.rows, at, metric.format]);
 
-  if (world === "failed") return <p role="alert" className="flex h-full items-center justify-center text-sm text-muted-foreground">The map couldn't be loaded</p>;
+  if (world === "failed") return <p role="alert" className="flex h-full items-center justify-center text-sm text-muted-foreground">The map couldn&apos;t be loaded</p>;
   if (!world) return <p className="flex h-full items-center justify-center text-sm text-muted-foreground">Loading the map…</p>;
   const max = Math.max(0, ...[...data.byName.values()].map((v) => v.value));
   const show = (v: number) => formatValue(v, metric.format, result.currency);

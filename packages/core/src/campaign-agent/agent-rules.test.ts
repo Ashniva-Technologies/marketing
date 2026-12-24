@@ -1,7 +1,7 @@
 /** Pure parts of the campaign agent: budget split, brief rules, questions, special categories, forecast. */
-import { AGENT_MAX_QUESTIONS, splitBudget } from "@ashniva/shared";
+import { AGENT_MAX_QUESTIONS, agentSettingsSchema, splitBudget } from "@ashniva/shared";
 import { describe, expect, it } from "vitest";
-import { briefFromRules, detectLanguage, parseBudget, parseDates } from "./brief";
+import { briefFromRules, parseBudget, parseDates } from "./brief";
 import { allocateAmounts, detectSpecialCategories, forecastFrom, locationGroups, minDailyIn, setupFor } from "./plan";
 import { applyAnswers, missingQuestions, type QuestionContext } from "./questions";
 
@@ -56,19 +56,23 @@ describe("brief rules", () => {
   it("reads a Hinglish brief", () => {
     const b = briefFromRules("Meta aur Google par Jaipur, Jodhpur mein Diwali offer, ₹50,000, leads chahiye, form se. 25-45 saal ki mahilaon ke liye. is mahine", { today });
     expect(b).toMatchObject({ platforms: ["META", "GOOGLE"], budget: { amount: 50000, period: "TOTAL" }, goal: "LEADS", destination: "LEAD_FORM", ageMin: 25, ageMax: 45, gender: "FEMALE", endDate: "2026-12-31" });
-    expect(detectLanguage("Meta par leads chahiye, budget kitna hai")).toBe("hinglish");
-    expect(detectLanguage("दिवाली ऑफर")).toBe("hi");
-    expect(detectLanguage("Get leads for my clinic")).toBe("en");
   });
 });
 
 describe("missingQuestions", () => {
-  const ctx: QuestionContext = { connected: ["META", "GOOGLE"], currency: "INR", countryCode: "IN", defaultPlatforms: [], language: "hinglish" };
+  const ctx: QuestionContext = { connected: ["META", "GOOGLE"], currency: "INR", countryCode: "IN", defaultPlatforms: [] };
   it("asks only what is needed, at most the maximum", () => {
     const q = missingQuestions({}, ctx);
     expect(q.length).toBeLessThanOrEqual(AGENT_MAX_QUESTIONS);
     expect(q.map((x) => x.id)).toEqual(["destination", "websiteUrl", "budget", "locations"]);
     expect(q.find((x) => x.id === "budget")!.choices[0]!.label).toContain("₹");
+  });
+  it("asks in English, also after a Hinglish brief, and still reads Hinglish answers", () => {
+    const today = "2026-12-11";
+    const q = missingQuestions(briefFromRules("Meta par sofa sale chalana hai, ₹50,000 ka budget, leads chahiye", { today }), { ...ctx, connected: ["META"] });
+    expect(q.map((x) => x.text)).toEqual(["Where should people leave their details?", "Where should the ads run?", "Until when should it run?"]);
+    expect(q.find((x) => x.id === "locations")!.choices[0]).toEqual({ value: "India", label: "All of India" });
+    expect(applyAnswers({}, { locations: "poora india", budget: "₹2000 roz", endDate: "5 jan tak" }, today)).toMatchObject({ locations: [{ name: "India" }], budget: { amount: 2000, period: "DAILY" }, endDate: "2027-01-05" });
   });
   it("asks nothing when the brief is complete (website + Google)", () => {
     expect(missingQuestions({ goal: "LEADS", destination: "WEBSITE", websiteUrl: "https://acme.in", budget: { amount: 1000, period: "DAILY" }, locations: [{ name: "Jaipur" }] }, ctx)).toEqual([]);
@@ -121,5 +125,13 @@ describe("structure helpers", () => {
     expect(setupFor("META", "LEADS")).toEqual({ objective: "OUTCOME_LEADS" });
     expect(setupFor("GOOGLE", "TRAFFIC")).toEqual({ goal: "WEBSITE_TRAFFIC", campaignType: "SEARCH" });
     expect(setupFor("GOOGLE", "APP_INSTALLS")).toBeNull();
+  });
+});
+
+describe("agent settings", () => {
+  it("reads an old language choice as English", () => {
+    for (const language of ["en", "hi", "hinglish"]) expect(agentSettingsSchema.parse({ language })).toEqual({ language: "en" });
+    expect(agentSettingsSchema.parse({})).toEqual({});
+    expect(agentSettingsSchema.safeParse({ language: "fr" }).success).toBe(false);
   });
 });

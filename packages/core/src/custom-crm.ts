@@ -15,6 +15,8 @@ import { isIP } from "node:net";
 import { Prisma, prisma, type LeadSource } from "@ashniva/db";
 import {
   PLANS,
+  opsStatusDef,
+  salesStatusDef,
   type LeadFieldMap,
   type PlanId,
   type PullConfig,
@@ -434,11 +436,25 @@ export interface WriteRun {
 
 const STAGE_WORDS: Record<string, string> = { NEW: "New", CONTACTED: "Contacted", QUALIFIED: "Qualified", WON: "Won", LOST: "Lost" };
 
+/** The word to send for a lead's status: the most specific one the person set (operation, then sales, then the five stages). */
+export function statusWord(cfg: Pick<WriteConfig, "statusOut">, lead: { status: string; salesStatus?: string | null; opsStatus?: string | null }, useLabels = false): string {
+  const out = (cfg.statusOut ?? {}) as Record<string, string | undefined>;
+  if (lead.opsStatus && out[`ops:${lead.opsStatus}`]) return out[`ops:${lead.opsStatus}`]!;
+  if (lead.salesStatus && out[`sales:${lead.salesStatus}`]) return out[`sales:${lead.salesStatus}`]!;
+  if (out[lead.status]) return out[lead.status]!;
+  // Workspaces on the sales / operation statuses send the registry's own words unless told otherwise.
+  if (useLabels) {
+    const label = opsStatusDef(lead.opsStatus)?.label ?? salesStatusDef(lead.salesStatus)?.label;
+    if (label) return label;
+  }
+  return STAGE_WORDS[lead.status] || lead.status;
+}
+
 /** The request a lead's change turns into. */
-export function renderWrite(cfg: WriteConfig, lead: Pick<Lead, "name" | "email" | "phone" | "status" | "note" | "crmId"> & { value: unknown }) {
+export function renderWrite(cfg: WriteConfig, lead: Pick<Lead, "name" | "email" | "phone" | "status" | "note" | "crmId"> & { value: unknown; salesStatus?: string | null; opsStatus?: string | null }, opts: { useLabels?: boolean } = {}) {
   const vars: Vars = {
     id: lead.crmId ?? "",
-    status: cfg.statusOut?.[lead.status] || STAGE_WORDS[lead.status] || lead.status,
+    status: statusWord(cfg, lead, opts.useLabels),
     value: lead.value == null ? null : Number(lead.value),
     note: lead.note ?? "",
     name: lead.name ?? "",
@@ -451,8 +467,8 @@ export function renderWrite(cfg: WriteConfig, lead: Pick<Lead, "name" | "email" 
 }
 
 /** Shows what would be sent for a sample, without sending it. */
-export function previewWrite(cfg: WriteConfig, lead: Parameters<typeof renderWrite>[1]) {
-  const r = renderWrite(cfg, lead);
+export function previewWrite(cfg: WriteConfig, lead: Parameters<typeof renderWrite>[1], opts: { useLabels?: boolean } = {}) {
+  const r = renderWrite(cfg, lead, opts);
   try {
     JSON.parse(r.body);
   } catch {
@@ -485,7 +501,8 @@ export async function writeBackLead(sourceId: string, leadId: string): Promise<W
   try {
     const auth: Auth = cfg.sameAuth && source.kind === "PULL" && source.pullConfig ? (source.pullConfig as unknown as PullConfig) : cfg;
     const secret = source.pullSecretEnc ? decryptSecret(source.pullSecretEnc) : null;
-    const plan = previewWrite(cfg, lead);
+    const settings = await prisma.leadSettings.findUnique({ where: { workspaceId: lead.workspaceId }, select: { statusModel: true } });
+    const plan = previewWrite(cfg, lead, { useLabels: settings?.statusModel === "SALES_OPS" });
     if (!plan.ok) return await fail(plan.message!, false);
     const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json", "User-Agent": USER_AGENT, ...(await authHeaders(auth, secret, {})) };
     const res = await call(new URL(plan.url), plan.method, headers, plan.body);

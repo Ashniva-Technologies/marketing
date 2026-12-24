@@ -1,9 +1,9 @@
 "use client";
 
-import { cardLabel, dynamicKey, MAX_CARDS, MAX_GRAPH, metricInfo, platformCatalog, type LayoutScope, type OverviewCatalogExtras, type OverviewLayout, type OverviewMetricKey } from "@ashniva/shared";
+import { cardLabel, dynamicKey, MAX_CARDS, MAX_GRAPH, metricInfo, platformCatalog, type LayoutScope, type OverviewCatalogExtras, type OverviewLayout } from "@ashniva/shared";
 import { ChevronDown, GripVertical, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { Reorder } from "motion/react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -39,12 +39,14 @@ export function MetricPicker({
   const [closed, setClosed] = useState<Set<string>>(new Set());
 
   // Every time the panel opens it starts from what is saved.
-  useEffect(() => {
+  const [shown, setShown] = useState({ open, saved: layout.cards });
+  if (shown.open !== open || shown.saved !== layout.cards) {
+    setShown({ open, saved: layout.cards });
     if (open) {
       setCards(layout.cards);
       setQuery("");
     }
-  }, [open, layout.cards]);
+  }
 
   const q = query.trim().toLowerCase();
   type Item = { key: string; label: string; hint?: string; note?: string };

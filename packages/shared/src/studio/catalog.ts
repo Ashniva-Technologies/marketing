@@ -3,6 +3,7 @@
  * measures (what to add up). This is only the names and labels, so the web can build its pickers without a round trip;
  * the SQL for each lives in packages/core/src/studio/sources, and a test keeps the two in step.
  */
+import { LEAD_STATUSES } from "../dto";
 export const STUDIO_SOURCE_KEYS = ["ads", "leads", "lead_roi", "website", "calls", "offline_sales", "analytics", "search", "shopify", "imports"] as const;
 export type StudioSourceKey = (typeof STUDIO_SOURCE_KEYS)[number];
 
@@ -33,7 +34,7 @@ export interface StudioSourceMeta {
   measures: Record<string, StudioMeasureMeta>;
 }
 
-const STATUS_VALUES = ["NEW", "CONTACTED", "QUALIFIED", "WON", "LOST"];
+const STATUS_VALUES: string[] = [...LEAD_STATUSES];
 
 export const STUDIO_SOURCES: Record<StudioSourceKey, StudioSourceMeta> = {
   ads: {
@@ -79,9 +80,31 @@ export const STUDIO_SOURCES: Record<StudioSourceKey, StudioSourceMeta> = {
       status: { label: "Stage", type: "enum", values: STATUS_VALUES },
       quality: { label: "Lead quality", type: "enum", values: ["VALID", "SUSPICIOUS"] },
       owner: { label: "Owner", type: "string" },
+      salesStatus: { label: "Sales status", type: "string" },
+      opsStatus: { label: "Operation status", type: "string" },
+      marketingClass: { label: "Marketing class", type: "string" },
+      lostReason: { label: "Lost reason", type: "string" },
+      lostArea: { label: "Lost: responsible area", type: "string" },
+      serviceStatus: { label: "Service status", type: "string" },
+      paymentStatus: { label: "Payment status", type: "string" },
     },
     measures: {
       leads: { label: "Leads", format: "number" },
+      genuineLeads: { label: "Genuine leads (no Invalid, Duplicate, Spam)", format: "number" },
+      forwarded: { label: "Forwarded to operations", format: "number" },
+      booked: { label: "Bookings confirmed", format: "number" },
+      cancelledAfterBooking: { label: "Cancelled after booking", format: "number" },
+      netBookings: { label: "Net bookings", format: "number" },
+      deployed: { label: "Successful deployments", format: "number" },
+      paid: { label: "Paid customers", format: "number" },
+      lostWithoutReason: { label: "Lost without a reason", format: "number", lowerIsBetter: true },
+      opsAlerts: { label: "Profile unavailable (alerts)", format: "number", lowerIsBetter: true },
+      bookingValue: { label: "Net booking value", format: "money" },
+      paidAmount: { label: "Gross payments received", format: "money" },
+      refundedAmount: { label: "Refunds processed", format: "money", lowerIsBetter: true },
+      netCollections: { label: "Net collections", format: "money" },
+      daysToBooking: { label: "Average days to booking", format: "number", lowerIsBetter: true },
+      daysToQualify: { label: "Average days to qualify", format: "number", lowerIsBetter: true },
       contacted: { label: "Contacted", format: "number" },
       qualified: { label: "Qualified", format: "number" },
       won: { label: "Won", format: "number" },
@@ -93,6 +116,11 @@ export const STUDIO_SOURCES: Record<StudioSourceKey, StudioSourceMeta> = {
       contactRate: { label: "Contact rate", format: "percent", derived: true },
       qualifiedRate: { label: "Qualified rate", format: "percent", derived: true },
       winRate: { label: "Win rate", format: "percent", derived: true },
+      genuineRate: { label: "Genuine rate", format: "percent", derived: true },
+      bookingRate: { label: "Booking rate (of genuine)", format: "percent", derived: true },
+      cancellationRate: { label: "Cancellation rate", format: "percent", derived: true, lowerIsBetter: true },
+      deploymentRate: { label: "Deployment rate", format: "percent", derived: true },
+      paidRate: { label: "Paid rate", format: "percent", derived: true },
     },
   },
   lead_roi: {
@@ -107,10 +135,12 @@ export const STUDIO_SOURCES: Record<StudioSourceKey, StudioSourceMeta> = {
     measures: {
       spend: { label: "Spend", format: "money" },
       leads: { label: "Leads", format: "number" },
+      genuineLeads: { label: "Genuine leads", format: "number" },
       qualified: { label: "Qualified", format: "number" },
       won: { label: "Won", format: "number" },
       revenue: { label: "Won revenue", format: "money" },
       cpl: { label: "Cost per lead", format: "money", derived: true, lowerIsBetter: true },
+      costPerGenuineLead: { label: "Cost per genuine lead", format: "money", derived: true, lowerIsBetter: true },
       costPerWon: { label: "Cost per won", format: "money", derived: true, lowerIsBetter: true },
       trueRoas: { label: "True ROAS", format: "ratio", derived: true },
       winRate: { label: "Win rate", format: "percent", derived: true },

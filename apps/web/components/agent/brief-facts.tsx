@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils";
 import { platformName } from "./agent-ui";
 
 const GOAL: Record<string, string> = { LEADS: "Leads", SALES: "Sales", TRAFFIC: "Website traffic", AWARENESS: "Awareness", APP_INSTALLS: "App installs", STORE_VISITS: "Store visits" };
-const DEST: Record<string, string> = { LEAD_FORM: "Platform ka lead form", WEBSITE: "Website", WHATSAPP: "WhatsApp", CALL: "Call" };
-const GENDER: Record<string, string> = { ALL: "Sab", MALE: "Purush", FEMALE: "Mahila" };
+const DEST: Record<string, string> = { LEAD_FORM: "Lead form on the platform", WEBSITE: "Website", WHATSAPP: "WhatsApp", CALL: "Call" };
+const GENDER: Record<string, string> = { ALL: "Everyone", MALE: "Men", FEMALE: "Women" };
 
 const LABEL: Partial<Record<keyof AgentBrief, string>> = {
   goal: "Goal",
@@ -17,12 +17,12 @@ const LABEL: Partial<Record<keyof AgentBrief, string>> = {
   platforms: "Platforms",
   locations: "Locations",
   budget: "Budget",
-  startDate: "Kab se",
-  endDate: "Kab tak",
-  ageMin: "Umar",
-  gender: "Kaun",
+  startDate: "Starts",
+  endDate: "Ends",
+  ageMin: "Age",
+  gender: "Gender",
   languages: "Language",
-  destination: "Form kahan?",
+  destination: "Where people go",
   websiteUrl: "Website",
   tone: "Tone",
 };
@@ -57,7 +57,7 @@ export function briefFacts(brief: AgentBrief, currency: string): { key: keyof Ag
 }
 
 /**
- * "Ashniva ne brief se ye samjha": what she understood, and — dashed yellow — what she still has to ask.
+ * "What Ashniva understood from your brief": what she understood, and — dashed yellow — what she still has to ask.
  * Fields neither known nor asked about are left out.
  */
 export function BriefFacts({ brief, asking, currency }: { brief: AgentBrief; asking: (keyof AgentBrief)[]; currency: string }) {
@@ -65,7 +65,7 @@ export function BriefFacts({ brief, asking, currency }: { brief: AgentBrief; ask
   const rows = briefFacts(brief, currency).filter((r) => r.value || askingRows.has(r.key));
   return (
     <div className="flex flex-col gap-3.5">
-      <h2 className="type-section-title">Ashniva ne brief se ye samjha</h2>
+      <h2 className="type-section-title">What Ashniva understood from your brief</h2>
       <dl className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {rows.map((r, i) => {
           const missing = !r.value;
@@ -85,7 +85,7 @@ export function BriefFacts({ brief, asking, currency }: { brief: AgentBrief; ask
       </dl>
       {askingRows.size > 0 && (
         <p className="text-[0.8125rem] text-muted-foreground">
-          Peeli cheezein missing hain — isliye Ashniva sirf unhi ke baare mein pooch rahi hai.
+          The items in yellow are missing, so Ashniva is only asking about those.
         </p>
       )}
     </div>

@@ -12,7 +12,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Copy,
-  Loader2,
   MoreHorizontal,
   Search,
   ShieldCheck,
